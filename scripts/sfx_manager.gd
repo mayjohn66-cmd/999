@@ -1,0 +1,261 @@
+extends Node
+
+## ============================================================================
+## 🔊 프로시저럴 카툰 효과음 & 경쾌한 홍대 마림바 BGM 매니저 (Autoload: Sfx)
+## - 외부 음원 파일 없이 16-bit PCM WAV를 실시간 합성해 즉시 찰진 청각 피드백 제공!
+## - 연쇄 콤보 시 펜타토닉 음계로 피치가 상승하는 클로버핏/발라트로식 띠링! 쾌감!
+## ============================================================================
+
+const SAMPLE_RATE := 22050
+
+var muted: bool = false
+var _bgm_player: AudioStreamPlayer
+var _sfx_pool: Array[AudioStreamPlayer] = []
+var _pool_idx: int = 0
+
+var _wav_coo: AudioStreamWAV
+var _wav_bread: AudioStreamWAV
+var _wav_chime: AudioStreamWAV
+var _wav_jackpot: AudioStreamWAV
+var _wav_shock: AudioStreamWAV
+var _wav_charge: AudioStreamWAV
+var _wav_yelp: AudioStreamWAV
+var _wav_break: AudioStreamWAV
+var _wav_click: AudioStreamWAV
+var _wav_bgm: AudioStreamWAV
+
+func _ready() -> void:
+	for _i in range(12):
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_sfx_pool.append(p)
+
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.volume_db = -15.0
+	add_child(_bgm_player)
+
+	_generate_all_sounds()
+
+	_bgm_player.stream = _wav_bgm
+	_bgm_player.play()
+	GameState.fever_changed.connect(_on_fever_changed)
+
+func toggle_mute() -> bool:
+	muted = not muted
+	_bgm_player.stream_paused = muted
+	return muted
+
+func _on_fever_changed(active: bool, _progress: float) -> void:
+	_bgm_player.pitch_scale = 1.13 if active else 1.0
+
+func _play(wav: AudioStreamWAV, vol_db: float = -4.0, pitch: float = 1.0) -> void:
+	if muted or wav == null:
+		return
+	var p: AudioStreamPlayer = _sfx_pool[_pool_idx]
+	_pool_idx = (_pool_idx + 1) % _sfx_pool.size()
+	p.stream = wav
+	p.volume_db = vol_db
+	p.pitch_scale = pitch
+	p.play()
+
+func play_coo() -> void:
+	_play(_wav_coo, -8.0, randf_range(0.92, 1.15))
+
+func play_bread_pop() -> void:
+	_play(_wav_bread, -7.0, randf_range(0.95, 1.18))
+
+func play_absorb(combo: int = 1) -> void:
+	# 펜타토닉 음계로 콤보가 올라갈수록 짜릿하게 피치 상승!
+	var semi: Array[float] = [0.0, 2.0, 4.0, 7.0, 9.0, 12.0, 14.0, 16.0, 19.0]
+	var idx: int = clampi(combo - 1, 0, semi.size() - 1)
+	var pitch: float = pow(2.0, semi[idx] / 12.0)
+	_play(_wav_chime, -3.5, pitch)
+
+func play_jackpot() -> void:
+	_play(_wav_jackpot, -3.0, randf_range(0.98, 1.08))
+
+func play_shockwave() -> void:
+	_play(_wav_shock, -2.5, randf_range(0.92, 1.05))
+
+func play_charge() -> void:
+	_play(_wav_charge, -3.0, 1.0)
+
+func play_citizen_yelp() -> void:
+	_play(_wav_yelp, -6.5, randf_range(0.92, 1.22))
+
+func play_boss_break() -> void:
+	_play(_wav_break, -1.5, 1.0)
+
+func play_ui_click() -> void:
+	_play(_wav_click, -9.0, randf_range(0.96, 1.06))
+
+## ============================================================================
+## 16-bit PCM WAV 합성기
+## ============================================================================
+func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
+	var bytes := PackedByteArray()
+	bytes.resize(samples.size() * 2)
+	for i in range(samples.size()):
+		var v: int = clampi(int(round(samples[i] * 32767.0)), -32768, 32767)
+		bytes[i * 2] = v & 0xFF
+		bytes[i * 2 + 1] = (v >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SAMPLE_RATE
+	wav.stereo = false
+	wav.data = bytes
+	if loop:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = samples.size()
+	return wav
+
+func _generate_all_sounds() -> void:
+	# 1) 비둘기 "구구~!" (2연속 부드러운 사인 워블)
+	var n_coo := int(SAMPLE_RATE * 0.26)
+	var s_coo := PackedFloat32Array()
+	s_coo.resize(n_coo)
+	var ph := 0.0
+	for i in range(n_coo):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var env := 0.0
+		var freq := 420.0
+		if t < 0.11:
+			env = sin(t / 0.11 * PI)
+			freq = 440.0 + sin(t * 48.0) * 35.0
+		elif t > 0.13:
+			var t2: float = t - 0.13
+			env = sin(clampf(t2 / 0.13, 0.0, 1.0) * PI)
+			freq = 390.0 + sin(t2 * 42.0) * 30.0
+		ph += TAU * freq / float(SAMPLE_RATE)
+		s_coo[i] = sin(ph) * env * 0.45
+	_wav_coo = _make_wav(s_coo)
+
+	# 2) 빵 투하/섭취 "뿅!"
+	var n_br := int(SAMPLE_RATE * 0.11)
+	var s_br := PackedFloat32Array()
+	s_br.resize(n_br)
+	ph = 0.0
+	for i in range(n_br):
+		var u: float = float(i) / float(n_br)
+		var freq: float = lerpf(320.0, 760.0, u)
+		ph += TAU * freq / float(SAMPLE_RATE)
+		s_br[i] = sin(ph) * (1.0 - u) * 0.48
+	_wav_bread = _make_wav(s_br)
+
+	# 3) 파벌 흡수 연쇄 "띠링!" (맑은 하모닉 차임)
+	var n_ch := int(SAMPLE_RATE * 0.28)
+	var s_ch := PackedFloat32Array()
+	s_ch.resize(n_ch)
+	for i in range(n_ch):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var env: float = exp(-t * 9.5)
+		var f1: float = 523.25 if t < 0.07 else 659.25
+		s_ch[i] = (sin(TAU * f1 * t) * 0.65 + sin(TAU * f1 * 2.0 * t) * 0.25) * env * 0.6
+	_wav_chime = _make_wav(s_ch)
+
+	# 4) 장비 시너지 잭팟 "띠리리링!!" (3음 아르페지오)
+	var n_jp := int(SAMPLE_RATE * 0.34)
+	var s_jp := PackedFloat32Array()
+	s_jp.resize(n_jp)
+	var jp_notes: Array[float] = [659.25, 783.99, 1046.5]
+	for i in range(n_jp):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var idx: int = clampi(int(t / 0.07), 0, 2)
+		var env: float = exp(-fmod(t, 0.07) * 14.0) if idx < 2 else exp(-(t - 0.14) * 8.0)
+		var f: float = jp_notes[idx]
+		s_jp[i] = (sin(TAU * f * t) + 0.35 * sin(TAU * f * 2.0 * t)) * env * 0.45
+	_wav_jackpot = _make_wav(s_jp)
+
+	# 5) W 충격파 / 넉백 "쿠웅!!" (베이스 드롭 + 노이즈 후쉬)
+	var n_sh := int(SAMPLE_RATE * 0.36)
+	var s_sh := PackedFloat32Array()
+	s_sh.resize(n_sh)
+	ph = 0.0
+	for i in range(n_sh):
+		var u: float = float(i) / float(n_sh)
+		var freq: float = lerpf(190.0, 48.0, pow(u, 0.6))
+		ph += TAU * freq / float(SAMPLE_RATE)
+		var noise: float = randf_range(-1.0, 1.0) * exp(-u * 6.5) * 0.28
+		s_sh[i] = clampf((sin(ph) * exp(-u * 4.0) * 0.72 + noise), -1.0, 1.0)
+	_wav_shock = _make_wav(s_sh)
+
+	# 6) E 구구단 총돌격 "빠밤!" (브라스 2음 팡파레)
+	var n_cg := int(SAMPLE_RATE * 0.36)
+	var s_cg := PackedFloat32Array()
+	s_cg.resize(n_cg)
+	for i in range(n_cg):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var f: float = 440.0 if t < 0.12 else 587.33
+		var env: float = clampf(t * 25.0, 0.0, 1.0) * exp(-maxf(0.0, t - 0.12) * 5.0)
+		var brass: float = sin(TAU * f * t) * 0.6 + sin(TAU * f * 2.0 * t) * 0.25 + sin(TAU * f * 3.0 * t) * 0.15
+		s_cg[i] = brass * env * 0.48
+	_wav_charge = _make_wav(s_cg)
+
+	# 7) 시민 놀람 "으악!" (귀여운 하이피치 삐약)
+	var n_yl := int(SAMPLE_RATE * 0.14)
+	var s_yl := PackedFloat32Array()
+	s_yl.resize(n_yl)
+	ph = 0.0
+	for i in range(n_yl):
+		var u: float = float(i) / float(n_yl)
+		var freq: float = lerpf(620.0, 1080.0, sin(u * PI))
+		ph += TAU * freq / float(SAMPLE_RATE)
+		s_yl[i] = sin(ph) * sin(u * PI) * 0.42
+	_wav_yelp = _make_wav(s_yl)
+
+	# 8) 보스·바리케이드 붕괴 "와장창 + 빰빠밤!!"
+	var n_bk := int(SAMPLE_RATE * 0.65)
+	var s_bk := PackedFloat32Array()
+	s_bk.resize(n_bk)
+	var bk_notes: Array[float] = [523.25, 659.25, 783.99, 1046.5]
+	for i in range(n_bk):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var crash: float = randf_range(-1.0, 1.0) * exp(-t * 10.0) * 0.45
+		var ni: int = clampi(int(t / 0.11), 0, 3)
+		var f: float = bk_notes[ni]
+		var fan: float = (sin(TAU * f * t) + 0.3 * sin(TAU * f * 2.0 * t)) * exp(-maxf(0.0, t - 0.33) * 4.5) * 0.45
+		s_bk[i] = clampf(crash + fan, -1.0, 1.0)
+	_wav_break = _make_wav(s_bk)
+
+	# 9) UI 클릭 톡!
+	var n_cl := int(SAMPLE_RATE * 0.04)
+	var s_cl := PackedFloat32Array()
+	s_cl.resize(n_cl)
+	for i in range(n_cl):
+		var u: float = float(i) / float(n_cl)
+		s_cl[i] = sin(TAU * 900.0 * float(i) / float(SAMPLE_RATE)) * (1.0 - u) * 0.35
+	_wav_click = _make_wav(s_cl)
+
+	# 10) 경쾌한 홍대 산책 마림바 4마디 루프 BGM (120 BPM, 8초 루프!)
+	var beat_sec := 0.25 # 8분음표 0.25초 -> 32스텝 = 8.0초
+	var total_n := int(SAMPLE_RATE * beat_sec * 32.0)
+	var s_bgm := PackedFloat32Array()
+	s_bgm.resize(total_n)
+	var melody: Array[float] = [
+		523.25, 0.0, 659.25, 587.33, 523.25, 0.0, 783.99, 0.0,
+		698.46, 0.0, 659.25, 587.33, 523.25, 587.33, 659.25, 0.0,
+		523.25, 0.0, 659.25, 783.99, 880.00, 0.0, 783.99, 659.25,
+		587.33, 659.25, 523.25, 0.0, 392.00, 0.0, 523.25, 0.0
+	]
+	var bass: Array[float] = [
+		130.81, 0.0, 196.00, 0.0, 130.81, 0.0, 196.00, 0.0,
+		174.61, 0.0, 130.81, 0.0, 196.00, 0.0, 146.83, 0.0,
+		130.81, 0.0, 196.00, 0.0, 220.00, 0.0, 164.81, 0.0,
+		146.83, 0.0, 196.00, 0.0, 130.81, 0.0, 196.00, 0.0
+	]
+	for i in range(total_n):
+		var t: float = float(i) / float(SAMPLE_RATE)
+		var step: int = clampi(int(t / beat_sec), 0, 31)
+		var st: float = t - float(step) * beat_sec
+		var val := 0.0
+		var mf: float = melody[step]
+		if mf > 0.0:
+			var menv: float = exp(-st * 11.0)
+			val += (sin(TAU * mf * st) + 0.2 * sin(TAU * mf * 2.0 * st)) * menv * 0.24
+		var bf: float = bass[step]
+		if bf > 0.0:
+			var benv: float = exp(-st * 8.0)
+			val += sin(TAU * bf * st) * benv * 0.26
+		s_bgm[i] = clampf(val, -0.95, 0.95)
+	_wav_bgm = _make_wav(s_bgm, true)

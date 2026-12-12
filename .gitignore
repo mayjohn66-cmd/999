@@ -1,0 +1,12 @@
+# Godot 4+ auto-generated cache & exports
+.godot/
+*.translation
+export_presets.cfg
+.import/
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak
+*.swp
