@@ -437,3 +437,70 @@ static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fs
 	ToonFactory.apply_kr_label3d(lbl)
 	parent.add_child(lbl)
 	return lbl
+
+## ============================================================================
+## 🏠 김구구의 마포구 반지하/원룸 자취방 3D 디오라마 (Z = +80.0 영역)
+## - 밤에 집으로 복귀했을 때 책상 위에 실제 3D 택배 상자(📦)들이 쌓여 있는 연출!
+## ============================================================================
+static func build_home_room(parent: Node3D) -> Dictionary:
+	var room := Node3D.new()
+	room.name = "HomeStudioRoom"
+	room.position = Vector3(0.0, 0.0, 80.0)
+	parent.add_child(room)
+
+	var floor_mat := ToonFactory.make_toon_mat(Color("#c49a6c"), 0.0)
+	var wall_mat := ToonFactory.make_toon_mat(Color("#efe9dc"), 0.0)
+	var desk_mat := ToonFactory.make_toon_mat(Color("#8d5b34"), 0.03)
+	var bed_mat := ToonFactory.make_toon_mat(Color("#4a6fa5"), 0.03)
+	var pillow_mat := ToonFactory.make_toon_mat(Color("#ffffff"), 0.025)
+	var win_frame := ToonFactory.make_toon_mat(Color("#3a3d4a"), 0.02)
+	var night_glass := ToonFactory.make_toon_mat(Color("#1d2b4f"), 0.0)
+
+	# 바닥 · 정면 벽 · 좌우 벽 · 천장
+	_box(room, Vector3(11.0, 0.25, 10.0), floor_mat, Vector3(0, -0.12, 0))
+	_box(room, Vector3(11.0, 6.2, 0.3), wall_mat, Vector3(0, 3.0, -4.6))
+	_box(room, Vector3(0.3, 6.2, 10.0), wall_mat, Vector3(-5.3, 3.0, 0))
+	_box(room, Vector3(0.3, 6.2, 10.0), wall_mat, Vector3(5.3, 3.0, 0))
+
+	# 밤하늘 창문 + 달빛 포인트
+	_box(room, Vector3(3.4, 2.2, 0.2), win_frame, Vector3(0.0, 3.3, -4.4))
+	_box(room, Vector3(3.0, 1.85, 0.24), night_glass, Vector3(0.0, 3.3, -4.36))
+
+	# 자취방 책상 (정면 중앙 — 여기에 택배 상자가 올라감!)
+	_box(room, Vector3(4.6, 0.16, 1.8), desk_mat, Vector3(0.0, 1.12, -2.8))
+	for lx in [-2.1, 2.1]:
+		for lz in [-3.5, -2.1]:
+			_box(room, Vector3(0.14, 1.12, 0.14), desk_mat, Vector3(lx, 0.56, lz))
+
+	# 왼쪽 구석 이불 & 베개 (잠들기 분위기!)
+	_box(room, Vector3(2.3, 0.55, 3.4), bed_mat, Vector3(-3.6, 0.28, -2.2))
+	_box(room, Vector3(1.1, 0.22, 0.65), pillow_mat, Vector3(-3.6, 0.66, -3.3))
+
+	# 따뜻한 스탠드 조명
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("#ffd59e")
+	lamp.light_energy = 2.6
+	lamp.omni_range = 12.0
+	lamp.position = Vector3(-1.4, 2.8, -1.8)
+	room.add_child(lamp)
+
+	# 책상 위 3D 택배 상자 슬롯 (최대 6개 동적 표시!)
+	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.025)
+	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.01)
+	var parcel_nodes: Array[Node3D] = []
+	var slots: Array[Vector3] = [
+		Vector3(-1.35, 1.48, -2.75), Vector3(-0.45, 1.48, -2.65),
+		Vector3(0.45, 1.48, -2.72), Vector3(1.35, 1.48, -2.68),
+		Vector3(-0.90, 2.02, -2.72), Vector3(0.90, 2.02, -2.70),
+	]
+	for i in range(slots.size()):
+		var b_root := Node3D.new()
+		b_root.position = slots[i]
+		b_root.rotation_degrees = Vector3(0, randf_range(-12.0, 12.0), 0)
+		_box(b_root, Vector3(0.68, 0.54, 0.58), box_mat, Vector3.ZERO)
+		_box(b_root, Vector3(0.70, 0.08, 0.14), tape_mat, Vector3(0, 0.24, 0))
+		b_root.visible = false
+		room.add_child(b_root)
+		parcel_nodes.append(b_root)
+
+	return {"root": room, "parcels": parcel_nodes}

@@ -309,6 +309,63 @@ static func build_creature_visual(species_id: String, is_boss: bool = false, is_
 		_add_mesh(v, bar, shade_mat, Vector3(0.0, y_pos, z_pos))
 	return v
 
+## 🐾 구구단 v4.0 — 18종 도심 생물 변종(닭둘기·메카비둘기·재벌 까마귀·요리사 쥐·삼색냥 등) 3D 빌더!
+static func build_variant_creature_visual(creature_id: String) -> Node3D:
+	var cdef: Dictionary = IncData.get_creature(creature_id)
+	var base_sp: String = str(cdef["base"])
+	var tier: int = int(cdef["tier"])
+	var sc: float = float(cdef["scale"])
+	var v: Node3D
+	if creature_id == "pigeon_chicken":
+		v = build_bird_visual("chicken_pigeon", false, false)
+	elif creature_id == "pigeon_mecha":
+		v = build_bird_visual("mecha_pigeon", false, false)
+		# 머리 위 빨간 안테나!
+		var ant_rod := CylinderMesh.new()
+		ant_rod.top_radius = 0.025
+		ant_rod.bottom_radius = 0.025
+		ant_rod.height = 0.42
+		_add_mesh(v, ant_rod, make_toon_mat(Color("#adb5bd"), 0.01), Vector3(0, 1.56, -0.18))
+		var ant_tip := SphereMesh.new()
+		ant_tip.radius = 0.09
+		ant_tip.height = 0.18
+		_add_mesh(v, ant_tip, make_toon_mat(Color("#ff006e"), 0.015), Vector3(0, 1.80, -0.18))
+	elif base_sp == "rat":
+		v = build_rat_visual()
+		if tier == 2:
+			# 👨‍🍳 요리사 쥐 하얀 셰프 모자!
+			var hat := CylinderMesh.new()
+			hat.top_radius = 0.24
+			hat.bottom_radius = 0.17
+			hat.height = 0.34
+			_add_mesh(v, hat, make_toon_mat(Color("#ffffff"), 0.02), Vector3(0, 0.72, -0.25))
+	elif base_sp == "cat":
+		v = build_cat_visual()
+		if tier == 2:
+			# 🦁 삼색냥 황금 왕관!
+			var crown := CylinderMesh.new()
+			crown.top_radius = 0.28
+			crown.bottom_radius = 0.22
+			crown.height = 0.22
+			_add_mesh(v, crown, make_toon_mat(Color("#ffd166"), 0.02), Vector3(0, 1.72, -0.82))
+	else:
+		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
+		v = build_bird_visual(base_sp, false, use_gold)
+		if tier >= 1 and base_sp == "seagull":
+			# 🕶️ 깡패/편대 갈매기 선글라스!
+			var shade := BoxMesh.new()
+			shade.size = Vector3(0.46, 0.13, 0.16)
+			_add_mesh(v, shade, make_toon_mat(Color("#111317"), 0.01), Vector3(0.0, 1.21, -0.52))
+		elif tier == 2 and base_sp == "crow":
+			# 🎩 재벌 까마귀 황금 실크햇!
+			var top_hat := CylinderMesh.new()
+			top_hat.top_radius = 0.20
+			top_hat.bottom_radius = 0.22
+			top_hat.height = 0.34
+			_add_mesh(v, top_hat, make_toon_mat(Color("#ffd700"), 0.02), Vector3(0, 1.56, -0.18))
+	v.scale = Vector3.ONE * sc
+	return v
+
 ## 🧑 주인공: 쉬었음 청년 김구구 (오버핏 회색 후드티 + 츄리닝 + 삼선 슬리퍼 + 편의점 폐기 빵 봉투 + 어깨 위 단짝 비둘기!)
 static func build_youth_hero_visual() -> Node3D:
 	var custom: Node3D = try_load_custom_glb("hero_gugu", 2.25, 0.016, true)
@@ -470,6 +527,22 @@ static func build_bird_visual(species_id: String, is_boss: bool = false, is_gold
 			head_col = Color("#1f2229")
 			beak_col = Color("#343a40")
 			tail_len = 1.05 # 긴 까치 꼬리!
+		"crow":
+			body_col = Color("#24262e")
+			wing_col = Color("#16181f")
+			neck_col = Color("#353947")
+			head_col = Color("#1d1f26")
+			beak_col = Color("#495057")
+			feet_col = Color("#343a40")
+			belly_scale = Vector3(1.06, 0.92, 1.24)
+		"mecha_pigeon":
+			body_col = Color("#94d2bd")
+			wing_col = Color("#4cc9f0")
+			neck_col = Color("#ff006e")
+			head_col = Color("#ced4da")
+			beak_col = Color("#ffbe0b")
+			feet_col = Color("#495057")
+			belly_scale = Vector3(1.12, 0.96, 1.22)
 		"seagull":
 			body_col = Color("#f8f9fa")
 			wing_col = Color("#adb5bd")
