@@ -358,6 +358,42 @@ const EVENTS: Array[Dictionary] = [
 ]
 
 ## ============================================================================
+## 6. 🌳 영구 인크리멘탈 업그레이드 (🏛️ 민원 도장 — 다음 판이 확실히 세지는 6노드!)
+## ============================================================================
+const META_UPGRADES: Array[Dictionary] = [
+	{
+		"id": "meta_bag", "icon": "🎒", "name": "기본 가방 확장", "max_lv": 3, "base_cost": 3, "cost_step": 3,
+		"desc": "레벨당 영구 기본 가방 용량 +1칸! (최대 +3칸)",
+	},
+	{
+		"id": "meta_cash", "icon": "💵", "name": "취업준비 시드머니", "max_lv": 5, "base_cost": 2, "cost_step": 2,
+		"desc": "레벨당 시작 자금 +₩1,500 추가!",
+	},
+	{
+		"id": "meta_rare", "icon": "✨", "name": "희귀 변종 자석", "max_lv": 5, "base_cost": 2, "cost_step": 2,
+		"desc": "레벨당 2배 눈덩이 희귀 변종(메카비둘기·삼색냥 등) 출현 확률 +3%!",
+	},
+	{
+		"id": "meta_gold", "icon": "🐦‍⬛", "name": "반짝이 시세 조작", "max_lv": 5, "base_cost": 2, "cost_step": 2,
+		"desc": "레벨당 까마귀 동전 & 중고마켓 동물 판매가 +20%!",
+	},
+	{
+		"id": "meta_start_army", "icon": "🕊️", "name": "단골 비둘기 소집", "max_lv": 5, "base_cost": 2, "cost_step": 3,
+		"desc": "시작부터 단골 비둘기 합류! (5 → 15 → 40 → 100 → 300마리)",
+	},
+	{
+		"id": "meta_police", "icon": "🚓", "name": "동네 순경 인맥", "max_lv": 2, "base_cost": 4, "cost_step": 5,
+		"desc": "레벨당 경찰 신고 허용 한도 +1회! (기본 3회 → 최대 5회)",
+	},
+]
+
+static func get_meta_def(mid: String) -> Dictionary:
+	for m in META_UPGRADES:
+		if str(m["id"]) == mid:
+			return m
+	return {}
+
+## ============================================================================
 ## 조회 & 포맷 유틸
 ## ============================================================================
 static func get_bait(bait_id: String) -> Dictionary:

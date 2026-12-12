@@ -53,6 +53,7 @@ var transformed_landmarks: Dictionary = {}
 var base_bag_capacity: int = 5
 var event_bag_bonus: int = 0
 var bag_baits: Array[String] = []        # 오늘 공원에 들고 온 먹이 ID 목록
+var last_bag_template: Array[String] = [] # 어제 쌌던 가방 조합 (원클릭 불러오기용!)
 var thrown_mask: Array[bool] = []        # 각 먹이 투척 완료 여부
 var selected_bag_idx: int = 0            # 현재 손에 든 먹이 인덱스
 var throw_in_flight: bool = false
@@ -80,9 +81,12 @@ var active_rat_choice: Array[String] = []    # 당근 무료나눔 박스 2택1 
 var pending_cat_gifts: Array[Dictionary] = [] # {tier: 0|1|2, name: String, icon: String}
 var pending_lunchbox_bonus: int = 0
 
-# === 돌발 이벤트 & 시위 결과 기록 ===
+# === 돌발 이벤트 & 시위 결과 & 🌳 영구 인크리멘탈 메타 ===
 var current_event: Dictionary = {}
 var last_protest_result: Dictionary = {}
+var stamps: int = 0                      # 🏛️ 민원 도장 (영구 메타 재화!)
+var meta_levels: Dictionary = {}         # meta_id -> int
+var run_earned_stamps: int = 0
 var total_runs: int = 0
 var best_army_ever: float = 0.0
 
@@ -105,8 +109,13 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	day_in_cycle = 1
 	total_day = 1
 	police_warnings = 0
-	money = 1500
+	money = 1500 + get_meta_lv("meta_cash") * 1500
+	run_earned_stamps = 0
 	_init_empty_army()
+	var start_lv: int = get_meta_lv("meta_start_army")
+	if start_lv > 0:
+		var start_table: Array[float] = [0.0, 5.0, 15.0, 40.0, 100.0, 300.0]
+		add_creature("pigeon_base", start_table[clampi(start_lv, 0, start_table.size() - 1)])
 	transformed_landmarks.clear()
 	event_bag_bonus = 0
 	equipped = {"hat": "", "top": "", "bag": "", "acc1": "", "acc2": ""}
@@ -118,8 +127,11 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	pending_lunchbox_bonus = 0
 	current_event = {}
 	last_protest_result = {}
-	# 1일차 시작 가방 (기본 5칸: 빵 2 + 과자 2 + 사료 1 — 세 계열 모두 바로 맛보기!)
+	# 1일차 시작 가방 (기본 용량에 맞춰 빵·과자·사료 균형 세팅!)
 	bag_baits = ["bread_white", "bread_white", "snack_shrimp", "snack_shrimp", "feed_kibble"]
+	while get_bag_used_slots() < get_bag_capacity():
+		bag_baits.append("bread_white")
+	last_bag_template = bag_baits.duplicate()
 	_reset_day_throw_flags()
 	intro_throw_pending = not clear_intro
 	total_runs += 1
@@ -218,12 +230,41 @@ func has_equip(eid: String) -> bool:
 	return false
 
 func get_bag_capacity() -> int:
-	var cap: int = base_bag_capacity + event_bag_bonus
+	var cap: int = base_bag_capacity + get_meta_lv("meta_bag") + event_bag_bonus
 	var bag_id: String = str(equipped.get("bag", ""))
 	if bag_id != "":
 		var def: Dictionary = IncData.get_equip(bag_id)
 		cap += int(def.get("bag_bonus", 0))
 	return maxi(3, cap)
+
+func get_max_police_warnings() -> int:
+	return 3 + get_meta_lv("meta_police")
+
+func get_meta_lv(mid: String) -> int:
+	return int(meta_levels.get(mid, 0))
+
+func get_meta_cost(mid: String) -> int:
+	var mdef: Dictionary = IncData.get_meta_def(mid)
+	if mdef.is_empty():
+		return 999
+	return int(mdef["base_cost"]) + get_meta_lv(mid) * int(mdef["cost_step"])
+
+func buy_meta_upgrade(mid: String) -> bool:
+	var mdef: Dictionary = IncData.get_meta_def(mid)
+	if mdef.is_empty():
+		return false
+	var lv: int = get_meta_lv(mid)
+	if lv >= int(mdef["max_lv"]):
+		return false
+	var cost: int = get_meta_cost(mid)
+	if stamps < cost:
+		return false
+	stamps -= cost
+	meta_levels[mid] = lv + 1
+	_sfx("play_jackpot")
+	save_game()
+	state_changed.emit()
+	return true
 
 func is_size1_banned() -> bool:
 	var bag_id: String = str(equipped.get("bag", ""))
@@ -388,8 +429,8 @@ func _roll_creature_for_bait(bait_def: Dictionary) -> String:
 			base_species = "rat" if randf() < rat_w else "cat"
 
 	# 2) 일반(0) / 변종(1) / 희귀 2배 눈덩이(2) 등급 판정!
-	# 초반 1~2차는 기본·변종 중심, 3차 이후 + 3칸 대형 먹이 + 모자 장비로 희귀 확률 상승!
-	var rare_p: float = 0.02 + float(deadline_idx) * 0.022
+	# 초반 1~2차는 기본·변종 중심, 3차 이후 + 3칸 대형 먹이 + 모자 장비 + 영구 메타로 희귀 확률 상승!
+	var rare_p: float = 0.02 + float(deadline_idx) * 0.022 + float(get_meta_lv("meta_rare")) * 0.03
 	var uncommon_p: float = 0.16 + float(deadline_idx) * 0.03
 	if size == 2:
 		uncommon_p += 0.12
@@ -486,7 +527,8 @@ func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 				base_coin *= 2
 			if has_equip("hat_shades"):
 				base_coin += 1200
-			earned = base_coin
+			var gold_mult: float = 1.0 + float(get_meta_lv("meta_gold")) * 0.20
+			earned = int(round(float(base_coin) * gold_mult))
 			money += earned
 			headline = "%s %s! +%s 물어옴!" % [icon, cname, IncData.fmt_won(earned)]
 
@@ -616,10 +658,11 @@ func reroll_market() -> bool:
 
 func get_creature_sell_unit_price(cid: String) -> int:
 	var cdef: Dictionary = IncData.get_creature(cid)
-	var base_p: int = int(cdef["sell_price"])
+	var base_p: float = float(cdef["sell_price"])
 	if has_equip("acc_phone"):
-		base_p = int(round(float(base_p) * 1.5))
-	return base_p
+		base_p *= 1.5
+	base_p *= (1.0 + float(get_meta_lv("meta_gold")) * 0.20)
+	return int(round(base_p))
 
 func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
 	var cur: float = float(army_counts.get(cid, 0.0))
@@ -697,6 +740,9 @@ func _start_protest_showdown() -> void:
 	if success:
 		var reward: int = int(ddef["reward"])
 		money += reward
+		var stamp_gain: int = 1 + int(deadline_idx / 2)
+		stamps += stamp_gain
+		run_earned_stamps += stamp_gain
 		var lm: String = str(ddef["landmark"])
 		if lm != "":
 			transformed_landmarks[lm] = true
@@ -714,7 +760,9 @@ func _start_protest_showdown() -> void:
 		"target": target,
 		"army": army,
 		"reward": int(ddef["reward"]) if success else 0,
+		"stamp_gain": (1 + int(deadline_idx / 2)) if success else 0,
 		"warnings": police_warnings,
+		"max_warnings": get_max_police_warnings(),
 	}
 
 	protest_resolved.emit(success, police_warnings, target, army)
@@ -728,6 +776,8 @@ func continue_after_protest() -> void:
 		deadline_idx += 1
 		day_in_cycle = 1
 		if deadline_idx >= IncData.DEADLINES.size():
+			stamps += 10
+			run_earned_stamps += 10
 			phase = Phase.VICTORY
 			phase_changed.emit(phase)
 			save_game()
@@ -736,13 +786,17 @@ func continue_after_protest() -> void:
 		# 시위 성공 귀갓길에는 돌발 이벤트(가방 +1칸 기회 등) 발생 후 집으로 복귀!
 		_trigger_return_home_event()
 	else:
-		if police_warnings >= 3:
+		if police_warnings >= get_max_police_warnings():
+			# 패배해도 다음 판이 세지도록 참여 민원 도장 정산!
+			var cons_stamps: int = maxi(1, int(floor(log(maxf(10.0, get_total_army())) / log(10.0))))
+			stamps += cons_stamps
+			run_earned_stamps += cons_stamps
 			phase = Phase.GAME_OVER
 			phase_changed.emit(phase)
 			save_game()
 			state_changed.emit()
 			return
-		# 경고 1~2회 훈방! 해당 차수 1일차부터 재도전하기 위해 자취방으로 복귀!
+		# 경고 훈방! 해당 차수 1일차부터 재도전하기 위해 자취방으로 복귀!
 		day_in_cycle = 1
 		_enter_home_prep()
 
@@ -916,13 +970,72 @@ func can_sleep_and_go_park() -> bool:
 		return false
 	return not bag_baits.is_empty()
 
+func unbox_all_parcels() -> void:
+	while not pending_parcels.is_empty():
+		var first: Dictionary = pending_parcels[0]
+		unbox_parcel(0)
+		# 2택1 보따리가 나오면 사용자가 고를 수 있게 잠시 멈춤!
+		if str(first.get("kind", "")) == "rat_choice":
+			break
+
+func refill_yesterday_bag() -> void:
+	# 현재 가방에 들어있는 특수 먹이는 일단 창고로 돌려놓고 어제 템플릿 그대로 재적재!
+	for bid in bag_baits:
+		if int(IncData.get_bait(bid)["size"]) >= 2:
+			pantry_baits.append(bid)
+	bag_baits.clear()
+
+	var cap: int = get_bag_capacity()
+	var ban1: bool = is_size1_banned()
+	for bid in last_bag_template:
+		var bdef: Dictionary = IncData.get_bait(bid)
+		var sz: int = int(bdef["size"])
+		if sz == 1 and ban1:
+			continue
+		if get_bag_used_slots() + sz > cap:
+			continue
+		var p_idx: int = pantry_baits.find(bid)
+		if p_idx >= 0:
+			pantry_baits.remove_at(p_idx)
+			bag_baits.append(bid)
+		elif sz == 1:
+			bag_baits.append(bid)
+	auto_fill_empty_bag_slots()
+
+func auto_fill_empty_bag_slots() -> void:
+	var cap: int = get_bag_capacity()
+	var ban1: bool = is_size1_banned()
+	# 1) 창고에 있는 큰(2~3칸) 특화 먹이부터 우선 적재!
+	for target_sz in [3, 2, 1]:
+		if target_sz == 1 and ban1:
+			continue
+		var i: int = 0
+		while i < pantry_baits.size():
+			var bid: String = pantry_baits[i]
+			var sz: int = int(IncData.get_bait(bid)["size"])
+			if sz == target_sz and get_bag_used_slots() + sz <= cap:
+				pantry_baits.remove_at(i)
+				bag_baits.append(bid)
+			else:
+				i += 1
+	# 2) 남은 칸은 공짜 기본 먹이로 깔끔히 채움!
+	if ban1:
+		while get_bag_used_slots() + 2 <= cap:
+			bag_baits.append("bread_salt")
+	else:
+		var basics: Array[String] = ["bread_white", "snack_shrimp", "feed_kibble"]
+		var bi: int = 0
+		while get_bag_used_slots() < cap:
+			bag_baits.append(basics[bi % basics.size()])
+			bi += 1
+	_sfx("play_ui_click")
+	state_changed.emit()
+
 func sleep_and_start_next_day() -> void:
 	# 빈 가방이면 자동 기본 보충 (소프트락 완전 방지!)
 	if bag_baits.is_empty():
-		if is_size1_banned():
-			bag_baits.append("bread_salt")
-		else:
-			bag_baits.append("bread_white")
+		auto_fill_empty_bag_slots()
+	last_bag_template = bag_baits.duplicate()
 
 	# 마감날 시위 후 집에서 자고 일어나면 이미 day_in_cycle=1로 세팅되어 있으므로, 일반 1~2일차만 +1!
 	if last_protest_result.is_empty():
@@ -995,6 +1108,7 @@ func save_game() -> void:
 		"transformed_landmarks": transformed_landmarks,
 		"event_bag_bonus": event_bag_bonus,
 		"bag_baits": bag_baits,
+		"last_bag_template": last_bag_template,
 		"thrown_mask": thrown_mask,
 		"pantry_baits": pantry_baits,
 		"equipped": equipped,
@@ -1005,6 +1119,9 @@ func save_game() -> void:
 		"unboxed_equips": unboxed_equips,
 		"pending_cat_gifts": pending_cat_gifts,
 		"pending_lunchbox_bonus": pending_lunchbox_bonus,
+		"stamps": stamps,
+		"meta_levels": meta_levels,
+		"run_earned_stamps": run_earned_stamps,
 		"total_runs": total_runs,
 		"best_army_ever": best_army_ever,
 	}
@@ -1028,6 +1145,8 @@ func _load_meta_and_check_save() -> void:
 		return
 	var d: Dictionary = parsed
 	discovered = d.get("discovered", {})
+	stamps = int(d.get("stamps", 0))
+	meta_levels = d.get("meta_levels", {})
 	total_runs = int(d.get("total_runs", 0))
 	best_army_ever = float(d.get("best_army_ever", 0.0))
 	has_saved_run = (int(d.get("phase", Phase.PARK_DAY)) != Phase.GAME_OVER)
@@ -1060,6 +1179,11 @@ func load_game() -> bool:
 	bag_baits.clear()
 	for b in d.get("bag_baits", []):
 		bag_baits.append(str(b))
+	last_bag_template.clear()
+	for lb in d.get("last_bag_template", []):
+		last_bag_template.append(str(lb))
+	if last_bag_template.is_empty():
+		last_bag_template = bag_baits.duplicate()
 	thrown_mask.clear()
 	for m in d.get("thrown_mask", []):
 		thrown_mask.append(bool(m))
@@ -1088,6 +1212,9 @@ func load_game() -> bool:
 		if cg is Dictionary:
 			pending_cat_gifts.append(cg)
 	pending_lunchbox_bonus = int(d.get("pending_lunchbox_bonus", 0))
+	stamps = int(d.get("stamps", 0))
+	meta_levels = d.get("meta_levels", {})
+	run_earned_stamps = int(d.get("run_earned_stamps", 0))
 	total_runs = int(d.get("total_runs", 1))
 	best_army_ever = float(d.get("best_army_ever", 0.0))
 	_ensure_valid_selected_idx()

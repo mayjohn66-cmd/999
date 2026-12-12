@@ -31,6 +31,7 @@ var _day_lbl: Label
 var _warn_lbl: Label
 var _money_lbl: Label
 var _codex_btn: Button
+var _meta_top_btn: Button
 var _equip_strip: VBoxContainer
 var _bag_hbox: HBoxContainer
 var _bag_info_lbl: Label
@@ -38,6 +39,15 @@ var _throw_cta_btn: Button
 var _toast_panel: PanelContainer
 var _toast_lbl: Label
 var _toast_timer: float = 0.0
+
+# === 🔥 클로버핏식 좌→우 연쇄 폭발 리본 & 숫자 롤링 카운터 ===
+var _cascade_box: HBoxContainer
+var _cascade_queue: Array[Dictionary] = []
+var _cascade_step_timer: float = 0.0
+var _cascade_clear_timer: float = 0.0
+var _cascade_combo_idx: int = 0
+var _displayed_army: float = 0.0
+var _army_flash_timer: float = 0.0
 
 # === 페이즈 모달 컨테이너 ===
 var _phase_backdrop: ColorRect
@@ -51,6 +61,7 @@ var _market_bait_box: VBoxContainer
 var _market_done_btn: Button
 
 var _home_panel: PanelContainer
+var _home_unbox_all_btn: Button
 var _home_parcel_box: VBoxContainer
 var _home_unbox_eq_box: VBoxContainer
 var _home_equipped_box: VBoxContainer
@@ -60,6 +71,7 @@ var _home_pantry_box: HBoxContainer
 var _home_basic_box: HBoxContainer
 var _home_sleep_btn: Button
 var _home_hint_lbl: Label
+var _home_meta_btn: Button
 
 var _protest_panel: PanelContainer
 var _protest_title_lbl: Label
@@ -78,6 +90,9 @@ var _end_body_lbl: Label
 
 var _codex_panel: PanelContainer
 var _codex_grid: GridContainer
+var _meta_panel: PanelContainer
+var _meta_stamps_lbl: Label
+var _meta_grid: GridContainer
 var _settings_panel: PanelContainer
 var _mute_btn: Button
 
@@ -105,7 +120,7 @@ func _ready() -> void:
 	_refresh_all()
 
 func is_modal_blocking() -> bool:
-	if _codex_panel.visible or _settings_panel.visible:
+	if _codex_panel.visible or _meta_panel.visible or _settings_panel.visible:
 		return true
 	return GameState.phase != GameState.Phase.PARK_DAY
 
@@ -114,6 +129,37 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
+
+	# 🔥 클로버핏식 순차 연쇄 폭발 리본 (0.20초 간격 띠링! 띠링! 띠리리링!!)
+	if not _cascade_queue.is_empty():
+		_cascade_step_timer -= delta
+		if _cascade_step_timer <= 0.0:
+			var ev: Dictionary = _cascade_queue.pop_front()
+			_spawn_cascade_pill(ev)
+			_cascade_step_timer = 0.20
+			_cascade_clear_timer = 2.6
+	elif _cascade_clear_timer > 0.0:
+		_cascade_clear_timer -= delta
+		if _cascade_clear_timer <= 0.0:
+			_clear_children(_cascade_box)
+
+	# 📈 누적 군단 카운터 부드럽게 롤링 상승!
+	var real_army: float = GameState.get_total_army()
+	if absf(real_army - _displayed_army) > 0.05:
+		if real_army < _displayed_army:
+			_displayed_army = real_army
+		else:
+			_displayed_army = lerpf(_displayed_army, real_army, clampf(delta * 9.0, 0.0, 1.0))
+			if absf(real_army - _displayed_army) < 0.8:
+				_displayed_army = real_army
+			_army_flash_timer = 0.25
+		if _park_hud.visible:
+			var target: float = float(GameState.get_deadline_def()["target"])
+			_army_lbl.text = "🕊️ 누적 군단: %s / %s 마리" % [IncData.fmt_num(_displayed_army), IncData.fmt_num(target)]
+			_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
+	if _army_flash_timer > 0.0:
+		_army_flash_timer = maxf(0.0, _army_flash_timer - delta)
+		_army_lbl.add_theme_color_override("font_color", Color("#80ed99") if _army_flash_timer > 0.05 else Color("#ffd166"))
 
 ## ============================================================================
 ## 🎬 타이틀 / 시네마틱 호환 API (main.gd에서 호출)
@@ -149,16 +195,33 @@ func _on_intro_throw_completed() -> void:
 	_refresh_all()
 
 func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
-	var parts: Array[String] = []
-	var has_dbl: bool = false
+	_clear_children(_cascade_box)
+	_cascade_queue.clear()
+	_cascade_combo_idx = 0
 	for ev in events:
-		parts.append(str(ev["headline"]))
-		if bool(ev.get("is_double", false)):
-			has_dbl = true
-	var joined: String = "  |  ".join(parts)
-	_show_toast(joined, 3.0 if has_dbl else 2.2, Color("#ff70e0") if has_dbl else Color("#ffd166"))
-	if has_dbl:
-		shake_requested.emit(0.28)
+		_cascade_queue.append(ev)
+	_cascade_step_timer = 0.02
+	_cascade_clear_timer = 3.0
+
+func _spawn_cascade_pill(ev: Dictionary) -> void:
+	_cascade_combo_idx += 1
+	var is_dbl: bool = bool(ev.get("is_double", false))
+	var headline: String = str(ev.get("headline", ""))
+	var pill := PanelContainer.new()
+	var bg: Color = Color("#5a189a") if is_dbl else Color(0.09, 0.12, 0.20, 0.92)
+	var bd: Color = Color("#ff70e0") if is_dbl else Color("#ffd166")
+	pill.add_theme_stylebox_override("panel", _make_box(bg, bd, 14, 9, 3 if is_dbl else 2))
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := _lbl(headline, 18 if is_dbl else 15, Color("#ffd166") if is_dbl else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	pill.add_child(lbl)
+	_cascade_box.add_child(pill)
+
+	if is_dbl:
+		Sfx.play_jackpot()
+		shake_requested.emit(0.30)
+	else:
+		Sfx.play_absorb(mini(8, _cascade_combo_idx))
+		shake_requested.emit(0.07)
 
 func _on_morning_cat_gift(summary_lines: Array, total_added: float) -> void:
 	var msg: String = "🌅 아침 고양이의 보은! (+%s마리)\n%s" % [IncData.fmt_num(total_added), " / ".join(summary_lines)]
@@ -266,7 +329,10 @@ func _build_park_hud() -> void:
 	top_h.add_child(right_h)
 	_money_lbl = _lbl("💰 ₩1,500", 22, Color("#80ed99"))
 	right_h.add_child(_money_lbl)
-	_codex_btn = _btn("📖 도감 0/18", Color("#2f3e63"), Color.WHITE, 15, Vector2(124, 38))
+	_meta_top_btn = _btn("🌳 도장 0", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(106, 38))
+	_meta_top_btn.pressed.connect(func(): _open_meta_tree())
+	right_h.add_child(_meta_top_btn)
+	_codex_btn = _btn("📖 도감 0/18", Color("#2f3e63"), Color.WHITE, 15, Vector2(118, 38))
 	_codex_btn.pressed.connect(func(): _open_codex())
 	right_h.add_child(_codex_btn)
 	var set_btn := _btn("⚙️", Color("#343a4f"), Color.WHITE, 16, Vector2(44, 38))
@@ -284,13 +350,26 @@ func _build_park_hud() -> void:
 	_equip_strip.add_theme_constant_override("separation", 4)
 	eq_panel.add_child(_equip_strip)
 
-	# 중앙 상단 효과 알림 토스트
+	# 🔥 클로버핏식 순차 연쇄 폭발 리본 (상단 중앙)
+	_cascade_box = HBoxContainer.new()
+	_cascade_box.anchor_left = 0.5
+	_cascade_box.anchor_right = 0.5
+	_cascade_box.offset_left = -480
+	_cascade_box.offset_right = 480
+	_cascade_box.offset_top = 96
+	_cascade_box.offset_bottom = 148
+	_cascade_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_cascade_box.add_theme_constant_override("separation", 8)
+	_cascade_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_park_hud.add_child(_cascade_box)
+
+	# 중앙 상단 효과 알림 토스트 (아침 고양이 보은 / 인트로 안내)
 	_toast_panel = PanelContainer.new()
 	_toast_panel.anchor_left = 0.5
 	_toast_panel.anchor_right = 0.5
 	_toast_panel.offset_left = -380
 	_toast_panel.offset_right = 380
-	_toast_panel.offset_top = 98
+	_toast_panel.offset_top = 154
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_theme_stylebox_override("panel", _make_box(Color(0.08, 0.09, 0.14, 0.90), Color("#ffd166"), 12, 10, 2))
@@ -436,7 +515,15 @@ func _build_phase_modals() -> void:
 	var hv := VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 10)
 	_home_panel.add_child(hv)
-	hv.add_child(_lbl("🏠 김구구의 마포구 자취방 — 📦 택배 언박싱 & 내일 출격 정비", 22, Color("#ffd166")))
+	var h_hdr := HBoxContainer.new()
+	h_hdr.add_theme_constant_override("separation", 10)
+	hv.add_child(h_hdr)
+	var h_title := _lbl("🏠 김구구의 마포구 자취방 — 📦 택배 언박싱 & 내일 출격 정비", 21, Color("#ffd166"))
+	h_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h_hdr.add_child(h_title)
+	_home_meta_btn = _btn("🌳 영구 업그레이드 (도장 0)", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(210, 36))
+	_home_meta_btn.pressed.connect(func(): _open_meta_tree())
+	h_hdr.add_child(_home_meta_btn)
 
 	var h_top := HBoxContainer.new()
 	h_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -454,7 +541,14 @@ func _build_phase_modals() -> void:
 	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pv.add_theme_constant_override("separation", 8)
 	p_scroll.add_child(pv)
-	pv.add_child(_lbl("📦 문 앞에 도착한 택배 & 쥐 보따리 (클릭해서 뜯기!)", 16, Color("#f4a261")))
+	var p_hdr := HBoxContainer.new()
+	pv.add_child(p_hdr)
+	var p_lbl := _lbl("📦 도착한 택배 & 쥐 보따리", 16, Color("#f4a261"))
+	p_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_hdr.add_child(p_lbl)
+	_home_unbox_all_btn = _btn("⚡ 모두 뜯기!", Color("#b07240"), Color.WHITE, 13, Vector2(110, 30))
+	_home_unbox_all_btn.pressed.connect(func(): GameState.unbox_all_parcels())
+	p_hdr.add_child(_home_unbox_all_btn)
 	_home_parcel_box = VBoxContainer.new()
 	_home_parcel_box.add_theme_constant_override("separation", 6)
 	pv.add_child(_home_parcel_box)
@@ -476,15 +570,25 @@ func _build_phase_modals() -> void:
 	_home_equipped_box.add_theme_constant_override("separation", 5)
 	ev.add_child(_home_equipped_box)
 
-	# 하단: 내일 먹이 가방 싸기!
+	# 하단: 내일 먹이 가방 싸기! (원클릭 어제 그대로 / 빈 칸 자동 채우기 지원!)
 	var bag_card := PanelContainer.new()
 	bag_card.add_theme_stylebox_override("panel", _make_box(Color("#181d2c"), Color("#f4b942"), 12, 10, 2))
 	hv.add_child(bag_card)
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 6)
 	bag_card.add_child(bv)
-	_home_bag_cap_lbl = _lbl("🍽️ 내일 먹이 가방 (0 / 5칸) — 클릭해서 넣고 빼기", 16, Color("#ffd166"))
-	bv.add_child(_home_bag_cap_lbl)
+	var bag_hdr := HBoxContainer.new()
+	bag_hdr.add_theme_constant_override("separation", 8)
+	bv.add_child(bag_hdr)
+	_home_bag_cap_lbl = _lbl("🍽️ 내일 먹이 가방 (0 / 5칸)", 16, Color("#ffd166"))
+	_home_bag_cap_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag_hdr.add_child(_home_bag_cap_lbl)
+	var b_yest := _btn("🔄 어제 가방 그대로", Color("#3a5a8c"), Color.WHITE, 13, Vector2(148, 30))
+	b_yest.pressed.connect(func(): GameState.refill_yesterday_bag())
+	bag_hdr.add_child(b_yest)
+	var b_auto := _btn("⚡ 빈 칸 자동 채우기", Color("#2a9d8f"), Color.WHITE, 13, Vector2(148, 30))
+	b_auto.pressed.connect(func(): GameState.auto_fill_empty_bag_slots())
+	bag_hdr.add_child(b_auto)
 	_home_bag_slots_box = HBoxContainer.new()
 	_home_bag_slots_box.add_theme_constant_override("separation", 6)
 	bv.add_child(_home_bag_slots_box)
@@ -584,9 +688,17 @@ func _build_phase_modals() -> void:
 	_end_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_end_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	endv.add_child(_end_body_lbl)
-	var retry_btn := _btn("🔄 다시 1일차부터 도전하기!", Color("#e76f51"), Color.WHITE, 19, Vector2(0, 50))
+	var end_btns := HBoxContainer.new()
+	end_btns.add_theme_constant_override("separation", 12)
+	endv.add_child(end_btns)
+	var meta_end_btn := _btn("🌳 민원 도장 영구 업그레이드!", Color("#6a2c70"), Color("#ffd166"), 18, Vector2(0, 50))
+	meta_end_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_end_btn.pressed.connect(func(): _open_meta_tree())
+	end_btns.add_child(meta_end_btn)
+	var retry_btn := _btn("🔄 더 강해져서 다시 도전!", Color("#e76f51"), Color.WHITE, 18, Vector2(0, 50))
+	retry_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	retry_btn.pressed.connect(func(): GameState.restart_full_run())
-	endv.add_child(retry_btn)
+	end_btns.add_child(retry_btn)
 
 ## ============================================================================
 ## 3. 📖 18종 도심 생물 도감 & ⚙️ 설정 모달
@@ -624,6 +736,40 @@ func _build_codex_and_settings() -> void:
 	_codex_grid.add_theme_constant_override("h_separation", 8)
 	_codex_grid.add_theme_constant_override("v_separation", 8)
 	c_scroll.add_child(_codex_grid)
+
+	# 🌳 영구 인크리멘탈 업그레이드 (민원 도장) 모달
+	_meta_panel = PanelContainer.new()
+	_meta_panel.anchor_left = 0.5
+	_meta_panel.anchor_right = 0.5
+	_meta_panel.anchor_top = 0.5
+	_meta_panel.anchor_bottom = 0.5
+	_meta_panel.offset_left = -430
+	_meta_panel.offset_right = 430
+	_meta_panel.offset_top = -255
+	_meta_panel.offset_bottom = 255
+	_meta_panel.visible = false
+	_meta_panel.add_theme_stylebox_override("panel", _make_box(Color("#141224"), Color("#c77dff"), 18, 16, 3))
+	_root.add_child(_meta_panel)
+	var mtv := VBoxContainer.new()
+	mtv.add_theme_constant_override("separation", 10)
+	_meta_panel.add_child(mtv)
+	var mth := HBoxContainer.new()
+	mtv.add_child(mth)
+	var mtt := _lbl("🌳 영구 인크리멘탈 업그레이드 (다음 판에도 영구 유지!)", 20, Color("#ffd166"))
+	mtt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mth.add_child(mtt)
+	_meta_stamps_lbl = _lbl("🏛️ 민원 도장: 0개", 19, Color("#80ed99"))
+	mth.add_child(_meta_stamps_lbl)
+	var mtx := _btn("✕ 닫기", Color("#495057"), Color.WHITE, 15, Vector2(84, 34))
+	mtx.pressed.connect(func(): _meta_panel.visible = false)
+	mth.add_child(mtx)
+	_meta_grid = GridContainer.new()
+	_meta_grid.columns = 2
+	_meta_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_meta_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_meta_grid.add_theme_constant_override("h_separation", 10)
+	_meta_grid.add_theme_constant_override("v_separation", 10)
+	mtv.add_child(_meta_grid)
 
 	# 설정 모달
 	_settings_panel = PanelContainer.new()
@@ -676,6 +822,42 @@ func _open_codex() -> void:
 			v.add_child(_lbl("%s 계열 먹이를 던져 발견해 보세요!" % fam_icon, 13, Color("#565e73")))
 		_codex_grid.add_child(card)
 	_codex_panel.visible = true
+
+func _open_meta_tree() -> void:
+	_refresh_meta_tree()
+	_meta_panel.visible = true
+
+func _refresh_meta_tree() -> void:
+	_meta_stamps_lbl.text = "🏛️ 민원 도장: %d개" % GameState.stamps
+	_clear_children(_meta_grid)
+	for m in IncData.META_UPGRADES:
+		var mid: String = str(m["id"])
+		var lv: int = GameState.get_meta_lv(mid)
+		var max_lv: int = int(m["max_lv"])
+		var cost: int = GameState.get_meta_cost(mid)
+		var maxed: bool = lv >= max_lv
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bd: Color = Color("#80ed99") if maxed else Color("#c77dff")
+		card.add_theme_stylebox_override("panel", _make_box(Color("#1e1a33"), bd, 12, 10, 2))
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 6)
+		card.add_child(v)
+		v.add_child(_lbl("%s %s  (Lv.%d / %d)" % [str(m["icon"]), str(m["name"]), lv, max_lv], 16, Color("#ffd166")))
+		var dl := _lbl(str(m["desc"]), 13, Color("#e4e9f5"))
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		v.add_child(dl)
+		var mid_cap: String = mid
+		var ub := _btn("✅ MAX 달성!" if maxed else "⬆️ 업그레이드 (🏛️ 도장 %d개)" % cost, Color("#2a9d8f") if not maxed else Color("#2d313d"), Color.WHITE, 14, Vector2(0, 36))
+		ub.disabled = maxed or GameState.stamps < cost
+		ub.pressed.connect(func():
+			GameState.buy_meta_upgrade(mid_cap)
+			_refresh_meta_tree()
+		)
+		v.add_child(ub)
+		_meta_grid.add_child(card)
 
 ## ============================================================================
 ## 4. 🎬 타이틀 화면 (좌상단 로고 + 우하단 4메뉴) & 47연속 탈락 문자
@@ -816,21 +998,27 @@ func _refresh_all() -> void:
 		_refresh_event()
 	elif _end_panel.visible:
 		_refresh_end_screen()
+	if _meta_panel.visible:
+		_refresh_meta_tree()
 
 func _refresh_park_hud() -> void:
 	var dd: Dictionary = GameState.get_deadline_def()
 	var target: float = float(dd["target"])
 	var army: float = GameState.get_total_army()
-	_army_lbl.text = "🕊️ 누적 군단: %s / %s 마리" % [IncData.fmt_num(army), IncData.fmt_num(target)]
+	if absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
+		_displayed_army = army
+	_army_lbl.text = "🕊️ 누적 군단: %s / %s 마리" % [IncData.fmt_num(_displayed_army), IncData.fmt_num(target)]
 	_army_bar.max_value = 100.0
-	_army_bar.value = clampf((army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
+	_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
 
 	var d_tag: String = " 🔥 마감날(시위 D-Day!)" if GameState.day_in_cycle >= 3 else ""
+	var max_w: int = GameState.get_max_police_warnings()
 	_day_lbl.text = "🏛️ %s · Day %d/3%s" % [str(dd["title"]), GameState.day_in_cycle, d_tag]
 	_day_lbl.add_theme_color_override("font_color", Color("#ff8585") if GameState.day_in_cycle >= 3 else Color.WHITE)
-	_warn_lbl.text = "🚨 경찰 신고 경고: %d / 3  (3회 시 연행 패배)" % GameState.police_warnings
-	_warn_lbl.add_theme_color_override("font_color", Color("#ff595e") if GameState.police_warnings >= 2 else Color("#90e0ef"))
+	_warn_lbl.text = "🚨 경찰 신고 경고: %d / %d  (%d회 시 연행 패배)" % [GameState.police_warnings, max_w, max_w]
+	_warn_lbl.add_theme_color_override("font_color", Color("#ff595e") if GameState.police_warnings >= max_w - 1 else Color("#90e0ef"))
 	_money_lbl.text = "💰 %s" % IncData.fmt_won(GameState.money)
+	_meta_top_btn.text = "🌳 도장 %d" % GameState.stamps
 	_codex_btn.text = "📖 도감 %d/18" % GameState.discovered.size()
 
 	# 좌측 착용 장비 요약
@@ -961,6 +1149,8 @@ func _refresh_market() -> void:
 		_market_bait_box.add_child(row)
 
 func _refresh_home_prep() -> void:
+	_home_meta_btn.text = "🌳 영구 업그레이드 (도장 %d)" % GameState.stamps
+	_home_unbox_all_btn.visible = GameState.pending_parcels.size() > 0 and GameState.active_rat_choice.is_empty()
 	# 1) 도착한 택배 상자 & 쥐 보따리 언박싱
 	_clear_children(_home_parcel_box)
 	if not GameState.active_rat_choice.is_empty():
@@ -1084,25 +1274,27 @@ func _refresh_protest() -> void:
 	var target: float = float(r.get("target", 30.0))
 	var army: float = float(r.get("army", 0.0))
 	var warns: int = int(r.get("warnings", 0))
+	var max_w: int = int(r.get("max_warnings", GameState.get_max_police_warnings()))
+	var s_gain: int = int(r.get("stamp_gain", 0))
 	if success:
 		_protest_title_lbl.text = "🎉 %s 돌파 성공!!" % str(r.get("title", "시위"))
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#80ed99"))
-		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s 마리  (목표 %s 마리 돌파!)\n💰 시위 성금 획득: +%s\n\n집으로 돌아가 장비와 먹이를 정비하고 다음 차수를 준비하자!" % [
-			str(r.get("quote", "")), IncData.fmt_num(army), IncData.fmt_num(target), IncData.fmt_won(int(r.get("reward", 0)))
+		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s 마리  (목표 %s 마리 돌파!)\n💰 시위 성금: +%s  |  🏛️ 민원 도장: +%d개!\n\n집으로 돌아가 장비와 먹이를 정비하고 다음 차수를 준비하자!" % [
+			str(r.get("quote", "")), IncData.fmt_num(army), IncData.fmt_num(target), IncData.fmt_won(int(r.get("reward", 0))), s_gain
 		]
 		_protest_btn.text = "🏠 의기양양하게 집으로 복귀!"
 	else:
-		_protest_title_lbl.text = "🚨 시위 실패 — 경찰 신고 경고 (%d / 3)!" % warns
+		_protest_title_lbl.text = "🚨 시위 실패 — 경찰 신고 경고 (%d / %d)!" % [warns, max_w]
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#ff595e"))
-		var cop_line: String = "👮 \"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns == 1 else (
-			"👮 \"또 당신이야?! 경고 2회입니다! 다음엔 진짜 수갑 찹니다!!\"" if warns == 2 else
-			"🚓 \"경고 3회 누적!! 마포경찰서로 동행하시죠!\""
+		var cop_line: String = "👮 \"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
+			"👮 \"또 당신이야?! 다음엔 진짜 수갑 찹니다!! 마지막 경고입니다!\"" if warns == max_w - 1 else
+			"🚓 \"경고 %d회 누적!! 마포경찰서로 동행하시죠!\"" % max_w
 		)
 		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s 마리  /  목표 %s 마리 (부족!)\n%s" % [
 			cop_line, IncData.fmt_num(army), IncData.fmt_num(target),
-			"집으로 돌아가 재정비한 뒤 현재 차수 1일차부터 다시 도전하자!" if warns < 3 else "경찰 신고 3회 누적으로 이번 도전이 종료됩니다…"
+			"집으로 돌아가 재정비한 뒤 현재 차수 1일차부터 다시 도전하자!" if warns < max_w else "경찰 신고 누적으로 이번 도전이 종료됩니다…"
 		]
-		_protest_btn.text = "😮‍💨 집으로 복귀해 재도전 준비" if warns < 3 else "🚓 경찰서로 연행되기…"
+		_protest_btn.text = "😮‍💨 집으로 복귀해 재도전 준비" if warns < max_w else "🚓 경찰서로 연행되기…"
 
 func _refresh_event() -> void:
 	var ev: Dictionary = GameState.current_event
@@ -1117,13 +1309,13 @@ func _refresh_end_screen() -> void:
 	if GameState.phase == GameState.Phase.VICTORY:
 		_end_title_lbl.text = "🏆 1억 마리 달성!! 《구구구청(區)》 취임!!"
 		_end_title_lbl.add_theme_color_override("font_color", Color("#ffd166"))
-		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 도심 생물 군단과 함께\n47연속 서류 탈락 쉬었음 청년 김구구가 마포구청을 정복했습니다!!\n\n📅 총 소요일: %d일  |  📖 도감 달성: %d / 18종" % [
-			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size()
+		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 도심 생물 군단과 함께\n47연속 서류 탈락 쉬었음 청년 김구구가 마포구청을 정복했습니다!!\n\n📅 총 소요일: %d일  |  📖 도감: %d/18종\n🏛️ 보유 민원 도장: %d개 (이번 판 +%d개!)" % [
+			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 	else:
-		_end_title_lbl.text = "🚓 경찰 신고 3회 누적 — 구구단 해산!"
+		_end_title_lbl.text = "🚓 경찰 신고 누적 — 구구단 해산!"
 		_end_title_lbl.add_theme_color_override("font_color", Color("#ff595e"))
-		_end_body_lbl.text = "아쉽게도 %s에서 경찰 경고 3회가 누적되어 연행되었습니다…\n\n🕊️ 최종 군단: %s 마리  |  📅 생존 일수: %d일\n📖 발견한 도심 생물 도감: %d / 18종 (영구 유지!)" % [
+		_end_body_lbl.text = "아쉽게도 %s에서 경찰 경고가 누적되어 연행되었습니다…\n\n🕊️ 최종 군단: %s 마리  |  📅 생존: %d일  |  📖 도감: %d/18종\n🏛️ 보유 민원 도장: %d개 (이번 판 +%d개! 영구 업그레이드로 더 강하게 시작하세요!)" % [
 			str(GameState.get_deadline_def()["title"]),
-			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size()
+			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
