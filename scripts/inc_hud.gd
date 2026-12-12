@@ -312,7 +312,7 @@ func _on_phase_changed(_p: int) -> void:
 ## ============================================================================
 ## 🏗️ UI 빌더 헬퍼
 ## ============================================================================
-func _make_box(bg: Color, border: Color, radius: int = 12, pad: int = 10, border_w: int = 2) -> StyleBoxFlat:
+func _make_box(bg: Color, border: Color, radius: int = 12, pad: int = 10, border_w: int = 2, with_shadow: bool = true) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
@@ -322,7 +322,98 @@ func _make_box(bg: Color, border: Color, radius: int = 12, pad: int = 10, border
 	sb.content_margin_right = pad
 	sb.content_margin_top = pad
 	sb.content_margin_bottom = pad
+	if with_shadow:
+		sb.shadow_size = 6
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
+		sb.shadow_offset = Vector2(0, 3)
 	return sb
+
+## 🎨 가방 칸(1~3칸)을 먹이 이미지 그대로 차지하는 시각 타일 버튼 빌더!
+func _make_food_grid_tile(bait_id: String, show_remove_x: bool, is_used: bool, is_selected: bool, min_h: int = 78) -> Button:
+	var bdef: Dictionary = IncData.get_bait(bait_id)
+	var sz: int = int(bdef["size"])
+	var bg_col: Color = Color(0.12, 0.14, 0.20, 0.50) if is_used else FoodArt.get_bg_color(bait_id)
+	var bd_col: Color = Color("#3b4459") if is_used else (Color("#ffd166") if is_selected else bdef["color"])
+
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(0, min_h)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.size_flags_stretch_ratio = float(sz)
+	btn.disabled = is_used
+	btn.add_theme_stylebox_override("normal", _make_box(bg_col, bd_col, 10, 4, 3 if is_selected else 2, false))
+	btn.add_theme_stylebox_override("hover", _make_box(bg_col.lightened(0.14), Color("#ffffff"), 10, 4, 2, false))
+	btn.add_theme_stylebox_override("pressed", _make_box(bg_col.darkened(0.10), Color("#ffd166"), 10, 4, 3, false))
+	btn.add_theme_stylebox_override("disabled", _make_box(Color(0.11, 0.13, 0.18, 0.45), Color("#2d3446"), 10, 4, 1, false))
+
+	var vb := VBoxContainer.new()
+	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 1)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(vb)
+
+	var tr := TextureRect.new()
+	tr.texture = FoodArt.get_texture(bait_id)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(44 * sz, min_h - 30)
+	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tr.modulate = Color(0.55, 0.58, 0.65, 0.45) if is_used else Color.WHITE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(tr)
+
+	var tag: String = " ✓" if is_used else (" ✕" if show_remove_x else "")
+	var nl := _lbl("%s (%d칸)%s" % [str(bdef["name"]), sz, tag], 12, Color("#8b95a8") if is_used else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(nl)
+	return btn
+
+## 🔲 남은 빈 가방 칸(1칸 점선 감성 프레임) 빌더
+func _make_empty_slot_box(min_h: int = 78) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.custom_minimum_size = Vector2(0, min_h)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p.size_flags_stretch_ratio = 1.0
+	p.add_theme_stylebox_override("panel", _make_box(Color(0.10, 0.13, 0.21, 0.55), Color("#3b4761"), 10, 4, 2, false))
+	p.add_child(_lbl("빈 칸", 12, Color("#64748b"), HORIZONTAL_ALIGNMENT_CENTER))
+	return p
+
+## 🍽️ 팔레트/마켓용 썸네일 포함 먹이 선택 버튼 빌더
+func _make_food_pick_btn(bait_id: String, disabled_flag: bool) -> Button:
+	var bdef: Dictionary = IncData.get_bait(bait_id)
+	var sz: int = int(bdef["size"])
+	var bg_col: Color = FoodArt.get_bg_color(bait_id)
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(142, 46)
+	btn.disabled = disabled_flag
+	btn.add_theme_stylebox_override("normal", _make_box(Color("#1a2234"), bdef["color"], 10, 6, 2, false))
+	btn.add_theme_stylebox_override("hover", _make_box(Color("#25304a"), Color("#ffd166"), 10, 6, 2, false))
+	btn.add_theme_stylebox_override("pressed", _make_box(Color("#141a29"), Color("#80ed99"), 10, 6, 2, false))
+	btn.add_theme_stylebox_override("disabled", _make_box(Color("#1c202b"), Color("#343a4d"), 10, 6, 1, false))
+
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 6)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(hb)
+
+	var icon_box := PanelContainer.new()
+	icon_box.custom_minimum_size = Vector2(46, 32)
+	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_box.add_theme_stylebox_override("panel", _make_box(bg_col, bdef["color"], 6, 2, 1, false))
+	var tr := TextureRect.new()
+	tr.texture = FoodArt.get_texture(bait_id)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_box.add_child(tr)
+	hb.add_child(icon_box)
+
+	var nl := _lbl("%s\n[%d칸]" % [str(bdef["name"]), sz], 12, Color("#6b7488") if disabled_flag else Color.WHITE)
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(nl)
+	return btn
 
 func _lbl(text: String, size: int = 17, col: Color = Color.WHITE, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
@@ -438,20 +529,21 @@ func _build_park_hud() -> void:
 	_cascade_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_park_hud.add_child(_cascade_box)
 
-	# 하단 초슬림 먹이 블록 바 (설명줄/중복버튼 삭제 — 클릭 = 즉시 투척!)
+	# 하단 초슬림 먹이 이미지 가방 트레이 (1~3칸 이미지 그대로 점유 · 클릭 = 즉시 투척!)
+	var bag_tray := PanelContainer.new()
+	bag_tray.anchor_left = 0.5
+	bag_tray.anchor_right = 0.5
+	bag_tray.anchor_top = 1.0
+	bag_tray.anchor_bottom = 1.0
+	bag_tray.offset_left = -350
+	bag_tray.offset_right = 350
+	bag_tray.offset_top = -102
+	bag_tray.offset_bottom = -14
+	bag_tray.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.09, 0.15, 0.84), Color("#f4b942"), 16, 8, 2))
+	_park_hud.add_child(bag_tray)
 	_bag_hbox = HBoxContainer.new()
-	_bag_hbox.anchor_left = 0.5
-	_bag_hbox.anchor_right = 0.5
-	_bag_hbox.anchor_top = 1.0
-	_bag_hbox.anchor_bottom = 1.0
-	_bag_hbox.offset_left = -460
-	_bag_hbox.offset_right = 460
-	_bag_hbox.offset_top = -78
-	_bag_hbox.offset_bottom = -16
-	_bag_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	_bag_hbox.add_theme_constant_override("separation", 8)
-	_bag_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_park_hud.add_child(_bag_hbox)
+	_bag_hbox.add_theme_constant_override("separation", 6)
+	bag_tray.add_child(_bag_hbox)
 
 	# 공용 알림 토스트 (아침 고양이 보은 / 안내)
 	_toast_panel = PanelContainer.new()
@@ -559,8 +651,8 @@ func _build_room_hud_and_popups() -> void:
 	_rp_equip_box.add_theme_constant_override("separation", 8)
 	p_in.add_child(_rp_equip_box)
 
-	# --- ② 🍽️ 책상 내일 먹이 가방 싸기 단일 팝업 ---
-	_room_bag_popup = _make_room_popup_shell(660, 360, Color("#f4b942"))
+	# --- ② 🍽️ 책상 내일 먹이 가방 싸기 단일 팝업 (이미지 칸 점유 그리드!) ---
+	_room_bag_popup = _make_room_popup_shell(740, 420, Color("#f4b942"))
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 10)
 	_room_bag_popup.add_child(bv)
@@ -579,14 +671,25 @@ func _build_room_hud_and_popups() -> void:
 	var bx := _btn("✕ 닫기", Color("#495057"), Color.WHITE, 14, Vector2(74, 32))
 	bx.pressed.connect(func(): close_room_popups())
 	bh.add_child(bx)
+
+	# 물리적 가방 칸 프레임 (클릭한 먹이 이미지가 1~3칸을 그대로 점유!)
+	var grid_frame := PanelContainer.new()
+	grid_frame.add_theme_stylebox_override("panel", _make_box(Color("#121724"), Color("#f4b942"), 12, 8, 2, false))
+	bv.add_child(grid_frame)
 	_rb_slots_box = HBoxContainer.new()
 	_rb_slots_box.add_theme_constant_override("separation", 6)
-	bv.add_child(_rb_slots_box)
-	bv.add_child(_lbl("📦 보유 특화 먹이 (클릭해 가방에 넣기):", 14, Color("#a8dadc")))
+	grid_frame.add_child(_rb_slots_box)
+
+	bv.add_child(_lbl("📦 보유 특화 먹이 (클릭하면 위 가방 칸에 이미지가 쏙 들어갑니다!)", 13, Color("#a8dadc")))
+	var pan_sc := ScrollContainer.new()
+	pan_sc.custom_minimum_size = Vector2(0, 56)
+	pan_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bv.add_child(pan_sc)
 	_rb_pantry_box = HBoxContainer.new()
-	_rb_pantry_box.add_theme_constant_override("separation", 6)
-	bv.add_child(_rb_pantry_box)
-	bv.add_child(_lbl("🍞 공짜 1칸 기본 먹이:", 14, Color("#ced4da")))
+	_rb_pantry_box.add_theme_constant_override("separation", 8)
+	pan_sc.add_child(_rb_pantry_box)
+
+	bv.add_child(_lbl("🍞 공짜 기본 1칸 먹이 (언제든 빈 칸 채우기):", 13, Color("#ced4da")))
 	_rb_basic_box = HBoxContainer.new()
 	_rb_basic_box.add_theme_constant_override("separation", 8)
 	bv.add_child(_rb_basic_box)
@@ -692,6 +795,14 @@ func _build_phone_market_and_modals() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 8)
 	_market_panel.add_child(mv)
+
+	# 스마트폰 상단 상태바 (실제 폰 감성!)
+	var st_h := HBoxContainer.new()
+	mv.add_child(st_h)
+	var st_l := _lbl("19:42", 12, Color("#94a3b8"))
+	st_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_h.add_child(st_l)
+	st_h.add_child(_lbl("📶 5G   🔋 14%", 12, Color("#ff8585"), HORIZONTAL_ALIGNMENT_RIGHT))
 
 	var m_top := HBoxContainer.new()
 	m_top.add_theme_constant_override("separation", 6)
@@ -993,24 +1104,24 @@ func _refresh_park_hud() -> void:
 	_day_warn_lbl.add_theme_color_override("font_color", Color("#ff8585") if GameState.day_in_cycle >= 3 else Color("#dce5f2"))
 	_money_lbl.text = "💰 %s" % IncData.fmt_won(GameState.money)
 
-	# 하단 초슬림 먹이 블록 (클릭 = 즉시 투척!)
+	# 하단 초슬림 먹이 이미지 가방 트레이 (1~3칸 이미지 그대로 점유 · 클릭 = 즉시 투척!)
 	_clear_children(_bag_hbox)
 	for i in range(GameState.bag_baits.size()):
 		var bid: String = GameState.bag_baits[i]
-		var bdef: Dictionary = IncData.get_bait(bid)
-		var sz: int = int(bdef["size"])
 		var used: bool = (i < GameState.thrown_mask.size() and GameState.thrown_mask[i])
 		var sel: bool = (not used and i == GameState.selected_bag_idx)
-		var bg: Color = Color(0.14, 0.16, 0.22, 0.55) if used else (Color("#e76f51") if sel else Color(0.12, 0.16, 0.26, 0.88))
-		var b_text: String = "%s %s [%d칸]" % [str(bdef["icon"]), str(bdef["name"]), sz]
-		var card_btn := _btn(b_text, bg, Color.WHITE, 14, Vector2(90 + sz * 32, 52))
-		card_btn.disabled = used or GameState.throw_in_flight
+		var card_btn: Button = _make_food_grid_tile(bid, false, used, sel, 72)
+		if GameState.throw_in_flight:
+			card_btn.disabled = true
 		var idx_cap: int = i
 		card_btn.pressed.connect(func():
 			GameState.select_bag_bait(idx_cap)
 			throw_requested.emit()
 		)
 		_bag_hbox.add_child(card_btn)
+	var empty_left: int = maxi(0, GameState.get_bag_capacity() - GameState.get_bag_used_slots())
+	for _e in range(empty_left):
+		_bag_hbox.add_child(_make_empty_slot_box(72))
 
 func _refresh_equip_popover() -> void:
 	_clear_children(_equip_pop_box)
@@ -1084,6 +1195,15 @@ func _refresh_room_parcel_popup() -> void:
 		var dl := _lbl(str(edef["desc"]), 14, Color.WHITE)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(dl)
+		# 현재 같은 부위에 착용 중인 장비 바로 비교 표시!
+		var slot_s: String = str(edef["slot"])
+		var cur_key: String = "acc1" if slot_s == "acc" else slot_s
+		var cur_eid: String = str(GameState.equipped.get(cur_key, ""))
+		var cur_txt: String = "현재 착용: (비어있음)"
+		if cur_eid != "":
+			var cur_def: Dictionary = IncData.get_equip(cur_eid)
+			cur_txt = "현재 교체 대상: %s %s" % [str(cur_def["icon"]), str(cur_def["name"])]
+		v.add_child(_lbl(cur_txt, 12, Color("#94a3b8")))
 		var bh := HBoxContainer.new()
 		bh.add_theme_constant_override("separation", 8)
 		v.add_child(bh)
@@ -1101,45 +1221,42 @@ func _refresh_room_parcel_popup() -> void:
 func _refresh_room_bag_popup() -> void:
 	var used_s: int = GameState.get_bag_used_slots()
 	var cap_s: int = GameState.get_bag_capacity()
-	_rb_cap_lbl.text = "🍽️ 내일 먹이 가방 (%d / %d칸)%s" % [used_s, cap_s, " [1칸 불가!]" if GameState.is_size1_banned() else ""]
+	_rb_cap_lbl.text = "🍽️ 내일 먹이 가방 (%d / %d칸)%s" % [used_s, cap_s, "  ⚠️ 1칸 먹이 불가!" if GameState.is_size1_banned() else ""]
 
+	# 물리적 가방 칸 그리드: 먹이 이미지가 1~3칸을 그대로 차지 + 남은 빈 칸은 점선 슬롯!
 	_clear_children(_rb_slots_box)
-	if GameState.bag_baits.is_empty():
-		_rb_slots_box.add_child(_lbl("(가방이 비어있음 — 아래 먹이를 누르거나 [⚡ 자동 채우기] 클릭!)", 14, Color("#ff8585")))
-	else:
-		for i in range(GameState.bag_baits.size()):
-			var bdef: Dictionary = IncData.get_bait(GameState.bag_baits[i])
-			var sz: int = int(bdef["size"])
-			var i_cap: int = i
-			var bb := _btn("%s %s [%d] ✕" % [str(bdef["icon"]), str(bdef["name"]), sz], Color("#3b5284"), Color.WHITE, 13, Vector2(88 + sz * 22, 38))
-			bb.pressed.connect(func(): GameState.unpack_bag_bait(i_cap))
-			_rb_slots_box.add_child(bb)
+	for i in range(GameState.bag_baits.size()):
+		var bid: String = GameState.bag_baits[i]
+		var i_cap: int = i
+		var tile: Button = _make_food_grid_tile(bid, true, false, false, 84)
+		tile.pressed.connect(func(): GameState.unpack_bag_bait(i_cap))
+		_rb_slots_box.add_child(tile)
+	var remain_s: int = maxi(0, cap_s - used_s)
+	for _r in range(remain_s):
+		_rb_slots_box.add_child(_make_empty_slot_box(84))
 
 	_clear_children(_rb_pantry_box)
 	if GameState.pantry_baits.is_empty():
-		_rb_pantry_box.add_child(_lbl("(보유 중인 특화 먹이 없음)", 13, Color("#768096")))
+		_rb_pantry_box.add_child(_lbl("(보유 중인 특화 먹이 없음 — 구구마켓 택배나 쥐가 물어온 먹이가 여기 모입니다)", 13, Color("#768096")))
 	else:
-		for i in range(mini(7, GameState.pantry_baits.size())):
-			var bdef: Dictionary = IncData.get_bait(GameState.pantry_baits[i])
-			var sz: int = int(bdef["size"])
+		for i in range(mini(10, GameState.pantry_baits.size())):
+			var bid: String = GameState.pantry_baits[i]
+			var sz: int = int(IncData.get_bait(bid)["size"])
 			var i_cap: int = i
-			var pb := _btn("+ %s %s [%d]" % [str(bdef["icon"]), str(bdef["name"]), sz], Color("#d97706"), Color.WHITE, 13, Vector2(0, 34))
-			pb.disabled = (used_s + sz > cap_s) or (sz == 1 and GameState.is_size1_banned())
+			var dis: bool = (used_s + sz > cap_s) or (sz == 1 and GameState.is_size1_banned())
+			var pb: Button = _make_food_pick_btn(bid, dis)
 			pb.pressed.connect(func(): GameState.pack_pantry_bait(i_cap))
 			_rb_pantry_box.add_child(pb)
 
 	_clear_children(_rb_basic_box)
 	if GameState.is_size1_banned():
-		var em := _btn("+ 🥐 비상 소금빵 [2칸]", Color("#b45309"), Color.WHITE, 13, Vector2(0, 34))
-		em.disabled = (used_s + 2 > cap_s)
+		var em: Button = _make_food_pick_btn("bread_salt", used_s + 2 > cap_s)
 		em.pressed.connect(func(): GameState.pack_free_basic_bait("bread_salt"))
 		_rb_basic_box.add_child(em)
 	else:
 		for bid in ["bread_white", "snack_shrimp", "feed_kibble"]:
-			var bdef: Dictionary = IncData.get_bait(bid)
 			var b_cap: String = bid
-			var fb := _btn("+ %s %s [1칸]" % [str(bdef["icon"]), str(bdef["name"])], Color("#2d6a4f"), Color.WHITE, 13, Vector2(0, 34))
-			fb.disabled = (used_s + 1 > cap_s)
+			var fb: Button = _make_food_pick_btn(bid, used_s + 1 > cap_s)
 			fb.pressed.connect(func(): GameState.pack_free_basic_bait(b_cap))
 			_rb_basic_box.add_child(fb)
 
@@ -1267,8 +1384,17 @@ func _refresh_market() -> void:
 			var bdef: Dictionary = IncData.get_bait(bid)
 			var price: int = int(bdef["price"])
 			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			var info := _lbl("%s %s [%d칸]" % [str(bdef["icon"]), str(bdef["name"]), int(bdef["size"])], 13, Color("#fff3d6"))
+			row.add_theme_constant_override("separation", 8)
+			var thumb := PanelContainer.new()
+			thumb.custom_minimum_size = Vector2(54, 34)
+			thumb.add_theme_stylebox_override("panel", _make_box(FoodArt.get_bg_color(bid), bdef["color"], 6, 2, 1, false))
+			var tr := TextureRect.new()
+			tr.texture = FoodArt.get_texture(bid)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			thumb.add_child(tr)
+			row.add_child(thumb)
+			var info := _lbl("%s [%d칸]" % [str(bdef["name"]), int(bdef["size"])], 13, Color("#fff3d6"))
 			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(info)
 			var i_cap: int = i
