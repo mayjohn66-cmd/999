@@ -439,8 +439,9 @@ static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fs
 	return lbl
 
 ## ============================================================================
-## 🏠 김구구의 마포구 반지하/원룸 자취방 3D 디오라마 (Z = +80.0 영역)
-## - 밤에 집으로 복귀했을 때 책상 위에 실제 3D 택배 상자(📦)들이 쌓여 있는 연출!
+## 🏠 김구구의 마포구 원룸 복도(302호) + 1인칭 탐험용 자취방 3D 디오라마 (Z = +80.0 영역)
+## - 복도(Z_local +4.0..+9.2)에서 시작 → 302호 문 앞 택배 확인 & 집어들고 문 열어 방 입장!
+## - 방 안(Z_local -3.6..+3.6): 책상 택배 · 먹이 가방 · 벽 시위 작전판 · 옷걸이 · 침대!
 ## ============================================================================
 static func build_home_room(parent: Node3D) -> Dictionary:
 	var room := Node3D.new()
@@ -449,58 +450,174 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	parent.add_child(room)
 
 	var floor_mat := ToonFactory.make_toon_mat(Color("#c49a6c"), 0.0)
+	var hall_floor := ToonFactory.make_toon_mat(Color("#7c8494"), 0.0)
 	var wall_mat := ToonFactory.make_toon_mat(Color("#efe9dc"), 0.0)
+	var hall_wall := ToonFactory.make_toon_mat(Color("#d3d8e2"), 0.0)
+	var ceil_mat := ToonFactory.make_toon_mat(Color("#e5e2d9"), 0.0)
+	var door_mat := ToonFactory.make_toon_mat(Color("#2f455c"), 0.025)
 	var desk_mat := ToonFactory.make_toon_mat(Color("#8d5b34"), 0.03)
 	var bed_mat := ToonFactory.make_toon_mat(Color("#4a6fa5"), 0.03)
 	var pillow_mat := ToonFactory.make_toon_mat(Color("#ffffff"), 0.025)
+	var cork_mat := ToonFactory.make_toon_mat(Color("#c68b59"), 0.025)
+	var bag_mat := ToonFactory.make_toon_mat(Color("#f4a261"), 0.025)
+	var rack_mat := ToonFactory.make_toon_mat(Color("#5e503f"), 0.025)
 	var win_frame := ToonFactory.make_toon_mat(Color("#3a3d4a"), 0.02)
 	var night_glass := ToonFactory.make_toon_mat(Color("#1d2b4f"), 0.0)
+	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.025)
+	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.01)
 
-	# 바닥 · 정면 벽 · 좌우 벽 · 천장
-	_box(room, Vector3(11.0, 0.25, 10.0), floor_mat, Vector3(0, -0.12, 0))
-	_box(room, Vector3(11.0, 6.2, 0.3), wall_mat, Vector3(0, 3.0, -4.6))
-	_box(room, Vector3(0.3, 6.2, 10.0), wall_mat, Vector3(-5.3, 3.0, 0))
-	_box(room, Vector3(0.3, 6.2, 10.0), wall_mat, Vector3(5.3, 3.0, 0))
+	# --- 1) 방 내부 바닥·천장·벽 (X: -4.4..+4.4, Z: -3.8..+3.8) ---
+	_box(room, Vector3(9.0, 0.24, 7.8), floor_mat, Vector3(0, -0.12, 0.0))
+	_box(room, Vector3(9.0, 0.24, 7.8), ceil_mat, Vector3(0, 3.65, 0.0))
+	_box(room, Vector3(9.0, 3.8, 0.28), wall_mat, Vector3(0, 1.85, -3.85))
+	_box(room, Vector3(0.28, 3.8, 7.8), wall_mat, Vector3(-4.45, 1.85, 0.0))
+	_box(room, Vector3(0.28, 3.8, 7.8), wall_mat, Vector3(4.45, 1.85, 0.0))
+	# 문틀 좌·우·상단 벽 (출입구 개방: X -0.70..+0.70, Y 0..2.35)
+	_box(room, Vector3(3.75, 3.8, 0.28), wall_mat, Vector3(-2.58, 1.85, 3.8))
+	_box(room, Vector3(3.75, 3.8, 0.28), wall_mat, Vector3(2.58, 1.85, 3.8))
+	_box(room, Vector3(1.50, 1.45, 0.28), wall_mat, Vector3(0.0, 3.05, 3.8))
 
-	# 밤하늘 창문 + 달빛 포인트
-	_box(room, Vector3(3.4, 2.2, 0.2), win_frame, Vector3(0.0, 3.3, -4.4))
-	_box(room, Vector3(3.0, 1.85, 0.24), night_glass, Vector3(0.0, 3.3, -4.36))
+	# --- 2) 바깥 원룸 복도 (X: -2.2..+2.2, Z: +3.8..+9.4) ---
+	_box(room, Vector3(4.6, 0.24, 5.8), hall_floor, Vector3(0, -0.12, 6.7))
+	_box(room, Vector3(4.6, 0.24, 5.8), ceil_mat, Vector3(0, 3.35, 6.7))
+	_box(room, Vector3(0.28, 3.5, 5.8), hall_wall, Vector3(-2.25, 1.7, 6.7))
+	_box(room, Vector3(0.28, 3.5, 5.8), hall_wall, Vector3(2.25, 1.7, 6.7))
+	_box(room, Vector3(4.6, 3.5, 0.28), hall_wall, Vector3(0.0, 1.7, 9.5))
 
-	# 자취방 책상 (정면 중앙 — 여기에 택배 상자가 올라감!)
-	_box(room, Vector3(4.6, 0.16, 1.8), desk_mat, Vector3(0.0, 1.12, -2.8))
-	for lx in [-2.1, 2.1]:
-		for lz in [-3.5, -2.1]:
-			_box(room, Vector3(0.14, 1.12, 0.14), desk_mat, Vector3(lx, 0.56, lz))
+	# 복도 형광등
+	var hall_light := OmniLight3D.new()
+	hall_light.light_color = Color("#e3f0ff")
+	hall_light.light_energy = 2.4
+	hall_light.omni_range = 10.0
+	hall_light.position = Vector3(0.0, 2.95, 6.4)
+	room.add_child(hall_light)
+	_box(room, Vector3(1.2, 0.08, 0.22), ToonFactory.make_toon_mat(Color("#ffffff"), 0.0), Vector3(0, 3.20, 6.4))
 
-	# 왼쪽 구석 이불 & 베개 (잠들기 분위기!)
-	_box(room, Vector3(2.3, 0.55, 3.4), bed_mat, Vector3(-3.6, 0.28, -2.2))
-	_box(room, Vector3(1.1, 0.22, 0.65), pillow_mat, Vector3(-3.6, 0.66, -3.3))
+	# --- 3) 302호 철제 현관문 (힌지 피벗: X=-0.68, Z=+3.8) ---
+	var door_hinge := Node3D.new()
+	door_hinge.name = "Door302Hinge"
+	door_hinge.position = Vector3(-0.68, 0.0, 3.8)
+	room.add_child(door_hinge)
+	_box(door_hinge, Vector3(1.36, 2.32, 0.12), door_mat, Vector3(0.68, 1.16, 0.0))
+	# 디지털 도어락 & 문손잡이
+	_box(door_hinge, Vector3(0.14, 0.34, 0.18), ToonFactory.make_toon_mat(Color("#11131a"), 0.01), Vector3(1.16, 1.12, 0.02))
+	_add_sign(door_hinge, "🚪 302호 (김구구)", Vector3(0.68, 1.75, 0.14), Color("#ffd166"), 44)
 
+	# 복도 문 앞 3D 택배 더미 (최대 5개)
+	var hall_parcels: Array[Node3D] = []
+	var hp_offsets: Array[Vector3] = [
+		Vector3(-0.35, 0.25, 4.48), Vector3(0.32, 0.25, 4.52),
+		Vector3(-0.02, 0.25, 4.88), Vector3(-0.32, 0.72, 4.50),
+		Vector3(0.30, 0.72, 4.54),
+	]
+	for i in range(hp_offsets.size()):
+		var b_root := Node3D.new()
+		b_root.position = hp_offsets[i]
+		b_root.rotation_degrees = Vector3(0, randf_range(-16.0, 16.0), 0)
+		_box(b_root, Vector3(0.56, 0.46, 0.48), box_mat, Vector3.ZERO)
+		_box(b_root, Vector3(0.58, 0.06, 0.12), tape_mat, Vector3(0, 0.20, 0))
+		b_root.visible = false
+		room.add_child(b_root)
+		hall_parcels.append(b_root)
+
+	# --- 4) 방 안 가구 & 5대 상호작용 오브젝트 ---
 	# 따뜻한 스탠드 조명
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("#ffd59e")
-	lamp.light_energy = 2.6
+	lamp.light_energy = 2.7
 	lamp.omni_range = 12.0
-	lamp.position = Vector3(-1.4, 2.8, -1.8)
+	lamp.position = Vector3(-0.4, 2.85, -0.8)
 	room.add_child(lamp)
 
-	# 책상 위 3D 택배 상자 슬롯 (최대 6개 동적 표시!)
-	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.025)
-	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.01)
-	var parcel_nodes: Array[Node3D] = []
-	var slots: Array[Vector3] = [
-		Vector3(-1.35, 1.48, -2.75), Vector3(-0.45, 1.48, -2.65),
-		Vector3(0.45, 1.48, -2.72), Vector3(1.35, 1.48, -2.68),
-		Vector3(-0.90, 2.02, -2.72), Vector3(0.90, 2.02, -2.70),
+	# 오른쪽 벽 밤 창문
+	_box(room, Vector3(0.18, 1.7, 2.4), win_frame, Vector3(4.30, 2.2, -1.6))
+	_box(room, Vector3(0.22, 1.45, 2.15), night_glass, Vector3(4.28, 2.2, -1.6))
+
+	# ① 정면 책상 (택배 놓는 자리 + 내일 먹이 가방!)
+	_box(room, Vector3(3.6, 0.14, 1.35), desk_mat, Vector3(0.0, 0.96, -2.95))
+	for lx in [-1.65, 1.65]:
+		for lz in [-3.50, -2.40]:
+			_box(room, Vector3(0.12, 0.96, 0.12), desk_mat, Vector3(lx, 0.48, lz))
+
+	# 책상 왼쪽: 들여온 3D 택배 상자들 (최대 5개)
+	var desk_parcels: Array[Node3D] = []
+	var dp_offsets: Array[Vector3] = [
+		Vector3(-1.15, 1.24, -2.95), Vector3(-0.52, 1.24, -2.88),
+		Vector3(-0.84, 1.66, -2.92), Vector3(-1.30, 1.66, -2.95),
+		Vector3(-0.35, 1.66, -2.88),
 	]
-	for i in range(slots.size()):
+	for i in range(dp_offsets.size()):
 		var b_root := Node3D.new()
-		b_root.position = slots[i]
+		b_root.position = dp_offsets[i]
 		b_root.rotation_degrees = Vector3(0, randf_range(-12.0, 12.0), 0)
-		_box(b_root, Vector3(0.68, 0.54, 0.58), box_mat, Vector3.ZERO)
-		_box(b_root, Vector3(0.70, 0.08, 0.14), tape_mat, Vector3(0, 0.24, 0))
+		_box(b_root, Vector3(0.50, 0.40, 0.44), box_mat, Vector3.ZERO)
+		_box(b_root, Vector3(0.52, 0.06, 0.10), tape_mat, Vector3(0, 0.18, 0))
 		b_root.visible = false
 		room.add_child(b_root)
-		parcel_nodes.append(b_root)
+		desk_parcels.append(b_root)
 
-	return {"root": room, "parcels": parcel_nodes}
+	# 책상 오른쪽: 내일 공원용 먹이 가방 3D 프롭!
+	var bag_prop := Node3D.new()
+	bag_prop.position = Vector3(1.05, 1.03, -2.85)
+	_box(bag_prop, Vector3(0.62, 0.52, 0.42), bag_mat, Vector3(0, 0.26, 0))
+	_box(bag_prop, Vector3(0.46, 0.18, 0.34), ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.02), Vector3(0, 0.56, 0))
+	_add_sign(bag_prop, "🍽️ 먹이 가방", Vector3(0, 1.05, 0), Color("#ffd166"), 36)
+	room.add_child(bag_prop)
+
+	# ② 책상 위 벽면: 마포구청 시위 작전판 (코르크 보드)
+	var board_node := Node3D.new()
+	board_node.position = Vector3(0.0, 2.25, -3.66)
+	_box(board_node, Vector3(2.2, 1.25, 0.08), desk_mat, Vector3.ZERO)
+	_box(board_node, Vector3(2.0, 1.05, 0.10), cork_mat, Vector3(0, 0, 0.02))
+	_box(board_node, Vector3(0.45, 0.34, 0.12), ToonFactory.make_toon_mat(Color("#fff3b0"), 0.01), Vector3(-0.52, 0.18, 0.04))
+	_box(board_node, Vector3(0.52, 0.36, 0.12), ToonFactory.make_toon_mat(Color("#ffcad4"), 0.01), Vector3(0.42, -0.10, 0.04))
+	_add_sign(board_node, "📌 시위 작전판 (영구 강화 · 도감)", Vector3(0, 0.85, 0.12), Color("#c77dff"), 36)
+	room.add_child(board_node)
+
+	# ③ 방 오른쪽: 옷걸이 행거 (착용 장비 4부위)
+	var rack_node := Node3D.new()
+	rack_node.position = Vector3(3.15, 0.0, 0.65)
+	_cyl(rack_node, 0.06, 0.08, 1.95, rack_mat, Vector3(0, 0.98, 0))
+	_cyl(rack_node, 0.38, 0.42, 0.08, rack_mat, Vector3(0, 0.04, 0))
+	_box(rack_node, Vector3(0.85, 0.08, 0.08), rack_mat, Vector3(0, 1.82, 0))
+	_box(rack_node, Vector3(0.52, 0.72, 0.22), ToonFactory.make_toon_mat(Color("#5c6b73"), 0.02), Vector3(0, 1.38, 0))
+	_add_sign(rack_node, "🧥 옷걸이 (착용 장비)", Vector3(0, 2.28, 0), Color("#4cc9f0"), 36)
+	room.add_child(rack_node)
+
+	# ④ 방 왼쪽: 이불 덮인 침대 (잠들기!)
+	var bed_node := Node3D.new()
+	bed_node.position = Vector3(-3.05, 0.0, -0.95)
+	_box(bed_node, Vector3(1.95, 0.52, 3.15), bed_mat, Vector3(0, 0.26, 0))
+	_box(bed_node, Vector3(1.15, 0.20, 0.62), pillow_mat, Vector3(0, 0.60, -1.10))
+	_add_sign(bed_node, "🛏️ 침대 (잠들기)", Vector3(0, 1.25, 0), Color("#80ed99"), 38)
+	room.add_child(bed_node)
+
+	return {
+		"root": room,
+		"door_hinge": door_hinge,
+		"hall_parcels": hall_parcels,
+		"desk_parcels": desk_parcels,
+		"targets": {
+			"hall_door": Vector3(0.0, 1.0, 84.35),
+			"room_parcel": Vector3(-0.85, 1.35, 77.08),
+			"room_bag": Vector3(1.05, 1.35, 77.15),
+			"room_board": Vector3(0.0, 2.25, 76.35),
+			"room_rack": Vector3(3.15, 1.40, 80.65),
+			"room_bed": Vector3(-3.05, 0.70, 79.05),
+		},
+	}
+
+## 📦 1인칭 양손에 들고 들어오는 3D 택배 상자 리깅 (카메라 자식 부착!)
+static func build_fp_parcel_rig() -> Node3D:
+	var rig := Node3D.new()
+	rig.name = "HeldParcelRig"
+	rig.position = Vector3(0.0, -0.44, -0.82)
+	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.015)
+	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.008)
+	var skin_mat := ToonFactory.make_toon_mat(Color("#ffd6ba"), 0.012)
+	_box(rig, Vector3(0.44, 0.32, 0.36), box_mat, Vector3.ZERO)
+	_box(rig, Vector3(0.46, 0.05, 0.09), tape_mat, Vector3(0, 0.145, 0))
+	_box(rig, Vector3(0.09, 0.12, 0.18), skin_mat, Vector3(-0.26, -0.02, 0.04))
+	_box(rig, Vector3(0.09, 0.12, 0.18), skin_mat, Vector3(0.26, -0.02, 0.04))
+	rig.visible = false
+	return rig

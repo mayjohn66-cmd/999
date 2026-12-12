@@ -1,17 +1,18 @@
 extends Node3D
 
 ## ============================================================================
-## 🎬 메인 씬 컨트롤러 (v4.0)
-## - 벤치 밑 로우 앵글 타이틀 → 삼선 슬리퍼 착석 → 페이드 → 47연속 탈락 문자 → 첫 빵 던지기
-## - ☀️ 공원 벤치 노-조준 투척 ↔ 📱 노을 스마트폰 마켓 ↔ 🏠 자취방 3D 책상 택배 언박싱 ↔ 🏛️ 구청 시위!
+## 🎬 메인 씬 컨트롤러 (v4.2)
+## - 벤치 밑 로우 앵글 타이틀 → 삼선 슬리퍼 착석 → 47연속 탈락 문자 → 첫 빵 던지기
+## - ☀️ 공원 벤치 노-조준 투척 ↔ 📱 세로 스마트폰 구구마켓
+## - 🚪 302호 복도 문 앞 택배 확인·들고 입장 → 🏠 1인칭 WASD 3D 자취방 탐험!
 ## ============================================================================
 
 const CAM_BASE_POS: Vector3 = Vector3(0.0, 2.85, 11.75)
 const CAM_BASE_LOOK: Vector3 = Vector3(0.0, 1.35, -10.5)
 const UNDER_BENCH_CAM_POS: Vector3 = Vector3(-1.75, 0.25, 9.05)
 const UNDER_BENCH_CAM_LOOK: Vector3 = Vector3(0.45, 0.56, 1.5)
-const HOME_CAM_POS: Vector3 = Vector3(0.0, 2.25, 80.55)
-const HOME_CAM_LOOK: Vector3 = Vector3(0.0, 1.45, 76.2)
+const HALLWAY_SPAWN_POS: Vector3 = Vector3(0.0, 1.68, 87.6)
+const ROOM_ENTRY_POS: Vector3 = Vector3(0.0, 1.68, 81.6)
 const SMS_INTRO_DURATION: float = 4.25
 
 var _camera: Camera3D
@@ -23,9 +24,10 @@ var _home_refs: Dictionary = {}
 var _swarm: SwarmSim
 var _hud: IncHUD
 
-# 1인칭 오른손 먹이 투척 리깅
+# 1인칭 오른손 먹이 투척 & 양손 택배 상자 리깅
 var _hand_rig: Node3D
 var _held_bread: MeshInstance3D
+var _parcel_rig: Node3D
 var _hand_swing: float = 0.0
 var _hand_base_pos: Vector3 = Vector3(0.68, -0.52, -1.05)
 
@@ -46,6 +48,19 @@ var _intro_sit_sfx: bool = false
 var _intro_sms_sfx: bool = false
 var _intro_sigh_sfx: bool = false
 var _intro_drop_sfx: bool = false
+
+# 🏠 1인칭 복도 & 3D 자취방 탐험 상태
+var _fp_pos: Vector3 = HALLWAY_SPAWN_POS
+var _fp_yaw: float = 0.0
+var _fp_pitch: float = -0.05
+var _fp_bob_t: float = 0.0
+var _home_entered_room: bool = false
+var _home_carrying_parcel: bool = false
+var _home_parcels_on_desk: bool = false
+var _home_door_open: float = 0.0
+var _home_entry_t: float = -1.0
+var _home_entry_start: Vector3 = HALLWAY_SPAWN_POS
+var _focused_target_id: String = ""
 
 var _cam_shake: float = 0.0
 var _protest_zoom: float = 0.0
@@ -70,6 +85,7 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.throw_requested.connect(_attempt_park_throw)
 	_hud.shake_requested.connect(_add_camera_shake)
+	_hud.room_popup_closed.connect(_on_room_popup_closed)
 
 	for lm_id in GameState.transformed_landmarks.keys():
 		DioramaBuilder.pigeonify_landmark(_landmark_refs, str(lm_id))
@@ -116,8 +132,8 @@ func _setup_environment() -> void:
 
 func _setup_camera_and_hand() -> void:
 	_camera = Camera3D.new()
-	_camera.fov = 56.0
-	_camera.near = 0.1
+	_camera.fov = 60.0
+	_camera.near = 0.08
 	_camera.far = 160.0
 	_camera.position = CAM_BASE_POS
 	add_child(_camera)
@@ -127,6 +143,9 @@ func _setup_camera_and_hand() -> void:
 	_hand_rig = rig_dict["root"]
 	_held_bread = rig_dict["bread"]
 	_camera.add_child(_hand_rig)
+
+	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
+	_camera.add_child(_parcel_rig)
 
 func _setup_lone_pigeon() -> void:
 	_lone_pigeon = ToonFactory.build_bird_visual("pigeon", false, false)
@@ -182,6 +201,28 @@ func _on_intro_throw_completed() -> void:
 	_add_camera_shake(0.24)
 	_sync_visuals()
 
+func _enter_hallway_mode() -> void:
+	_fp_pos = HALLWAY_SPAWN_POS
+	_fp_yaw = 0.0
+	_fp_pitch = -0.10
+	_home_entered_room = false
+	_home_carrying_parcel = false
+	_home_parcels_on_desk = false
+	_home_door_open = 0.0
+	_home_entry_t = -1.0
+	_focused_target_id = ""
+	_hud.set_room_state(false, false)
+	_hud.set_room_interact_prompt("")
+	if not DisplayServer.get_name().contains("headless"):
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	_sync_visuals()
+
+func _on_room_popup_closed() -> void:
+	if GameState.phase == GameState.Phase.HOME_PREP and not GameState.title_active and not _hud.is_modal_blocking():
+		if not DisplayServer.get_name().contains("headless"):
+			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	_sync_visuals()
+
 func _sync_visuals() -> void:
 	if _held_bread != null:
 		var bait_def: Dictionary = GameState.get_selected_bait_def()
@@ -198,18 +239,34 @@ func _sync_visuals() -> void:
 		_hand_rig.visible = show_hand
 		_held_bread.visible = show_hand and (GameState.intro_throw_pending or GameState.get_remaining_baits_count() > 0)
 
-	# 🏠 자취방 3D 책상 위 택배 상자 개수 동기화!
-	if _home_refs.has("parcels"):
-		var parcel_nodes: Array = _home_refs["parcels"]
-		var p_cnt: int = GameState.pending_parcels.size()
-		for i in range(parcel_nodes.size()):
-			var pn: Node3D = parcel_nodes[i]
+	if _parcel_rig != null:
+		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
+
+	# 🚪 복도 문 앞 택배 vs 방 안 책상 위 택배 3D 동기화!
+	var p_cnt: int = GameState.pending_parcels.size() + (1 if not GameState.active_rat_choice.is_empty() else 0) + GameState.unboxed_equips.size()
+	if _home_refs.has("hall_parcels"):
+		var hp_nodes: Array = _home_refs["hall_parcels"]
+		var show_in_hall: bool = (not _home_entered_room and not _home_carrying_parcel)
+		for i in range(hp_nodes.size()):
+			var pn: Node3D = hp_nodes[i]
 			if pn != null:
-				pn.visible = (i < p_cnt)
+				pn.visible = show_in_hall and (i < p_cnt)
+	if _home_refs.has("desk_parcels"):
+		var dp_nodes: Array = _home_refs["desk_parcels"]
+		for i in range(dp_nodes.size()):
+			var dn: Node3D = dp_nodes[i]
+			if dn != null:
+				dn.visible = _home_parcels_on_desk and (i < p_cnt)
 
 func _on_phase_changed(new_phase: int) -> void:
 	if new_phase == GameState.Phase.HOME_PREP:
 		_swarm.clear_park_fx()
+		if not GameState.title_active:
+			_enter_hallway_mode()
+	else:
+		if not DisplayServer.get_name().contains("headless"):
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		_hud.set_room_interact_prompt("")
 	if GameState.transformed_landmarks.is_empty():
 		DioramaBuilder.reset_landmarks(_landmark_refs)
 	_sync_visuals()
@@ -225,10 +282,10 @@ func _apply_sky_for_current_state() -> void:
 			_sun.light_color = Color("#ffbd7a")
 			_sun.light_energy = 0.95
 		GameState.Phase.HOME_PREP:
-			_sky_mat.sky_top_color = Color("#121933")
-			_sky_mat.sky_horizon_color = Color("#283559")
+			_sky_mat.sky_top_color = Color("#0f152b")
+			_sky_mat.sky_horizon_color = Color("#1d2847")
 			_sun.light_color = Color("#8fa8d6")
-			_sun.light_energy = 0.25
+			_sun.light_energy = 0.18
 		_:
 			var dd: Dictionary = GameState.get_deadline_def()
 			_sky_mat.sky_top_color = dd["sky_top"]
@@ -254,7 +311,49 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameState.finish_title_transition()
 		return
 
-	if GameState.title_active or _hud.is_modal_blocking():
+	if GameState.title_active:
+		return
+
+	# === 🏠 복도 & 3D 자취방 1인칭 시점 회전 + [클릭 / E] 상호작용! ===
+	if GameState.phase == GameState.Phase.HOME_PREP:
+		if _hud.is_modal_blocking():
+			if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+				_hud.close_room_popups()
+			return
+
+		if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+			var mm: InputEventMouseMotion = event
+			_fp_yaw -= mm.relative.x * 0.0028
+			_fp_pitch = clampf(_fp_pitch - mm.relative.y * 0.0026, -1.05, 0.95)
+			return
+
+		if event is InputEventKey:
+			var ke: InputEventKey = event
+			if ke.pressed and not ke.echo:
+				if ke.keycode == KEY_ESCAPE:
+					if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+						Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+					else:
+						_hud.toggle_settings()
+					return
+				if ke.keycode == KEY_E or ke.keycode == KEY_SPACE:
+					_trigger_home_interaction()
+					return
+
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+				if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+					Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+					if _focused_target_id != "":
+						_trigger_home_interaction()
+				else:
+					_trigger_home_interaction()
+				return
+		return
+
+	# === ☀️ 공원 낮 노-조준 간편 투척! ===
+	if _hud.is_modal_blocking():
 		return
 
 	var trigger_throw: bool = false
@@ -272,6 +371,39 @@ func _unhandled_input(event: InputEvent) -> void:
 			_attempt_intro_bread_throw()
 		else:
 			_attempt_park_throw()
+
+func _trigger_home_interaction() -> void:
+	if _home_entry_t >= 0.0 or _focused_target_id == "":
+		return
+	match _focused_target_id:
+		"hall_door":
+			# 📦 복도 문 앞 택배를 집어들고 302호 문을 열어 방 안으로 입장!
+			var has_parcels: bool = (GameState.pending_parcels.size() + GameState.unboxed_equips.size()) > 0
+			_home_carrying_parcel = has_parcels
+			_home_entry_start = _fp_pos
+			_home_entry_t = 0.0
+			Sfx.play_bread_pop()
+			_hud.set_room_interact_prompt("")
+			_sync_visuals()
+		"room_parcel":
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			_hud.open_room_popup("parcel")
+		"room_bag":
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			_hud.open_room_popup("bag")
+		"room_board":
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			_hud.open_room_popup("board")
+		"room_rack":
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			_hud.open_room_popup("rack")
+		"room_bed":
+			if GameState.can_sleep_and_go_park():
+				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+				Sfx.play_ui_click()
+				GameState.sleep_and_start_next_day()
+			else:
+				_hud.notify_room_sleep_blocked()
 
 func _attempt_intro_bread_throw() -> void:
 	if _intro_throw_in_flight:
@@ -308,15 +440,13 @@ func _process(delta: float) -> void:
 			_hand_rig.visible = false
 		return
 
-	# === B. 자취방(밤) 1인칭 책상 시점 ===
+	# === B. 🚪 302호 복도 → 🏠 3D 자취방 1인칭 자유 이동 & 상호작용 ===
 	if GameState.phase == GameState.Phase.HOME_PREP:
 		_hand_rig.visible = false
-		var home_look: Vector3 = HOME_CAM_LOOK + Vector3(sin(_time * 0.35) * 0.08, cos(_time * 0.28) * 0.04, 0.0)
-		_camera.position = HOME_CAM_POS
-		_camera.look_at(home_look, Vector3.UP)
+		_update_home_first_person(delta)
 		return
 
-	# === C. 공원 벤치 / 스마트폰 마켓 / 마포구청 시위 1인칭 시점 ===
+	# === C. 공원 벤치 / 세로 스마트폰 마켓 / 마포구청 시위 1인칭 시점 ===
 	var vp: Viewport = get_viewport()
 	var vp_size: Vector2 = vp.get_visible_rect().size
 	var m_pos: Vector2 = vp.get_mouse_position()
@@ -332,7 +462,7 @@ func _process(delta: float) -> void:
 	var cam_pos: Vector3 = CAM_BASE_POS.lerp(Vector3(0.0, 4.4, 1.8), zoom_t * 0.65)
 	var cam_look: Vector3 = CAM_BASE_LOOK.lerp(Vector3(0.0, 5.5, -25.0), zoom_t)
 	if GameState.phase == GameState.Phase.PHONE_MARKET:
-		cam_look.y -= 1.8
+		cam_look.y -= 1.6
 	else:
 		cam_look.x += _look_offset.x * 1.8 * (1.0 - zoom_t)
 		cam_look.y -= _look_offset.y * 0.8 * (1.0 - zoom_t)
@@ -352,6 +482,147 @@ func _process(delta: float) -> void:
 	_hand_rig.position = _hand_base_pos + Vector3(-swing_arc * 0.22, idle_bob + swing_arc * 0.26, -swing_arc * 0.42)
 	_hand_rig.rotation_degrees = Vector3(-swing_arc * 48.0, swing_arc * 18.0, -_look_offset.x * 4.0)
 	_hand_rig.visible = (GameState.phase == GameState.Phase.PARK_DAY) and not _hud.is_modal_blocking()
+
+func _update_home_first_person(delta: float) -> void:
+	var door_hinge: Node3D = _home_refs.get("door_hinge", null)
+
+	# 1) 🚪 복도에서 택배 들고 문 열며 방 안으로 걸어 들어가는 짧은 연출 (0.95s)
+	if _home_entry_t >= 0.0:
+		_home_entry_t += delta / 0.95
+		var t: float = clampf(_home_entry_t, 0.0, 1.0)
+		var p: float = smoothstep(0.0, 1.0, t)
+		_home_door_open = sin(minf(1.0, t * 1.4) * PI * 0.5)
+		if door_hinge != null:
+			door_hinge.rotation_degrees.y = -102.0 * _home_door_open
+		_fp_pos = _home_entry_start.lerp(ROOM_ENTRY_POS, p)
+		_fp_pos.y = 1.68 + absf(sin(t * PI * 4.0)) * 0.055
+		_fp_yaw = lerp_angle(_fp_yaw, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+		_fp_pitch = lerpf(_fp_pitch, -0.08, clampf(delta * 6.0, 0.0, 1.0))
+		_camera.position = _fp_pos
+		_camera.rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
+		if _parcel_rig != null and _parcel_rig.visible:
+			_parcel_rig.position = Vector3(0.0, -0.44 + absf(sin(t * PI * 4.0)) * 0.03, -0.82)
+		if t >= 1.0:
+			_home_entry_t = -1.0
+			_home_entered_room = true
+			if _home_carrying_parcel:
+				_home_carrying_parcel = false
+				_home_parcels_on_desk = true
+				Sfx.play_ui_click()
+			_hud.set_room_state(true, _home_parcels_on_desk)
+			_sync_visuals()
+		return
+
+	# 문 서서히 닫힘 (방 안에 들어온 뒤)
+	if _home_entered_room and _home_door_open > 0.0:
+		_home_door_open = maxf(0.0, _home_door_open - delta * 2.2)
+		if door_hinge != null:
+			door_hinge.rotation_degrees.y = -102.0 * _home_door_open
+
+	# 2) 팝업 열려 있으면 이동 정지
+	if _hud.is_modal_blocking():
+		_hud.set_room_interact_prompt("")
+		return
+
+	# 3) WASD / 화살표 1인칭 이동!
+	var in_vec := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		in_vec.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		in_vec.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		in_vec.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		in_vec.x += 1.0
+
+	var move_spd: float = 3.6
+	if in_vec.length_squared() > 0.01:
+		in_vec = in_vec.normalized()
+		var fwd := Vector3(-sin(_fp_yaw), 0.0, -cos(_fp_yaw))
+		var right := Vector3(cos(_fp_yaw), 0.0, -sin(_fp_yaw))
+		var wish: Vector3 = (fwd * (-in_vec.y) + right * in_vec.x) * move_spd * delta
+		_fp_pos += wish
+		_fp_bob_t += delta * 9.5
+	else:
+		_fp_bob_t = lerpf(_fp_bob_t, 0.0, clampf(delta * 5.0, 0.0, 1.0))
+
+	# 복도 vs 자취방 내부 이동 경계 클램프
+	if not _home_entered_room:
+		_fp_pos.x = clampf(_fp_pos.x, -1.65, 1.65)
+		_fp_pos.z = clampf(_fp_pos.z, 85.15, 88.85)
+	else:
+		_fp_pos.x = clampf(_fp_pos.x, -3.55, 3.55)
+		_fp_pos.z = clampf(_fp_pos.z, 78.25, 83.10)
+		# 침대(왼쪽) 영역 살짝 회피
+		if _fp_pos.x < -1.85 and _fp_pos.z < 80.75:
+			_fp_pos.x = maxf(_fp_pos.x, -1.85)
+
+	var bob_y: float = absf(sin(_fp_bob_t)) * 0.045 if in_vec.length_squared() > 0.01 else 0.0
+	_camera.position = Vector3(_fp_pos.x, 1.68 + bob_y, _fp_pos.z)
+	_camera.rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
+
+	# 4) 바라보는 3D 상호작용 오브젝트 감지 (복도 문 앞 택배 / 방 안 5대 가구)
+	_update_home_focus_target()
+
+func _update_home_focus_target() -> void:
+	var targets: Dictionary = _home_refs.get("targets", {})
+	var cam_p: Vector3 = _camera.position
+	var cam_fwd: Vector3 = -_camera.global_transform.basis.z.normalized()
+
+	var candidates: Array[String] = []
+	if not _home_entered_room:
+		candidates = ["hall_door"]
+	else:
+		candidates = ["room_parcel", "room_bag", "room_board", "room_rack", "room_bed"]
+
+	var best_id: String = ""
+	var best_score: float = -1.0
+	for cid in candidates:
+		if not targets.has(cid):
+			continue
+		if cid == "room_parcel":
+			var p_cnt: int = GameState.pending_parcels.size() + (1 if not GameState.active_rat_choice.is_empty() else 0) + GameState.unboxed_equips.size()
+			if p_cnt <= 0:
+				continue
+		var tp: Vector3 = targets[cid]
+		var to_t: Vector3 = tp - cam_p
+		var dist: float = to_t.length()
+		var max_d: float = 5.2 if cid == "hall_door" else 4.2
+		if dist > max_d:
+			continue
+		var dot_v: float = cam_fwd.dot(to_t.normalized())
+		if dot_v < 0.72:
+			continue
+		var score: float = dot_v * 2.0 - dist * 0.12
+		if score > best_score:
+			best_score = score
+			best_id = cid
+
+	_focused_target_id = best_id
+	if best_id == "":
+		_hud.set_room_interact_prompt("")
+		return
+
+	var p_total: int = GameState.pending_parcels.size() + (1 if not GameState.active_rat_choice.is_empty() else 0) + GameState.unboxed_equips.size()
+	match best_id:
+		"hall_door":
+			if p_total > 0:
+				_hud.set_room_interact_prompt("[클릭 / E] 📦 문 앞 택배 %d개 들고 302호 들어가기!" % p_total)
+			else:
+				_hud.set_room_interact_prompt("[클릭 / E] 🚪 302호 문 열고 자취방 들어가기")
+		"room_parcel":
+			_hud.set_room_interact_prompt("[클릭 / E] 📦 책상 택배 뜯기! (남은 %d개)" % p_total)
+		"room_bag":
+			_hud.set_room_interact_prompt("[클릭 / E] 🍽️ 내일 먹이 가방 싸기 (%d / %d칸)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()])
+		"room_board":
+			_hud.set_room_interact_prompt("[클릭 / E] 📌 시위 작전판 (🌳 도장 %d개 · 📖 도감 %d/18)" % [GameState.stamps, GameState.discovered.size()])
+		"room_rack":
+			_hud.set_room_interact_prompt("[클릭 / E] 🧥 옷걸이 — 현재 착용 장비 4부위 확인")
+		"room_bed":
+			if GameState.can_sleep_and_go_park():
+				_hud.set_room_interact_prompt("[클릭 / E] 🛏️ 침대에 누워 잠들기 (내일 공원으로!)")
+			else:
+				_hud.set_room_interact_prompt("[클릭 / E] 🛏️ 잠들기 (먼저 택배·가방 정비를 끝내세요!)")
 
 func _update_lone_pigeon(delta: float) -> void:
 	if GameState.intro_throw_pending and not GameState.title_active:
@@ -387,7 +658,6 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_legs_root.visible = (t >= 0.15)
 		_legs_root.position = Vector3(lerpf(2.85, 0.15, p), 0.10, lerpf(7.55, 7.85, p))
 		_legs_root.rotation_degrees = Vector3(0.0, 90.0, 0.0)
-
 		var phase_w: float = walk_t * 3.5 * PI
 		var step_i: int = int(floor(walk_t * 4.0))
 		if t >= 0.20 and step_i != _intro_walk_step and step_i < 4:
@@ -398,7 +668,6 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_leg_l.rotation_degrees = Vector3(sin(phase_w) * 12.0, 0.0, 0.0)
 		_leg_r.rotation_degrees = Vector3(-sin(phase_w) * 12.0, 0.0, 0.0)
 		_legs_hip.position = Vector3(0.0, 0.82 + absf(sin(phase_w)) * 0.04, 0.04)
-
 		_camera.position = UNDER_BENCH_CAM_POS
 		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), p * 0.45), Vector3.UP)
 		_hud.set_cinematic_fade(0.0)
@@ -417,7 +686,6 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_leg_l.rotation_degrees = Vector3(lerpf(0.0, -14.0, sit_p), lerpf(0.0, 8.0, sit_p), 0.0)
 		_leg_r.rotation_degrees = Vector3(lerpf(0.0, -8.0, sit_p), lerpf(0.0, -10.0, sit_p), 0.0)
 		_legs_hip.position = Vector3(0.0, lerpf(0.82, 0.66, sit_p), lerpf(0.04, 0.42, sit_p))
-
 		if sit_p > 0.55 and not _intro_sit_sfx:
 			_intro_sit_sfx = true
 			Sfx.play_bread_pop()
