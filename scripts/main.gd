@@ -60,6 +60,10 @@ var _home_parcels_on_desk: bool = false
 var _home_door_open: float = 0.0
 var _home_entry_t: float = -1.0
 var _home_entry_start: Vector3 = HALLWAY_SPAWN_POS
+var _home_entry_has_parcels: bool = false
+var _home_entry_picked_sfx: bool = false
+var _home_entry_dropped_sfx: bool = false
+var _home_entry_closed_sfx: bool = false
 var _focused_target_id: String = ""
 
 var _cam_shake: float = 0.0
@@ -377,12 +381,15 @@ func _trigger_home_interaction() -> void:
 		return
 	match _focused_target_id:
 		"hall_door":
-			# 📦 복도 문 앞 택배를 집어들고 302호 문을 열어 방 안으로 입장!
+			# 📦 문을 누르면: 택배 집어듦 → 문 열고 입장 → 문 근처에 내려놓기 → 문 닫기까지 자동 연출!
 			var has_parcels: bool = (GameState.pending_parcels.size() + GameState.unboxed_equips.size()) > 0
-			_home_carrying_parcel = has_parcels
+			_home_entry_has_parcels = has_parcels
+			_home_carrying_parcel = false
+			_home_entry_picked_sfx = false
+			_home_entry_dropped_sfx = false
+			_home_entry_closed_sfx = false
 			_home_entry_start = _fp_pos
 			_home_entry_t = 0.0
-			Sfx.play_bread_pop()
 			_hud.set_room_interact_prompt("")
 			_sync_visuals()
 		"room_parcel":
@@ -391,9 +398,6 @@ func _trigger_home_interaction() -> void:
 		"room_bag":
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 			_hud.open_room_popup("bag")
-		"room_board":
-			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-			_hud.open_room_popup("board")
 		"room_rack":
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 			_hud.open_room_popup("rack")
@@ -404,6 +408,18 @@ func _trigger_home_interaction() -> void:
 				GameState.sleep_and_start_next_day()
 			else:
 				_hud.notify_room_sleep_blocked()
+		"prop_ramen":
+			Sfx.play_ui_click()
+			_hud.show_room_flavor_line("🍜 어제 먹다 남긴 컵라면 용기... 국물 한 방울까지 완벽히 비웠다.")
+		"prop_laptop":
+			Sfx.play_ui_click()
+			_hud.show_room_flavor_line("💻 [채용포털] 서류 불합격 47건… 오늘은 새로고침 안 하는 게 정신건강에 좋다.")
+		"prop_calendar":
+			Sfx.play_ui_click()
+			_hud.show_room_flavor_line("📅 월세 마감 D-5… 빨리 비둘기 1억 마리 모아서 마포구청 점령해야 하는데…")
+		"prop_trash":
+			Sfx.play_ui_click()
+			_hud.show_room_flavor_line("🗑️ 구겨진 자기소개서가 수북하다. '귀사의 무궁한 발전을 기원합니다…'")
 
 func _attempt_intro_bread_throw() -> void:
 	if _intro_throw_in_flight:
@@ -486,31 +502,87 @@ func _process(delta: float) -> void:
 func _update_home_first_person(delta: float) -> void:
 	var door_hinge: Node3D = _home_refs.get("door_hinge", null)
 
-	# 1) 🚪 복도에서 택배 들고 문 열며 방 안으로 걸어 들어가는 짧은 연출 (0.95s)
+	# 1) 🚪 5단계 1인칭 입실 연출 (2.45초):
+	#    ① 문 앞 택배 집어들기 (0.00~0.35s) → ② 문 열고 방 안 입장 (0.35~1.05s)
+	#    → ③ 문 근처 바닥에 택배 내려놓기 (1.05~1.58s) → ④ 뒤돌아 문 닫기 (1.58~2.15s)
+	#    → ⑤ 방 안 정면 보며 자유 조종 개시! (2.15~2.45s)
 	if _home_entry_t >= 0.0:
-		_home_entry_t += delta / 0.95
-		var t: float = clampf(_home_entry_t, 0.0, 1.0)
-		var p: float = smoothstep(0.0, 1.0, t)
-		_home_door_open = sin(minf(1.0, t * 1.4) * PI * 0.5)
-		if door_hinge != null:
-			door_hinge.rotation_degrees.y = -102.0 * _home_door_open
-		_fp_pos = _home_entry_start.lerp(ROOM_ENTRY_POS, p)
-		_fp_pos.y = 1.68 + absf(sin(t * PI * 4.0)) * 0.055
-		_fp_yaw = lerp_angle(_fp_yaw, 0.0, clampf(delta * 6.0, 0.0, 1.0))
-		_fp_pitch = lerpf(_fp_pitch, -0.08, clampf(delta * 6.0, 0.0, 1.0))
-		_camera.position = _fp_pos
-		_camera.rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
-		if _parcel_rig != null and _parcel_rig.visible:
-			_parcel_rig.position = Vector3(0.0, -0.44 + absf(sin(t * PI * 4.0)) * 0.03, -0.82)
-		if t >= 1.0:
-			_home_entry_t = -1.0
-			_home_entered_room = true
-			if _home_carrying_parcel:
-				_home_carrying_parcel = false
-				_home_parcels_on_desk = true
+		_home_entry_t += delta
+		var t: float = _home_entry_t
+		var inside_spot := Vector3(0.18, 1.68, 82.05)
+
+		if t < 0.35:
+			var p: float = smoothstep(0.0, 1.0, t / 0.35)
+			_fp_pos = _home_entry_start.lerp(Vector3(0.0, 1.68, 85.15), p * 0.45)
+			_fp_yaw = lerp_angle(_fp_yaw, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+			_fp_pitch = lerpf(-0.10, -0.46 if _home_entry_has_parcels else -0.06, sin(p * PI))
+			if _home_entry_has_parcels and t >= 0.22 and not _home_entry_picked_sfx:
+				_home_entry_picked_sfx = true
+				_home_carrying_parcel = true
+				Sfx.play_bread_pop()
+				_sync_visuals()
+		elif t < 1.05:
+			var p: float = smoothstep(0.0, 1.0, (t - 0.35) / 0.70)
+			_home_door_open = smoothstep(0.0, 1.0, minf(1.0, p * 1.6))
+			_fp_pos = Vector3(0.0, 1.68, 85.15).lerp(inside_spot, p)
+			_fp_pos.y = 1.68 + absf(sin(p * PI * 3.0)) * 0.05
+			_fp_yaw = lerp_angle(_fp_yaw, 0.0, clampf(delta * 8.0, 0.0, 1.0))
+			_fp_pitch = lerpf(_fp_pitch, -0.08, clampf(delta * 6.0, 0.0, 1.0))
+		elif t < 1.58:
+			var p: float = smoothstep(0.0, 1.0, (t - 1.05) / 0.53)
+			_home_door_open = 1.0
+			_fp_pos = inside_spot
+			if _home_entry_has_parcels:
+				# 문 안쪽 오른쪽 바닥(+X, +Z)을 보며 택배 툭! 내려놓기!
+				_fp_yaw = lerpf(0.0, -2.28, p)
+				_fp_pitch = lerpf(-0.08, -0.54, sin(p * PI))
+				if _parcel_rig != null and _parcel_rig.visible:
+					_parcel_rig.position = Vector3(0.0, lerpf(-0.44, -0.68, p), -0.82)
+				if t >= 1.38 and not _home_entry_dropped_sfx:
+					_home_entry_dropped_sfx = true
+					_home_carrying_parcel = false
+					_home_parcels_on_desk = true
+					Sfx.play_bread_pop()
+					_sync_visuals()
+			else:
+				_fp_yaw = lerpf(0.0, -PI, p)
+				_fp_pitch = -0.06
+		elif t < 2.15:
+			var p: float = smoothstep(0.0, 1.0, (t - 1.58) / 0.57)
+			_fp_pos = inside_spot
+			var start_yaw: float = -2.28 if _home_entry_has_parcels else -PI
+			_fp_yaw = lerpf(start_yaw, -PI, minf(1.0, p * 1.5))
+			_fp_pitch = lerpf(_fp_pitch, -0.05, clampf(delta * 8.0, 0.0, 1.0))
+			# 뒤돌아서 302호 현관문 스르륵 → 쾅! 닫기!
+			_home_door_open = 1.0 - smoothstep(0.0, 1.0, p)
+			if t >= 2.06 and not _home_entry_closed_sfx:
+				_home_entry_closed_sfx = true
 				Sfx.play_ui_click()
+				_add_camera_shake(0.12)
+		elif t < 2.45:
+			var p: float = smoothstep(0.0, 1.0, (t - 2.15) / 0.30)
+			_home_door_open = 0.0
+			_fp_pos = inside_spot
+			_fp_yaw = lerpf(-PI, -TAU, p)
+			_fp_pitch = lerpf(_fp_pitch, -0.06, clampf(delta * 10.0, 0.0, 1.0))
+		else:
+			_home_entry_t = -1.0
+			_home_door_open = 0.0
+			_fp_pos = inside_spot
+			_fp_yaw = 0.0
+			_fp_pitch = -0.06
+			_home_entered_room = true
+			if _parcel_rig != null:
+				_parcel_rig.position = Vector3(0.0, -0.44, -0.82)
 			_hud.set_room_state(true, _home_parcels_on_desk)
 			_sync_visuals()
+
+		if door_hinge != null:
+			door_hinge.rotation_degrees.y = -102.0 * _home_door_open
+		_cam_shake = maxf(0.0, _cam_shake - delta * 2.5)
+		var shk := Vector3(randf_range(-1, 1) * _cam_shake * 0.08, randf_range(-1, 1) * _cam_shake * 0.08, 0.0)
+		_camera.position = _fp_pos + shk
+		_camera.rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
 		return
 
 	# 문 서서히 닫힘 (방 안에 들어온 뒤)
@@ -573,7 +645,7 @@ func _update_home_focus_target() -> void:
 	if not _home_entered_room:
 		candidates = ["hall_door"]
 	else:
-		candidates = ["room_parcel", "room_bag", "room_board", "room_rack", "room_bed"]
+		candidates = ["room_parcel", "room_bag", "room_rack", "room_bed", "prop_ramen", "prop_laptop", "prop_calendar", "prop_trash"]
 
 	var best_id: String = ""
 	var best_score: float = -1.0
@@ -611,11 +683,9 @@ func _update_home_focus_target() -> void:
 			else:
 				_hud.set_room_interact_prompt("[클릭 / E] 🚪 302호 문 열고 자취방 들어가기")
 		"room_parcel":
-			_hud.set_room_interact_prompt("[클릭 / E] 📦 책상 택배 뜯기! (남은 %d개)" % p_total)
+			_hud.set_room_interact_prompt("[클릭 / E] 📦 문 옆 택배 뜯기! (남은 %d개)" % p_total)
 		"room_bag":
 			_hud.set_room_interact_prompt("[클릭 / E] 🍽️ 내일 먹이 가방 싸기 (%d / %d칸)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()])
-		"room_board":
-			_hud.set_room_interact_prompt("[클릭 / E] 📌 시위 작전판 (🌳 도장 %d개 · 📖 도감 %d/18)" % [GameState.stamps, GameState.discovered.size()])
 		"room_rack":
 			_hud.set_room_interact_prompt("[클릭 / E] 🧥 옷걸이 — 현재 착용 장비 4부위 확인")
 		"room_bed":
@@ -623,6 +693,14 @@ func _update_home_focus_target() -> void:
 				_hud.set_room_interact_prompt("[클릭 / E] 🛏️ 침대에 누워 잠들기 (내일 공원으로!)")
 			else:
 				_hud.set_room_interact_prompt("[클릭 / E] 🛏️ 잠들기 (먼저 택배·가방 정비를 끝내세요!)")
+		"prop_ramen":
+			_hud.set_room_interact_prompt("[클릭 / E] 🍜 다 먹은 컵라면 용기 보기")
+		"prop_laptop":
+			_hud.set_room_interact_prompt("[클릭 / E] 💻 낡은 노트북 화면 보기")
+		"prop_calendar":
+			_hud.set_room_interact_prompt("[클릭 / E] 📅 벽면 월세 달력 보기")
+		"prop_trash":
+			_hud.set_room_interact_prompt("[클릭 / E] 🗑️ 휴지통 들여다보기")
 
 func _update_lone_pigeon(delta: float) -> void:
 	if GameState.intro_throw_pending and not GameState.title_active:

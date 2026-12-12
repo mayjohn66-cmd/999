@@ -533,23 +533,23 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	_box(room, Vector3(0.18, 1.7, 2.4), win_frame, Vector3(4.30, 2.2, -1.6))
 	_box(room, Vector3(0.22, 1.45, 2.15), night_glass, Vector3(4.28, 2.2, -1.6))
 
-	# ① 정면 책상 (택배 놓는 자리 + 내일 먹이 가방!)
+	# ① 정면 책상 (컵라면 + 낡은 노트북 + 내일 먹이 가방!)
 	_box(room, Vector3(3.6, 0.14, 1.35), desk_mat, Vector3(0.0, 0.96, -2.95))
 	for lx in [-1.65, 1.65]:
 		for lz in [-3.50, -2.40]:
 			_box(room, Vector3(0.12, 0.96, 0.12), desk_mat, Vector3(lx, 0.48, lz))
 
-	# 책상 왼쪽: 들여온 3D 택배 상자들 (최대 5개)
+	# 문 안쪽 현관 바닥 옆: 들고 들어와서 내려놓는 3D 택배 상자들! (최대 5개)
 	var desk_parcels: Array[Node3D] = []
 	var dp_offsets: Array[Vector3] = [
-		Vector3(-1.15, 1.24, -2.95), Vector3(-0.52, 1.24, -2.88),
-		Vector3(-0.84, 1.66, -2.92), Vector3(-1.30, 1.66, -2.95),
-		Vector3(-0.35, 1.66, -2.88),
+		Vector3(1.22, 0.22, 2.90), Vector3(1.76, 0.22, 2.86),
+		Vector3(1.48, 0.22, 2.38), Vector3(1.26, 0.64, 2.88),
+		Vector3(1.74, 0.64, 2.86),
 	]
 	for i in range(dp_offsets.size()):
 		var b_root := Node3D.new()
 		b_root.position = dp_offsets[i]
-		b_root.rotation_degrees = Vector3(0, randf_range(-12.0, 12.0), 0)
+		b_root.rotation_degrees = Vector3(0, randf_range(-14.0, 14.0), 0)
 		_box(b_root, Vector3(0.50, 0.40, 0.44), box_mat, Vector3.ZERO)
 		_box(b_root, Vector3(0.52, 0.06, 0.10), tape_mat, Vector3(0, 0.18, 0))
 		b_root.visible = false
@@ -558,21 +558,51 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 
 	# 책상 오른쪽: 내일 공원용 먹이 가방 3D 프롭!
 	var bag_prop := Node3D.new()
-	bag_prop.position = Vector3(1.05, 1.03, -2.85)
+	bag_prop.position = Vector3(1.12, 1.03, -2.85)
 	_box(bag_prop, Vector3(0.62, 0.52, 0.42), bag_mat, Vector3(0, 0.26, 0))
 	_box(bag_prop, Vector3(0.46, 0.18, 0.34), ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.02), Vector3(0, 0.56, 0))
 	_add_sign(bag_prop, "🍽️ 먹이 가방", Vector3(0, 1.05, 0), Color("#ffd166"), 36)
 	room.add_child(bag_prop)
 
-	# ② 책상 위 벽면: 마포구청 시위 작전판 (코르크 보드)
-	var board_node := Node3D.new()
-	board_node.position = Vector3(0.0, 2.25, -3.66)
-	_box(board_node, Vector3(2.2, 1.25, 0.08), desk_mat, Vector3.ZERO)
-	_box(board_node, Vector3(2.0, 1.05, 0.10), cork_mat, Vector3(0, 0, 0.02))
-	_box(board_node, Vector3(0.45, 0.34, 0.12), ToonFactory.make_toon_mat(Color("#fff3b0"), 0.01), Vector3(-0.52, 0.18, 0.04))
-	_box(board_node, Vector3(0.52, 0.36, 0.12), ToonFactory.make_toon_mat(Color("#ffcad4"), 0.01), Vector3(0.42, -0.10, 0.04))
-	_add_sign(board_node, "📌 시위 작전판 (영구 강화 · 도감)", Vector3(0, 0.85, 0.12), Color("#c77dff"), 36)
-	room.add_child(board_node)
+	# 😂 의미 없는 개그 상호작용 오브젝트 4종 (쉬었음 청년 원룸 감성!)
+	# 1) 책상 왼쪽: 다 먹은 컵라면 & 나무젓가락
+	var ramen_prop := Node3D.new()
+	ramen_prop.position = Vector3(-1.05, 1.03, -2.82)
+	_cyl(ramen_prop, 0.16, 0.12, 0.28, ToonFactory.make_toon_mat(Color("#e63946"), 0.015), Vector3(0, 0.14, 0))
+	_cyl(ramen_prop, 0.165, 0.165, 0.03, ToonFactory.make_toon_mat(Color("#ffd166"), 0.01), Vector3(0, 0.28, 0))
+	_box(ramen_prop, Vector3(0.38, 0.02, 0.03), ToonFactory.make_toon_mat(Color("#e9c46a"), 0.008), Vector3(0.06, 0.30, 0), Vector3(0, 22, 8))
+	room.add_child(ramen_prop)
+
+	# 2) 책상 중앙: 채용사이트 켜진 낡은 노트북
+	var laptop_prop := Node3D.new()
+	laptop_prop.position = Vector3(-0.08, 1.03, -2.95)
+	var lap_body := ToonFactory.make_toon_mat(Color("#3a3f4b"), 0.015)
+	_box(laptop_prop, Vector3(0.66, 0.04, 0.44), lap_body, Vector3(0, 0.02, 0.06))
+	_box(laptop_prop, Vector3(0.66, 0.44, 0.04), lap_body, Vector3(0, 0.23, -0.15), Vector3(-14, 0, 0))
+	_box(laptop_prop, Vector3(0.58, 0.36, 0.02), ToonFactory.make_toon_mat(Color("#90e0ef"), 0.0), Vector3(0, 0.23, -0.13), Vector3(-14, 0, 0))
+	room.add_child(laptop_prop)
+
+	# 3) 책상 위 벽면: 월세 마감 빨간 동그라미 달력
+	var cal_prop := Node3D.new()
+	cal_prop.position = Vector3(0.0, 2.22, -3.68)
+	_box(cal_prop, Vector3(0.76, 0.92, 0.04), ToonFactory.make_toon_mat(Color("#f8f9fa"), 0.015), Vector3.ZERO)
+	_box(cal_prop, Vector3(0.76, 0.22, 0.05), ToonFactory.make_toon_mat(Color("#e63946"), 0.01), Vector3(0, 0.35, 0.01))
+	_box(cal_prop, Vector3(0.18, 0.18, 0.06), ToonFactory.make_toon_mat(Color("#ff595e"), 0.01), Vector3(0.12, -0.08, 0.02))
+	room.add_child(cal_prop)
+
+	# 4) 책상 옆 바닥: 구겨진 이력서 가득한 휴지통
+	var trash_prop := Node3D.new()
+	trash_prop.position = Vector3(-2.15, 0.0, -2.85)
+	_cyl(trash_prop, 0.24, 0.18, 0.48, ToonFactory.make_toon_mat(Color("#6c757d"), 0.02), Vector3(0, 0.24, 0))
+	var paper_s := SphereMesh.new()
+	paper_s.radius = 0.11
+	paper_s.height = 0.22
+	var pmi := MeshInstance3D.new()
+	pmi.mesh = paper_s
+	pmi.material_override = ToonFactory.make_toon_mat(Color("#f8f9fa"), 0.01)
+	pmi.position = Vector3(0.04, 0.50, -0.02)
+	trash_prop.add_child(pmi)
+	room.add_child(trash_prop)
 
 	# ③ 방 오른쪽: 옷걸이 행거 (착용 장비 4부위)
 	var rack_node := Node3D.new()
@@ -599,11 +629,14 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 		"desk_parcels": desk_parcels,
 		"targets": {
 			"hall_door": Vector3(0.0, 1.0, 84.35),
-			"room_parcel": Vector3(-0.85, 1.35, 77.08),
-			"room_bag": Vector3(1.05, 1.35, 77.15),
-			"room_board": Vector3(0.0, 2.25, 76.35),
+			"room_parcel": Vector3(1.42, 0.42, 82.78),
+			"room_bag": Vector3(1.12, 1.35, 77.15),
 			"room_rack": Vector3(3.15, 1.40, 80.65),
 			"room_bed": Vector3(-3.05, 0.70, 79.05),
+			"prop_ramen": Vector3(-1.05, 1.20, 77.18),
+			"prop_laptop": Vector3(-0.08, 1.24, 77.05),
+			"prop_calendar": Vector3(0.0, 2.22, 76.35),
+			"prop_trash": Vector3(-2.15, 0.40, 77.15),
 		},
 	}
 

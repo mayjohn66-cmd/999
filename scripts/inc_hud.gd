@@ -156,8 +156,11 @@ func set_room_state(entered: bool, parcels_in: bool) -> void:
 	_room_entered = entered
 	_room_parcels_in = parcels_in
 	if entered and parcels_in:
-		_show_toast("📦 택배를 책상에 내려놓았다! 책상·작전판·침대를 자유롭게 돌아다니며 준비하자!", 3.2, Color("#ffd166"))
+		_show_toast("📦 문 옆에 택배를 내려놓고 문을 닫았다! 택배 뜯고 가방 싸서 침대에서 자자.", 3.2, Color("#ffd166"))
 	_refresh_room_hud()
+
+func show_room_flavor_line(text: String) -> void:
+	_show_toast(text, 3.0, Color("#e2e8f0"))
 
 func set_room_interact_prompt(text: String) -> void:
 	if _room_prompt_panel == null:
@@ -196,7 +199,7 @@ func close_room_popups(emit_sig: bool = true) -> void:
 
 func notify_room_sleep_blocked() -> void:
 	if not GameState.pending_parcels.is_empty() or not GameState.active_rat_choice.is_empty():
-		_show_toast("📦 먼저 책상 위 택배를 모두 뜯어주세요!", 2.5, Color("#ff8585"))
+		_show_toast("📦 먼저 문 옆에 내려놓은 택배를 모두 뜯어주세요!", 2.5, Color("#ff8585"))
 	elif not GameState.unboxed_equips.is_empty():
 		_show_toast("🎒 뜯은 장비를 「장착 or 버리기」 결정해 주세요!", 2.5, Color("#ff8585"))
 	else:
@@ -533,7 +536,7 @@ func _build_room_hud_and_popups() -> void:
 	_room_parcel_popup.add_child(pv)
 	var ph := HBoxContainer.new()
 	pv.add_child(ph)
-	var pt := _lbl("📦 책상 위 택배 언박싱", 20, Color("#ffd166"))
+	var pt := _lbl("📦 문 옆 택배 언박싱", 20, Color("#ffd166"))
 	pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ph.add_child(pt)
 	_rp_unbox_all_btn = _btn("⚡ 모두 뜯기!", Color("#b07240"), Color.WHITE, 14, Vector2(112, 32))
@@ -805,17 +808,23 @@ func _build_phone_market_and_modals() -> void:
 	end_h.add_child(end_retry)
 
 func _build_settings_modal() -> void:
-	_settings_panel = _make_room_popup_shell(360, 220, Color("#90e0ef"))
+	_settings_panel = _make_room_popup_shell(360, 275, Color("#90e0ef"))
 	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 12)
+	sv.add_theme_constant_override("separation", 10)
 	_settings_panel.add_child(sv)
-	sv.add_child(_lbl("⚙️ 게임 설정", 21, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
-	_mute_btn = _btn("🔊 효과음 & BGM: 켜짐", Color("#2a9d8f"), Color.WHITE, 16, Vector2(0, 42))
+	sv.add_child(_lbl("⚙️ 게임 메뉴", 21, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	_mute_btn = _btn("🔊 효과음 & BGM: 켜짐", Color("#2a9d8f"), Color.WHITE, 16, Vector2(0, 40))
 	_mute_btn.pressed.connect(func():
 		var m: bool = Sfx.toggle_mute()
 		_mute_btn.text = "🔇 효과음 & BGM: 꺼짐" if m else "🔊 효과음 & BGM: 켜짐"
 	)
 	sv.add_child(_mute_btn)
+	var b_meta := _btn("🌳 영구 업그레이드 · 📖 18종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
+	b_meta.pressed.connect(func():
+		_settings_panel.visible = false
+		open_room_popup("board")
+	)
+	sv.add_child(b_meta)
 	var sc := _btn("닫기", Color("#495057"), Color.WHITE, 15, Vector2(0, 38))
 	sc.pressed.connect(func(): close_room_popups())
 	sv.add_child(sc)
