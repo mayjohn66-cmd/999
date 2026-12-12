@@ -2,108 +2,221 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <title>구구단 UI 배치 도형 보드 (16:9)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
-    body { margin: 0; padding: 18px; background: #0f131f; color: #f1f5f9; font-family: "Malgun Gothic", sans-serif; }
-    .wrap { max-width: 960px; margin: 0 auto; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    .tab { padding: 8px 14px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; cursor: pointer; font-weight: 600; }
-    .tab.active { background: #2a9d8f; color: #ffffff; border-color: #80ed99; }
-    .board { border: 2px solid #334155; border-radius: 12px; overflow: hidden; background: #141926; }
     .ui-block { cursor: pointer; transition: filter 0.14s ease; }
     .ui-block:hover { filter: brightness(1.18); }
-    .ins { margin-top: 10px; padding: 10px 14px; border-radius: 8px; background: #1e293b; border: 1px solid #334155; display: flex; justify-content: space-between; font-size: 14px; }
   </style>
 </head>
-<body>
-  <div class="wrap">
-    <div id="tabs" class="tabs"></div>
-    <div class="board"><svg id="canvas" viewBox="0 0 640 360" style="width:100%;height:auto;display:block;"></svg></div>
-    <div class="ins"><span id="ins-title"></span><span id="ins-meta" style="color:#94a3b8;">1280×720 (16:9)</span></div>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0">
+  <div class="py-1 space-y-2">
+    <!-- 상단: 화면 탭 + 기존/개선 토글 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[var(--card-border)]">
+      <div id="tabs" class="flex flex-wrap items-center gap-1.5"></div>
+      <div class="flex items-center gap-1 bg-[var(--card)] p-0.5 rounded-md border border-[var(--border)] text-xs">
+        <button id="mode-new" class="px-2 py-0.5 rounded font-semibold transition">✨ 초슬림 개선안</button>
+        <button id="mode-old" class="px-2 py-0.5 rounded font-medium transition">기존 (고밀도)</button>
+      </div>
+    </div>
+
+    <!-- 16:9 도형 와이어프레임 캔버스 -->
+    <div class="w-full max-w-[640px] mx-auto rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--card)]">
+      <svg id="canvas" viewBox="0 0 640 360" class="w-full h-auto block select-none"></svg>
+    </div>
+
+    <!-- 선택한 도형 스펙 1줄 가이드 -->
+    <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-[var(--card-border)] bg-[var(--card)] text-xs">
+      <span id="ins-title" class="font-semibold text-[var(--foreground)]"></span>
+      <span id="ins-meta" class="font-mono text-[var(--muted-foreground)] shrink-0"></span>
+    </div>
   </div>
+
   <script>
-    const SCREENS = [
-      { id: "title", label: "① 타이틀", bg: "#1d354d", bgLabel: "라이브 3D 공원 (벤치 밑 로우 앵글 · 비둘기 가끔 산책)", blocks: [
-        { x: 18, y: 16, w: 230, h: 66, fill: "#141a29", stroke: "#ffd166", title: "🕊️ 구구단 로고", sub: "좌상단 · 타이틀 & 부제", spec: "좌상단 고정 (X:36, Y:34) · 중앙 3D 시야 80% 개방" },
-        { x: 170, y: 120, w: 300, h: 120, fill: "rgba(118,200,88,0.18)", stroke: "#76c858", dash: "6 4", title: "3D 공원 잔디 & 벤치 밑 시야", sub: "UI 완전 비움 영역", spec: "중앙 80% 완전 개방 · 시작 클릭 시 삼선 슬리퍼 착석 연출" },
-        { x: 470, y: 210, w: 152, h: 134, fill: "#141a29", stroke: "#4cc9f0", title: "우하단 4메뉴", sub: "시작·이어하기·설정·종료", spec: "우하단 고정 (244×222px) · 세이브 없으면 이어하기 비활성" },
-      ]},
-      { id: "park", label: "② 공원 낮", bg: "#264653", bgLabel: "1인칭 공원 벤치 뷰 (노-조준 투척 · 900마리 군집)", blocks: [
-        { x: 10, y: 8, w: 620, h: 42, fill: "#141a29", stroke: "#ffd166", title: "상단 통합 바", sub: "좌: 군단/목표 게이지  |  중: N차 Day·경찰경고  |  우: ₩·도장·도감·설정", spec: "높이 74px · 군단 숫자 롤링 상승 + 마감날(Day 3) 빨간 강조" },
-        { x: 10, y: 58, w: 112, h: 132, fill: "#141a29", stroke: "#4cc9f0", title: "착용 장비", sub: "🎩·🧥·🎒·💍×2", spec: "좌측 210px 컴팩트 스트립 · 가방 용량 & 4부위 효과 요약" },
-        { x: 136, y: 58, w: 486, h: 34, fill: "#2a163d", stroke: "#ff70e0", title: "🔥 클로버핏 순차 연쇄 폭발 리본", sub: "[🕊️+2] → [🥼+2] → [🤖 2배!!]", spec: "0.2초 간격 좌→우 콤보 필 팝업 + 음계 상승(띠링! 띠리리링!)" },
-        { x: 136, y: 102, w: 486, h: 162, fill: "rgba(118,200,88,0.16)", stroke: "#76c858", dash: "6 4", title: "3D 잔디밭 오픈 영역 (조준선 없음!)", sub: "먹이 투척 → 18변종 생물 달려와 식사 & 머리위 팝업", spec: "빈 곳 아무 데나 좌클릭/Space로 간편 투척 · 다 뿌리면 자동 종료" },
-        { x: 88, y: 274, w: 464, h: 76, fill: "#141a29", stroke: "#f4b942", title: "🎒 하단 먹이 가방 바 (1~3칸 크기 비례 카드)", sub: "[1칸] [ 2칸 ] [  3칸 대형  ]  +  [🖐️ 먹이 뿌리기!]", spec: "크기(1~3칸)만큼 카드 너비 확장 · 우측 큰 투척 버튼" },
-      ]},
-      { id: "market", label: "③ 폰 마켓", bg: "#3b2c4a", bgLabel: "노을 지는 공원 배경 (반투명 블러)", blocks: [
-        { x: 64, y: 14, w: 512, h: 332, fill: "#121724", stroke: "#ff8811", title: "", sub: "", spec: "스마트폰 구구마켓 프레임 (980×630px) · 저녁 자동 오픈" },
-        { x: 76, y: 24, w: 488, h: 32, fill: "#1f273d", stroke: "#ff9f1c", title: "📱 구구마켓 상단 바", sub: "💰 보유금  |  📦 대기 택배 N개  |  🔄 새로고침", spec: "행운의 500원 동전 착용 시 첫 새로고침 매일 무료" },
-        { x: 76, y: 64, w: 220, h: 224, fill: "#1a2033", stroke: "#ffd166", title: "🐾 내 군단 동물 팔기", sub: "희귀 변종 고가 판매\n[1마리] [절반] 버튼", spec: "시위 머릿수 유지 vs 지금 팔아 장비·먹이 사기 딜레마!" },
-        { x: 306, y: 64, w: 258, h: 108, fill: "#1a2033", stroke: "#4cc9f0", title: "📦 중고 장비 택배 주문 (3종)", sub: "주문 시 집 문 앞으로 배송 예약", spec: "모자·상의·가방·소지품 3종 진열 · 클릭 즉시 택배 예약" },
-        { x: 306, y: 180, w: 258, h: 108, fill: "#1a2033", stroke: "#f4b942", title: "🍽️ 먹이 택배 주문 (4종 · 1~3칸)", sub: "소금빵·바게트·감자칩·팝콘·치즈·참치캔", spec: "내일 가방에 싸갈 특화 먹이 즉시 택배 주문" },
-        { x: 76, y: 296, w: 488, h: 38, fill: "#2a9d8f", stroke: "#80ed99", title: "Day 1~2: 🏠 집으로 복귀  /  Day 3 마감: 🏛️ 바로 구청 시위 출격!!", sub: "마감날에는 빨간색 시위 출격 버튼으로 자동 전환", spec: "3일차 마감날에는 집에 안 가고 즉시 마포구청 시위 시작!" },
-      ]},
-      { id: "home", label: "④ 자취방", bg: "#1b2038", bgLabel: "따뜻한 스탠드 조명 3D 자취방 (책상 위 실제 3D 택배 상자)", blocks: [
-        { x: 46, y: 14, w: 548, h: 332, fill: "rgba(20,24,40,0.88)", stroke: "#e9c46a", title: "", sub: "", spec: "자취방 정비 패널 · 뒤쪽 3D 책상에 주문한 택배 상자가 쌓임" },
-        { x: 58, y: 22, w: 386, h: 28, fill: "#1d243b", stroke: "#ffd166", title: "🏠 김구구의 자취방 — 택배 언박싱 & 정비", sub: "", spec: "시위 성공/실패(3회 연행 제외) 후에도 반드시 복귀해 정비" },
-        { x: 452, y: 22, w: 130, h: 28, fill: "#6a2c70", stroke: "#c77dff", title: "🌳 영구 업그레이드", sub: "", spec: "민원 도장으로 가방 확장·시드머니 등 영구 강화" },
-        { x: 58, y: 58, w: 316, h: 72, fill: "#181d2c", stroke: "#d4a373", title: "📦 도착한 택배 & 쥐 보따리  [⚡모두 뜯기!]", sub: "클릭해서 상자 언박싱 (2택1 보따리 지원)", spec: "폰 주문 택배 + 공원 쥐 먹이 보따리 일괄/개별 언박싱" },
-        { x: 58, y: 136, w: 316, h: 66, fill: "#181d2c", stroke: "#4cc9f0", title: "🎒 뜯은 장비 — [✅ 장착] or [🗑️ 버리기]", sub: "환급·합성 없음! 엄격한 선택", spec: "언박싱한 장비를 모두 결정해야 잠들기 가능" },
-        { x: 384, y: 58, w: 198, h: 144, fill: "#181d2c", stroke: "#90e0ef", title: "🧥 현재 착용 4부위", sub: "🎩 모자 · 🧥 상의\n🎒 가방 · 💍 소지품×2", spec: "현재 세팅을 보며 새 장비와 즉시 비교" },
-        { x: 58, y: 210, w: 524, h: 86, fill: "#181d2c", stroke: "#f4b942", title: "🍽️ 내일 먹이 가방 싸기 (N/M칸)   [🔄어제 그대로] [⚡자동채우기]", sub: "가방 슬롯(클릭 시 빼기) · 보유 특화 먹이 · 공짜 1칸 기본 먹이", spec: "원클릭으로 반복 클릭 피로 제거 · 빈 가방 소프트락 원천 방지" },
-        { x: 342, y: 304, w: 240, h: 34, fill: "#2a9d8f", stroke: "#80ed99", title: "🛏️ 잠들기 → 다음 날 공원으로!", sub: "", spec: "미개봉 택배/장비가 남으면 잠금 + 좌측 1줄 안내 표시" },
-      ]},
-      { id: "protest", label: "⑤ 시위·이벤트", bg: "#2b2142", bgLabel: "900마리 비둘기 마포구청 본청 돌진 3D 배경", blocks: [
-        { x: 40, y: 40, w: 270, h: 280, fill: "#141926", stroke: "#ffd166", title: "🏛️ 마감날 구청 시위 결과", sub: "✅ 돌파: 보상 + 민원 도장 + 랜드마크 변신\n🚨 실패: 경찰 경고 +1 (1~2회 재도전)\n🚓 3회 누적: 경찰서 연행 패배!", spec: "성공/실패 후 자취방 복귀 버튼(연행 시 엔딩 전환)" },
-        { x: 330, y: 60, w: 270, h: 240, fill: "#151c2e", stroke: "#80ed99", title: "🎲 귀갓길 돌발 이벤트", sub: "시위 돌파 후 자취방 가는 길 발생\n\n[선택 A: 먹이 가방 영구 +1칸!]\n[선택 B: 특화 먹이 / 무료 장비]", spec: "할머니 장바구니·배달 보온백·길냥이 집회 2택 이벤트" },
-      ]},
-      { id: "meta", label: "⑥ 도감·영구트리", bg: "#181529", bgLabel: "오버레이 모달 (Layer 3 — 어디서든 열기 가능)", blocks: [
-        { x: 32, y: 34, w: 280, h: 292, fill: "#121726", stroke: "#4cc9f0", title: "📖 18종 도심 생물 도감", sub: "3열 × 6행 그리드\n일반 · 변종(닭둘기) · 희귀(메카비둘기)\n미발견 시 먹이 계열 힌트 표시", spec: "영구 누적 도감 · 현재 보유 수 & 마켓 판매가 함께 확인" },
-        { x: 328, y: 34, w: 280, h: 292, fill: "#141224", stroke: "#c77dff", title: "🌳 영구 업그레이드 (민원 도장)", sub: "2열 × 3행 (6노드)\n🎒 기본 가방+  💵 시드머니+\n✨ 희귀 확률+  🐦‍⬛ 시세+\n🕊️ 시작 군단+  🚓 경고 한도+", spec: "죽어도 강해지는 인크리멘탈 메타 · 공원/자취방/패배화면 연동" },
-      ]}
-    ];
-    let activeId = "park";
-    const tabsEl = document.getElementById("tabs"), svg = document.getElementById("canvas");
-    const insTitle = document.getElementById("ins-title"), insMeta = document.getElementById("ins-meta");
-    function el(tag, a={}) { const n=document.createElementNS("http://www.w3.org/2000/svg", tag); for(const[k,v] of Object.entries(a)) n.setAttribute(k,v); return n; }
+    const DATA = {
+      new: [
+        {
+          id: "park", label: "① 공원 낮 (85% 개방)", bg: "#264653",
+          bgLabel: "3D 공원 잔디 & 달려오는 생물 시야 85% 완전 개방!",
+          blocks: [
+            { x: 14, y: 12, w: 190, h: 42, fill: "rgba(18,24,38,0.86)", stroke: "#ffd166", rx: 14, title: "🕊️ 1,240 / 1,000", sub: "Day 2/3 · 🚨○○○", spec: "좌상단 미니 알약 1개 · 목표 게이지 + 경찰 경고 점 3개" },
+            { x: 468, y: 12, w: 158, h: 36, fill: "rgba(18,24,38,0.86)", stroke: "#80ed99", rx: 14, title: "💰₩3,500  [🎒] [⚙️]", sub: "", spec: "우상단 미니 알약 1개 · 장비는 [🎒] 누를 때만 펼침 (좌측 패널 삭제!)" },
+            { x: 205, y: 60, w: 230, h: 26, fill: "rgba(90,24,154,0.82)", stroke: "#ff70e0", rx: 13, title: "🔥 [🕊️+2] → [🤖 2배!!]", sub: "", spec: "투척 시에만 잠깐 뜨고 사라지는 슬림 연쇄 리본" },
+            { x: 30, y: 94, w: 580, h: 194, fill: "rgba(118,200,88,0.12)", stroke: "#76c858", dash: "6 4", rx: 10, title: "3D 공원 잔디밭 (완전 오픈!)", sub: "먹이 클릭 → 바로 투척 → 생물 식사 & 효과 발동", spec: "시야 가리는 좌측 패널·상단 거대 바·안내 문구 전부 제거!" },
+            { x: 186, y: 298, w: 66, h: 48, fill: "#1e293b", stroke: "#f4b942", rx: 10, title: "🍞 1칸", sub: "클릭투척", spec: "설명줄·별도 투척버튼 삭제! 먹이 블록 클릭 = 즉시 투척" },
+            { x: 258, y: 298, w: 94, h: 48, fill: "#1e293b", stroke: "#f4b942", rx: 10, title: "🥐 소금빵 2칸", sub: "클릭투척", spec: "크기(2칸)만큼 블록 폭 확대 · 직관적 크기 체감" },
+            { x: 358, y: 298, w: 126, h: 48, fill: "#e76f51", stroke: "#ffd166", rx: 10, title: "🥖 긴 바게트 3칸", sub: "▶ 바로 뿌리기", spec: "크기(3칸) 대형 블록 · 다 뿌리면 자동 종료!" },
+          ]
+        },
+        {
+          id: "market", label: "② 폰 마켓 (세로폰)", bg: "#3b2c4a",
+          bgLabel: "노을 지는 3D 공원 배경이 양옆으로 시원하게 보임!",
+          blocks: [
+            { x: 205, y: 12, w: 230, h: 336, fill: "#101522", stroke: "#ff8811", rx: 22, title: "", sub: "", spec: "실제 세로 스마트폰 비율 (460×670px) · 화면의 1/3만 차지!" },
+            { x: 217, y: 22, w: 206, h: 28, fill: "#1c2438", stroke: "#ff9f1c", rx: 8, title: "📱 구구마켓   💰₩3,500", sub: "", spec: "폰 상단 바 (보유금 + 대기 택배 뱃지)" },
+            { x: 217, y: 56, w: 100, h: 26, fill: "#ff8811", stroke: "#ffd166", rx: 8, title: "📦 택배 주문", sub: "", spec: "탭 1: 장비 2종 + 먹이 3종만 깔끔히 진열 (한 화면에 5줄)" },
+            { x: 323, y: 56, w: 100, h: 26, fill: "#1e293b", stroke: "#475569", rx: 8, title: "🐾 동물 팔기", sub: "", spec: "탭 2: 돈 필요할 때만 눌러서 보유 동물 판매!" },
+            { x: 217, y: 90, w: 206, h: 200, fill: "#171e30", stroke: "#334155", rx: 10, title: "심플 1열 리스트 (최대 5항목)", sub: "🧢 빵집 모자     [₩4,500]\n🛒 장바구니      [₩8,500]\n──────────\n🥐 소금빵 2칸    [₩2,600]\n🥖 바게트 3칸    [₩5,800]", spec: "복잡한 2단 대시보드 제거 → 진짜 스마트폰 앱 스크롤 감성!" },
+            { x: 217, y: 298, w: 206, h: 38, fill: "#2a9d8f", stroke: "#80ed99", rx: 10, title: "🏠 집으로 / 🏛️ 시위 출격!", sub: "", spec: "마감날(Day 3)엔 빨간색 [🏛️ 구청 시위 출격!] 버튼" },
+          ]
+        },
+        {
+          id: "home1", label: "③ 자취방 Step1: 택배", bg: "#1b2038",
+          bgLabel: "3D 자취방 책상 배경 · 택배 있을 때만 등장 (없으면 자동 스킵!)",
+          blocks: [
+            { x: 170, y: 26, w: 300, h: 30, fill: "rgba(18,24,38,0.85)", stroke: "#d4a373", rx: 12, title: "🏠 자취방 도착!  📦 남은 택배: 2개", sub: "", spec: "6개 섹션을 한 번에 안 띄우고 [Step 1: 택배 뜯기]만 집중!" },
+            { x: 185, y: 80, w: 270, h: 172, fill: "#181d2c", stroke: "#ffd166", rx: 16, title: "📦 택배 상자 언박싱 카드 (1개씩)", sub: "\n🧢 빵집 알바 모자 [모자]\n\"비둘기가 친구를 1마리 더 부른다!\"\n\n(현재 모자: 비어있음)", spec: "택배를 1개씩 뜯어보며 현재 착용 부위와 1:1 비교!" },
+            { x: 185, y: 266, w: 130, h: 42, fill: "#2a9d8f", stroke: "#80ed99", rx: 10, title: "✅ 장착하기", sub: "", spec: "즉시 착용 후 다음 택배로 자동 넘어감" },
+            { x: 325, y: 266, w: 130, h: 42, fill: "#9b2226", stroke: "#ff595e", rx: 10, title: "🗑️ 버리기", sub: "", spec: "환급 없음 · 과감히 버리고 다음 택배 확인" },
+            { x: 492, y: 14, w: 134, h: 30, fill: "#6a2c70", stroke: "#c77dff", rx: 10, title: "🌳 도장 업그레이드", sub: "", spec: "필요할 때만 우상단에서 열기 (평소엔 숨김)" },
+          ]
+        },
+        {
+          id: "home2", label: "④ 자취방 Step2: 가방", bg: "#1b2038",
+          bgLabel: "3D 자취방 책상 & 침대 배경이 위쪽으로 시원하게 보임!",
+          blocks: [
+            { x: 46, y: 18, w: 548, h: 126, fill: "rgba(255,213,158,0.08)", stroke: "#e9c46a", dash: "6 4", rx: 12, title: "3D 자취방 책상 & 침대 시야 확보", sub: "상단 40%를 비워 자취방 분위기 감상!", spec: "착용 장비·도감·영구 업그레이드는 우상단 아이콘으로 접어둠" },
+            { x: 454, y: 26, w: 130, h: 30, fill: "rgba(18,24,38,0.88)", stroke: "#4cc9f0", rx: 10, title: "[🧥장비] [🌳도장] [📖]", sub: "", spec: "보조 메뉴는 전부 우상단 작은 아이콘 3개로 정리" },
+            { x: 84, y: 156, w: 472, h: 132, fill: "rgba(18,24,38,0.92)", stroke: "#f4b942", rx: 16, title: "🍽️ 내일 가방 싸기 (5/5칸)   [🔄어제 그대로] [⚡자동]", sub: "가방: [🥖바게트 3칸] [🥐소금빵 2칸]\n────────────────────────\n보유 먹이: [+🧀2] [+🍿3]  |  기본: [+🍞] [+🦐] [+🥫]", spec: "가방 정리 딱 1패널만 하단에 배치! 원클릭으로 1초 만에 완료" },
+            { x: 200, y: 298, w: 240, h: 42, fill: "#2a9d8f", stroke: "#80ed99", rx: 12, title: "🛏️ 잠들기 → 내일 공원으로!", sub: "", spec: "클릭 한 번으로 다음 날 아침(고양이 보은!) 즉시 출발" },
+          ]
+        },
+        {
+          id: "protest", label: "⑤ 시위·이벤트", bg: "#2b2142",
+          bgLabel: "마포구청 900마리 돌진 3D 배경",
+          blocks: [
+            { x: 160, y: 54, w: 320, h: 252, fill: "rgba(20,25,38,0.92)", stroke: "#ffd166", rx: 18, title: "🏛️ 중앙 집중 카드 1장", sub: "\n시위 돌파: 🎉 보상 + 민원 도장!\n시위 실패: 🚨 경찰 경고 (1/3)\n귀갓길 이벤트: 🧺 [가방 +1칸] vs [소금빵]\n\n[ 확인 / 집으로 복귀 ]", spec: "한 번에 딱 1장의 중앙 카드만 띄워 시각 피로 제로!" },
+          ]
+        }
+      ],
+      old: [
+        {
+          id: "park", label: "① 공원 낮 (기존)", bg: "#264653",
+          bgLabel: "기존: 사방이 UI로 둘러싸여 3D 시야가 좁아 보임",
+          blocks: [
+            { x: 10, y: 8, w: 620, h: 42, fill: "#141a29", stroke: "#ff595e", rx: 8, title: "거대한 상단 풀-와이드 바 (9개 정보 한줄 나열)", sub: "군단·게이지·차수·일차·경고·돈·도장·도감·설정", spec: "문제점: 상단 전체를 가로막고 시선이 분산됨" },
+            { x: 10, y: 58, w: 112, h: 132, fill: "#141a29", stroke: "#ff595e", rx: 8, title: "좌측 장비 상시노출", sub: "5줄 텍스트 고정", spec: "문제점: 공원에서 안 누르는 장비 텍스트가 화면 좌측 점유" },
+            { x: 136, y: 58, w: 486, h: 34, fill: "#2a163d", stroke: "#ff70e0", rx: 8, title: "연쇄 리본", sub: "", spec: "상단 바와 붙어 답답함" },
+            { x: 88, y: 274, w: 464, h: 76, fill: "#141a29", stroke: "#ff595e", rx: 8, title: "두꺼운 하단 가방 패널 (안내문구 + 투척버튼 + 카드)", sub: "중복 안내 텍스트가 높이를 128px이나 차지", spec: "문제점: 하단 1/4을 가려 3D 잔디와 손이 답답함" },
+          ]
+        },
+        {
+          id: "market", label: "② 폰 마켓 (기존)", bg: "#3b2c4a",
+          bgLabel: "기존: 화면 85%를 덮는 2단 엑셀 대시보드 느낌",
+          blocks: [
+            { x: 64, y: 14, w: 512, h: 332, fill: "#121724", stroke: "#ff595e", rx: 14, title: "", sub: "", spec: "문제점: 스마트폰 느낌이 안 나고 버튼이 15개 이상 한 화면에 몰림" },
+            { x: 76, y: 24, w: 488, h: 32, fill: "#1f273d", stroke: "#ff595e", rx: 6, title: "상단 바 (제목 + 돈 + 택배 + 새로고침)", sub: "", spec: "밀도 과다" },
+            { x: 76, y: 64, w: 220, h: 224, fill: "#1a2033", stroke: "#ff595e", rx: 6, title: "좌: 동물 판매 6~10줄", sub: "버튼 12개+", spec: "한 번에 너무 많은 선택지" },
+            { x: 306, y: 64, w: 258, h: 108, fill: "#1a2033", stroke: "#ff595e", rx: 6, title: "우상: 장비 3종 + 설명", sub: "", spec: "글자 밀도 과다" },
+            { x: 306, y: 180, w: 258, h: 108, fill: "#1a2033", stroke: "#ff595e", rx: 6, title: "우하: 먹이 4종 + 설명", sub: "", spec: "글자 밀도 과다" },
+            { x: 76, y: 296, w: 488, h: 38, fill: "#2a9d8f", stroke: "#80ed99", rx: 6, title: "하단 완료 버튼", sub: "", spec: "" },
+          ]
+        },
+        {
+          id: "home1", label: "③ 자취방 (기존)", bg: "#1b2038",
+          bgLabel: "기존: 6개 구역이 한 팝업에 전부 몰려 3D 방이 안 보임",
+          blocks: [
+            { x: 46, y: 14, w: 548, h: 332, fill: "#141828", stroke: "#ff595e", rx: 12, title: "", sub: "", spec: "문제점: 화면 90%를 덮어 3D 자취방과 택배 상자가 완전히 가려짐" },
+            { x: 58, y: 50, w: 316, h: 72, fill: "#181d2c", stroke: "#ff595e", rx: 6, title: "① 택배 리스트", sub: "", spec: "한 화면에 6개 섹션 혼재" },
+            { x: 58, y: 128, w: 316, h: 70, fill: "#181d2c", stroke: "#ff595e", rx: 6, title: "② 뜯은 장비 장착/버리기", sub: "", spec: "한 화면에 6개 섹션 혼재" },
+            { x: 384, y: 50, w: 198, h: 148, fill: "#181d2c", stroke: "#ff595e", rx: 6, title: "③ 착용 장비 4부위", sub: "", spec: "한 화면에 6개 섹션 혼재" },
+            { x: 58, y: 206, w: 524, h: 90, fill: "#181d2c", stroke: "#ff595e", rx: 6, title: "④ 가방 + ⑤ 보유 먹이 + ⑥ 기본 먹이", sub: "", spec: "시선 분산 & 피로감 유발" },
+          ]
+        }
+      ]
+    };
+
+    let mode = "new";
+    let activeIdx = 0;
+    const tabsEl = document.getElementById("tabs");
+    const svg = document.getElementById("canvas");
+    const insTitle = document.getElementById("ins-title");
+    const insMeta = document.getElementById("ins-meta");
+    const btnNew = document.getElementById("mode-new");
+    const btnOld = document.getElementById("mode-old");
+
+    function updateModeBtns() {
+      btnNew.className = "px-2 py-0.5 rounded font-semibold transition " + (mode === "new" ? "bg-[var(--primary)] text-[var(--primary-foreground)]" : "text-[var(--muted-foreground)]");
+      btnOld.className = "px-2 py-0.5 rounded font-medium transition " + (mode === "old" ? "bg-[var(--error)] text-white" : "text-[var(--muted-foreground)]");
+    }
+    btnNew.onclick = () => { mode = "new"; activeIdx = Math.min(activeIdx, DATA.new.length - 1); updateModeBtns(); renderTabs(); renderScreen(); };
+    btnOld.onclick = () => { mode = "old"; activeIdx = Math.min(activeIdx, DATA.old.length - 1); updateModeBtns(); renderTabs(); renderScreen(); };
+
     function renderTabs() {
       tabsEl.innerHTML = "";
-      SCREENS.forEach(s => {
+      DATA[mode].forEach((s, idx) => {
         const b = document.createElement("button");
-        b.className = "tab" + (s.id === activeId ? " active" : "");
+        const on = idx === activeIdx;
         b.textContent = s.label;
-        b.onclick = () => { activeId = s.id; renderTabs(); renderScreen(); };
+        b.className = "px-2 py-1 rounded-md text-xs font-medium transition border " + (
+          on ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]"
+             : "bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]"
+        );
+        b.onclick = () => { activeIdx = idx; renderTabs(); renderScreen(); };
         tabsEl.appendChild(b);
       });
     }
+
+    function el(tag, attrs = {}) {
+      const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      return n;
+    }
+
     function renderScreen() {
-      const s = SCREENS.find(x => x.id === activeId);
+      const s = DATA[mode][activeIdx];
       svg.innerHTML = "";
-      svg.appendChild(el("rect", { x:0, y:0, width:640, height:360, fill:s.bg }));
-      const bgTxt = el("text", { x:320, y:353, "text-anchor":"middle", fill:"rgba(255,255,255,0.45)", "font-size":10 });
-      bgTxt.textContent = s.bgLabel; svg.appendChild(bgTxt);
+      svg.appendChild(el("rect", { x: 0, y: 0, width: 640, height: 360, fill: s.bg }));
+      for (let gx = 80; gx < 640; gx += 80) svg.appendChild(el("line", { x1: gx, y1: 0, x2: gx, y2: 360, stroke: "rgba(255,255,255,0.04)" }));
+      for (let gy = 60; gy < 360; gy += 60) svg.appendChild(el("line", { x1: 0, y1: gy, x2: 640, y2: gy, stroke: "rgba(255,255,255,0.04)" }));
+      const bgTxt = el("text", { x: 320, y: 353, "text-anchor": "middle", fill: "rgba(255,255,255,0.5)", "font-size": 10 });
+      bgTxt.textContent = s.bgLabel;
+      svg.appendChild(bgTxt);
+
       s.blocks.forEach(b => {
-        const g = el("g", { class:"ui-block" });
-        g.appendChild(el("rect", { x:b.x, y:b.y, width:b.w, height:b.h, rx:8, ry:8, fill:b.fill, stroke:b.stroke, "stroke-width":2, ...(b.dash?{"stroke-dasharray":b.dash}:{}) }));
+        const g = el("g", { class: "ui-block" });
+        const r = b.rx || 8;
+        g.appendChild(el("rect", {
+          x: b.x, y: b.y, width: b.w, height: b.h, rx: r, ry: r,
+          fill: b.fill, stroke: b.stroke, "stroke-width": 2,
+          ...(b.dash ? { "stroke-dasharray": b.dash } : {})
+        }));
         if (b.title) {
           const lines = b.sub ? b.sub.split("\n") : [];
           const hasSub = lines.length > 0 && lines[0] !== "";
-          const ty = hasSub ? (b.y + b.h/2 - lines.length*6) : (b.y + b.h/2 + 4);
-          const t = el("text", { x:b.x+b.w/2, y:Math.max(b.y+16, ty), "text-anchor":"middle", fill:"#fff", "font-size":12, "font-weight":"700" });
-          t.textContent = b.title; g.appendChild(t);
-          if (hasSub) lines.forEach((ln, idx) => {
-            const st = el("text", { x:b.x+b.w/2, y:Math.max(b.y+16, ty)+15+idx*13, "text-anchor":"middle", fill:"#cfd8e8", "font-size":10.5 });
-            st.textContent = ln; g.appendChild(st);
+          const ty = hasSub ? (b.y + b.h / 2 - lines.length * 6) : (b.y + b.h / 2 + 4);
+          const t = el("text", {
+            x: b.x + b.w / 2, y: Math.max(b.y + 16, ty),
+            "text-anchor": "middle", fill: "#ffffff", "font-size": 11.5, "font-weight": "700"
           });
+          t.textContent = b.title;
+          g.appendChild(t);
+          if (hasSub) {
+            lines.forEach((ln, idx) => {
+              const st = el("text", {
+                x: b.x + b.w / 2, y: Math.max(b.y + 16, ty) + 14 + idx * 12.5,
+                "text-anchor": "middle", fill: "#cfd8e8", "font-size": 10
+              });
+              st.textContent = ln;
+              g.appendChild(st);
+            });
+          }
         }
-        const show = () => { insTitle.textContent = (b.title || s.label) + " — " + b.spec; insMeta.textContent = `${Math.round(b.w*2)}×${Math.round(b.h*2)}px`; };
-        g.addEventListener("mouseenter", show); g.addEventListener("click", show);
+        const show = () => {
+          insTitle.textContent = (b.title || s.label) + " — " + b.spec;
+          insMeta.textContent = `${Math.round(b.w * 2)}×${Math.round(b.h * 2)}px`;
+        };
+        g.addEventListener("mouseenter", show);
+        g.addEventListener("click", show);
         svg.appendChild(g);
       });
-      insTitle.textContent = `${s.label} — 도형에 마우스를 올리면 배치 스펙이 표시됩니다`;
-      insMeta.textContent = "1280×720 (16:9)";
+
+      insTitle.textContent = `${s.label} — 우상단 토글로 기존(고밀도)과 개선안(초슬림)을 비교해 보세요!`;
+      insMeta.textContent = mode === "new" ? "✨ 초슬림 개선안" : "기존 (고밀도)";
     }
-    renderTabs(); renderScreen();
+
+    updateModeBtns();
+    renderTabs();
+    renderScreen();
   </script>
 </body>
 </html>
