@@ -30,6 +30,34 @@ signal morning_cat_gift(summary_lines: Array, total_added: float)
 signal landmark_transformed(landmark_id: String, landmark_name: String)
 signal protest_resolved(success: bool, warnings: int, target: float, army: float)
 
+# === [IMPL ↔ JUICE] 시그널 계약 (ADR-008 · ADR-009 · ADR-011) ===
+## 투척 시작: ctx = {bait_def, pieces, is_first, is_last, throw_id}
+signal bait_throw_started(ctx: Dictionary)
+## 마지막 먹이 정산 완료. JUICE는 연출이 끝나면 notify_throw_sequence_finished()를 호출 (미호출 시 페일세이프 전환)
+signal day_auto_finish_ready
+## 302호 문 클릭 → 5단계 입실 연출 시작 (택배 0개면 줍기·내려놓기 스킵)
+signal home_entry_started(has_parcels: bool)
+## 가방 칸 점유 변화: slot_start = bag_baits 순서대로 칸 크기를 누적한 시작 칸 (0부터)
+signal bag_item_added(bait_id: String, slot_start: int, size: int)
+signal bag_item_removed(bait_id: String, slot_start: int, size: int)
+## reason: "full" | "size1_banned" | "invalid"
+signal bag_pack_rejected(bait_id: String, reason: String)
+## 어제 그대로 / 자동 채우기 / 비상 식빵처럼 한꺼번에 바뀔 때 1회
+signal bag_bulk_changed
+
+const BAG_CAPACITY_MAX: int = 10          # ADR-011: 가방 최대 10칸 (UI 1줄 5칸 × 2줄)
+const EMERGENCY_RATION_ID: String = "bread_white"
+const EMERGENCY_RATION_COUNT: int = 3     # ADR-011: 가방·창고 완전히 비었을 때만 비상 식빵 3개
+
+## 페일세이프 (ADR-008). 헤드리스(테스트/시뮬)에서는 0 = 다음 프레임 즉시 처리
+var resolve_failsafe_sec: float = 3.0
+var day_finish_failsafe_sec: float = 4.0
+var _throw_serial: int = 0
+var _pending_throw_ctx: Dictionary = {}
+var day_finish_pending: bool = false
+var home_input_locked: bool = false
+var pending_morning_report: Dictionary = {}   # {lines: Array[String], total_added: float}
+
 # === 타이틀 / 오프닝 흐름 ===
 var title_active: bool = true
 var title_transitioning: bool = false
@@ -91,6 +119,9 @@ var total_runs: int = 0
 var best_army_ever: float = 0.0
 
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		resolve_failsafe_sec = 0.0
+		day_finish_failsafe_sec = 0.0
 	_init_empty_army()
 	has_saved_run = FileAccess.file_exists(SAVE_PATH)
 	if has_saved_run:
@@ -144,6 +175,8 @@ func _reset_day_throw_flags() -> void:
 	selected_bag_idx = 0
 	throw_in_flight = false
 	day_first_throw_done = false
+	_pending_throw_ctx = {}
+	day_finish_pending = false
 
 ## ============================================================================
 ## 🎬 타이틀 & 오프닝 제어
@@ -235,7 +268,7 @@ func get_bag_capacity() -> int:
 	if bag_id != "":
 		var def: Dictionary = IncData.get_equip(bag_id)
 		cap += int(def.get("bag_bonus", 0))
-	return maxi(3, cap)
+	return clampi(cap, 3, BAG_CAPACITY_MAX)
 
 func get_max_police_warnings() -> int:
 	return 3 + get_meta_lv("meta_police")
@@ -271,7 +304,26 @@ func is_size1_banned() -> bool:
 	if bag_id == "":
 		return false
 	var def: Dictionary = IncData.get_equip(bag_id)
-	return bool(def.get("no_size1", false))
+	if not bool(def.get("no_size1", false)):
+		return false
+	# ADR-011: 창고·가방에 2~3칸 먹이가 하나도 없으면 그날은 1칸 금지 자동 해제 (소프트락 방지)
+	return _has_big_bait_in_stock()
+
+func _has_big_bait_in_stock() -> bool:
+	for bid in pantry_baits:
+		if int(IncData.get_bait(bid)["size"]) >= 2:
+			return true
+	for bid in bag_baits:
+		if int(IncData.get_bait(bid)["size"]) >= 2:
+			return true
+	return false
+
+## bag_baits[idx]가 차지하는 시작 칸 (0부터, 1차원 누적)
+func get_bag_slot_start(idx: int) -> int:
+	var s: int = 0
+	for i in range(mini(idx, bag_baits.size())):
+		s += int(IncData.get_bait(bag_baits[i])["size"])
+	return s
 
 func get_bag_used_slots() -> int:
 	var used: int = 0
@@ -336,15 +388,37 @@ func begin_park_throw() -> Dictionary:
 		pieces += 1
 
 	state_changed.emit()
-	return {
+	_throw_serial += 1
+	var ctx: Dictionary = {
 		"bait_def": bait_def,
 		"pieces": pieces,
 		"is_first": is_first,
 		"is_last": is_last,
+		"throw_id": _throw_serial,
 	}
+	_pending_throw_ctx = ctx
+	bait_throw_started.emit(ctx)
+	# ADR-008: JUICE가 착지 시 resolve_park_throw(ctx)를 부르지 못해도 3.0s 뒤 IMPL이 자체 정산
+	_arm_failsafe(resolve_failsafe_sec, _on_resolve_failsafe.bind(_throw_serial))
+	return ctx
+
+## time_scale(히트스톱/슬로모션)의 영향을 받지 않는 페일세이프 타이머. sec <= 0이면 다음 프레임 즉시.
+func _arm_failsafe(sec: float, cb: Callable) -> void:
+	if sec <= 0.0 or not is_inside_tree():
+		cb.call_deferred()
+		return
+	get_tree().create_timer(sec, true, false, true).timeout.connect(cb)
+
+func _on_resolve_failsafe(throw_id: int) -> void:
+	if throw_in_flight and int(_pending_throw_ctx.get("throw_id", -1)) == throw_id:
+		resolve_park_throw(_pending_throw_ctx)
 
 func resolve_park_throw(throw_ctx: Dictionary) -> void:
+	# 같은 투척을 연출 착지와 페일세이프가 두 번 정산하지 않도록 throw_id로 1회만 허용
+	if not throw_in_flight or int(throw_ctx.get("throw_id", -1)) != int(_pending_throw_ctx.get("throw_id", -2)):
+		return
 	throw_in_flight = false
+	_pending_throw_ctx = {}
 	var bait_def: Dictionary = throw_ctx["bait_def"]
 	var pieces: int = int(throw_ctx["pieces"])
 	var is_first: bool = bool(throw_ctx["is_first"])
@@ -355,44 +429,77 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 	var events: Array[Dictionary] = []
 
 	# 조각마다 해당 계열 생물이 달려와 먹고 효과 발동!
-	for _p in range(pieces):
+	for p in range(pieces):
 		var cid: String = _roll_creature_for_bait(bait_def)
+		var was_new: bool = not discovered.has(cid)
 		var ev: Dictionary = _apply_creature_effect(cid, bait_id)
-		events.append(ev)
+		events.append(_finish_event(ev, "creature", cid, p, was_new))
 
-	# === 장비 추가 트리거 (먹이 계열 / 크기) ===
+	# === 장비 추가 트리거 (먹이 계열 / 크기) — 각각 독립 스텝 (kind = "equip") ===
 	if bait_size == 1 and has_equip("top_hoodie"):
+		var was_new_sp: bool = not discovered.has("sparrow_base")
 		add_creature("sparrow_base", 1.0)
-		events.append({
+		events.append(_finish_event({
 			"creature_id": "sparrow_base", "headline": "👕 후드티 덤! 참새 +1마리",
 			"added": 1.0, "money": 0, "bait_found": "", "is_double": false,
-		})
+		}, "equip", "top_hoodie", -1, was_new_sp))
 	if family == "bread" and has_equip("top_apron"):
+		var was_new_pg: bool = not discovered.has("pigeon_base")
 		add_creature("pigeon_base", 2.0)
-		events.append({
+		events.append(_finish_event({
 			"creature_id": "pigeon_base", "headline": "🥼 앞치마 부스러기! 비둘기 +2마리",
 			"added": 2.0, "money": 0, "bait_found": "", "is_double": false,
-		})
+		}, "equip", "top_apron", -1, was_new_pg))
 	if family == "snack" and has_equip("top_vest") and randf() < 0.50:
 		money += 1500
-		events.append({
+		events.append(_finish_event({
 			"creature_id": "crow_base", "headline": "🧥 알바 조끼! 바닥 동전 +₩1,500",
 			"added": 0.0, "money": 1500, "bait_found": "", "is_double": false,
-		})
+		}, "equip", "top_vest", -1, false))
 	if bait_size >= 2 and has_equip("bag_lunch"):
 		pending_lunchbox_bonus += 4
 	if is_first and has_equip("acc_cheese"):
+		var was_new_rat: bool = not discovered.has("rat_base")
 		var rat_ev: Dictionary = _apply_creature_effect("rat_base", bait_id)
 		rat_ev["headline"] = "🧀 묵은 치즈! " + str(rat_ev["headline"])
-		events.append(rat_ev)
+		events.append(_finish_event(rat_ev, "bonus", "acc_cheese", -1, was_new_rat))
 
 	bait_throw_resolved.emit(bait_def, events)
+
+	# ADR-008: 마지막 먹이면 바로 마켓으로 넘기지 않고 연출 종료 회신(또는 4.0s 페일세이프)을 기다림
+	if get_remaining_baits_count() == 0:
+		day_finish_pending = true
+		day_auto_finish_ready.emit()
+		_arm_failsafe(day_finish_failsafe_sec, notify_throw_sequence_finished)
+
 	save_game()
 	state_changed.emit()
 
+## events 항목 확장 스키마 (ADR-008): kind / source_id / tier / piece_idx / army_after / is_new_discovery
+func _finish_event(ev: Dictionary, kind: String, source_id: String, piece_idx: int, was_new: bool) -> Dictionary:
+	var cid: String = str(ev.get("creature_id", ""))
+	ev["kind"] = kind
+	ev["source_id"] = source_id
+	ev["tier"] = int(IncData.get_creature(cid)["tier"]) if kind != "equip" else 0
+	ev["piece_idx"] = piece_idx
+	ev["army_after"] = get_total_army()
+	ev["is_new_discovery"] = was_new and discovered.has(cid)
+	return ev
+
+## JUICE: 마지막 생물 식사·연쇄 리본 연출이 끝나면 호출 → 📱 마켓 전환
+func notify_throw_sequence_finished() -> void:
+	if not day_finish_pending or phase != Phase.PARK_DAY or throw_in_flight:
+		return
+	day_finish_pending = false
+	_enter_phone_market()
+
+## (호환용) 예전 호출부. 대기 중이면 회신으로 처리, 아니면 남은 먹이 0개일 때만 전환
 func check_auto_finish_day() -> bool:
 	if phase != Phase.PARK_DAY or throw_in_flight:
 		return false
+	if day_finish_pending:
+		notify_throw_sequence_finished()
+		return true
 	if get_remaining_baits_count() == 0:
 		_enter_phone_market()
 		return true
@@ -850,6 +957,7 @@ func choose_event_option(opt_a: bool) -> String:
 ## ============================================================================
 func _enter_home_prep() -> void:
 	phase = Phase.HOME_PREP
+	home_input_locked = false
 	# 전날 공원에서 다 뿌린 가방은 비우고 내일 가방을 새로 싼다!
 	bag_baits.clear()
 	thrown_mask.clear()
@@ -927,30 +1035,38 @@ func discard_unboxed(idx: int) -> void:
 
 func pack_pantry_bait(pantry_idx: int) -> bool:
 	if pantry_idx < 0 or pantry_idx >= pantry_baits.size():
+		bag_pack_rejected.emit("", "invalid")
 		return false
 	var bid: String = pantry_baits[pantry_idx]
-	var bdef: Dictionary = IncData.get_bait(bid)
-	var sz: int = int(bdef["size"])
+	var sz: int = int(IncData.get_bait(bid)["size"])
 	if sz == 1 and is_size1_banned():
+		bag_pack_rejected.emit(bid, "size1_banned")
 		return false
 	if get_bag_used_slots() + sz > get_bag_capacity():
+		bag_pack_rejected.emit(bid, "full")
 		return false
+	var slot_start: int = get_bag_used_slots()
 	pantry_baits.remove_at(pantry_idx)
 	bag_baits.append(bid)
 	_sfx("play_ui_click")
+	bag_item_added.emit(bid, slot_start, sz)
 	state_changed.emit()
 	return true
 
-## 공짜 기본 1칸 먹이 보급 (소프트락 방지! 코스트코 장바구니면 창고에 2~3칸 없을 때만 비상 소금빵 1개 허용)
-func pack_free_basic_bait(bid: String) -> bool:
-	var bdef: Dictionary = IncData.get_bait(bid)
-	var sz: int = int(bdef["size"])
-	if sz == 1 and is_size1_banned():
+## ADR-011: 공짜 먹이는 가방·창고가 완전히 비었을 때만 (소프트락 방지 비상 식빵 3개)
+func can_claim_emergency_rations() -> bool:
+	return bag_baits.is_empty() and pantry_baits.is_empty()
+
+func claim_emergency_rations() -> bool:
+	if not can_claim_emergency_rations():
 		return false
-	if get_bag_used_slots() + sz > get_bag_capacity():
-		return false
-	bag_baits.append(bid)
+	var cap: int = get_bag_capacity()
+	for _i in range(EMERGENCY_RATION_COUNT):
+		if get_bag_used_slots() + 1 > cap:
+			break
+		bag_baits.append(EMERGENCY_RATION_ID)
 	_sfx("play_ui_click")
+	bag_bulk_changed.emit()
 	state_changed.emit()
 	return true
 
@@ -958,17 +1074,21 @@ func unpack_bag_bait(bag_idx: int) -> void:
 	if bag_idx < 0 or bag_idx >= bag_baits.size():
 		return
 	var bid: String = bag_baits[bag_idx]
+	var slot_start: int = get_bag_slot_start(bag_idx)
 	bag_baits.remove_at(bag_idx)
-	# 2~3칸 특수 먹이는 창고로 되돌리고, 공짜 기본 1칸은 깔끔히 제거
-	if int(IncData.get_bait(bid)["size"]) >= 2:
-		pantry_baits.append(bid)
+	# 무료 무한 보급이 없어졌으므로 꺼낸 먹이는 크기와 상관없이 전부 창고로 되돌린다
+	pantry_baits.append(bid)
 	_sfx("play_ui_click")
+	bag_item_removed.emit(bid, slot_start, int(IncData.get_bait(bid)["size"]))
 	state_changed.emit()
 
 func can_sleep_and_go_park() -> bool:
+	if home_input_locked:
+		return false
 	if not pending_parcels.is_empty() or not unboxed_equips.is_empty() or not active_rat_choice.is_empty():
 		return false
-	return not bag_baits.is_empty()
+	# 가방이 비어도 창고까지 완전히 비었다면 잠들 때 비상 식빵이 지급되므로 통과
+	return not bag_baits.is_empty() or can_claim_emergency_rations()
 
 func unbox_all_parcels() -> void:
 	while not pending_parcels.is_empty():
@@ -978,18 +1098,16 @@ func unbox_all_parcels() -> void:
 		if str(first.get("kind", "")) == "rat_choice":
 			break
 
+## 🔄 어제 그대로: 창고에 있는 먹이로만 어제 조합을 재현 (무료 생성 없음) → 남은 칸은 자동 채우기
 func refill_yesterday_bag() -> void:
-	# 현재 가방에 들어있는 특수 먹이는 일단 창고로 돌려놓고 어제 템플릿 그대로 재적재!
 	for bid in bag_baits:
-		if int(IncData.get_bait(bid)["size"]) >= 2:
-			pantry_baits.append(bid)
+		pantry_baits.append(bid)
 	bag_baits.clear()
 
 	var cap: int = get_bag_capacity()
 	var ban1: bool = is_size1_banned()
 	for bid in last_bag_template:
-		var bdef: Dictionary = IncData.get_bait(bid)
-		var sz: int = int(bdef["size"])
+		var sz: int = int(IncData.get_bait(bid)["size"])
 		if sz == 1 and ban1:
 			continue
 		if get_bag_used_slots() + sz > cap:
@@ -998,16 +1116,26 @@ func refill_yesterday_bag() -> void:
 		if p_idx >= 0:
 			pantry_baits.remove_at(p_idx)
 			bag_baits.append(bid)
-		elif sz == 1:
-			bag_baits.append(bid)
-	auto_fill_empty_bag_slots()
+	_auto_fill_from_pantry()
+	_sfx("play_ui_click")
+	bag_bulk_changed.emit()
+	state_changed.emit()
 
+## ⚡ 빈 칸 자동 채우기: 창고 먹이를 큰 것(3→2→1칸)부터 적재. 가방·창고 모두 비었으면 비상 식빵.
 func auto_fill_empty_bag_slots() -> void:
+	_auto_fill_from_pantry()
+	if can_claim_emergency_rations():
+		claim_emergency_rations()
+		return
+	_sfx("play_ui_click")
+	bag_bulk_changed.emit()
+	state_changed.emit()
+
+func _auto_fill_from_pantry() -> void:
 	var cap: int = get_bag_capacity()
-	var ban1: bool = is_size1_banned()
-	# 1) 창고에 있는 큰(2~3칸) 특화 먹이부터 우선 적재!
 	for target_sz in [3, 2, 1]:
-		if target_sz == 1 and ban1:
+		# 큰 먹이를 넣으면서 1칸 금지 여부가 바뀔 수 있으므로 매 크기마다 다시 판정
+		if target_sz == 1 and is_size1_banned():
 			continue
 		var i: int = 0
 		while i < pantry_baits.size():
@@ -1018,23 +1146,35 @@ func auto_fill_empty_bag_slots() -> void:
 				bag_baits.append(bid)
 			else:
 				i += 1
-	# 2) 남은 칸은 공짜 기본 먹이로 깔끔히 채움!
-	if ban1:
-		while get_bag_used_slots() + 2 <= cap:
-			bag_baits.append("bread_salt")
-	else:
-		var basics: Array[String] = ["bread_white", "snack_shrimp", "feed_kibble"]
-		var bi: int = 0
-		while get_bag_used_slots() < cap:
-			bag_baits.append(basics[bi % basics.size()])
-			bi += 1
-	_sfx("play_ui_click")
-	state_changed.emit()
+
+## ============================================================================
+## 🚪 302호 복도 택배 단일 API & 입실 연출 입력 잠금 (ADR-009)
+## ============================================================================
+## 문 앞(또는 문 옆)에 남은 택배 수: 주문 택배 + 쥐 2택1 보따리 + 언박싱 후 장착 대기 장비
+func get_home_parcel_count() -> int:
+	return pending_parcels.size() + (1 if not active_rat_choice.is_empty() else 0) + unboxed_equips.size()
+
+func has_home_parcels() -> bool:
+	return get_home_parcel_count() > 0
+
+## 문 클릭 시 호출: 입력을 잠그고 home_entry_started 발신. 연출이 끝나면 set_home_input_locked(false)
+func begin_home_entry() -> bool:
+	var has_p: bool = has_home_parcels()
+	home_input_locked = true
+	home_entry_started.emit(has_p)
+	return has_p
+
+func set_home_input_locked(locked: bool) -> void:
+	home_input_locked = locked
 
 func sleep_and_start_next_day() -> void:
-	# 빈 가방이면 자동 기본 보충 (소프트락 완전 방지!)
+	if home_input_locked:
+		return
+	# 가방·창고가 완전히 비었으면 비상 식빵 3개 지급 (소프트락 방지 · ADR-011)
 	if bag_baits.is_empty():
-		auto_fill_empty_bag_slots()
+		claim_emergency_rations()
+	if bag_baits.is_empty():
+		return
 	last_bag_template = bag_baits.duplicate()
 
 	# 마감날 시위 후 집에서 자고 일어나면 이미 day_in_cycle=1로 세팅되어 있으므로, 일반 1~2일차만 +1!
@@ -1060,15 +1200,21 @@ func _resolve_morning_gifts() -> void:
 	var total_added: float = 0.0
 	var cat_extra: float = 3.0 if has_equip("hat_catband") else 0.0
 	var bell_on: bool = has_equip("acc_bell")
+	var calico_double_used: bool = false
 
 	for g in pending_cat_gifts:
 		var tier: int = int(g["tier"])
+		# ADR-010: 삼색냥 전체 군단 2배 보은은 하루 최대 1회. 초과분은 치즈태비 수준(+8)으로 정산
+		var capped_calico: bool = (tier == 2 and calico_double_used)
+		if capped_calico:
+			tier = 1
 		var icon: String = str(g["icon"])
 		var gname: String = str(g["name"])
 		var mult: float = 2.0 if (bell_on and randf() < 0.35) else 1.0
 		var bell_tag: String = " 🔔방울 2배!!" if mult > 1.5 else ""
 		if tier == 2:
-			# 🦁 삼색냥: 내 전체 군단을 그대로 한 번 더 (2배)!
+			# 🦁 삼색냥: 내 전체 군단을 그대로 한 번 더 (2배)! (방울 목걸이 35%는 이 1회에 적용)
+			calico_double_used = true
 			var cur_tot: float = maxf(12.0, get_total_army())
 			var add_n: float = cur_tot * mult
 			add_creature("pigeon_base", add_n)
@@ -1079,7 +1225,8 @@ func _resolve_morning_gifts() -> void:
 			var add_n: float = base_n * mult
 			add_creature("pigeon_base", add_n)
 			total_added += add_n
-			lines.append("%s %s 보은! 비둘기 +%s마리%s" % [icon, gname, IncData.fmt_num(add_n), bell_tag])
+			var cap_tag: String = " (오늘 2배 보은은 이미 받음)" if capped_calico else ""
+			lines.append("%s %s 보은! 비둘기 +%s마리%s%s" % [icon, gname, IncData.fmt_num(add_n), bell_tag, cap_tag])
 
 	if pending_lunchbox_bonus > 0:
 		add_creature("pigeon_base", float(pending_lunchbox_bonus))
@@ -1089,8 +1236,17 @@ func _resolve_morning_gifts() -> void:
 	pending_cat_gifts.clear()
 	pending_lunchbox_bonus = 0
 	if total_added > 0.0:
+		# ADR-008: 암전 페이드 중에 지나가지 않도록 보관 → JUICE가 아침 카메라 준비 후 consume_morning_report()
+		pending_morning_report = {"lines": lines, "total_added": total_added}
 		_sfx("play_jackpot")
+		# (호환) 기존 구독자용 즉시 발신은 유지. JUICE가 consume 방식으로 옮기면 제거 예정
 		morning_cat_gift.emit(lines, total_added)
+
+## 아침 보은 결과를 1회 꺼내 감 (없으면 빈 Dictionary). {lines: Array[String], total_added: float}
+func consume_morning_report() -> Dictionary:
+	var r: Dictionary = pending_morning_report
+	pending_morning_report = {}
+	return r
 
 ## ============================================================================
 ## 💾 세이브 / 로드 (JSON)
@@ -1117,6 +1273,7 @@ func save_game() -> void:
 		"market_rerolls_today": market_rerolls_today,
 		"pending_parcels": pending_parcels,
 		"unboxed_equips": unboxed_equips,
+		"active_rat_choice": active_rat_choice,
 		"pending_cat_gifts": pending_cat_gifts,
 		"pending_lunchbox_bonus": pending_lunchbox_bonus,
 		"stamps": stamps,
@@ -1207,6 +1364,9 @@ func load_game() -> bool:
 	unboxed_equips.clear()
 	for ue in d.get("unboxed_equips", []):
 		unboxed_equips.append(str(ue))
+	active_rat_choice.clear()
+	for rc in d.get("active_rat_choice", []):
+		active_rat_choice.append(str(rc))
 	pending_cat_gifts.clear()
 	for cg in d.get("pending_cat_gifts", []):
 		if cg is Dictionary:
@@ -1219,6 +1379,14 @@ func load_game() -> bool:
 	best_army_ever = float(d.get("best_army_ever", 0.0))
 	_ensure_valid_selected_idx()
 	throw_in_flight = false
+	_pending_throw_ctx = {}
+	day_finish_pending = false
+	# ADR-009: HOME_PREP 로드 시 입력 잠금 해제 (연출 상태는 저장하지 않으므로 항상 302호 복도에서 재시작)
+	home_input_locked = false
 	if phase == Phase.PHONE_MARKET and market_equips.is_empty():
 		_roll_market_stock()
+	# 공원에서 먹이를 다 던진 직후 저장된 경우: 마켓 전환 대기 상태로 복원 (페일세이프 포함)
+	if phase == Phase.PARK_DAY and not bag_baits.is_empty() and get_remaining_baits_count() == 0:
+		day_finish_pending = true
+		_arm_failsafe(day_finish_failsafe_sec, notify_throw_sequence_finished)
 	return true

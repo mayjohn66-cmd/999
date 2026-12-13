@@ -62,7 +62,7 @@ var _rp_equip_box: VBoxContainer
 
 var _room_bag_popup: PanelContainer
 var _rb_cap_lbl: Label
-var _rb_slots_box: HBoxContainer
+var _rb_slots_box: VBoxContainer
 var _rb_pantry_box: HBoxContainer
 var _rb_basic_box: HBoxContainer
 
@@ -652,7 +652,7 @@ func _build_room_hud_and_popups() -> void:
 	p_in.add_child(_rp_equip_box)
 
 	# --- ② 🍽️ 책상 내일 먹이 가방 싸기 단일 팝업 (이미지 칸 점유 그리드!) ---
-	_room_bag_popup = _make_room_popup_shell(740, 420, Color("#f4b942"))
+	_room_bag_popup = _make_room_popup_shell(740, 466, Color("#f4b942"))
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 10)
 	_room_bag_popup.add_child(bv)
@@ -676,11 +676,11 @@ func _build_room_hud_and_popups() -> void:
 	var grid_frame := PanelContainer.new()
 	grid_frame.add_theme_stylebox_override("panel", _make_box(Color("#121724"), Color("#f4b942"), 12, 8, 2, false))
 	bv.add_child(grid_frame)
-	_rb_slots_box = HBoxContainer.new()
+	_rb_slots_box = VBoxContainer.new()
 	_rb_slots_box.add_theme_constant_override("separation", 6)
 	grid_frame.add_child(_rb_slots_box)
 
-	bv.add_child(_lbl("📦 보유 특화 먹이 (클릭하면 위 가방 칸에 이미지가 쏙 들어갑니다!)", 13, Color("#a8dadc")))
+	bv.add_child(_lbl("📦 창고 먹이 (클릭하면 위 가방 칸에 이미지가 쏙 들어갑니다!)", 13, Color("#a8dadc")))
 	var pan_sc := ScrollContainer.new()
 	pan_sc.custom_minimum_size = Vector2(0, 56)
 	pan_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -689,7 +689,7 @@ func _build_room_hud_and_popups() -> void:
 	_rb_pantry_box.add_theme_constant_override("separation", 8)
 	pan_sc.add_child(_rb_pantry_box)
 
-	bv.add_child(_lbl("🍞 공짜 기본 1칸 먹이 (언제든 빈 칸 채우기):", 13, Color("#ced4da")))
+	bv.add_child(_lbl("🆘 비상 보급:", 13, Color("#ced4da")))
 	_rb_basic_box = HBoxContainer.new()
 	_rb_basic_box.add_theme_constant_override("separation", 8)
 	bv.add_child(_rb_basic_box)
@@ -1144,7 +1144,7 @@ func _refresh_equip_popover() -> void:
 	_equip_pop_box.add_child(b_board)
 
 func _refresh_room_hud() -> void:
-	var p_cnt: int = GameState.pending_parcels.size() + (1 if not GameState.active_rat_choice.is_empty() else 0) + GameState.unboxed_equips.size()
+	var p_cnt: int = GameState.get_home_parcel_count()
 	if not _room_entered:
 		if p_cnt > 0:
 			_room_task_lbl.text = "🚪 302호 복도 — 문 앞 택배 %d개를 확인하고 들고 들어가자!" % p_cnt
@@ -1223,17 +1223,42 @@ func _refresh_room_bag_popup() -> void:
 	var cap_s: int = GameState.get_bag_capacity()
 	_rb_cap_lbl.text = "🍽️ 내일 먹이 가방 (%d / %d칸)%s" % [used_s, cap_s, "  ⚠️ 1칸 먹이 불가!" if GameState.is_size1_banned() else ""]
 
-	# 물리적 가방 칸 그리드: 먹이 이미지가 1~3칸을 그대로 차지 + 남은 빈 칸은 점선 슬롯!
+	# 물리적 가방 칸 그리드 (ADR-011): 1줄 5칸 × 최대 2줄. 로직은 1차원 합계라
+	# 줄 끝에 걸친 먹이는 두 조각으로 나눠 이어 그린다 (어느 조각을 눌러도 같은 먹이가 빠짐).
 	_clear_children(_rb_slots_box)
+	const ROW_W: int = 5
+	var row_h: int = 84 if cap_s <= ROW_W else 62
+	var rows: Array[HBoxContainer] = []
+	for _ri in range(int(ceil(float(cap_s) / float(ROW_W)))):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		_rb_slots_box.add_child(row)
+		rows.append(row)
+	var cursor: int = 0
 	for i in range(GameState.bag_baits.size()):
 		var bid: String = GameState.bag_baits[i]
 		var i_cap: int = i
-		var tile: Button = _make_food_grid_tile(bid, true, false, false, 84)
-		tile.pressed.connect(func(): GameState.unpack_bag_bait(i_cap))
-		_rb_slots_box.add_child(tile)
+		var left: int = int(IncData.get_bait(bid)["size"])
+		while left > 0:
+			var r_idx: int = mini(cursor / ROW_W, rows.size() - 1)
+			var seg: int = mini(left, ROW_W - (cursor % ROW_W))
+			var tile: Button = _make_food_grid_tile(bid, true, false, false, row_h)
+			tile.size_flags_stretch_ratio = float(seg)
+			tile.pressed.connect(func(): GameState.unpack_bag_bait(i_cap))
+			rows[r_idx].add_child(tile)
+			cursor += seg
+			left -= seg
 	var remain_s: int = maxi(0, cap_s - used_s)
 	for _r in range(remain_s):
-		_rb_slots_box.add_child(_make_empty_slot_box(84))
+		rows[mini(cursor / ROW_W, rows.size() - 1)].add_child(_make_empty_slot_box(row_h))
+		cursor += 1
+	# 마지막 줄이 5칸보다 짧으면 투명 스페이서로 칸 폭을 맞춤
+	var tail: int = cursor % ROW_W
+	if tail != 0 and rows.size() > 1:
+		var sp := Control.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp.size_flags_stretch_ratio = float(ROW_W - tail)
+		rows[rows.size() - 1].add_child(sp)
 
 	_clear_children(_rb_pantry_box)
 	if GameState.pantry_baits.is_empty():
@@ -1248,17 +1273,14 @@ func _refresh_room_bag_popup() -> void:
 			pb.pressed.connect(func(): GameState.pack_pantry_bait(i_cap))
 			_rb_pantry_box.add_child(pb)
 
+	# ADR-011: 공짜 먹이 무한 보급 삭제 → 가방·창고가 완전히 비었을 때만 비상 식빵 3개
 	_clear_children(_rb_basic_box)
-	if GameState.is_size1_banned():
-		var em: Button = _make_food_pick_btn("bread_salt", used_s + 2 > cap_s)
-		em.pressed.connect(func(): GameState.pack_free_basic_bait("bread_salt"))
+	if GameState.can_claim_emergency_rations():
+		var em := _btn("🍞 비상 식빵 %d개 받기 (가방·창고가 텅 비었을 때만!)" % GameState.EMERGENCY_RATION_COUNT, Color("#9c6644"), Color.WHITE, 14, Vector2(0, 40))
+		em.pressed.connect(func(): GameState.claim_emergency_rations())
 		_rb_basic_box.add_child(em)
 	else:
-		for bid in ["bread_white", "snack_shrimp", "feed_kibble"]:
-			var b_cap: String = bid
-			var fb: Button = _make_food_pick_btn(bid, used_s + 1 > cap_s)
-			fb.pressed.connect(func(): GameState.pack_free_basic_bait(b_cap))
-			_rb_basic_box.add_child(fb)
+		_rb_basic_box.add_child(_lbl("먹이는 구구마켓 택배 · 쥐 보따리로만 들어옵니다 (가방·창고가 완전히 비면 비상 식빵 지급)", 12, Color("#768096")))
 
 func _refresh_room_rack_popup() -> void:
 	_clear_children(_rr_box)
@@ -1331,7 +1353,7 @@ func _refresh_board_popup() -> void:
 
 func _refresh_market() -> void:
 	_market_money_lbl.text = "💰 %s" % IncData.fmt_won(GameState.money)
-	_market_parcel_lbl.text = "📦 %d" % GameState.pending_parcels.size()
+	_market_parcel_lbl.text = "📦 %d" % GameState.get_home_parcel_count()
 	var rc: int = GameState.get_market_reroll_cost()
 	_market_reroll_btn.text = "🔄무료" if rc == 0 else "🔄₩1k"
 	_market_reroll_btn.disabled = GameState.money < rc
@@ -1350,7 +1372,7 @@ func _refresh_market() -> void:
 		]
 		_market_done_btn.add_theme_stylebox_override("normal", _make_box(Color("#c92a2a"), Color("#ffd166"), 12, 8, 3))
 	else:
-		_market_done_btn.text = "🏠 302호 복도로 복귀 (문 앞 택배 %d개)" % GameState.pending_parcels.size()
+		_market_done_btn.text = "🏠 302호 복도로 복귀 (문 앞 택배 %d개)" % GameState.get_home_parcel_count()
 		_market_done_btn.add_theme_stylebox_override("normal", _make_box(Color("#2a9d8f"), Color("#80ed99"), 12, 8, 2))
 
 	if on_buy:

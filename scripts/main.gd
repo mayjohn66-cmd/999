@@ -247,7 +247,7 @@ func _sync_visuals() -> void:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
 
 	# 🚪 복도 문 앞 택배 vs 방 안 책상 위 택배 3D 동기화!
-	var p_cnt: int = GameState.pending_parcels.size() + (1 if not GameState.active_rat_choice.is_empty() else 0) + GameState.unboxed_equips.size()
+	var p_cnt: int = GameState.get_home_parcel_count()
 	if _home_refs.has("hall_parcels"):
 		var hp_nodes: Array = _home_refs["hall_parcels"]
 		var show_in_hall: bool = (not _home_entered_room and not _home_carrying_parcel)
@@ -357,6 +357,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	# === ☀️ 공원 낮 노-조준 간편 투척! ===
+	# UI v2.4: 공원에서도 ESC = 게임 메뉴(설정 · 🌳 영구 업그레이드 · 📖 도감) 토글 / 팝업 열려 있으면 닫기
+	if GameState.phase == GameState.Phase.PARK_DAY and event is InputEventKey:
+		var ek: InputEventKey = event
+		if ek.pressed and not ek.echo and ek.keycode == KEY_ESCAPE:
+			if _hud.is_modal_blocking():
+				_hud.close_room_popups()
+			else:
+				_hud.toggle_settings()
+			return
+
 	if _hud.is_modal_blocking():
 		return
 
@@ -382,8 +392,8 @@ func _trigger_home_interaction() -> void:
 	match _focused_target_id:
 		"hall_door":
 			# 📦 문을 누르면: 택배 집어듦 → 문 열고 입장 → 문 근처에 내려놓기 → 문 닫기까지 자동 연출!
-			var has_parcels: bool = (GameState.pending_parcels.size() + GameState.unboxed_equips.size()) > 0
-			_home_entry_has_parcels = has_parcels
+			# ADR-009: 택배 판정은 GameState 단일 API (쥐 2택1 포함) + 입실 연출 동안 입력 잠금
+			_home_entry_has_parcels = GameState.begin_home_entry()
 			_home_carrying_parcel = false
 			_home_entry_picked_sfx = false
 			_home_entry_dropped_sfx = false
@@ -572,6 +582,7 @@ func _update_home_first_person(delta: float) -> void:
 			_fp_yaw = 0.0
 			_fp_pitch = -0.06
 			_home_entered_room = true
+			GameState.set_home_input_locked(false)
 			if _parcel_rig != null:
 				_parcel_rig.position = Vector3(0.0, -0.44, -0.82)
 			_hud.set_room_state(true, _home_parcels_on_desk)
@@ -653,7 +664,7 @@ func _update_home_focus_target() -> void:
 		if not targets.has(cid):
 			continue
 		if cid == "room_parcel":
-			var p_cnt: int = GameState.pending_parcels.size() + (1 if not GameState.active_rat_choice.is_empty() else 0) + GameState.unboxed_equips.size()
+			var p_cnt: int = GameState.get_home_parcel_count()
 			if p_cnt <= 0:
 				continue
 		var tp: Vector3 = targets[cid]
@@ -675,7 +686,7 @@ func _update_home_focus_target() -> void:
 		_hud.set_room_interact_prompt("")
 		return
 
-	var p_total: int = GameState.pending_parcels.size() + (1 if not GameState.active_rat_choice.is_empty() else 0) + GameState.unboxed_equips.size()
+	var p_total: int = GameState.get_home_parcel_count()
 	match best_id:
 		"hall_door":
 			if p_total > 0:
