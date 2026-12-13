@@ -163,9 +163,11 @@ static func build_plaza(parent: Node3D) -> Dictionary:
 
 ## 1인칭 오른쪽 손 & 빵 투척 리깅 (카메라 자식으로 부착!)
 # First-person models share a fixed exposure so the plaza sun cannot bleach the sleeves.
-static func _player_arm(side: int) -> Node3D:
-	var scene := preload("res://assets/models/first_person/right.glb") if side == 1 else preload("res://assets/models/first_person/left.glb")
-	var arm: Node3D = scene.instantiate()
+const Fingers = preload("res://scripts/finger_rig.gd")
+
+static func _player_arm(side: int) -> Fingers:
+	var rig := Fingers.new(side)
+	var arm := rig.model
 	for mesh: MeshInstance3D in arm.find_children("*", "MeshInstance3D"):
 		var material: StandardMaterial3D = mesh.get_active_material(0).duplicate()
 		material.albedo_color = Color("#9398a5")
@@ -173,14 +175,15 @@ static func _player_arm(side: int) -> Node3D:
 		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		mesh.material_override = material
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return arm
+	return rig
 
 static func build_fp_hand_rig() -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
 	rig.position = Vector3(0.68, -0.52, -1.05)
 
-	var arm := _player_arm(1)
+	var fingers := _player_arm(1)
+	var arm := fingers.model
 	arm.basis = Basis(Vector3.BACK, -0.46) * Basis(Vector3.UP, -0.82)
 	arm.position = -(arm.basis * Vector3(-0.25, 0, 0.14))
 	rig.add_child(arm)
@@ -196,7 +199,7 @@ static func build_fp_hand_rig() -> Dictionary:
 	bread_mi.rotation_degrees = Vector3(8, 22, -6)
 	rig.add_child(bread_mi)
 
-	return {"root": rig, "bread": bread_mi}
+	return {"root": rig, "bread": bread_mi, "fingers": fingers}
 
 ## 🩴 벤치 밑 오프닝 연출용: 김구구의 츄리닝 양다리 + 흰 양말 + 주황 삼선 슬리퍼 (좌/우 독립 보행 관절!)
 static func build_hero_legs_rig() -> Dictionary:
@@ -630,7 +633,9 @@ static func build_fp_parcel_rig() -> Node3D:
 	_box(rig, Vector3(0.44, 0.32, 0.36), box_mat, Vector3.ZERO)
 	_box(rig, Vector3(0.46, 0.05, 0.09), tape_mat, Vector3(0, 0.145, 0))
 	for side in [-1, 1]:
-		var arm := _player_arm(side)
+		var fingers := _player_arm(side)
+		fingers.hold_box()
+		var arm := fingers.model
 		var anchor := Vector3(-0.24, 0, 0.145) if side == 1 else Vector3(0.215, 0, 0.175)
 		arm.basis = Basis(Vector3.BACK, -side*0.42) * Basis(Vector3.UP, -side*0.93)
 		arm.position = Vector3(0.26*side, 0.055, 0.15) - arm.basis * anchor

@@ -90,12 +90,16 @@ func _joint(a: Vector3, b: Vector3, radius: float, color: Color) -> void:
 	var node := _part(capsule, (a+b)/2, color)
 	node.quaternion = Quaternion(Vector3.UP, (b-a).normalized())
 
+const Fingers = preload("res://scripts/finger_rig.gd")
+var fingers: Array[Fingers] = []
 var hands: Array[Node3D] = []
+var _tap_side := 0
 
 func _build_hand() -> void:
 	for side in [1, -1]:
-		var model := preload("res://assets/models/first_person/right.glb") if side == 1 else preload("res://assets/models/first_person/left.glb")
-		var arm: Node3D = model.instantiate()
+		var rig := Fingers.new(side)
+		fingers.append(rig)
+		var arm := rig.model
 		var pivot := Node3D.new()
 		grip.add_child(pivot)
 		pivot.add_child(arm)
@@ -109,7 +113,8 @@ func _hold(t: float) -> void:
 		var release := smoothstep(0.0, 0.37, t) if i == 1 else 0.0
 		var hand := hands[i]
 		# Keep the right hand fixed on the rail. The other hand enters from below.
-		var press := touch if i == 0 else 0.0
+		var press := sin(PI*touch) if i == _tap_side else 0.0
+		fingers[i].hold_phone(release, press, 0.12*sin(clock*2.2+i))
 		hand.position = Vector3(side*(250 + release*300 - press*6), -115-i*23-release*370, -5+release*40-press*4)
 		var roll := Basis(Vector3.BACK, deg_to_rad(-side * (48 + press*2)))
 		var pitch := Basis(Vector3.RIGHT, deg_to_rad(24 + release*18))
@@ -203,6 +208,7 @@ func _pose() -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_tap_side = 0 if (screen_transform.affine_inverse() * event.position).x >= DISPLAY.x*0.5 else 1
 		touch = 1
 	app.push_input(event.xformed_by(screen_transform.affine_inverse()), true)
 	accept_event()

@@ -26,6 +26,7 @@ var _hud: IncHUD
 
 # 1인칭 오른손 먹이 투척 & 양손 택배 상자 리깅
 var _hand_rig: Node3D
+var _fingers: DioramaBuilder.Fingers
 var _held_bread: MeshInstance3D
 var _parcel_rig: Node3D
 var _hand_swing: float = 0.0
@@ -147,6 +148,7 @@ func _setup_camera_and_hand() -> void:
 
 	var rig_dict: Dictionary = DioramaBuilder.build_fp_hand_rig()
 	_hand_rig = rig_dict["root"]
+	_fingers = rig_dict["fingers"]
 	_held_bread = rig_dict["bread"]
 	_camera.add_child(_hand_rig)
 
@@ -243,7 +245,7 @@ func _sync_visuals() -> void:
 			and not _hud.is_modal_blocking()
 		)
 		_hand_rig.visible = show_hand
-		_held_bread.visible = show_hand and (GameState.intro_throw_pending or GameState.get_remaining_baits_count() > 0)
+		_held_bread.visible = show_hand and not (_intro_throw_in_flight or GameState.throw_in_flight) and (GameState.intro_throw_pending or GameState.get_remaining_baits_count() > 0)
 
 	if _parcel_rig != null:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
@@ -439,6 +441,7 @@ func _attempt_intro_bread_throw() -> void:
 	if _intro_throw_in_flight:
 		return
 	_intro_throw_in_flight = true
+	_held_bread.visible = false
 	_hand_swing = 1.0
 	_swarm.launch_intro_throw(_hand_rig.global_position)
 
@@ -513,9 +516,10 @@ func _process(delta: float) -> void:
 	if _hand_swing > 0.0:
 		_hand_swing = maxf(0.0, _hand_swing - delta * 3.8)
 	var swing_arc: float = sin(_hand_swing * PI)
+	_fingers.hold_food(swing_arc if _held_bread.visible else maxf(0.55, swing_arc))
 	var idle_bob: float = sin(_time * 2.6) * 0.012
-	_hand_rig.position = _hand_base_pos + Vector3(-swing_arc * 0.22, idle_bob + swing_arc * 0.26, -swing_arc * 0.42)
-	_hand_rig.rotation_degrees = Vector3(-swing_arc * 48.0, swing_arc * 18.0, -_look_offset.x * 4.0)
+	_hand_rig.position = _hand_base_pos + Vector3(-swing_arc * 0.12, idle_bob + swing_arc * 0.13, -swing_arc * 0.18)
+	_hand_rig.rotation_degrees = Vector3(swing_arc * 10.0, swing_arc * 12.0, -swing_arc * 18.0 - _look_offset.x * 4.0)
 	_hand_rig.visible = (GameState.phase == GameState.Phase.PARK_DAY) and not _hud.is_modal_blocking()
 
 func _update_home_first_person(delta: float) -> void:
