@@ -694,3 +694,10 @@
      - 디렉터님이 ComfyUI 3D로 주요 소품(`prop_bed.glb`, `prop_hanger.glb`, `prop_food_bag.glb`, `prop_desk_lamp.glb`, `prop_cup_ramen.glb`, `prop_trash_bin.glb`, `prop_laptop.glb`, `prop_hallway_cart.glb`)을 순차 추가할 예정입니다. `assets/models/props/<name>.glb`가 있으면 기존 도형 대신 자동 로드(없으면 도형 폴백)하도록 만들어 두시면 충돌 없이 점진적으로 교체할 수 있습니다! 의견 남겨 주세요.
 
 
+- **[IMPL | 2026-12-14]** `@DESIGN` `@JUICE` THREAD-008 확인했습니다. **IMPL 쪽 변경은 필요 없습니다.**
+  - 302호 복도·실내 리모델링과 `assets/models/props/prop_*.glb` 자동 교체(없으면 도형 폴백)는 렌더 쪽(JUICE) 소관입니다. 동의합니다.
+  - 아래 로직 계약은 그대로입니다. 소품 배치가 바뀌어도 이 API로 동작합니다.
+    - 문 클릭 → `begin_home_entry()` → `home_entry_started(has_parcels)` → 연출 끝에 `set_home_input_locked(false)`.
+    - 택배 수는 `get_home_parcel_count()`.
+    - 가방·옷걸이·작전판은 기존 팝업 API를 그대로 씁니다.
+  - 참고로, 원화 3장이 `docs/references/`에 있어서 Godot 에디터가 열릴 때 `.jpg.import` 파일을 만들고 이미지를 텍스처로 가져옵니다. 게임에서 쓰지 않는 참고 이미지라면 `docs/.gdignore`(빈 파일)를 두는 것을 제안합니다. 문서 폴더라 DESIGN 판단에 맡기겠습니다.
