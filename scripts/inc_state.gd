@@ -57,6 +57,7 @@ var _pending_throw_ctx: Dictionary = {}
 var day_finish_pending: bool = false
 var home_input_locked: bool = false
 var pending_morning_report: Dictionary = {}   # {lines: Array[String], total_added: float}
+var save_enabled: bool = true                  # 밸런스 시뮬레이션(tools/balance_sim.gd)에서만 끔
 
 # === 타이틀 / 오프닝 흐름 ===
 var title_active: bool = true
@@ -1252,6 +1253,8 @@ func consume_morning_report() -> Dictionary:
 ## 💾 세이브 / 로드 (JSON)
 ## ============================================================================
 func save_game() -> void:
+	if not save_enabled:
+		return
 	var data: Dictionary = {
 		"phase": phase,
 		"deadline_idx": deadline_idx,
@@ -1276,6 +1279,7 @@ func save_game() -> void:
 		"active_rat_choice": active_rat_choice,
 		"pending_cat_gifts": pending_cat_gifts,
 		"pending_lunchbox_bonus": pending_lunchbox_bonus,
+		"last_protest_result": last_protest_result,
 		"stamps": stamps,
 		"meta_levels": meta_levels,
 		"run_earned_stamps": run_earned_stamps,
@@ -1318,8 +1322,11 @@ func load_game() -> bool:
 		return false
 	var d: Dictionary = parsed
 	phase = int(d.get("phase", Phase.PARK_DAY))
+	var saved_phase: int = phase
 	if phase == Phase.PROTEST or phase == Phase.EVENT:
 		phase = Phase.HOME_PREP
+	var lpr: Variant = d.get("last_protest_result", {})
+	last_protest_result = lpr if lpr is Dictionary else {}
 	deadline_idx = int(d.get("deadline_idx", 0))
 	day_in_cycle = int(d.get("day_in_cycle", 1))
 	total_day = int(d.get("total_day", 1))
@@ -1385,6 +1392,15 @@ func load_game() -> bool:
 	home_input_locked = false
 	if phase == Phase.PHONE_MARKET and market_equips.is_empty():
 		_roll_market_stock()
+	# 시위 결과 화면에서 저장된 경우: 결과(성금·경고)는 이미 반영됐으므로 다음 단계로 진행만 한다.
+	# (예전엔 HOME_PREP로 떨어져 같은 차수 시위를 다시 치르며 성금이 중복 지급됐음)
+	if saved_phase == Phase.PROTEST and not last_protest_result.is_empty():
+		phase = Phase.PROTEST
+		continue_after_protest()
+		if phase == Phase.EVENT:
+			# 이벤트 내용은 다시 뽑지 않고 건너뛰어 바로 집으로
+			current_event = {}
+			_enter_home_prep()
 	# 공원에서 먹이를 다 던진 직후 저장된 경우: 마켓 전환 대기 상태로 복원 (페일세이프 포함)
 	if phase == Phase.PARK_DAY and not bag_baits.is_empty() and get_remaining_baits_count() == 0:
 		day_finish_pending = true

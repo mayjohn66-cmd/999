@@ -41,6 +41,7 @@ func _run() -> void:
 	_test_bag_rules()
 	_test_calico_cap()
 	_test_save_load()
+	_test_protest_reload()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -220,3 +221,22 @@ func _test_save_load() -> void:
 	_check(GS.load_game(), "load_game 성공")
 	_check(GS.active_rat_choice.size() == 2, "쥐 2택1 보따리 세이브/로드 보존")
 	_check(not GS.home_input_locked, "로드 시 입실 입력 잠금 해제")
+
+# --- 시위 결과 화면에서 저장 → 로드: 같은 차수 재시위·성금 중복 지급 없음 ---
+func _test_protest_reload() -> void:
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.add_creature("pigeon_base", 50.0)
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()   # 1차(30) 돌파 → PROTEST 상태로 저장됨
+	_check(GS.phase == GS.Phase.PROTEST, "3일차 마켓 종료 → 시위")
+	var money_after: int = GS.money
+	_check(GS.load_game(), "시위 화면 세이브 로드")
+	_check(GS.deadline_idx == 1, "로드 후 다음 차수로 진행 (got %d)" % GS.deadline_idx)
+	_check(GS.money == money_after, "성금 중복 지급 없음")
+	_check(GS.phase == GS.Phase.HOME_PREP, "로드 후 집(복도)에서 재개")
+	GS.bag_baits.clear()
+	GS.pantry_baits.clear()
+	GS.sleep_and_start_next_day()
+	_check(GS.day_in_cycle == 1, "시위 후 첫날은 Day 1 (got %d)" % GS.day_in_cycle)
