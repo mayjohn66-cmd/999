@@ -98,7 +98,7 @@ void fragment() {
 const ACTIONS := {
 	"pigeon": [1.02, 0.715, 1.0, Color("#8293af")],
 	"sparrow": [0.94, 0.749, 0.85, Color("#a46235")],
-	"crow": [0.91, 0.756, 1.10, Color("#34394c")],
+	"crow": [0.91, 0.771, 1.10, Color("#34394c")],
 	"seagull": [0.88, 0.781, 1.23, Color("#b5c0ce")],
 }
 static var _wing_mesh: ArrayMesh
@@ -130,22 +130,26 @@ static func peck_pulse(t: float) -> float:
 	# Short strike, tiny contact hold and a slower recovery.
 	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
 
-# Near birds sample imported bone tracks on the gameplay clock.
-# Never share the AnimationPlayer between visitors.
+const RIGS := {
+	"pigeon": preload("res://assets/models/pigeon2_rig.glb"),
+	"sparrow": preload("res://assets/models/sparrow2_rig.glb"),
+	"crow": preload("res://assets/models/crow2_rig.glb"),
+}
+
+# Each visitor gets its own player, sampled on the gameplay clock.
 static func _rigged_bird(species: String, golden: bool) -> Node3D:
 	var root := Node3D.new()
-	var sparrow := species == "sparrow"
-	var scene := preload("res://assets/models/sparrow2_rig.glb") if sparrow else preload("res://assets/models/pigeon2_rig.glb")
+	var scene: PackedScene = RIGS[species]
 	var model := scene.instantiate() as Node3D
 	root.add_child(model)
 	model.scale = Vector3.ONE * 1.30
-	var mesh := model.get_node("Skeleton3D/Sparrow2" if sparrow else "Skeleton3D/Pigeon2") as MeshInstance3D
+	var mesh := model.get_node("Skeleton3D/" + species.capitalize() + "2") as MeshInstance3D
 	mesh.extra_cull_margin = 1.0
 	for surface in mesh.mesh.get_surface_count():
 		var mat := mesh.get_active_material(surface).duplicate() as StandardMaterial3D
 		if golden:
 			mat.albedo_color = Color("#ffce60")
-		if surface == 1 and not sparrow:
+		if surface == 1 and species == "pigeon":
 			mat.vertex_color_use_as_albedo = true
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
@@ -183,7 +187,8 @@ static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0,
 	var stride_scale: float = bird.get_meta("stride_scale", bird.scale.x)
 	var cycle := fposmod(distance / (gait.x * 1.30 * stride_scale), 1.0)
 	if bird.has_meta("rig_player"):
-		sample_rigged_bird(bird, &"Walk" if weight > 0.01 else &"Idle", cycle * (0.39 if bird.get_meta("species") == "sparrow" else 0.55))
+		var player: AnimationPlayer = bird.get_meta("rig_player")
+		sample_rigged_bird(bird, &"Walk" if weight > 0.01 else &"Idle", cycle * player.get_animation(&"Walk").length)
 		return
 	var mat: ShaderMaterial = bird.get_meta("bird_material")
 	for layer in [mat, mat.next_pass]:
@@ -409,10 +414,19 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 		elif tier == 2 and base_sp == "crow":
 			# 🎩 재벌 까마귀 황금 실크햇!
 			var top_hat := CylinderMesh.new()
-			top_hat.top_radius = 0.20
-			top_hat.bottom_radius = 0.22
-			top_hat.height = 0.34
-			head_prop = _add_mesh(v, top_hat, make_toon_mat(Color("#ffd700"), 0.02), Vector3(0, 1.56, -0.18))
+			var socket := BoneAttachment3D.new()
+			var skeleton := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			skeleton.add_child(socket)
+			socket.bone_name = "Head"
+			var brim := CylinderMesh.new()
+			brim.top_radius = 0.225
+			brim.bottom_radius = 0.225
+			brim.height = 0.028
+			_add_mesh(socket, brim, make_toon_mat(Color("#e2a222"), 0.007), Vector3(0, 0.32, 0.025))
+			top_hat.height = 0.255
+			top_hat.top_radius = 0.15
+			top_hat.bottom_radius = 0.17
+			_add_mesh(socket, top_hat, make_toon_mat(Color("#ffd700"), 0.012), Vector3(0, 0.447, 0.025))
 	if head_prop != null and v.has_meta("gait"):
 		head_prop.set_meta("rest", head_prop.position)
 		v.set_meta("head_prop", head_prop)
@@ -522,7 +536,7 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, s
 
 ## 도시 새 & 이색 변종 3D 카툰 모델 생성기 (앞 방향: -Z)
 static func build_bird_visual(species_id: String, is_boss: bool = false, is_golden: bool = false) -> Node3D:
-	if not is_boss and (species_id == "sparrow" or (species_id == "pigeon" and not is_golden)):
+	if not is_boss and RIGS.has(species_id) and (not is_golden or species_id == "sparrow"):
 		return _rigged_bird(species_id, is_golden)
 	if not is_boss and not is_golden:
 		var custom := try_load_custom_glb(species_id, 1.30, 0.016, not GAITS.has(species_id))
