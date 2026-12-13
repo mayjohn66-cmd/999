@@ -46,6 +46,9 @@ signal bag_pack_rejected(bait_id: String, reason: String)
 signal bag_bulk_changed
 ## (ADR-014) 🌟유일 보유 목록이 바뀔 때(소환·판매·새 런·로드) 1회. ids = get_active_unique_ids()
 signal uniques_changed(ids: Array)
+## (ADR-015) 마켓 하단 CTA 클릭 → 폰 집어넣기·걷기·페이드 시작. next_phase = Phase.HOME_PREP | Phase.PROTEST
+## JUICE는 연출이 끝나면 notify_market_exit_finished()를 호출 (미호출 시 2.5s 페일세이프, 헤드리스 0s)
+signal market_exit_started(next_phase: int)
 
 const BAG_CAPACITY_MAX: int = 10          # ADR-011: 가방 최대 10칸 (UI 1줄 5칸 × 2줄)
 const EMERGENCY_RATION_ID: String = "bread_white"
@@ -78,6 +81,9 @@ const START_ARMY_TABLE: Array[float] = [0.0, 3.0, 6.0, 10.0, 14.0, 18.0]  # ADR-
 ## 페일세이프 (ADR-008). 헤드리스(테스트/시뮬)에서는 0 = 다음 프레임 즉시 처리
 var resolve_failsafe_sec: float = 3.0
 var day_finish_failsafe_sec: float = 4.0
+var market_exit_failsafe_sec: float = 2.5
+var market_exit_pending: bool = false         # (ADR-015) 퇴장 연출 중 → 마켓 입력 잠금
+var _market_exit_serial: int = 0
 var _throw_serial: int = 0
 var _pending_throw_ctx: Dictionary = {}
 var day_finish_pending: bool = false
@@ -157,6 +163,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		resolve_failsafe_sec = 0.0
 		day_finish_failsafe_sec = 0.0
+		market_exit_failsafe_sec = 0.0
 	_init_empty_army()
 	has_saved_run = FileAccess.file_exists(SAVE_PATH)
 	if has_saved_run:
@@ -194,6 +201,7 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	yesterday_gain = 0.0
 	last_sale = {}
 	last_dividend = 0
+	market_exit_pending = false
 	summoned_uniques.clear()
 	current_event = {}
 	last_protest_result = {}
@@ -917,6 +925,7 @@ func _pick_random_bait_of_size(sz: int) -> String:
 ## ============================================================================
 func _enter_phone_market() -> void:
 	phase = Phase.PHONE_MARKET
+	market_exit_pending = false
 	market_rerolls_today = 0
 	# 🦅 월가 독수리 (ADR-014): 보유 중이면 매일 저녁 배당금 자동 상납
 	last_dividend = EAGLE_DIVIDEND_WON if has_active_unique("crow") else 0
@@ -955,6 +964,8 @@ func get_market_reroll_cost() -> int:
 	return 1000
 
 func reroll_market() -> bool:
+	if market_exit_pending:
+		return false
 	var cost: int = get_market_reroll_cost()
 	if money < cost:
 		return false
@@ -974,6 +985,8 @@ func get_creature_sell_unit_price(cid: String) -> int:
 	return int(round(base_p))
 
 func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
+	if market_exit_pending:
+		return false
 	var cur: float = float(army_counts.get(cid, 0.0))
 	var sell_n: float = minf(cur, floor(count_to_sell))
 	if sell_n < 1.0:
@@ -1021,6 +1034,8 @@ func preview_sell_departure(cid: String, count_to_sell: float) -> float:
 	return departed
 
 func order_market_equip(slot_idx: int) -> bool:
+	if market_exit_pending:
+		return false
 	if slot_idx < 0 or slot_idx >= market_equips.size():
 		return false
 	var eid: String = market_equips[slot_idx]
@@ -1042,6 +1057,8 @@ func order_market_equip(slot_idx: int) -> bool:
 	return true
 
 func order_market_bait(slot_idx: int) -> bool:
+	if market_exit_pending:
+		return false
 	if slot_idx < 0 or slot_idx >= market_baits.size():
 		return false
 	var bid: String = market_baits[slot_idx]
@@ -1062,9 +1079,37 @@ func order_market_bait(slot_idx: int) -> bool:
 	state_changed.emit()
 	return true
 
+## 마켓 다음 단계: 3일차 마감날에는 집에 안 가고 바로 마포구청 시위, 그 외에는 302호 복도
+func get_market_next_phase() -> int:
+	return Phase.PROTEST if day_in_cycle >= 3 else Phase.HOME_PREP
+
+## 마켓 하단 CTA (ADR-015): 즉시 전환하지 않고 입력을 잠근 뒤 market_exit_started 발신.
+## 구독자가 없으면(헤드리스 시뮬·테스트, 연출 미연결) 예전처럼 즉시 전환.
 func finish_phone_market() -> void:
-	# 3일차 마감날에는 집에 안 가고 바로 마포구청 시위 돌입!!
-	if day_in_cycle >= 3:
+	if phase != Phase.PHONE_MARKET or market_exit_pending:
+		return
+	if market_exit_started.get_connections().is_empty():
+		_do_market_exit()
+		return
+	market_exit_pending = true
+	_market_exit_serial += 1
+	market_exit_started.emit(get_market_next_phase())
+	state_changed.emit()
+	_arm_failsafe(market_exit_failsafe_sec, _on_market_exit_failsafe.bind(_market_exit_serial))
+
+## JUICE: 폰 집어넣기 + 2~3걸음 + 암전 페이드 아웃이 끝나면 호출 → 복도/시위 전환 (중복 호출 무시)
+func notify_market_exit_finished() -> void:
+	if not market_exit_pending or phase != Phase.PHONE_MARKET:
+		return
+	_do_market_exit()
+
+func _on_market_exit_failsafe(serial: int) -> void:
+	if serial == _market_exit_serial:
+		notify_market_exit_finished()
+
+func _do_market_exit() -> void:
+	market_exit_pending = false
+	if get_market_next_phase() == Phase.PROTEST:
 		_start_protest_showdown()
 	else:
 		_enter_home_prep()
@@ -1675,6 +1720,7 @@ func load_game() -> bool:
 	throw_in_flight = false
 	_pending_throw_ctx = {}
 	day_finish_pending = false
+	market_exit_pending = false   # ADR-015: 퇴장 연출 중 저장됐어도 마켓 화면에서 다시 CTA를 누르면 됨
 	# ADR-009: HOME_PREP 로드 시 입력 잠금 해제 (연출 상태는 저장하지 않으므로 항상 302호 복도에서 재시작)
 	home_input_locked = false
 	if phase == Phase.PHONE_MARKET and market_equips.is_empty():

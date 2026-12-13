@@ -1353,6 +1353,7 @@ func _refresh_board_popup() -> void:
 
 func _refresh_market() -> void:
 	_market_money_lbl.text = "💰 %s" % IncData.fmt_won(GameState.money)
+	_market_done_btn.disabled = GameState.market_exit_pending   # ADR-015: 퇴장 연출 중 중복 클릭 방지
 	if GameState.last_dividend > 0:
 		_market_money_lbl.text += " (🦅배당 +%s)" % IncData.fmt_won(GameState.last_dividend)
 	_market_parcel_lbl.text = "📦 %d" % GameState.get_home_parcel_count()
