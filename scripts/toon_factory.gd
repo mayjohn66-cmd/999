@@ -97,7 +97,7 @@ void fragment() {
 # Beak pitch at ground contact, reach, wing length and feather color per GLB.
 const ACTIONS := {
 	"pigeon": [1.02, 0.715, 1.0, Color("#8293af")],
-	"sparrow": [0.94, 0.735, 0.85, Color("#a46235")],
+	"sparrow": [0.94, 0.749, 0.85, Color("#a46235")],
 	"crow": [0.91, 0.756, 1.10, Color("#34394c")],
 	"seagull": [0.88, 0.781, 1.23, Color("#b5c0ce")],
 }
@@ -130,30 +130,34 @@ static func peck_pulse(t: float) -> float:
 	# Short strike, tiny contact hold and a slower recovery.
 	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
 
-# The near pigeon samples imported bone tracks on the gameplay clock.
+# Near birds sample imported bone tracks on the gameplay clock.
 # Never share the AnimationPlayer between visitors.
-static func _rigged_pigeon() -> Node3D:
+static func _rigged_bird(species: String, golden: bool) -> Node3D:
 	var root := Node3D.new()
-	var model := preload("res://assets/models/pigeon2_rig.glb").instantiate() as Node3D
+	var sparrow := species == "sparrow"
+	var scene := preload("res://assets/models/sparrow2_rig.glb") if sparrow else preload("res://assets/models/pigeon2_rig.glb")
+	var model := scene.instantiate() as Node3D
 	root.add_child(model)
 	model.scale = Vector3.ONE * 1.30
-	var mesh := model.get_node("Skeleton3D/Pigeon2") as MeshInstance3D
+	var mesh := model.get_node("Skeleton3D/Sparrow2" if sparrow else "Skeleton3D/Pigeon2") as MeshInstance3D
 	mesh.extra_cull_margin = 1.0
 	for surface in mesh.mesh.get_surface_count():
 		var mat := mesh.get_active_material(surface).duplicate() as StandardMaterial3D
-		if surface == 1:
+		if golden:
+			mat.albedo_color = Color("#ffce60")
+		if surface == 1 and not sparrow:
 			mat.vertex_color_use_as_albedo = true
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		mat.next_pass = _get_outline_pass(0.009)
 		mesh.set_surface_override_material(surface, mat)
 	root.set_meta("rig_player", model.get_node("AnimationPlayer"))
-	root.set_meta("species", "pigeon")
-	root.set_meta("gait", GAITS.pigeon)
-	sample_pigeon(root, &"Idle", 0.0)
+	root.set_meta("species", species)
+	root.set_meta("gait", GAITS[species])
+	sample_rigged_bird(root, &"Idle", 0.0)
 	return root
 
-static func sample_pigeon(bird: Node3D, clip: StringName, seconds: float) -> void:
+static func sample_rigged_bird(bird: Node3D, clip: StringName, seconds: float) -> void:
 	var player: AnimationPlayer = bird.get_meta("rig_player")
 	if player.assigned_animation != clip:
 		player.play(clip)
@@ -163,9 +167,9 @@ static func sample_pigeon(bird: Node3D, clip: StringName, seconds: float) -> voi
 static func feed_bird(bird: Node3D, t: float, rare := false) -> void:
 	if bird.has_meta("rig_player"):
 		if t < 0.51:
-			sample_pigeon(bird, &"Peck", t if t < 0.27 else t - 0.27)
+			sample_rigged_bird(bird, &"Peck", t if t < 0.27 else t - 0.27)
 		else:
-			sample_pigeon(bird, &"FlapFast" if rare else &"Flap", t - 0.51)
+			sample_rigged_bird(bird, &"FlapFast" if rare else &"Flap", t - 0.51)
 		return
 	var dip := peck_pulse(t) + peck_pulse(t - 0.27)
 	var spread := smoothstep(0.51, 0.61, t) * (1.0 - smoothstep(0.83, 0.93, t))
@@ -179,7 +183,7 @@ static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0,
 	var stride_scale: float = bird.get_meta("stride_scale", bird.scale.x)
 	var cycle := fposmod(distance / (gait.x * 1.30 * stride_scale), 1.0)
 	if bird.has_meta("rig_player"):
-		sample_pigeon(bird, &"Walk" if weight > 0.01 else &"Idle", cycle * 0.55)
+		sample_rigged_bird(bird, &"Walk" if weight > 0.01 else &"Idle", cycle * (0.39 if bird.get_meta("species") == "sparrow" else 0.55))
 		return
 	var mat: ShaderMaterial = bird.get_meta("bird_material")
 	for layer in [mat, mat.next_pass]:
@@ -518,9 +522,9 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, s
 
 ## 도시 새 & 이색 변종 3D 카툰 모델 생성기 (앞 방향: -Z)
 static func build_bird_visual(species_id: String, is_boss: bool = false, is_golden: bool = false) -> Node3D:
+	if not is_boss and (species_id == "sparrow" or (species_id == "pigeon" and not is_golden)):
+		return _rigged_bird(species_id, is_golden)
 	if not is_boss and not is_golden:
-		if species_id == "pigeon":
-			return _rigged_pigeon()
 		var custom := try_load_custom_glb(species_id, 1.30, 0.016, not GAITS.has(species_id))
 		if custom != null:
 			if GAITS.has(species_id):

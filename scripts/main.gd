@@ -720,7 +720,7 @@ func _update_lone_pigeon(delta: float) -> void:
 		var to_player: Vector3 = CAM_BASE_POS - _lone_pigeon.position
 		var yaw: float = atan2(-to_player.x, -to_player.z)
 		_lone_pigeon.rotation.y = lerp_angle(_lone_pigeon.rotation.y, yaw, clampf(delta * 5.0, 0.0, 1.0))
-		ToonFactory.sample_pigeon(_lone_pigeon, &"Look", fposmod(_time, 1.35))
+		ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", fposmod(_time, 1.35))
 		return
 
 	var walk_yaw := -PI * 0.5 if _lone_dir > 0.0 else PI * 0.5
@@ -729,13 +729,13 @@ func _update_lone_pigeon(delta: float) -> void:
 		_lone_pause -= delta
 		var t := 1.6 - _lone_pause
 		if t < 0.0:
-			ToonFactory.sample_pigeon(_lone_pigeon, &"Idle", t + 0.8)
+			ToonFactory.sample_rigged_bird(_lone_pigeon, &"Idle", t + 0.8)
 		else:
 			match _lone_action:
 				0: ToonFactory.feed_bird(_lone_pigeon, t)
-				1: ToonFactory.sample_pigeon(_lone_pigeon, &"Look", t)
-				2: ToonFactory.sample_pigeon(_lone_pigeon, &"Preen", t)
-				3: ToonFactory.sample_pigeon(_lone_pigeon, &"Shake", t)
+				1: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", t)
+				2: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Preen", t)
+				3: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Shake", t)
 	else:
 		var travel := 1.45 * delta
 		_walk_distance += travel

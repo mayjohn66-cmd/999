@@ -360,9 +360,9 @@ func _process(delta: float) -> void:
 			node.scale = v["scale"] * maxf(0.001, smoothstep(0.0, 0.18, progress))
 			if node.has_meta("rig_player"):
 				if progress < 0.24:
-					ToonFactory.sample_pigeon(node, &"Flight", progress * 0.25 / 0.24)
+					ToonFactory.sample_rigged_bird(node, &"Flight", progress * 0.25 / 0.24)
 				else:
-					ToonFactory.sample_pigeon(node, &"Landing", (progress - 0.24) * 0.5 / 0.76)
+					ToonFactory.sample_rigged_bird(node, &"Landing", (progress - 0.24) * 0.5 / 0.76)
 			else:
 				ToonFactory.pose_bird(node, start_p.distance_to(node.position), 1.0 - smoothstep(0.85, 1.0, progress))
 		elif t < 0.42:
@@ -401,9 +401,9 @@ func _process(delta: float) -> void:
 				node.position = eat_p + direction * start_p.distance_to(eat_p) * 1.5 * p
 				if node.has_meta("rig_player"):
 					if t < 1.73:
-						ToonFactory.sample_pigeon(node, &"Takeoff", (t - 1.35) * 0.48 / 0.38)
+						ToonFactory.sample_rigged_bird(node, &"Takeoff", (t - 1.35) * 0.48 / 0.38)
 					else:
-						ToonFactory.sample_pigeon(node, &"Flight", t - 1.73)
+						ToonFactory.sample_rigged_bird(node, &"Flight", t - 1.73)
 				else:
 					ToonFactory.pose_bird(node, node.position.distance_to(eat_p), smoothstep(0.0, 0.1, p))
 				node.scale = v["scale"] * maxf(0.001, 1.0 - smoothstep(0.75, 1.0, p))
