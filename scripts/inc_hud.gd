@@ -1493,6 +1493,11 @@ func _refresh_market() -> void:
 	else:
 		_clear_children(_market_sell_box)
 		var any_a: bool = false
+		# ADR-016: 구구마켓 1일 판매글 3건 제한 (1팔기·절반 모두 거래 1건)
+		var sales_left: int = GameState.get_market_sales_left()
+		var quota := _lbl("🥕 구구마켓 1일 판매글 제한 (남은 횟수: %d/%d)" % [sales_left, GameState.MARKET_SALES_PER_DAY], 14,
+			UISkin.ORANGE if sales_left > 0 else Color("#a12020"))
+		_market_sell_box.add_child(quota)
 		for c in IncData.CREATURES:
 			var cid: String = str(c["id"])
 			var cnt: float = float(GameState.army_counts.get(cid, 0.0))
@@ -1518,12 +1523,14 @@ func _refresh_market() -> void:
 			var cid_cap: String = cid
 			var b1 := _btn("1팔기", UISkin.ORANGE, Color.WHITE, 12, Vector2(60, 34), true)
 			b1.pressed.connect(func(): GameState.sell_creature_on_market(cid_cap, 1.0))
+			b1.disabled = sales_left <= 0
 			_app_button(b1, "price")
 			row.add_child(b1)
 			if cnt >= 4.0:
 				var half_n: float = floor(cnt * 0.5)
 				var bh := _btn("절반", Color("#b45309"), Color.WHITE, 12, Vector2(56, 34), true)
 				bh.pressed.connect(func(): GameState.sell_creature_on_market(cid_cap, half_n))
+				bh.disabled = sales_left <= 0
 				_app_button(bh, "quiet")
 				row.add_child(bh)
 			_market_sell_box.add_child(row)

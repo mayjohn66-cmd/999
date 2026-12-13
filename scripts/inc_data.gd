@@ -88,17 +88,17 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "pigeon_chicken", "base": "pigeon", "family": "bread", "tier": 1,
-		"icon": "🍗", "name": "닭둘기", "sell_price": 1000, "scale": 1.38,
+		"icon": "🍗", "name": "닭둘기", "sell_price": 700, "scale": 1.38,
 		"color": Color("#e9c46a"), "desc": "덩치값(+2) + 호출(+2)! (총 +4×입소문)",
 	},
 	{
 		"id": "pigeon_hen", "base": "pigeon", "family": "bread", "tier": 2,
-		"icon": "🐔", "name": "시장 탈출 토종닭", "sell_price": 2000, "scale": 1.42,
+		"icon": "🐔", "name": "시장 탈출 토종닭", "sell_price": 1400, "scale": 1.42,
 		"color": Color("#d62828"), "desc": "+3×입소문 + 이번 투척 비둘기계 ×2!",
 	},
 	{
 		"id": "pigeon_mecha", "base": "pigeon", "family": "bread", "tier": 3,
-		"icon": "🤖", "name": "메카비둘기", "sell_price": 3800, "scale": 1.25,
+		"icon": "🤖", "name": "메카비둘기", "sell_price": 2600, "scale": 1.25,
 		"color": Color("#4cc9f0"), "desc": "전파 송출! +4×입소문 + 이번 투척 비둘기계 ×3!!",
 	},
 	{
@@ -114,17 +114,17 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "sparrow_chick", "base": "sparrow", "family": "bread", "tier": 1,
-		"icon": "🐤", "name": "문방구 병아리", "sell_price": 900, "scale": 0.80,
+		"icon": "🐤", "name": "문방구 병아리", "sell_price": 600, "scale": 0.80,
 		"color": Color("#ffd166"), "desc": "귀여워서 4마리가 우르르 함께 온다! (×입소문)",
 	},
 	{
 		"id": "sparrow_bushtit", "base": "sparrow", "family": "bread", "tier": 2,
-		"icon": "🍡", "name": "찹쌀떡 뱁새", "sell_price": 1900, "scale": 0.70,
+		"icon": "🍡", "name": "찹쌀떡 뱁새", "sell_price": 1300, "scale": 0.70,
 		"color": Color("#f8edeb"), "desc": "+4×입소문 + 이번 투척 참새계 ×2!",
 	},
 	{
 		"id": "sparrow_parrot", "base": "sparrow", "family": "bread", "tier": 3,
-		"icon": "🦜", "name": "탈출 모란앵무", "sell_price": 3600, "scale": 0.95,
+		"icon": "🦜", "name": "탈출 모란앵무", "sell_price": 2500, "scale": 0.95,
 		"color": Color("#80ed99"), "desc": "+5×입소문 + 이번 투척 참새계 ×3!!",
 	},
 	{
@@ -140,17 +140,17 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "crow_magpie", "base": "crow", "family": "snack", "tier": 1,
-		"icon": "🐦", "name": "연남동 까치", "sell_price": 1200, "scale": 1.10,
+		"icon": "🐦", "name": "연남동 까치", "sell_price": 800, "scale": 1.10,
 		"color": Color("#e5e5e5"), "desc": "길조! 은화(₩3,600)를 물어다 준다!",
 	},
 	{
 		"id": "crow_kestrel", "base": "crow", "family": "snack", "tier": 2,
-		"icon": "🦅", "name": "한강 황조롱이", "sell_price": 2300, "scale": 1.12,
+		"icon": "🦅", "name": "한강 황조롱이", "sell_price": 1600, "scale": 1.12,
 		"color": Color("#bc6c25"), "desc": "반짝이 보물(₩6,500)을 물어다 준다!",
 	},
 	{
 		"id": "crow_chaebol", "base": "crow", "family": "snack", "tier": 3,
-		"icon": "💎", "name": "재벌 까마귀", "sell_price": 4300, "scale": 1.25,
+		"icon": "💎", "name": "재벌 까마귀", "sell_price": 3000, "scale": 1.25,
 		"color": Color("#ffd700"), "desc": "강남에서 지폐 뭉치(₩15,000)를 툭 떨어뜨리고 간다!!",
 	},
 	{
@@ -166,17 +166,17 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "seagull_duck", "base": "seagull", "family": "snack", "tier": 1,
-		"icon": "🦆", "name": "한강 청둥오리", "sell_price": 1100, "scale": 1.15,
+		"icon": "🦆", "name": "한강 청둥오리", "sell_price": 750, "scale": 1.15,
 		"color": Color("#2d6a4f"), "desc": "50% 확률로 갈매기계 +4마리를 부른다! (×입소문)",
 	},
 	{
 		"id": "seagull_gang", "base": "seagull", "family": "snack", "tier": 2,
-		"icon": "🕶️", "name": "깡패 갈매기", "sell_price": 2200, "scale": 1.28,
+		"icon": "🕶️", "name": "깡패 갈매기", "sell_price": 1500, "scale": 1.28,
 		"color": Color("#90e0ef"), "desc": "+3×입소문 + 이번 투척 갈매기계 ×2!",
 	},
 	{
 		"id": "seagull_squad", "base": "seagull", "family": "snack", "tier": 3,
-		"icon": "✈️", "name": "편대장 갈매기", "sell_price": 4000, "scale": 1.35,
+		"icon": "✈️", "name": "편대장 갈매기", "sell_price": 2800, "scale": 1.35,
 		"color": Color("#00bbf9"), "desc": "+4×입소문 + 이번 투척 갈매기계 ×3 + 35% 1연쇄(+200%)!!",
 	},
 	{
@@ -192,17 +192,17 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "rat_hamster", "base": "rat", "family": "feed", "tier": 1,
-		"icon": "🐹", "name": "탈출 골든햄스터", "sell_price": 1000, "scale": 1.05,
+		"icon": "🐹", "name": "탈출 골든햄스터", "sell_price": 700, "scale": 1.05,
 		"color": Color("#f4a261"), "desc": "1~2칸 먹이를 물어다 준다! (2칸 60%)",
 	},
 	{
 		"id": "rat_shrew", "base": "rat", "family": "feed", "tier": 2,
-		"icon": "🦔", "name": "뾰족코 땃쥐", "sell_price": 2000, "scale": 0.95,
+		"icon": "🦔", "name": "뾰족코 땃쥐", "sell_price": 1400, "scale": 0.95,
 		"color": Color("#6c584c"), "desc": "2칸 특화 먹이를 확정으로 물어다 준다!",
 	},
 	{
 		"id": "rat_chef", "base": "rat", "family": "feed", "tier": 3,
-		"icon": "👨‍🍳", "name": "요리사 쥐", "sell_price": 3500, "scale": 1.20,
+		"icon": "👨‍🍳", "name": "요리사 쥐", "sell_price": 2400, "scale": 1.20,
 		"color": Color("#fefae0"), "desc": "3칸 대형 먹이(바게트·팝콘·참치캔)를 확정으로 물어다 준다!!",
 	},
 	{
@@ -218,17 +218,17 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "cat_cheese", "base": "cat", "family": "feed", "tier": 1,
-		"icon": "🍊", "name": "치즈태비 뚱냥이", "sell_price": 1300, "scale": 1.25,
+		"icon": "🍊", "name": "치즈태비 뚱냥이", "sell_price": 900, "scale": 1.25,
 		"color": Color("#f4a261"), "desc": "다음 날 아침 비둘기 +7×입소문을 한가득 물고 온다!",
 	},
 	{
 		"id": "cat_raccoon", "base": "cat", "family": "feed", "tier": 2,
-		"icon": "🦝", "name": "한강 야생 너구리", "sell_price": 2500, "scale": 1.20,
+		"icon": "🦝", "name": "한강 야생 너구리", "sell_price": 1800, "scale": 1.20,
 		"color": Color("#6b705c"), "desc": "다음 날 아침 비둘기 +14×입소문을 몰고 온다!",
 	},
 	{
 		"id": "cat_calico", "base": "cat", "family": "feed", "tier": 3,
-		"icon": "🦁", "name": "동네 대장 삼색냥", "sell_price": 4500, "scale": 1.32,
+		"icon": "🦁", "name": "동네 대장 삼색냥", "sell_price": 3200, "scale": 1.32,
 		"color": Color("#e76f51"), "desc": "다음 날 아침 어제 공원 증가분만큼 한 번 더(+100%)!! (하루 1회 · 최소 +12×입소문)",
 	},
 	{
@@ -441,7 +441,7 @@ const META_UPGRADES: Array[Dictionary] = [
 	},
 	{
 		"id": "meta_rare", "icon": "✨", "name": "희귀 변종 자석", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 고등급 출현 확률 UP! (희귀 +1.5% · 영웅 +2.5% · 🌟유일 +0.3%)",
+		"desc": "레벨당 고등급 출현 확률 UP! (희귀 +1.5% · 영웅 +2.5% · 🌟유일 +0.12%)",
 	},
 	{
 		"id": "meta_gold", "icon": "🐦‍⬛", "name": "반짝이 시세 조작", "max_lv": 5, "base_cost": 2, "cost_step": 2,
