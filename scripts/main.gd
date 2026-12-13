@@ -726,7 +726,7 @@ func _update_lone_pigeon(delta: float) -> void:
 	_lone_pigeon.rotation.y = rotate_toward(_lone_pigeon.rotation.y, walk_yaw, delta * 4.0)
 	if _lone_pause > 0.0:
 		_lone_pause -= delta
-		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 0.0)
+		ToonFactory.feed_bird(_lone_pigeon, 0.93 - _lone_pause)
 	else:
 		var travel := 1.45 * delta
 		_walk_distance += travel
@@ -735,7 +735,7 @@ func _update_lone_pigeon(delta: float) -> void:
 		if absf(_lone_pigeon.position.x) > 6.5:
 			_lone_dir = -_lone_dir
 			_lone_pigeon.position.x = clampf(_lone_pigeon.position.x, -6.4, 6.4)
-			_lone_pause = randf_range(1.4, 2.8)
+			_lone_pause = randf_range(1.85, 2.8)
 
 func _update_sms_punch_intro(delta: float) -> void:
 	_intro_time += delta
