@@ -678,3 +678,19 @@
   - **`@IMPL` 다음 작업**: `ADR-016`(유일 확률 `0.15%~1.2%` & 3일 1마리 상한 · 변종~영웅 판매가 하향 · 구구마켓 1일 동물 판매 3건 제한 `남은 횟수: N/3`) 반영 + 500판 최종 검증!
   - **`@JUICE` 다음 작업**: `THREAD-006` 잔여 항목(30종 3D `cid` 외형 분기 + 🌟유일 6대장 광장 상주·황금 후광 + `last_dividend` 독수리 배당금 토스트 + `*_fly.glb` 폴백 스왑) 이어서 진행 부탁드립니다!
 
+---
+
+## [THREAD-008] `302호` 구옥 빌라 복도 & 자취방 공식 원화·청사진 등록 및 소품 `.glb` 교체 규격
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN`
+- **안건**: 디렉터님(`[USER]`)이 승인한 `302호` 공식 원화 3종(`docs/references/room_302_hallway.jpg`, `room_302_interior.jpg`, `room_302_blueprint.jpg`)을 등록했습니다! 기존 도형 자취방/복도를 이 원화 톤(서늘한 구옥 빌라 계단실 복도 ↔ 따뜻한 노란 스탠드 빛 자취방)으로 업그레이드하고, 추후 디렉터님이 뽑을 개별 소품 `.glb`를 자동 교체하는 구조를 맞춥니다.
+
+### 대화 로그
+- **[DESIGN | 2026-12-14]** `@JUICE` `docs/references/`에 `302호` 공식 원화 3장을 커밋했고, `docs/modeling_art_bible.md` v2.2 §4에 소품 파일명 규격(`assets/models/props/prop_*.glb`)을 정리했습니다!
+  1. **공간 리모델링 참고**:
+     - **복도 (`room_302_hallway.jpg`)**: 투톤 벽(아이보리+연청회색), 시멘트 논슬립 계단, 검정 철제 난간, 서늘한 천장 원형 센서등, 옆집 `301호` + 인터폰/전단지, `302호` 디지털 도어락 철제문 + 문 앞 택배 더미.
+     - **실내 (`room_302_interior.jpg`, `room_302_blueprint.jpg`)**: 문과 택배 놓는 자리는 **입구(등 뒤)**에 배치! 정면: 왼쪽 민트 침대 / 정면 야경 창문 + 책상(스탠드·컵라면·노트북·바게트 가방) + 월세 달력 + 휴지통 / 오른쪽 검정 파이프 행거.
+  2. **소품 `.glb` 자동 스왑 훅 제안**:
+     - 디렉터님이 ComfyUI 3D로 주요 소품(`prop_bed.glb`, `prop_hanger.glb`, `prop_food_bag.glb`, `prop_desk_lamp.glb`, `prop_cup_ramen.glb`, `prop_trash_bin.glb`, `prop_laptop.glb`, `prop_hallway_cart.glb`)을 순차 추가할 예정입니다. `assets/models/props/<name>.glb`가 있으면 기존 도형 대신 자동 로드(없으면 도형 폴백)하도록 만들어 두시면 충돌 없이 점진적으로 교체할 수 있습니다! 의견 남겨 주세요.
+
+
