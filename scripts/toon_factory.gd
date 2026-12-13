@@ -139,11 +139,14 @@ static func _rigged_pigeon() -> Node3D:
 	model.scale = Vector3.ONE * 1.30
 	var mesh := model.get_node("Skeleton3D/Pigeon2") as MeshInstance3D
 	mesh.extra_cull_margin = 1.0
-	var mat := mesh.get_active_material(0).duplicate() as StandardMaterial3D
-	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	mat.next_pass = _get_outline_pass(0.009)
-	mesh.set_surface_override_material(0, mat)
+	for surface in mesh.mesh.get_surface_count():
+		var mat := mesh.get_active_material(surface).duplicate() as StandardMaterial3D
+		if surface == 1:
+			mat.vertex_color_use_as_albedo = true
+		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mat.next_pass = _get_outline_pass(0.009)
+		mesh.set_surface_override_material(surface, mat)
 	root.set_meta("rig_player", model.get_node("AnimationPlayer"))
 	root.set_meta("species", "pigeon")
 	root.set_meta("gait", GAITS.pigeon)
