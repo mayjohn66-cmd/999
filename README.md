@@ -5,7 +5,7 @@
 
 ---
 
-## 🎮 핵심 게임플레이 (v4.3)
+## 🎮 핵심 게임플레이 (v4.4)
 - **단일 구역 8차 연속 시위 마감 (`20 → 1억 마리`)**: 3일마다 마포구청 앞에서 시위! 군단은 초기화되지 않고 누적되며, 차수별 `📢 마포구 입소문`과 5등급 친척 생물·🌟유일 6대장으로 성장. 실패 시 **🚨 경찰 신고 경고**를 받고 집으로 복귀해 재도전(한도 도달 시 연행 패배).
 - **하루 3페이즈 일과**:
   1. **☀️ 공원 벤치 (낮)**: 노-조준 간편 투척! 가방의 `1~3칸` 먹이를 다 뿌리면 자동 종료 (클로버핏식 순차 연쇄 폭발!).
@@ -25,7 +25,7 @@
 - **`main`**: 3브랜치 통합 플레이 가능 빌드 (`play_latest.bat`)
 
 ### 📚 주요 문서 (Single Source of Truth)
-- **마스터 기획서 (v4.3)**: [docs/gugudan_gdd.md](docs/gugudan_gdd.md)
+- **마스터 기획서 (v4.4)**: [docs/gugudan_gdd.md](docs/gugudan_gdd.md)
 - **UI 디자인 시스템 & 302호 동선 기획서 (v2.5)**: [docs/ui_layout_spec.md](docs/ui_layout_spec.md) · [도형 보드](docs/ui_layout_board.html)
 - **3D 로우폴리 아트 바이블 (v2.1)**: [docs/modeling_art_bible.md](docs/modeling_art_bible.md)
 - **🤝 멀티-AI 협업 작업실 (`DESIGN` · `IMPL` · `JUICE`)**: [docs/collab/README.md](docs/collab/README.md) · [의견 게시판](docs/collab/BOARD.md) · [확정 로그](docs/collab/DECISIONS.md)
