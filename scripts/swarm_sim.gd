@@ -360,7 +360,9 @@ func _process(delta: float) -> void:
 			node.scale = v["scale"] * maxf(0.001, smoothstep(0.0, 0.18, progress))
 			if node.has_meta("rig_player"):
 				if progress < 0.24:
-					ToonFactory.sample_rigged_bird(node, &"Flight", progress * 0.25 / 0.24)
+					var player: AnimationPlayer = node.get_meta("rig_player")
+					var flight_length := player.get_animation(&"Flight").length
+					ToonFactory.sample_rigged_bird(node, &"Flight", flight_length - minf(0.25, flight_length) * (1.0 - progress / 0.24))
 				else:
 					ToonFactory.sample_rigged_bird(node, &"Landing", (progress - 0.24) * 0.5 / 0.76)
 			else:

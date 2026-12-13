@@ -99,7 +99,7 @@ const ACTIONS := {
 	"pigeon": [1.02, 0.715, 1.0, Color("#8293af")],
 	"sparrow": [0.94, 0.749, 0.85, Color("#a46235")],
 	"crow": [0.91, 0.771, 1.10, Color("#34394c")],
-	"seagull": [0.88, 0.781, 1.23, Color("#b5c0ce")],
+	"seagull": [0.88, 0.760, 1.23, Color("#b5c0ce")],
 }
 static var _wing_mesh: ArrayMesh
 
@@ -131,6 +131,7 @@ static func peck_pulse(t: float) -> float:
 	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
 
 const RIGS := {
+	"seagull": preload("res://assets/models/seagull2_rig.glb"),
 	"pigeon": preload("res://assets/models/pigeon2_rig.glb"),
 	"sparrow": preload("res://assets/models/sparrow2_rig.glb"),
 	"crow": preload("res://assets/models/crow2_rig.glb"),
@@ -195,12 +196,6 @@ static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0,
 		layer.set_shader_parameter("step_state", Vector2(cycle, weight))
 		layer.set_shader_parameter("peck", peck)
 	var action: Array = ACTIONS[bird.get_meta("species")]
-	if bird.has_meta("head_prop"):
-		var prop: Node3D = bird.get_meta("head_prop")
-		var pivot := Vector3.UP * 0.312
-		prop.rotation.x = -peck * float(action[0])
-		var rest: Vector3 = prop.get_meta("rest")
-		prop.position = pivot + (rest - pivot).rotated(Vector3.RIGHT, prop.rotation.x)
 	var wings: Array = bird.get_meta("wings")
 	for i in range(2):
 		var wing: MeshInstance3D = wings[i]
@@ -370,7 +365,6 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	var tier: int = int(cdef["tier"])
 	var sc: float = float(cdef["scale"])
 	var v: Node3D
-	var head_prop: MeshInstance3D
 	if creature_id == "pigeon_chicken":
 		v = build_bird_visual("chicken_pigeon", false, false)
 	elif creature_id == "pigeon_mecha":
@@ -407,10 +401,21 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
 		v = build_bird_visual(base_sp, false, use_gold)
 		if tier >= 1 and base_sp == "seagull":
-			# 🕶️ 깡패/편대 갈매기 선글라스!
-			var shade := BoxMesh.new()
-			shade.size = Vector3(0.46, 0.13, 0.16)
-			head_prop = _add_mesh(v, shade, make_toon_mat(Color("#111317"), 0.01), Vector3(0.0, 1.21, -0.52))
+			var glasses := BoneAttachment3D.new()
+			var skull := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			skull.add_child(glasses)
+			glasses.bone_name = "Head"
+			var frame := make_toon_mat(Color("#192132"), 0.007)
+			var lens := BoxMesh.new()
+			lens.size = Vector3(0.167, 0.114, 0.048)
+			var arm := BoxMesh.new()
+			arm.size = Vector3(0.022, 0.025, 0.215)
+			for side in [-1, 1]:
+				_add_mesh(glasses, lens, frame, Vector3(side * 0.115, 0.186, -0.106), Vector3.ONE, Vector3(0, -side * 34.0, 0))
+				_add_mesh(glasses, arm, frame, Vector3(side * 0.188, 0.213, 0.029))
+			var bridge := BoxMesh.new()
+			bridge.size = Vector3(0.112, 0.025, 0.034)
+			_add_mesh(glasses, bridge, frame, Vector3(0, 0.202, -0.153))
 		elif tier == 2 and base_sp == "crow":
 			# 🎩 재벌 까마귀 황금 실크햇!
 			var top_hat := CylinderMesh.new()
@@ -427,9 +432,6 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 			top_hat.top_radius = 0.15
 			top_hat.bottom_radius = 0.17
 			_add_mesh(socket, top_hat, make_toon_mat(Color("#ffd700"), 0.012), Vector3(0, 0.447, 0.025))
-	if head_prop != null and v.has_meta("gait"):
-		head_prop.set_meta("rest", head_prop.position)
-		v.set_meta("head_prop", head_prop)
 	v.scale = Vector3.ONE * sc
 	return v
 
