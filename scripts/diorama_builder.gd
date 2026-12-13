@@ -177,6 +177,40 @@ static func _player_arm(side: int) -> Fingers:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return rig
 
+# Ring sections form the crust, the bevel and the lighter cut surface.
+static func bread_slice() -> ArrayMesh:
+	var contour := [
+		Vector2(-68, -34), Vector2(-76, -46), Vector2(-75, -58), Vector2(-63, -72),
+		Vector2(-39, -81), Vector2(0, -85), Vector2(39, -81), Vector2(63, -72),
+		Vector2(75, -58), Vector2(76, -46), Vector2(68, -34), Vector2(68, 55),
+		Vector2(64, 66), Vector2(53, 70), Vector2(-53, 70), Vector2(-64, 66), Vector2(-68, 55)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := [Vector2(0.94,-26), Vector2(1,-20), Vector2(1,20), Vector2(0.94,26), Vector2(0.81,26), Vector2(0.80,27)]
+	var tones := ["#793715","#a7561e","#c77c31","#db9249","#a95719","#ffebc4"]
+	var n := contour.size()
+	for r in rings.size():
+		for k in n:
+			var point: Vector2 = contour[k]*rings[r].x
+			st.set_color(Color(tones[r]))
+			st.add_vertex(Vector3(point.x,rings[r].y,point.y)*0.001)
+			if r > 0:
+				var a := (r-1)*n+k
+				var b := (r-1)*n+(k+1)%n
+				for index in [a,b,b+n,a,b+n,a+n]:
+					st.add_index(index)
+	var top := (rings.size()-1)*n
+	for k in range(1,n-1):
+		for index in [0,k+1,k,top,top+k,top+k+1]:
+			st.add_index(index)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	return st.commit()
+
 static func build_fp_hand_rig() -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
@@ -193,6 +227,7 @@ static func build_fp_hand_rig() -> Dictionary:
 	bread_mesh.size = Vector3(0.16, 0.095, 0.16)
 	var bread_mi := MeshInstance3D.new()
 	bread_mi.name = "HeldBread"
+	bread_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bread_mi.mesh = bread_mesh
 	bread_mi.material_override = ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.015)
 	bread_mi.position = Vector3(0, 0.045, 0.01)
@@ -212,9 +247,9 @@ static func build_hero_legs_rig() -> Dictionary:
 		var leg := Node3D.new()
 		leg.position.x = side_x
 		root.add_child(leg)
-		var model: Node3D = preload("res://assets/models/first_person/leg.glb").instantiate()
+		var model: Node3D = preload("res://assets/models/first_person/leg_clean.glb").instantiate()
 		model.basis = (Basis(Vector3.RIGHT, 0.086) * Basis(Vector3.UP, deg_to_rad(132))).scaled(Vector3(0.86 * signf(side_x),0.86,0.86))
-		model.position = Vector3(0.034 * signf(side_x), 0.356, -0.13)
+		model.position = Vector3(0.034 * signf(side_x), 0.347, -0.13)
 		leg.add_child(model)
 		legs.append(leg)
 

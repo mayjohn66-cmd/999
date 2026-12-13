@@ -28,6 +28,8 @@ var _hud: IncHUD
 var _hand_rig: Node3D
 var _fingers: DioramaBuilder.Fingers
 var _held_bread: MeshInstance3D
+var _slice := DioramaBuilder.bread_slice()
+var _other_bait: Mesh
 var _parcel_rig: Node3D
 var _hand_swing: float = 0.0
 var _hand_base_pos: Vector3 = Vector3(0.56, -0.28, -1.05)
@@ -150,6 +152,7 @@ func _setup_camera_and_hand() -> void:
 	_hand_rig = rig_dict["root"]
 	_fingers = rig_dict["fingers"]
 	_held_bread = rig_dict["bread"]
+	_other_bait = _held_bread.mesh
 	_camera.add_child(_hand_rig)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
@@ -236,7 +239,10 @@ func _sync_visuals() -> void:
 		var bait_def: Dictionary = GameState.get_selected_bait_def()
 		var col: Color = bait_def["color"]
 		var sz: int = int(bait_def["size"])
-		_held_bread.material_override = ToonFactory.make_toon_mat(col.darkened(0.28), 0.006)
+		var slice := GameState.intro_throw_pending or str(bait_def["id"]) == "bread_white"
+		_held_bread.mesh = _slice if slice else _other_bait
+		_held_bread.rotation_degrees = Vector3(27, -15, -6) if slice else Vector3(8, 22, -6)
+		_held_bread.material_override = null if slice else ToonFactory.make_toon_mat(col.darkened(0.28), 0.006)
 		_held_bread.scale = Vector3(0.85 + float(sz) * 0.25, 0.85 + float(sz) * 0.12, 0.85 + float(sz) * 0.25)
 		var show_hand: bool = (
 			not GameState.title_active

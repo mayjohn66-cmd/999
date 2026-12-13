@@ -1,12 +1,14 @@
 """Run with Blender 5.2 in background mode from the project root.
 Authoring coordinates below use millimetres, glTF Y up, X mirrored per side.
-Rebuild from the untouched player models, keeping the original embedded maps.
+Rebuild from the untouched player models, sampling the original base colour into a clean vertex palette.
 """
 import json
+import zlib
 import struct
 from pathlib import Path
 import bpy
 import bmesh
+from mathutils.bvhtree import BVHTree
 import numpy as np
 from mathutils import Matrix, Vector, Quaternion
 from math import radians
@@ -70,7 +72,7 @@ def separate(arm,side,sign):
             x,y,z = v.co
             z = z0 if z<0 else 330
             v.co = (sign*(247 if x<0 else 470),
-                    intercept-slope*z+y*(1.6+.016*(z-z0)),z)
+                    intercept-slope*z+y*(4.2+.018*(z-z0)),z)
         if sign<0:
             blade.data.flip_normals()
         # New cut faces sample the corresponding palm texture, not the cube atlas.
@@ -82,14 +84,104 @@ def separate(arm,side,sign):
         mod.object,mod.operation,mod.solver = blade,"DIFFERENCE","EXACT"
         bpy.ops.object.modifier_apply(modifier=mod.name)
         bpy.data.objects.remove(blade,do_unlink=True)
+    # Rebuild across the cut surfaces to remove very thin triangles at the webs.
+    # The separation above is wider than two voxels even at the root.
+    bpy.context.view_layer.objects.active = arm
+    arm.select_set(True)
+    arm.data.remesh_voxel_size = 3.5
+    arm.data.use_remesh_preserve_volume = True
+    bpy.ops.object.voxel_remesh()
+    bm = bmesh.new()
+    bm.from_mesh(arm.data)
+    # Discard isolated flecks left by the blade, never the main component.
+    main = {min(bm.verts, key=lambda v: sign*v.co.x)}
+    todo = list(main)
+    while todo:
+        v = todo.pop()
+        for edge in v.link_edges:
+            other = edge.other_vert(v)
+            if other not in main:
+                main.add(other)
+                todo.append(other)
+    bmesh.ops.delete(bm,geom=[v for v in bm.verts if v not in main],context="VERTS")
+    bm.to_mesh(arm.data)
+    bm.free()
+    for count in (12, 2):
+        mod = arm.modifiers.new("soften","SMOOTH")
+        mod.iterations = count
+        mod.factor = .72 if count==12 else .30
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+        if count==12:
+            mod = arm.modifiers.new("game_mesh","DECIMATE")
+            mod.ratio = min(1, 4300/len(arm.data.vertices))
+            mod.use_collapse_triangulate = True
+            bpy.ops.object.modifier_apply(modifier=mod.name)
     bm = bmesh.new()
     bm.from_mesh(arm.data)
     bmesh.ops.triangulate(bm,faces=list(bm.faces))
-    print(side, len(bm.verts), "open edges",sum(not e.is_manifold for e in bm.edges))
     assert all(e.is_manifold for e in bm.edges)
     bm.to_mesh(arm.data)
     bm.free()
     arm.data.update()
+
+
+def palette(source, mesh, side, sign):
+    # Transfer fabric and skin regions by surface proximity, suppressing baked
+    # speculars and dark UV seams. Skin and knit use independent rough tints.
+    tree = BVHTree.FromPolygons([v.co for v in source.vertices],
+                                [p.vertices[:] for p in source.polygons],all_triangles=True)
+    image = bpy.data.images.load(str(ROOT/(side+"_0.png")),check_existing=True)
+    pixels = np.empty(len(image.pixels),dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(image.size[1],image.size[0],4)
+    uv = source.uv_layers.active.data
+    samples = []
+    for f in source.polygons:
+        u,v = np.mean([uv[k].uv[:] for k in f.loop_indices],0)
+        samples.append(pixels[int((1-v)%1*image.size[1]),int(u%1*image.size[0]),:3])
+    colors = []
+    for v in mesh.vertices:
+        _,_,idx,_ = tree.find_nearest(v.co)
+        r,g,b = samples[idx]
+        x,y,z = v.co
+        axial = x*sign + .48*z - .11*y
+        if axial > 169 or (axial>72 and r-b>.34):
+            # Subtle warmth at the fingertips.
+            t = smooth((z-80)/160)
+            col = [.85-.27*t,1.0]
+        else:
+            t = smooth((axial-30)/25)
+            col = [np.clip(.43+.48*g-.25*t,.05,.95),0.0]
+        colors.append(col)
+    uv = relax(mesh,np.array(colors),3)
+    uv[:,1] = np.clip((uv[:,1]-.30)*2.5,0,1)
+    return uv*.96875+.015625
+
+
+def swatch():
+    # Two colour ramps in a tiny embedded palette. Linear filtering keeps the
+    # wrist transition stable on importers with different vertex colour rules.
+    def chunk(name,data):
+        return struct.pack(">I",len(data))+name+data+struct.pack(">I",zlib.crc32(name+data))
+    x = np.linspace(0,1,32)[:,None]
+    cloth = np.array([149,123,108])+x*[90,89,83]
+    skin = np.array([230,126,85])+x*[26,61,53]
+    pixels = b"".join(bytes(1)+np.round((1-t)*cloth+t*skin).astype("u1").tobytes()
+                      for t in np.linspace(0,1,32))
+    header = struct.pack(">IIBBBBB",32,32,8,2,0,0,0)
+    return (bytes.fromhex("89504e470d0a1a0a")+chunk(b"IHDR",header)
+            +chunk(b"IDAT",zlib.compress(pixels))+chunk(b"IEND",b""))
+
+
+def relax(mesh,values,count):
+    edges=np.asarray([e.vertices[:] for e in mesh.edges])
+    edges=np.vstack((edges,edges[:,::-1]))
+    degree=np.bincount(edges[:,0])[:,None]
+    for _ in range(count):
+        total=np.zeros_like(values)
+        np.add.at(total,edges[:,0],values[edges[:,1]])
+        values=.55*values+.45*total/degree
+    return values
 
 
 def smooth(t):
@@ -100,7 +192,10 @@ def smooth(t):
 def build(side):
     sign = -1 if side=="right" else 1
     arm,g,buf = read_source(side)
+    source = arm.data.copy()
     separate(arm,side,sign)
+    colors = palette(source,arm.data,side,sign)
+    bpy.data.meshes.remove(source)
     mesh = arm.data
     blob = bytearray()
     views = []
@@ -109,10 +204,13 @@ def build(side):
         views.append(dict(buffer=0,byteOffset=len(blob),byteLength=len(raw)))
         blob.extend(raw)
         return len(views)-1
-    for img in g["images"]:
-        v = g["bufferViews"][img["bufferView"]]
-        k = v["byteOffset"]
-        img["bufferView"] = store(buf[k:k+v["byteLength"]])
+    for key in ("images","textures","samplers"):
+        g.pop(key,None)
+    g["images"] = [dict(bufferView=store(swatch()),mimeType="image/png")]
+    g["samplers"] = [dict(wrapS=33071,wrapT=33071,magFilter=9729,minFilter=9729)]
+    g["textures"] = [dict(source=0,sampler=0)]
+    g["materials"] = [dict(name="KnitAndSkin",pbrMetallicRoughness=dict(
+        metallicFactor=0,roughnessFactor=.94,baseColorTexture=dict(index=0)))]
     g.update(bufferViews=views,accessors=[],nodes=[],animations=[])
     def add(values,kind,dtype="<f4",bounds=False):
         a = np.asarray(values,dtype=dtype)
@@ -171,27 +269,21 @@ def build(side):
         w[idx+2] = flex
         pairs = sorted(w.items(),key=lambda pair:-pair[1])[:4]
         return [k for k,_ in pairs],[val for _,val in pairs]
-    positions,normals,uvs,joints,values,indices = [],[],[],[],[],[]
-    seen = {}
-    layer = mesh.uv_layers.active.data
-    for poly in mesh.polygons:
-        for li in poly.loop_indices:
-            vi = mesh.loops[li].vertex_index
-            uv = tuple(layer[li].uv)
-            key = (vi,uv)
-            if key not in seen:
-                seen[key] = len(positions)
-                v = mesh.vertices[vi]
-                positions.append(tuple(v.co*.001))
-                normals.append(tuple(v.normal))
-                uvs.append(uv)
-                ids,ws = weights(v.co)
-                joints.append(ids)
-                values.append(ws)
-            indices.append(seen[key])
+    positions = np.array([v.co[:] for v in mesh.vertices])*.001
+    normals = relax(mesh,np.array([v.normal[:] for v in mesh.vertices]),2)
+    normals /= np.linalg.norm(normals,axis=1,keepdims=True)
+    indices = [k for f in mesh.polygons for k in f.vertices]
+    influences = np.zeros((len(positions),len(world)))
+    for v in mesh.vertices:
+        ids,ws = weights(v.co)
+        influences[v.index,ids] = ws
+    influences = relax(mesh,influences,3)
+    joints = np.argsort(-influences,axis=1)[:,:4]
+    values = np.take_along_axis(influences,joints,axis=1)
+    values /= values.sum(axis=1,keepdims=True)
     assert np.allclose(np.sum(values,axis=1),1)
-    attrs = dict(POSITION=add(positions,"VEC3",bounds=True), NORMAL=add(normals,"VEC3"),
-                 TEXCOORD_0=add(uvs,"VEC2"),JOINTS_0=add(joints,"VEC4","<u2"),WEIGHTS_0=add(values,"VEC4"))
+    attrs = dict(POSITION=add(positions,"VEC3",bounds=True),NORMAL=add(normals,"VEC3"),
+                 TEXCOORD_0=add(colors,"VEC2"),JOINTS_0=add(joints,"VEC4","<u2"),WEIGHTS_0=add(values,"VEC4"))
     g["meshes"][0]["primitives"][0].update(attributes=attrs,indices=add(indices,"SCALAR","<u2"))
     ibm = add([list(map(list,m.inverted().transposed())) for m in world],"MAT4")
     g["skins"] = [dict(name="Hand",joints=list(range(len(world))),skeleton=0,inverseBindMatrices=ibm)]
@@ -223,7 +315,7 @@ def build(side):
     desc = json.dumps(g,separators=(",",":")).encode()
     desc += b" "*(-len(desc)%4)
     out = struct.pack("<4s4I",b"glTF",2,28+len(desc)+len(blob),len(desc),0x4e4f534a)+desc
-    (ROOT/(side+"_rig.glb")).write_bytes(out+struct.pack("<II",len(blob),0x004e4942)+blob)
+    (ROOT/(side+"_clean.glb")).write_bytes(out+struct.pack("<II",len(blob),0x004e4942)+blob)
     print(side,len(nodes)-1,"bones", len(positions),"vertices",np.bincount(np.array(joints)[:,0]))
     bpy.data.objects.remove(arm,do_unlink=True)
 

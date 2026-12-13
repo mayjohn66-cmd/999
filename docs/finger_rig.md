@@ -1,6 +1,6 @@
 # 1인칭 손가락 리그
 
-`assets/models/first_person/right_rig.glb`는 팔1, `left_rig.glb`는 팔2에서 생성했다. 각 파일에 메시와 텍스처, 스킨, 뼈 22개, 애니메이션 4개가 들어 있다.
+`assets/models/first_person/right_clean.glb`는 팔1, `left_clean.glb`는 팔2에서 생성했다. 원본 손가락 사이를 분리하고 표면을 다시 구성한 뒤 피부와 소매의 색을 작은 팔레트로 통일했다. 각 파일에 메시와 텍스처, 스킨, 뼈 22개, 애니메이션 4개가 들어 있다.
 
 ## 관절 선택
 

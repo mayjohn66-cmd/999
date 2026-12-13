@@ -3,8 +3,8 @@ extends RefCounted
 # One controller per arm. Flexion is about the local X axis of each phalanx.
 enum Finger { THUMB, INDEX, MIDDLE, RING, LITTLE }
 const NAMES := ["Thumb", "Index", "Middle", "Ring", "Little"]
-const RIGHT := preload("res://assets/models/first_person/right_rig.glb")
-const LEFT := preload("res://assets/models/first_person/left_rig.glb")
+const RIGHT := preload("res://assets/models/first_person/right_clean.glb")
+const LEFT := preload("res://assets/models/first_person/left_clean.glb")
 
 var model: Node3D
 var skeleton: Skeleton3D
