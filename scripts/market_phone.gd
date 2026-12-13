@@ -115,10 +115,16 @@ func _hold(t: float) -> void:
 		# Keep the right hand fixed on the rail. The other hand enters from below.
 		var press := sin(PI*touch) if i == _tap_side else 0.0
 		fingers[i].hold_phone(release, press, 0.12*sin(clock*2.2+i))
-		hand.position = Vector3(side*(250 + release*300 - press*6), -115-i*23-release*370, -5+release*40-press*4)
-		var roll := Basis(Vector3.BACK, deg_to_rad(-side * (48 + press*2)))
-		var pitch := Basis(Vector3.RIGHT, deg_to_rad(24 + release*18))
-		hand.basis = (roll * pitch * Basis(Vector3.UP, deg_to_rad(-side*54))).scaled(Vector3.ONE*830)
+		# The two scanned hands have different thumb lengths. Seat each pad
+		# on the glass, then rotate the wrist to wrap the fingers behind it.
+		var seat := Vector3(254, -154, -49) if i == 0 else Vector3(-255, -166, -32)
+		hand.position = seat + Vector3(-300, -370, 40)*release
+		var roll := Basis(Vector3.BACK, deg_to_rad(-side*49))
+		var pitch := Basis(Vector3.RIGHT, deg_to_rad(-18 + release*18))
+		var yaw := Basis(Vector3.UP, deg_to_rad(-side*67))
+		var twist := Basis(Vector3.BACK, deg_to_rad(-side*26))
+		hand.basis = (roll * pitch * yaw * twist).scaled(Vector3.ONE*1220)
+	glass.set_shader_parameter("support", 1.0 - smoothstep(0.0, 0.05, t))
 
 # Extruded rounded rectangle with a UV-mapped front face.
 func _slab(w: float, h: float, radius: float, z: float, depth: float, color: Color) -> MeshInstance3D:
@@ -160,10 +166,16 @@ render_mode unshaded;
 uniform sampler2D app_tex : source_color, filter_linear;
 uniform float light;
 uniform float angle;
+uniform float support;
 void fragment(){
 	vec3 c = texture(app_tex,UV).rgb;
 	float d = UV.x + UV.y*1.35 + angle;
 	float shine = (1.0-smoothstep(0.0,0.08,abs(d-0.47)))*0.10 + (1.0-smoothstep(0.1,0.72,d))*0.08;
+	// Soft contact at the two thumb pads, in display pixels.
+	vec2 px = UV * vec2(350.,626.);
+	float left = support * (1. - smoothstep(15.,46.,distance(px,vec2(-9.,430.))));
+	float right = 1. - smoothstep(15.,46.,distance(px,vec2(359.,423.)));
+	c *= 1. - 0.32 * (left + right);
 	ALBEDO = mix(vec3(0.014,0.019,0.034),c,light) + shine;
 }"""
 	glass.shader = shader
