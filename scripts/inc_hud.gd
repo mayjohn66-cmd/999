@@ -1437,7 +1437,13 @@ func _refresh_market() -> void:
 			var up: int = GameState.get_creature_sell_unit_price(cid)
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 5)
-			var nl := _lbl("%s %s ×%s\n%s/마리" % [str(c["icon"]), str(c["name"]), IncData.fmt_num(cnt), IncData.fmt_won(up)], 13, IncData.TIER_COLORS[int(c["tier"])])
+			# ADR-013: 변종/희귀는 1마리 팔 때마다 같은 종 기본 군단이 5%/15% 함께 떠난다 (돈 vs 머릿수 딜레마)
+			var tier_c: int = int(c["tier"])
+			var dep_txt: String = ""
+			if tier_c >= 1:
+				dep_txt = "  ⚠️1마리당 같은 종 기본 군단 -%d%% (지금 1마리 팔면 -%s)" % [int(GameState.SELL_DEPART_RATE[tier_c] * 100.0), IncData.fmt_num(GameState.preview_sell_departure(cid, 1.0))]
+			var nl := _lbl("%s %s ×%s\n%s/마리%s" % [str(c["icon"]), str(c["name"]), IncData.fmt_num(cnt), IncData.fmt_won(up), dep_txt], 13, IncData.TIER_COLORS[tier_c])
+			nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(nl)
 			var cid_cap: String = cid

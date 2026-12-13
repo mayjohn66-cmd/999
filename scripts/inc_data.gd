@@ -2,7 +2,7 @@ extends RefCounted
 class_name IncData
 
 ## ============================================================================
-## 🕊️ 구구단 v4.0 마스터 데이터 (단일 구역 8차 연속 마감 · 18변종 · 9먹이(1~3칸) · 20장비)
+## 🕊️ 구구단 v4.2 마스터 데이터 (ADR-013: 📢 마포구 입소문 · 누적 ×2 폐지 · 판매 이탈 5%/15%)
 ## ============================================================================
 
 const FAMILY_META: Dictionary = {
@@ -87,13 +87,13 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "pigeon_chicken", "base": "pigeon", "family": "bread", "tier": 1,
-		"icon": "🍗", "name": "닭둘기", "sell_price": 1800, "scale": 1.38,
+		"icon": "🍗", "name": "닭둘기", "sell_price": 1100, "scale": 1.38,
 		"color": Color("#e9c46a"), "desc": "덩치값(+2) + 먹으면 비둘기 +2마리를 부른다!",
 	},
 	{
 		"id": "pigeon_mecha", "base": "pigeon", "family": "bread", "tier": 2,
-		"icon": "🤖", "name": "메카비둘기", "sell_price": 8500, "scale": 1.25,
-		"color": Color("#4cc9f0"), "desc": "전파 송출! 현재 비둘기 군단을 2배로 복제한다!!",
+		"icon": "🤖", "name": "메카비둘기", "sell_price": 3600, "scale": 1.25,
+		"color": Color("#4cc9f0"), "desc": "전파 송출! 비둘기 +4마리(×입소문) + 이번 투척 비둘기 추가분 ×3!!",
 	},
 	# --- 🐦 참새 ---
 	{
@@ -103,29 +103,29 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "sparrow_chubby", "base": "sparrow", "family": "bread", "tier": 1,
-		"icon": "🐤", "name": "통통 아기참새", "sell_price": 1600, "scale": 0.90,
+		"icon": "🐤", "name": "통통 아기참새", "sell_price": 1000, "scale": 0.90,
 		"color": Color("#ffd166"), "desc": "귀여워서 4마리가 우르르 함께 온다!",
 	},
 	{
 		"id": "sparrow_king", "base": "sparrow", "family": "bread", "tier": 2,
-		"icon": "👑", "name": "참새 대장떼", "sell_price": 8000, "scale": 1.05,
-		"color": Color("#ff9f1c"), "desc": "한 번 짹 하면 현재 참새 군단을 2배로 호출한다!!",
+		"icon": "👑", "name": "참새 대장떼", "sell_price": 3400, "scale": 1.05,
+		"color": Color("#ff9f1c"), "desc": "짹! 참새 +5마리(×입소문) + 이번 투척 참새 추가분 ×3!!",
 	},
 	# --- 🐦‍⬛ 까마귀 ---
 	{
 		"id": "crow_base", "base": "crow", "family": "snack", "tier": 0,
 		"icon": "🐦‍⬛", "name": "일반 까마귀", "sell_price": 500, "scale": 1.05,
-		"color": Color("#3a3f4b"), "desc": "과자를 먹으면 반짝이는 동전(₩1,200)을 물어온다.",
+		"color": Color("#3a3f4b"), "desc": "과자를 먹으면 반짝이는 동전(₩1,800)을 물어온다.",
 	},
 	{
 		"id": "crow_gem", "base": "crow", "family": "snack", "tier": 1,
-		"icon": "💍", "name": "보석 까마귀", "sell_price": 2200, "scale": 1.15,
-		"color": Color("#9d4edd"), "desc": "주운 반지(₩3,600)를 물어다 준다!",
+		"icon": "💍", "name": "보석 까마귀", "sell_price": 1300, "scale": 1.15,
+		"color": Color("#9d4edd"), "desc": "주운 은반지(₩4,800)를 물어다 준다!",
 	},
 	{
 		"id": "crow_chaebol", "base": "crow", "family": "snack", "tier": 2,
-		"icon": "🎩", "name": "재벌 까마귀", "sell_price": 9500, "scale": 1.25,
-		"color": Color("#ffd700"), "desc": "강남에서 지폐 뭉치(₩12,000)를 툭 떨어뜨리고 간다!!",
+		"icon": "🎩", "name": "재벌 까마귀", "sell_price": 4200, "scale": 1.25,
+		"color": Color("#ffd700"), "desc": "강남에서 지폐 뭉치(₩15,000)를 툭 떨어뜨리고 간다!!",
 	},
 	# --- 🌊 갈매기 ---
 	{
@@ -135,13 +135,13 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "seagull_gang", "base": "seagull", "family": "snack", "tier": 1,
-		"icon": "🕶️", "name": "한강 깡패 갈매기", "sell_price": 2000, "scale": 1.28,
+		"icon": "🕶️", "name": "한강 깡패 갈매기", "sell_price": 1200, "scale": 1.28,
 		"color": Color("#90e0ef"), "desc": "높은 확률로 갈매기 +4마리를 부른다!",
 	},
 	{
 		"id": "seagull_squad", "base": "seagull", "family": "snack", "tier": 2,
-		"icon": "✈️", "name": "편대 갈매기", "sell_price": 9000, "scale": 1.35,
-		"color": Color("#00bbf9"), "desc": "호출 성공 시 갈매기 군단 2배 + 연쇄 추가 발동!!",
+		"icon": "✈️", "name": "편대 갈매기", "sell_price": 3800, "scale": 1.35,
+		"color": Color("#00bbf9"), "desc": "갈매기 +4마리(×입소문) + 이번 투척 갈매기 추가분 ×3 + 35% 추가 연쇄!!",
 	},
 	# --- 🐭 쥐 ---
 	{
@@ -151,12 +151,12 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "rat_fat", "base": "rat", "family": "feed", "tier": 1,
-		"icon": "🍔", "name": "편의점 뚱쥐", "sell_price": 1700, "scale": 1.32,
+		"icon": "🍔", "name": "편의점 뚱쥐", "sell_price": 1100, "scale": 1.32,
 		"color": Color("#d4a373"), "desc": "2칸 특화 먹이(소금빵·감자칩·치즈)를 물어다 준다!",
 	},
 	{
 		"id": "rat_chef", "base": "rat", "family": "feed", "tier": 2,
-		"icon": "👨‍🍳", "name": "요리사 쥐", "sell_price": 8200, "scale": 1.20,
+		"icon": "👨‍🍳", "name": "요리사 쥐", "sell_price": 3200, "scale": 1.20,
 		"color": Color("#fefae0"), "desc": "3칸 최고급 대형 먹이(바게트·팝콘·참치캔)를 물어다 준다!!",
 	},
 	# --- 🐱 고양이 ---
@@ -167,13 +167,13 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "cat_cheese", "base": "cat", "family": "feed", "tier": 1,
-		"icon": "🍊", "name": "치즈태비 뚱냥이", "sell_price": 2400, "scale": 1.25,
+		"icon": "🍊", "name": "치즈태비 뚱냥이", "sell_price": 1500, "scale": 1.25,
 		"color": Color("#f4a261"), "desc": "다음 날 아침 비둘기 +8마리를 한가득 물고 온다!",
 	},
 	{
 		"id": "cat_calico", "base": "cat", "family": "feed", "tier": 2,
-		"icon": "🦁", "name": "동네 대장 삼색냥", "sell_price": 10000, "scale": 1.32,
-		"color": Color("#e76f51"), "desc": "다음 날 아침 내 전체 군단을 그대로 한 번 더(2배) 데려온다!!",
+		"icon": "🦁", "name": "동네 대장 삼색냥", "sell_price": 4500, "scale": 1.32,
+		"color": Color("#e76f51"), "desc": "다음 날 아침 어제 하루 공원 증가분만큼 한 번 더(+100%) 데려온다!!",
 	},
 ]
 
@@ -292,42 +292,42 @@ const EQUIPMENTS: Array[Dictionary] = [
 ## ============================================================================
 const DEADLINES: Array[Dictionary] = [
 	{
-		"num": 1, "target": 30.0, "reward": 2500, "landmark": "plaza_statue",
-		"title": "1차 마포구청 시위", "quote": "구청 직원: \"저기... 비둘기 30마리랑 뭐 하시는 거예요?\"",
+		"num": 1, "target": 20.0, "reward": 3000, "hype": 1, "landmark": "plaza_statue",
+		"title": "1차 마포구청 시위", "quote": "구청 직원: \"저기... 비둘기 20마리랑 뭐 하시는 거예요?\"",
 		"sky_top": Color("#48a9e6"), "sky_hor": Color("#d8f3ff"),
 	},
 	{
-		"num": 2, "target": 150.0, "reward": 4000, "landmark": "yeonnam_bakery",
+		"num": 2, "target": 120.0, "reward": 5000, "hype": 3, "landmark": "yeonnam_bakery",
 		"title": "2차 마포구청 시위", "quote": "경비실: \"어제보다 늘었네? 정문 바리케이드 쳐!!\"",
 		"sky_top": Color("#4399dd"), "sky_hor": Color("#cbeeff"),
 	},
 	{
-		"num": 3, "target": 1000.0, "reward": 6500, "landmark": "hongdae_stage",
+		"num": 3, "target": 1000.0, "reward": 7500, "hype": 20, "landmark": "hongdae_stage",
 		"title": "3차 마포구청 시위", "quote": "민원실장: \"민원 창구가 새 소리로 안 들립니다!!\"",
 		"sky_top": Color("#3b8ad4"), "sky_hor": Color("#c4e4ff"),
 	},
 	{
-		"num": 4, "target": 10000.0, "reward": 9500, "landmark": "hanriver_ramen",
+		"num": 4, "target": 10000.0, "reward": 9500, "hype": 150, "landmark": "hanriver_ramen",
 		"title": "4차 마포구청 시위", "quote": "뉴스 속보: \"마포구 하늘이 까맣습니다! 1만 마리 집결!\"",
 		"sky_top": Color("#5578c7"), "sky_hor": Color("#f5d7b3"),
 	},
 	{
-		"num": 5, "target": 100000.0, "reward": 14000, "landmark": "hongdae_exit",
+		"num": 5, "target": 100000.0, "reward": 14000, "hype": 1200, "landmark": "hongdae_exit",
 		"title": "5차 마포구청 시위", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 10만 마리?!\"",
 		"sky_top": Color("#5d6ab8"), "sky_hor": Color("#f4c29f"),
 	},
 	{
-		"num": 6, "target": 1000000.0, "reward": 20000, "landmark": "",
+		"num": 6, "target": 1000000.0, "reward": 20000, "hype": 10000, "landmark": "",
 		"title": "6차 마포구청 시위", "quote": "재난문자: \"[서울시] 마포구 일대 100만 마리 조류 집회 주의\"",
 		"sky_top": Color("#635aa8"), "sky_hor": Color("#ffaa85"),
 	},
 	{
-		"num": 7, "target": 10000000.0, "reward": 30000, "landmark": "",
+		"num": 7, "target": 10000000.0, "reward": 30000, "hype": 80000, "landmark": "",
 		"title": "7차 마포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 지원 조례 써드릴게!!\"",
 		"sky_top": Color("#564592"), "sky_hor": Color("#ff8c6b"),
 	},
 	{
-		"num": 8, "target": 100000000.0, "reward": 99999, "landmark": "mapo_office",
+		"num": 8, "target": 100000000.0, "reward": 99999, "hype": 650000, "landmark": "mapo_office",
 		"title": "8차 최종 결전 — 1억 마리!", "quote": "🏆 마포구청 완전 점령!! 초대 《구구구청장》 김구구 취임!!",
 		"sky_top": Color("#3c2f74"), "sky_hor": Color("#ffd166"),
 	},
@@ -371,7 +371,7 @@ const META_UPGRADES: Array[Dictionary] = [
 	},
 	{
 		"id": "meta_rare", "icon": "✨", "name": "희귀 변종 자석", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 2배 눈덩이 희귀 변종(메카비둘기·삼색냥 등) 출현 확률 +3%!",
+		"desc": "레벨당 희귀 변종(메카비둘기·삼색냥 등) 출현 확률 +3%! (최대 28%)",
 	},
 	{
 		"id": "meta_gold", "icon": "🐦‍⬛", "name": "반짝이 시세 조작", "max_lv": 5, "base_cost": 2, "cost_step": 2,
@@ -379,7 +379,7 @@ const META_UPGRADES: Array[Dictionary] = [
 	},
 	{
 		"id": "meta_start_army", "icon": "🕊️", "name": "단골 비둘기 소집", "max_lv": 5, "base_cost": 2, "cost_step": 3,
-		"desc": "시작부터 단골 비둘기 합류! (5 → 15 → 40 → 100 → 300마리)",
+		"desc": "시작부터 단골 비둘기 합류! (3 → 6 → 10 → 14 → 18마리)",
 	},
 	{
 		"id": "meta_police", "icon": "🚓", "name": "동네 순경 인맥", "max_lv": 2, "base_cost": 4, "cost_step": 5,

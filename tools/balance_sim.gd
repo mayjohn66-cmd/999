@@ -2,13 +2,13 @@ extends SceneTree
 
 ## ============================================================================
 ## 📊 [IMPL] 헤드리스 밸런스 시뮬레이션 — 실제 GameState 규칙 그대로 자동 플레이
-## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [nosell]
+## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy]
 ## 출력: 메타 프리셋별 1~8차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
 ##
 ## 봇 정책 ("평균적인 플레이어" 가정 · 의도적으로 단순하게):
 ##  - 공원: 가방 먹이를 순서대로 전부 투척
-##  - 마켓: 변종·희귀(1·2티어) 개체는 전부 판매(머릿수 영향 미미),
-##          돈이 ₩6,000 미만이고 군단이 이번 목표의 1.5배를 넘으면 기본종도 일부 판매.
+##  - 마켓(need): 시위 당일이 아니고 돈이 ₩6,000 미만이면 변종 → 희귀 → 기본종 순으로 판매하되,
+##          판매 후 군단이 이번 목표의 1.3배 아래로 내려가면 멈춤
 ##          먹이는 큰 것부터 살 수 있는 만큼 구매, 장비는 우선순위표로 빈 슬롯/상위 교체만 구매,
 ##          ₩15,000 이상이면 새로고침 1회 후 다시 구매
 ##  - 집: 택배 전부 언박싱 → 쥐 2택1은 큰 먹이 → 장비 정책대로 장착/버리기 → 자동 채우기 → 잠들기
@@ -24,7 +24,9 @@ const EQUIP_PRIORITY: Array[String] = [
 const MAX_DAYS: int = 80
 
 var GS: Node
-var sell_rares: bool = true   # 3번째 인자 "nosell" → 변종·희귀 개체를 팔지 않는 정책
+## 판매 정책 (3번째 인자): need(기본) = 돈이 부족할 때만 변종·희귀부터 판매 / nosell = 동물 판매 안 함 /
+## greedy = 변종·희귀를 매일 전부 판매 (ADR-013 이전의 '공짜 돈' 플레이가 막혔는지 확인용)
+var policy: String = "need"
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -36,8 +38,9 @@ func _run() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var runs: int = int(args[0]) if args.size() > 0 else 200
 	var base_seed: int = int(args[1]) if args.size() > 1 else 20261213
-	sell_rares = not (args.size() > 2 and args[2] == "nosell")
-	print("봇 정책: 변종·희귀 개체 %s" % ("전부 판매" if sell_rares else "판매 안 함"))
+	policy = args[2] if args.size() > 2 else "need"
+	var pol_name: Dictionary = {"need": "돈이 부족할 때만 판매", "nosell": "동물 판매 안 함", "greedy": "변종·희귀 매일 전부 판매"}
+	print("봇 정책: %s" % str(pol_name.get(policy, policy)))
 
 	var presets: Array[Dictionary] = [
 		{"name": "메타 Lv.0 (첫 판)", "meta": {}},
@@ -149,25 +152,34 @@ func _play_park() -> void:
 
 func _play_market() -> void:
 	var target: float = float(GS.get_deadline_def()["target"])
-	# 1) 변종·희귀 개체 판매 (머릿수 1~2마리라 군단 영향 미미, 단가는 높음)
-	for c in IncData.CREATURES:
-		if sell_rares and int(c["tier"]) >= 1:
-			var cid: String = str(c["id"])
-			var n: float = float(GS.army_counts.get(cid, 0.0))
-			if n >= 1.0:
-				GS.sell_creature_on_market(cid, n)
-	# 2) 돈이 부족하고 군단 여유가 있으면 기본종 일부 판매 (시위 당일은 판매 안 함)
-	if GS.day_in_cycle < 3 and GS.money < 6000 and GS.get_total_army() > target * 1.5:
-		var spare: float = GS.get_total_army() - target * 1.5
-		for base_id in ["cat_base", "crow_base", "rat_base", "seagull_base", "sparrow_base", "pigeon_base"]:
-			if GS.money >= 6000 or spare < 1.0:
+	if policy == "greedy":
+		for c in IncData.CREATURES:
+			if int(c["tier"]) >= 1:
+				var cid: String = str(c["id"])
+				var n: float = float(GS.army_counts.get(cid, 0.0))
+				if n >= 1.0:
+					GS.sell_creature_on_market(cid, n)
+	elif policy == "need" and GS.day_in_cycle < 3:
+		var floor_army: float = target * 1.3
+		var order: Array = []
+		for t in [1, 2, 0]:
+			for c in IncData.CREATURES:
+				if int(c["tier"]) == t:
+					order.append(str(c["id"]))
+		for cid in order:
+			while GS.money < 6000 and float(GS.army_counts.get(cid, 0.0)) >= 1.0:
+				var unit: int = GS.get_creature_sell_unit_price(cid)
+				var n_sell: float = 1.0
+				if int(IncData.get_creature(cid)["tier"]) == 0:
+					n_sell = ceil(float(6000 - GS.money) / float(maxi(1, unit)))
+					n_sell = minf(n_sell, float(GS.army_counts.get(cid, 0.0)))
+				var loss: float = n_sell + GS.preview_sell_departure(cid, n_sell)
+				if GS.get_total_army() - loss < floor_army:
+					break
+				if not GS.sell_creature_on_market(cid, n_sell):
+					break
+			if GS.money >= 6000:
 				break
-			var have: float = float(GS.army_counts.get(base_id, 0.0))
-			var unit: int = GS.get_creature_sell_unit_price(base_id)
-			var need_n: float = ceil(float(6000 - GS.money) / float(maxi(1, unit)))
-			var sell_n: float = minf(minf(have, spare), need_n)
-			if sell_n >= 1.0 and GS.sell_creature_on_market(base_id, sell_n):
-				spare -= sell_n
 	_buy_market_items()
 	if GS.money >= 15000 and GS.reroll_market():
 		_buy_market_items()
