@@ -52,4 +52,5 @@
    - **동선 정합성**: 현관문과 문 안쪽 택배 자리는 **방 입구(등 뒤)**에 위치. 정면 시점: 왼쪽 `🛏️ 민트 이불 침대` · 정면 `🪟 야경 창문` + 책상(`💡 스탠드 · 🍜 컵라면 · 💻 노트북 · 🍽️ 바게트 먹이 가방`) + 벽면 `📅 월세 달력·포스트잇` + 바닥 `🗑️ 자소서 휴지통` · 오른쪽 `🧥 검정 파이프 옷걸이 행거`.
 4. **`302호` 개별 3D 소품 `.glb` 오버라이드 규격 (`assets/models/props/`)**:
    - 벽·바닥·창틀·계단·난간·문틀은 Godot 기본 지오메트리 유지, 아래 소품 `.glb`가 추가되면 `[JUICE]`가 기존 도형 대신 자동 스왑!
-   - `prop_bed.glb` (민트 이불 침대) · `prop_hanger.glb` (후드·모자 걸린 파이프 행거) · `prop_food_bag.glb` (바게트 꽂힌 먹이 에코백) · `prop_desk_lamp.glb` (노란 책상 스탠드) · `prop_cup_ramen.glb` (컵라면+젓가락) · `prop_trash_bin.glb` (구겨진 자소서 휴지통) · `prop_laptop.glb` (열린 노트북) · `prop_hallway_cart.glb` (301호 시장 카트+장바구니) · *(선택)* `prop_parcel_box.glb` (택배 상자) · `prop_desk_chair.glb` (원목 책상/의자).
+   - **필수 가구·상호작용**: `prop_bed.glb` (흐트러진 민트 이불+반팔티 침대) · `prop_hanger.glb` (후드·셔츠·모자 걸린 파이프 행거) · `prop_food_bag.glb` (바게트 꽂힌 먹이 에코백) · `prop_desk_lamp.glb` (노란 책상 스탠드) · `prop_cup_ramen.glb` (컵라면+젓가락) · `prop_trash_bin.glb` (구겨진 자소서 휴지통) · `prop_laptop.glb` (열린 노트북) · `prop_parcel_box.glb` (테이프 택배 상자)
+   - **생활감 디테일 소품**: `prop_chair_jacket.glb` (외투 걸친 원목 의자) · `prop_slippers_mat.glb` (발매트 위 주황 삼선 슬리퍼) · `prop_laundry_basket.glb` (빨래 넘치는 바구니) · `prop_water_ramen_pack.glb` (생수 6개입+라면 박스) · `prop_hallway_cart.glb` (301호 시장 카트+장바구니)
