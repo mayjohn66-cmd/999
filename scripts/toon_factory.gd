@@ -14,149 +14,198 @@ static var _outline_pass_cache: Dictionary = {}
 static var _pigeon_flap_shader: Shader = null
 static var _pigeon_outline_shader: Shader = null
 
-## 🪽 900마리 60fps 대응 GPU 버텍스 보행(왼발·오른발 교차 스텝 + 뒤뚱거림 + 머리 까딱임 + 날개 파닥임) 셰이더!
+# Local units: one bird height. Cycle length, toe clearance, head thrust, sway.
+const GAITS := {
+	"pigeon": Vector4(0.61, 0.085, 0.062, 0.035),
+	"sparrow": Vector4(0.46, 0.069, 0.035, 0.021),
+	"crow": Vector4(0.72, 0.095, 0.045, 0.028),
+	"seagull": Vector4(0.68, 0.077, 0.025, 0.053),
+}
+
+# Both passes must deform the same vertices, including during foot contact.
+const BIRD_VERTEX := """
+uniform sampler2D albedo_tex : source_color;
+uniform vec4 gait = vec4(0.61, 0.085, 0.062, 0.035);
+uniform vec2 step_state = vec2(0.0);
+uniform float peck = 0.0;
+uniform float beak_angle = 1.02;
+uniform float outline_grow = 0.0;
+uniform bool flock = false;
+varying vec3 tint;
+
+void vertex() {
+	vec2 state = flock ? INSTANCE_CUSTOM.xy : step_state;
+	float cycle = state.x;
+	float weight = state.y;
+	vec3 p = VERTEX;
+	float leg = (1.0 - smoothstep(0.085, 0.235, p.y)) * (1.0 - smoothstep(0.29, 0.45, p.z));
+	float head = smoothstep(0.54, 0.82, p.y);
+	float phase = fract(cycle + (p.x < 0.0 ? 0.5 : 0.0));
+	// Stance travels backward at ground speed. Swing returns over a raised arc.
+	float swing = clamp((phase - 0.55) / 0.45, 0.0, 1.0);
+	float stride = phase - 0.275 - smoothstep(0.0, 1.0, swing);
+	float lift = sin(PI * swing);
+	p.z += stride * gait.x * leg * weight;
+	p.y += lift * lift * gait.y * leg * weight;
+	float body = (1.0 - leg) * weight;
+	p.x += sin(TAU * cycle) * gait.w * body;
+	p.y += (0.5 - 0.5 * cos(2.0 * TAU * cycle)) * 0.032 * body;
+	p.z -= sin(2.0 * TAU * cycle) * gait.z * head * weight;
+	// Distant MultiMesh birds share a cheap wing deformation. Close-ups use feather meshes.
+	float dip = flock ? INSTANCE_CUSTOM.z : peck;
+	float stroke = flock ? INSTANCE_CUSTOM.w : 0.0;
+	float wing = smoothstep(0.17, 0.32, abs(p.x)) * smoothstep(0.24, 0.4, p.y) * (1.0 - head);
+	p.x += sign(p.x) * wing * stroke * 0.16;
+	p.y += wing * stroke * 0.32;
+	float neck = smoothstep(0.32, 0.66, p.y);
+	float angle = -dip * mix(0.27 * smoothstep(0.10, 0.30, p.y), beak_angle, neck);
+	mat2 pitch = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
+	vec2 pivot = vec2(0.24, 0.0);
+	p.yz = pivot + pitch * (p.yz - pivot);
+	NORMAL.yz = pitch * NORMAL.yz;
+	VERTEX = p + NORMAL * outline_grow;
+	tint = flock ? COLOR.rgb : vec3(1.0);
+}
+"""
+
 static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float = 0.015, use_instance_tint: bool = false) -> ShaderMaterial:
 	if _pigeon_flap_shader == null:
 		_pigeon_flap_shader = Shader.new()
-		_pigeon_flap_shader.code = """
-shader_type spatial;
-render_mode diffuse_toon, specular_disabled;
-
-uniform sampler2D albedo_tex : source_color;
-uniform float flap_speed = 11.0;
-uniform float flap_amp = 0.12;
-uniform float walk_speed = 9.5;
-uniform float walk_amount = 1.0;
-uniform float head_bob_amp = 0.065;
-uniform float use_instance_tint = 0.0;
-
-varying vec3 v_inst_color;
-
-void vertex() {
-	float phase = float(INSTANCE_ID) * 1.73205;
-	float tf = TIME * flap_speed + phase;
-	float tw = TIME * walk_speed + phase;
-
-	// 1) 왼발 / 오른발 교차 걷기 스텝! (Y < 0.21 분홍 발·다리 영역 분리)
-	float foot_mask = (1.0 - smoothstep(0.12, 0.21, VERTEX.y)) * smoothstep(0.015, 0.06, abs(VERTEX.x));
-	float side = sign(VERTEX.x);
-	float leg_phase = tw + (side > 0.0 ? 3.14159 : 0.0);
-	float stride_z = sin(leg_phase) * 0.14 * walk_amount * foot_mask;
-	float lift_y = max(0.0, cos(leg_phase)) * 0.085 * walk_amount * foot_mask;
-	VERTEX.z += stride_z;
-	VERTEX.y += lift_y;
-
-	// 2) 걸을 때 몸통 뒤뚱뒤뚱 좌우 흔들림 + 가벼운 상하 바운스!
-	float body_mask = smoothstep(0.18, 0.30, VERTEX.y);
-	float waddle = sin(tw) * 0.075 * walk_amount * body_mask;
-	float cw = cos(waddle);
-	float sw = sin(waddle);
-	vec2 rx = vec2(VERTEX.x * cw - (VERTEX.y - 0.22) * sw, VERTEX.x * sw + (VERTEX.y - 0.22) * cw + 0.22);
-	VERTEX.x = mix(VERTEX.x, rx.x, body_mask);
-	VERTEX.y = mix(VERTEX.y, rx.y, body_mask) + abs(sin(tw)) * 0.032 * walk_amount * body_mask;
-
-	// 3) 좌우 날개 파닥파닥! (양옆 X 바깥쪽 + 몸통 중간 Y 영역)
-	float wing_x = smoothstep(0.14, 0.34, abs(VERTEX.x));
-	float wing_y = smoothstep(0.18, 0.34, VERTEX.y) * (1.0 - smoothstep(0.58, 0.76, VERTEX.y));
-	float wing_mask = wing_x * wing_y;
-	float flap = sin(tf) * flap_amp * wing_mask;
-	VERTEX.y += flap;
-	VERTEX.x += sign(VERTEX.x) * max(0.0, flap) * 0.45;
-
-	// 4) 서울 비둘기 특유의 걸음 박자(2배) 머리 까딱까딱 워킹!
-	float head_mask = smoothstep(0.64, 0.80, VERTEX.y);
-	VERTEX.z -= sin(tw * 2.0) * head_bob_amp * max(0.25, walk_amount) * head_mask;
-
-	v_inst_color = COLOR.rgb;
-}
-
+		_pigeon_flap_shader.code = "shader_type spatial; render_mode diffuse_toon, specular_disabled;" + BIRD_VERTEX + """
 void fragment() {
-	vec3 tex = texture(albedo_tex, UV).rgb;
-	vec3 tint = mix(vec3(1.0), v_inst_color, use_instance_tint);
-	ALBEDO = tex * tint;
-	ROUGHNESS = 0.92;
+	ALBEDO = texture(albedo_tex, UV).rgb * tint;
 }
 """
-	if _pigeon_outline_shader == null:
 		_pigeon_outline_shader = Shader.new()
-		_pigeon_outline_shader.code = """
-shader_type spatial;
-render_mode cull_front, unshaded;
-
-uniform float flap_speed = 11.0;
-uniform float flap_amp = 0.12;
-uniform float walk_speed = 9.5;
-uniform float walk_amount = 1.0;
-uniform float head_bob_amp = 0.065;
-uniform float outline_grow = 0.015;
-
-void vertex() {
-	float phase = float(INSTANCE_ID) * 1.73205;
-	float tf = TIME * flap_speed + phase;
-	float tw = TIME * walk_speed + phase;
-
-	float foot_mask = (1.0 - smoothstep(0.12, 0.21, VERTEX.y)) * smoothstep(0.015, 0.06, abs(VERTEX.x));
-	float side = sign(VERTEX.x);
-	float leg_phase = tw + (side > 0.0 ? 3.14159 : 0.0);
-	VERTEX.z += sin(leg_phase) * 0.14 * walk_amount * foot_mask;
-	VERTEX.y += max(0.0, cos(leg_phase)) * 0.085 * walk_amount * foot_mask;
-
-	float body_mask = smoothstep(0.18, 0.30, VERTEX.y);
-	float waddle = sin(tw) * 0.075 * walk_amount * body_mask;
-	float cw = cos(waddle);
-	float sw = sin(waddle);
-	vec2 rx = vec2(VERTEX.x * cw - (VERTEX.y - 0.22) * sw, VERTEX.x * sw + (VERTEX.y - 0.22) * cw + 0.22);
-	VERTEX.x = mix(VERTEX.x, rx.x, body_mask);
-	VERTEX.y = mix(VERTEX.y, rx.y, body_mask) + abs(sin(tw)) * 0.032 * walk_amount * body_mask;
-
-	float wing_x = smoothstep(0.14, 0.34, abs(VERTEX.x));
-	float wing_y = smoothstep(0.18, 0.34, VERTEX.y) * (1.0 - smoothstep(0.58, 0.76, VERTEX.y));
-	float wing_mask = wing_x * wing_y;
-	float flap = sin(tf) * flap_amp * wing_mask;
-	VERTEX.y += flap;
-	VERTEX.x += sign(VERTEX.x) * max(0.0, flap) * 0.45;
-
-	float head_mask = smoothstep(0.64, 0.80, VERTEX.y);
-	VERTEX.z -= sin(tw * 2.0) * head_bob_amp * max(0.25, walk_amount) * head_mask;
-
-	VERTEX += NORMAL * outline_grow;
-}
-
+		_pigeon_outline_shader.code = "shader_type spatial; render_mode cull_front, unshaded;" + BIRD_VERTEX + """
 void fragment() {
-	ALBEDO = vec3(0.118, 0.118, 0.141);
+	ALBEDO = vec3(0.013, 0.013, 0.018);
 }
 """
-
 	var mat := ShaderMaterial.new()
 	mat.shader = _pigeon_flap_shader
-	if albedo_tex != null:
-		mat.set_shader_parameter("albedo_tex", albedo_tex)
-	mat.set_shader_parameter("use_instance_tint", 1.0 if use_instance_tint else 0.0)
-
+	mat.set_shader_parameter("albedo_tex", albedo_tex)
+	mat.set_shader_parameter("flock", use_instance_tint)
 	if outline_grow > 0.0:
-		var out_mat := ShaderMaterial.new()
-		out_mat.shader = _pigeon_outline_shader
-		out_mat.set_shader_parameter("outline_grow", outline_grow)
-		mat.next_pass = out_mat
+		var outline := ShaderMaterial.new()
+		outline.shader = _pigeon_outline_shader
+		outline.set_shader_parameter("outline_grow", outline_grow)
+		outline.set_shader_parameter("flock", use_instance_tint)
+		mat.next_pass = outline
 	return mat
 
-static func set_bird_anim_params(bird_root: Node3D, walk_amt: float, walk_spd: float, flap_amt: float, flap_spd: float) -> void:
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(bird_root, meshes)
-	for mi in meshes:
-		var m: Material = mi.get_surface_override_material(0)
-		if m is ShaderMaterial:
-			var sm: ShaderMaterial = m as ShaderMaterial
-			sm.set_shader_parameter("walk_amount", walk_amt)
-			sm.set_shader_parameter("walk_speed", walk_spd)
-			sm.set_shader_parameter("flap_amp", flap_amt)
-			sm.set_shader_parameter("flap_speed", flap_spd)
-			if sm.next_pass is ShaderMaterial:
-				var om: ShaderMaterial = sm.next_pass as ShaderMaterial
-				om.set_shader_parameter("walk_amount", walk_amt)
-				om.set_shader_parameter("walk_speed", walk_spd)
-				om.set_shader_parameter("flap_amp", flap_amt)
-				om.set_shader_parameter("flap_speed", flap_spd)
+# Beak pitch at ground contact, reach, wing length and feather color per GLB.
+const ACTIONS := {
+	"pigeon": [1.02, 0.715, 1.0, Color("#8293af")],
+	"sparrow": [0.94, 0.749, 0.85, Color("#a46235")],
+	"crow": [0.91, 0.771, 1.10, Color("#34394c")],
+	"seagull": [0.88, 0.760, 1.23, Color("#b5c0ce")],
+}
+static var _wing_mesh: ArrayMesh
+
+static func _add_wings(bird: Node3D, species: String) -> void:
+	# Bake overlapping flight feathers once. One draw per side, no nodes per feather.
+	if _wing_mesh == null:
+		var builder := SurfaceTool.new()
+		builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var feather := SphereMesh.new()
+		feather.radial_segments = 8
+		feather.rings = 5
+		for i in range(7):
+			var u := i / 6.0
+			var tip := Vector3(0.95 - 0.53 * u * u, 0.08 * sin(PI * u), -0.10 + u * 0.65)
+			var basis := Basis(Vector3.UP, -atan2(tip.z, tip.x))
+			basis *= Basis.from_scale(Vector3(tip.length() + 0.12, 0.095, 0.235))
+			builder.append_from(feather, 0, Transform3D(basis, tip * 0.48))
+		_wing_mesh = builder.commit()
+	var wings: Array[MeshInstance3D] = []
+	for side in [-1, 1]:
+		var wing := _add_mesh(bird, _wing_mesh, make_toon_mat(ACTIONS[species][3], 0.012), Vector3(side * 0.23, 0.68, -0.14))
+		wing.visible = false
+		wings.append(wing)
+	bird.set_meta("wings", wings)
+	bird.set_meta("species", species)
+
+static func peck_pulse(t: float) -> float:
+	# Short strike, tiny contact hold and a slower recovery.
+	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
+
+const RIGS := {
+	"seagull": preload("res://assets/models/seagull2_rig.glb"),
+	"pigeon": preload("res://assets/models/pigeon2_rig.glb"),
+	"sparrow": preload("res://assets/models/sparrow2_rig.glb"),
+	"crow": preload("res://assets/models/crow2_rig.glb"),
+}
+
+# Each visitor gets its own player, sampled on the gameplay clock.
+static func _rigged_bird(species: String, golden: bool) -> Node3D:
+	var root := Node3D.new()
+	var scene: PackedScene = RIGS[species]
+	var model := scene.instantiate() as Node3D
+	root.add_child(model)
+	model.scale = Vector3.ONE * 1.30
+	var mesh := model.get_node("Skeleton3D/" + species.capitalize() + "2") as MeshInstance3D
+	mesh.extra_cull_margin = 1.0
+	for surface in mesh.mesh.get_surface_count():
+		var mat := mesh.get_active_material(surface).duplicate() as StandardMaterial3D
+		if golden:
+			mat.albedo_color = Color("#ffce60")
+		if surface == 1 and species == "pigeon":
+			mat.vertex_color_use_as_albedo = true
+		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mat.next_pass = _get_outline_pass(0.009)
+		mesh.set_surface_override_material(surface, mat)
+	root.set_meta("rig_player", model.get_node("AnimationPlayer"))
+	root.set_meta("species", species)
+	root.set_meta("gait", GAITS[species])
+	sample_rigged_bird(root, &"Idle", 0.0)
+	return root
+
+static func sample_rigged_bird(bird: Node3D, clip: StringName, seconds: float) -> void:
+	var player: AnimationPlayer = bird.get_meta("rig_player")
+	if player.assigned_animation != clip:
+		player.play(clip)
+		player.pause()
+	player.seek(clampf(seconds, 0.0, player.get_animation(clip).length), true)
+
+static func feed_bird(bird: Node3D, t: float, rare := false) -> void:
+	if bird.has_meta("rig_player"):
+		if t < 0.51:
+			sample_rigged_bird(bird, &"Peck", t if t < 0.27 else t - 0.27)
+		else:
+			sample_rigged_bird(bird, &"FlapFast" if rare else &"Flap", t - 0.51)
+		return
+	var dip := peck_pulse(t) + peck_pulse(t - 0.27)
+	var spread := smoothstep(0.51, 0.61, t) * (1.0 - smoothstep(0.83, 0.93, t))
+	var beat := (t - 0.56) * (3.0 if rare else 2.0) / 0.36
+	pose_bird(bird, 0.0, 0.0, dip, spread, beat)
+
+static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0, spread := 0.0, beat := 0.0) -> void:
+	if not bird.has_meta("gait"):
+		return
+	var gait: Vector4 = bird.get_meta("gait")
+	var stride_scale: float = bird.get_meta("stride_scale", bird.scale.x)
+	var cycle := fposmod(distance / (gait.x * 1.30 * stride_scale), 1.0)
+	if bird.has_meta("rig_player"):
+		var player: AnimationPlayer = bird.get_meta("rig_player")
+		sample_rigged_bird(bird, &"Walk" if weight > 0.01 else &"Idle", cycle * player.get_animation(&"Walk").length)
+		return
+	var mat: ShaderMaterial = bird.get_meta("bird_material")
+	for layer in [mat, mat.next_pass]:
+		layer.set_shader_parameter("step_state", Vector2(cycle, weight))
+		layer.set_shader_parameter("peck", peck)
+	var action: Array = ACTIONS[bird.get_meta("species")]
+	var wings: Array = bird.get_meta("wings")
+	for i in range(2):
+		var wing: MeshInstance3D = wings[i]
+		wing.visible = spread > 0.015
+		if wing.visible:
+			var side := -1.0 if i == 0 else 1.0
+			var stroke := 0.38 + 0.77 * sin(TAU * beat)
+			var sweep := 1.25 * (1.0 - spread) + 0.14 * cos(TAU * beat)
+			wing.basis = Basis(Vector3.BACK, side * stroke) * Basis(Vector3.UP, -side * sweep) * Basis.from_scale(Vector3(side * float(action[2]) * spread, spread, spread))
+
 
 ## 🕊️ 커스텀 pigeon.glb에서 MultiMesh 군집용 Mesh + Albedo 텍스처 추출!
 static func extract_custom_pigeon_mesh_data() -> Dictionary:
@@ -352,17 +401,37 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
 		v = build_bird_visual(base_sp, false, use_gold)
 		if tier >= 1 and base_sp == "seagull":
-			# 🕶️ 깡패/편대 갈매기 선글라스!
-			var shade := BoxMesh.new()
-			shade.size = Vector3(0.46, 0.13, 0.16)
-			_add_mesh(v, shade, make_toon_mat(Color("#111317"), 0.01), Vector3(0.0, 1.21, -0.52))
+			var glasses := BoneAttachment3D.new()
+			var skull := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			skull.add_child(glasses)
+			glasses.bone_name = "Head"
+			var frame := make_toon_mat(Color("#192132"), 0.007)
+			var lens := BoxMesh.new()
+			lens.size = Vector3(0.167, 0.114, 0.048)
+			var arm := BoxMesh.new()
+			arm.size = Vector3(0.022, 0.025, 0.215)
+			for side in [-1, 1]:
+				_add_mesh(glasses, lens, frame, Vector3(side * 0.115, 0.186, -0.106), Vector3.ONE, Vector3(0, -side * 34.0, 0))
+				_add_mesh(glasses, arm, frame, Vector3(side * 0.188, 0.213, 0.029))
+			var bridge := BoxMesh.new()
+			bridge.size = Vector3(0.112, 0.025, 0.034)
+			_add_mesh(glasses, bridge, frame, Vector3(0, 0.202, -0.153))
 		elif tier == 2 and base_sp == "crow":
 			# 🎩 재벌 까마귀 황금 실크햇!
 			var top_hat := CylinderMesh.new()
-			top_hat.top_radius = 0.20
-			top_hat.bottom_radius = 0.22
-			top_hat.height = 0.34
-			_add_mesh(v, top_hat, make_toon_mat(Color("#ffd700"), 0.02), Vector3(0, 1.56, -0.18))
+			var socket := BoneAttachment3D.new()
+			var skeleton := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			skeleton.add_child(socket)
+			socket.bone_name = "Head"
+			var brim := CylinderMesh.new()
+			brim.top_radius = 0.225
+			brim.bottom_radius = 0.225
+			brim.height = 0.028
+			_add_mesh(socket, brim, make_toon_mat(Color("#e2a222"), 0.007), Vector3(0, 0.32, 0.025))
+			top_hat.height = 0.255
+			top_hat.top_radius = 0.15
+			top_hat.bottom_radius = 0.17
+			_add_mesh(socket, top_hat, make_toon_mat(Color("#ffd700"), 0.012), Vector3(0, 0.447, 0.025))
 	v.scale = Vector3.ONE * sc
 	return v
 
@@ -469,19 +538,27 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, s
 
 ## 도시 새 & 이색 변종 3D 카툰 모델 생성기 (앞 방향: -Z)
 static func build_bird_visual(species_id: String, is_boss: bool = false, is_golden: bool = false) -> Node3D:
+	if not is_boss and RIGS.has(species_id) and (not is_golden or species_id == "sparrow"):
+		return _rigged_bird(species_id, is_golden)
 	if not is_boss and not is_golden:
-		# pigeon.glb는 Blender에서 이미 -Z 정면 & 1.0m로 정규화 완료! GPU 날개 파닥임 셰이더 적용!
-		var flip_z: bool = (species_id != "pigeon")
-		var custom: Node3D = try_load_custom_glb(species_id, 1.30, 0.016, flip_z)
+		var custom := try_load_custom_glb(species_id, 1.30, 0.016, not GAITS.has(species_id))
 		if custom != null:
-			if species_id == "pigeon":
+			if GAITS.has(species_id):
 				var meshes: Array[MeshInstance3D] = []
 				_collect_meshes(custom, meshes)
 				for mi in meshes:
-					var orig: Material = mi.get_active_material(0)
-					var tex: Texture2D = (orig as StandardMaterial3D).albedo_texture if (orig is StandardMaterial3D) else null
-					if tex != null:
-						mi.set_surface_override_material(0, create_pigeon_flap_material(tex, 0.013, false))
+					var orig := mi.get_active_material(0) as StandardMaterial3D
+					if orig == null or orig.albedo_texture == null:
+						continue
+					var skin := create_pigeon_flap_material(orig.albedo_texture, 0.013)
+					for layer in [skin, skin.next_pass]:
+						layer.set_shader_parameter("gait", GAITS[species_id])
+						layer.set_shader_parameter("beak_angle", ACTIONS[species_id][0])
+					mi.set_surface_override_material(0, skin)
+					mi.extra_cull_margin = 0.35
+					custom.set_meta("bird_material", skin)
+					custom.set_meta("gait", GAITS[species_id])
+					_add_wings(custom, species_id)
 			return custom
 	var root := Node3D.new()
 	root.name = "Visual"

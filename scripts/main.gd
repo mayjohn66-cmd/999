@@ -34,7 +34,9 @@ var _hand_base_pos: Vector3 = Vector3(0.68, -0.52, -1.05)
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
 var _lone_pigeon: Node3D = null
 var _lone_dir: float = 1.0
+var _walk_distance := 0.0
 var _lone_pause: float = 0.0
+var _lone_action := 0
 var _intro_throw_in_flight: bool = false
 
 var _legs_root: Node3D = null
@@ -310,6 +312,8 @@ func _add_camera_shake(amount: float) -> void:
 	_cam_shake = maxf(_cam_shake, amount)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _hud and _hud.market_input_locked():
+		return
 	if GameState.title_transitioning:
 		if (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) or (event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_SPACE):
 			GameState.finish_title_transition()
@@ -488,7 +492,12 @@ func _process(delta: float) -> void:
 	var cam_pos: Vector3 = CAM_BASE_POS.lerp(Vector3(0.0, 4.4, 1.8), zoom_t * 0.65)
 	var cam_look: Vector3 = CAM_BASE_LOOK.lerp(Vector3(0.0, 5.5, -25.0), zoom_t)
 	if GameState.phase == GameState.Phase.PHONE_MARKET:
-		cam_look.y -= 1.6
+		var t := _hud.market_walk
+		var rise := smoothstep(0.0, 0.35, t)
+		var stride := clampf((t - 0.2) / 0.8, 0, 1)
+		var bob := sin(stride * TAU * 2.0) * 0.055
+		cam_pos += Vector3(sin(stride * TAU) * 0.052, rise * 0.52 + bob, -stride * 1.35)
+		cam_look.y += -1.6 + rise * 1.9 + bob
 	else:
 		cam_look.x += _look_offset.x * 1.8 * (1.0 - zoom_t)
 		cam_look.y -= _look_offset.y * 0.8 * (1.0 - zoom_t)
@@ -718,24 +727,32 @@ func _update_lone_pigeon(delta: float) -> void:
 		var to_player: Vector3 = CAM_BASE_POS - _lone_pigeon.position
 		var yaw: float = atan2(-to_player.x, -to_player.z)
 		_lone_pigeon.rotation.y = lerp_angle(_lone_pigeon.rotation.y, yaw, clampf(delta * 5.0, 0.0, 1.0))
-		_lone_pigeon.rotation_degrees.z = sin(_time * 3.8) * 6.0
-		ToonFactory.set_bird_anim_params(_lone_pigeon, 0.0, 6.0, 0.05, 8.0)
+		ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", fposmod(_time, 1.35))
 		return
 
+	var walk_yaw := -PI * 0.5 if _lone_dir > 0.0 else PI * 0.5
+	_lone_pigeon.rotation.y = rotate_toward(_lone_pigeon.rotation.y, walk_yaw, delta * 4.0)
 	if _lone_pause > 0.0:
 		_lone_pause -= delta
-		ToonFactory.set_bird_anim_params(_lone_pigeon, 0.0, 6.0, 0.04, 7.0)
-		_lone_pigeon.rotation_degrees.z = sin(_time * 4.0) * 6.0
+		var t := 1.6 - _lone_pause
+		if t < 0.0:
+			ToonFactory.sample_rigged_bird(_lone_pigeon, &"Idle", t + 0.8)
+		else:
+			match _lone_action:
+				0: ToonFactory.feed_bird(_lone_pigeon, t)
+				1: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", t)
+				2: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Preen", t)
+				3: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Shake", t)
 	else:
-		ToonFactory.set_bird_anim_params(_lone_pigeon, 1.0, 8.5, 0.06, 9.0)
-		_lone_pigeon.position.x += _lone_dir * 1.45 * delta
-		_lone_pigeon.rotation_degrees.z = 0.0
-		var walk_yaw: float = -PI * 0.5 if _lone_dir > 0.0 else PI * 0.5
-		_lone_pigeon.rotation.y = lerp_angle(_lone_pigeon.rotation.y, walk_yaw, clampf(delta * 6.0, 0.0, 1.0))
+		var travel := 1.45 * delta
+		_walk_distance += travel
+		_lone_pigeon.position.x += _lone_dir * travel
+		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 1.0)
 		if absf(_lone_pigeon.position.x) > 6.5:
 			_lone_dir = -_lone_dir
 			_lone_pigeon.position.x = clampf(_lone_pigeon.position.x, -6.4, 6.4)
-			_lone_pause = randf_range(1.4, 2.8)
+			_lone_pause = 2.4
+			_lone_action = (_lone_action + 1) % 4
 
 func _update_sms_punch_intro(delta: float) -> void:
 	_intro_time += delta
