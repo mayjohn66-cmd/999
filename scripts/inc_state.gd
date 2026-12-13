@@ -1,7 +1,7 @@
 extends Node
 
 ## ============================================================================
-## 🕊️ 구구단 v4.0 게임 상태 엔진 (Autoload: GameState)
+## 🕊️ 구구단 v4.3 게임 상태 엔진 (Autoload: GameState) — ADR-014 5등급 30종 · 🌟유일 6대장
 ## - 단일 구역(마포구) 8차 연속 시위 마감 (30 → 1억 마리 · 군단 누적!)
 ## - 하루 3페이즈: ☀️ 공원 먹이 투척(자동 종료) → 📱 폰 중고마켓(판매·택배주문) → 🏠 자취방(택배 언박싱·정비)
 ## - 마감날(3일차): 집에 안 가고 바로 🏛️ 구청 시위! 실패 시 🚨 경찰 신고 경고(3회 패배), 성공/실패 후 집 복귀
@@ -44,12 +44,35 @@ signal bag_item_removed(bait_id: String, slot_start: int, size: int)
 signal bag_pack_rejected(bait_id: String, reason: String)
 ## 어제 그대로 / 자동 채우기 / 비상 식빵처럼 한꺼번에 바뀔 때 1회
 signal bag_bulk_changed
+## (ADR-014) 🌟유일 보유 목록이 바뀔 때(소환·판매·새 런·로드) 1회. ids = get_active_unique_ids()
+signal uniques_changed(ids: Array)
 
 const BAG_CAPACITY_MAX: int = 10          # ADR-011: 가방 최대 10칸 (UI 1줄 5칸 × 2줄)
 const EMERGENCY_RATION_ID: String = "bread_white"
 const EMERGENCY_RATION_COUNT: int = 3     # ADR-011: 가방·창고 완전히 비었을 때만 비상 식빵 3개
-const RARE_P_MAX: float = 0.28            # ADR-013: 희귀 출현 상한
-const SELL_DEPART_RATE: Array[float] = [0.0, 0.05, 0.15]  # ADR-013: 변종/희귀 1마리 판매 시 기본 군단 동반 이탈
+const START_MONEY: int = 2000             # ADR-014: 시작 자금 ₩2,000 (+ 시드머니 Lv당 ₩1,500)
+const RARE_P_MAX: float = 0.28            # (호환) ADR-014 희귀(tier 2) 상한 = TIER_P_CAP[2]
+## ADR-014 등급 굴림 (상위부터 순차: tier 4 → 3 → 2 → 1). 인덱스 = tier
+const TIER_P_BASE: Array[float] = [0.0, 0.16, 0.05, 0.015, 0.004]
+const TIER_P_PER_DEADLINE: Array[float] = [0.0, 0.025, 0.020, 0.015, 0.0025]
+const TIER_P_PER_META: Array[float] = [0.0, 0.0, 0.015, 0.025, 0.003]
+const TIER_P_BAIT2: Array[float] = [0.0, 0.10, 0.06, 0.03, 0.004]
+const TIER_P_BAIT3: Array[float] = [0.0, 0.18, 0.14, 0.10, 0.012]
+const TIER_P_HAT: Array[float] = [0.0, 0.0, 0.04, 0.06, 0.005]
+const TIER_P_CAP: Array[float] = [1.0, 0.38, 0.28, 0.20, 0.035]
+## ADR-014 판매 이탈: 1마리 판매당 같은 계열 기본 군단 이탈률 / 최소 이탈(×입소문 여부)
+const SELL_DEPART_RATE: Array[float] = [0.0, 0.05, 0.10, 0.15, 0.20]
+const SELL_DEPART_MIN: Array[float] = [0.0, 1.0, 2.0, 4.0, 0.0]
+const SELL_DEPART_MIN_HYPE: Array[bool] = [false, false, true, true, false]
+## ADR-014 투척 끝 증폭: tier 2 희귀 +100%, tier 3 영웅 +200% (합연산)
+const TIER_BOOST_PCT: Dictionary = {2: 100, 3: 200}
+const UNIQUE_TIER: int = 4
+const EMPEROR_AURA_PCT: int = 50          # 👑 구구황제: 비둘기계 추가분 +50%
+const OWL_AURA_PER_THROW: float = 3.0     # 🦉 소쩍새: 참새계 투척마다 +3×입소문
+const EAGLE_ARRIVAL_WON: int = 12000      # 🦅 독수리: 즉시 ₩12,000
+const EAGLE_DIVIDEND_WON: int = 3000      # 🦅 독수리: 매일 저녁 ₩3,000
+const PENGUIN_AURA_P: float = 0.20        # 🐧 펭귄: 갈매기계 호출·연쇄 확률 +20%
+const LUCKY_CAT_AURA: float = 0.5         # ⛩️ 복고양이: 매일 아침 어제 증가분 +50%
 const START_ARMY_TABLE: Array[float] = [0.0, 3.0, 6.0, 10.0, 14.0, 18.0]  # ADR-013: 단골 비둘기 소집
 
 ## 페일세이프 (ADR-008). 헤드리스(테스트/시뮬)에서는 0 = 다음 프레임 즉시 처리
@@ -60,8 +83,10 @@ var _pending_throw_ctx: Dictionary = {}
 var day_finish_pending: bool = false
 var home_input_locked: bool = false
 var pending_morning_report: Dictionary = {}   # {lines: Array[String], total_added: float}
-var _throw_boosts: Dictionary = {}           # 이번 투척 희귀 ×3 폭발 예약: base_species -> +200% 횟수
-var _throw_boost_src: Dictionary = {}        # base_species -> 폭발을 일으킨 희귀 creature_id
+var _throw_boosts: Dictionary = {}           # 이번 투척 증폭 예약: base_species -> 누적 % (희귀 +100 · 영웅 +200, 합연산)
+var _throw_boost_src: Dictionary = {}        # base_species -> 폭발을 일으킨 마지막 희귀·영웅 creature_id
+var summoned_uniques: Dictionary = {}        # (ADR-014) 이번 런에 소환한 유일: base_species -> creature_id (판매해도 유지 = 재등장 금지)
+var last_dividend: int = 0                   # 🦅 오늘 저녁 받은 배당금 (마켓 HUD 표시용)
 var park_gain_today: float = 0.0             # 오늘 공원 투척으로 늘어난 총 머릿수
 var yesterday_gain: float = 0.0              # 삼색냥 아침 보은 기준 (어제 공원 증가분)
 var last_sale: Dictionary = {}               # {creature_id, sold, money, departed} — 판매 피드백용
@@ -80,11 +105,11 @@ var deadline_idx: int = 0        # 0..7 (1차 ~ 8차 최종 1억 마리)
 var day_in_cycle: int = 1        # 1..3 (3일차 = 마감날!)
 var total_day: int = 1
 var police_warnings: int = 0     # 0..3 (3회 누적 시 연행 패배!)
-var money: int = 1500            # ₩ 보유 자금
+var money: int = START_MONEY     # ₩ 보유 자금
 
-# === 도심 생물 18종 군단 누적 ===
+# === 도심 생물 30종 군단 누적 ===
 var army_counts: Dictionary = {} # creature_id -> float
-var discovered: Dictionary = {}  # 영구 18종 도감 (creature_id -> true)
+var discovered: Dictionary = {}  # 영구 30종 도감 (creature_id -> true)
 var transformed_landmarks: Dictionary = {}
 
 # === 먹이 가방 (1~3칸 크기 시스템) & 자취방 창고 ===
@@ -150,7 +175,7 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	day_in_cycle = 1
 	total_day = 1
 	police_warnings = 0
-	money = 1500 + get_meta_lv("meta_cash") * 1500
+	money = START_MONEY + get_meta_lv("meta_cash") * 1500
 	run_earned_stamps = 0
 	_init_empty_army()
 	var start_lv: int = get_meta_lv("meta_start_army")
@@ -168,8 +193,11 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	park_gain_today = 0.0
 	yesterday_gain = 0.0
 	last_sale = {}
+	last_dividend = 0
+	summoned_uniques.clear()
 	current_event = {}
 	last_protest_result = {}
+	uniques_changed.emit(get_active_unique_ids())
 	# 1일차 시작 가방 (기본 용량에 맞춰 빵·과자·사료 균형 세팅!)
 	bag_baits = ["bread_white", "bread_white", "snack_shrimp", "snack_shrimp", "feed_kibble"]
 	while get_bag_used_slots() < get_bag_capacity():
@@ -448,11 +476,14 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 	_throw_boost_src.clear()
 
 	# 조각마다 해당 계열 생물이 달려와 먹고 효과 발동!
+	var sparrow_came: bool = false
 	for p in range(pieces):
 		var cid: String = _roll_creature_for_bait(bait_def)
 		var was_new: bool = not discovered.has(cid)
 		var ev: Dictionary = _apply_creature_effect(cid, bait_id)
 		events.append(_finish_event(ev, "creature", cid, p, was_new))
+		if str(IncData.get_creature(cid)["base"]) == "sparrow":
+			sparrow_came = true
 
 	# === 장비 추가 트리거 (먹이 계열 / 크기) — 각각 독립 스텝 (kind = "equip") ===
 	if bait_size == 1 and has_equip("top_hoodie"):
@@ -483,14 +514,23 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 		rat_ev["headline"] = "🧀 묵은 치즈! " + str(rat_ev["headline"])
 		events.append(_finish_event(rat_ev, "bonus", "acc_cheese", -1, was_new_rat))
 
-	# === ✨ 희귀 폭발 스텝 (ADR-013): 이번 투척에서 늘어난 해당 종 추가분 ×3 ===
-	# 희귀 1회당 +200%를 합연산 (2마리면 +400%). 누적 군단 전체가 아니라 '이번 투척 증가분'에만 적용.
+	# === 🦉 소쩍새 오라 (ADR-014): 참새계가 온 투척마다 +3×입소문 (증폭 전에 합류 → ×2/×3 대상) ===
+	if sparrow_came and has_active_unique("sparrow"):
+		var owl_add: float = OWL_AURA_PER_THROW * hype
+		add_creature("sparrow_base", owl_add)
+		events.append(_finish_event({
+			"creature_id": "sparrow_owl", "headline": "🦉 소쩍새 오라! 참새 +%s마리 상시 합류" % IncData.fmt_num(owl_add),
+			"added": owl_add, "money": 0, "bait_found": "", "is_double": false,
+		}, "bonus", "sparrow_owl", -1, false))
+
+	# === ✨ 투척 끝 증폭 스텝 (ADR-014): 이번 투척에서 늘어난 해당 계열 추가분 × (1 + 합연산 %) ===
+	# 희귀 1마리당 +100%, 영웅 1마리당 +200% (편대장 1연쇄 +200%). 누적 군단 전체가 아니라 '이번 투척 증가분'에만 적용.
 	for sp in ["pigeon", "sparrow", "seagull"]:
-		var boosts: int = int(_throw_boosts.get(sp, 0))
-		if boosts <= 0:
+		var pct: int = int(_throw_boosts.get(sp, 0))
+		if pct <= 0:
 			continue
 		var gain: float = maxf(0.0, get_species_count(sp) - float(species_before[sp]))
-		var extra: float = floor(gain * 2.0 * float(boosts))
+		var extra: float = floor(gain * float(pct) / 100.0)
 		if extra <= 0.0:
 			continue
 		var base_id: String = sp + "_base"
@@ -499,10 +539,21 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 		var src_def: Dictionary = IncData.get_creature(src)
 		events.append(_finish_event({
 			"creature_id": src,
-			"headline": "%s 이번 투척 %s ×%d 폭발!! +%s마리!" % [str(src_def["icon"]), _species_name(sp), 1 + 2 * boosts, IncData.fmt_num(extra)],
+			"headline": "%s 이번 투척 %s ×%s 폭발!! +%s마리!" % [str(src_def["icon"]), _species_name(sp), _fmt_mult(1.0 + float(pct) / 100.0), IncData.fmt_num(extra)],
 			"added": extra, "money": 0, "bait_found": "", "is_double": true,
 		}, "creature", src, -1, false))
 	_throw_boosts.clear()
+
+	# === 👑 구구황제 오라 (ADR-014): 이번 투척 비둘기계 추가분(증폭 포함) +50% ===
+	if has_active_unique("pigeon"):
+		var pg_gain: float = maxf(0.0, get_species_count("pigeon") - float(species_before["pigeon"]))
+		var emp_add: float = floor(pg_gain * float(EMPEROR_AURA_PCT) / 100.0)
+		if emp_add > 0.0:
+			add_creature("pigeon_base", emp_add)
+			events.append(_finish_event({
+				"creature_id": "pigeon_emperor", "headline": "👑 구구황제 오라! 비둘기 +50%% (+%s마리)" % IncData.fmt_num(emp_add),
+				"added": emp_add, "money": 0, "bait_found": "", "is_double": false,
+			}, "bonus", "pigeon_emperor", -1, false))
 	_throw_boost_src.clear()
 	park_gain_today += maxf(0.0, get_total_army() - army_before)
 
@@ -516,6 +567,32 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 
 	save_game()
 	state_changed.emit()
+
+func _fmt_mult(m: float) -> String:
+	return str(int(m)) if is_equal_approx(m, floor(m)) else "%.1f" % m
+
+## ============================================================================
+## 🌟 유일 6대장 (ADR-014): 런당 계열별 1마리 · 보유 중(army_counts ≥ 1) 영구 오라 · 팔면 영구 상실
+## ============================================================================
+func _unique_id_of(base_species: String) -> String:
+	return _species_tier_to_id(base_species, UNIQUE_TIER)
+
+func has_active_unique(base_species: String) -> bool:
+	return float(army_counts.get(_unique_id_of(base_species), 0.0)) >= 1.0
+
+## JUICE: 공원에 상주시킬 보유 중 유일 creature_id 목록 (CREATURES 순서)
+func get_active_unique_ids() -> Array[String]:
+	var out: Array[String] = []
+	for c in IncData.CREATURES:
+		if int(c["tier"]) == UNIQUE_TIER and float(army_counts.get(str(c["id"]), 0.0)) >= 1.0:
+			out.append(str(c["id"]))
+	return out
+
+func is_unique_summoned(base_species: String) -> bool:
+	return summoned_uniques.has(base_species)
+
+func get_summoned_unique_count() -> int:
+	return summoned_uniques.size()
 
 func _species_name(sp: String) -> String:
 	match sp:
@@ -586,36 +663,40 @@ func _roll_creature_for_bait(bait_def: Dictionary) -> String:
 				rat_w = maxf(0.12, rat_w - 0.25)
 			base_species = "rat" if randf() < rat_w else "cat"
 
-	# 2) 일반(0) / 변종(1) / 희귀 2배 눈덩이(2) 등급 판정!
-	# 초반 1~2차는 기본·변종 중심, 3차 이후 + 3칸 대형 먹이 + 모자 장비 + 영구 메타로 희귀 확률 상승!
-	var rare_p: float = 0.02 + float(deadline_idx) * 0.020 + float(get_meta_lv("meta_rare")) * 0.03
-	var uncommon_p: float = 0.16 + float(deadline_idx) * 0.03
-	if size == 2:
-		uncommon_p += 0.12
-		rare_p += 0.04
-	elif size == 3:
-		uncommon_p += 0.22
-		rare_p += 0.14
-	if base_species == "pigeon" and has_equip("hat_baker"):
-		rare_p += 0.08
-	elif base_species == "sparrow" and has_equip("hat_chick"):
-		rare_p += 0.08
-	elif base_species == "seagull" and has_equip("hat_captain"):
-		rare_p += 0.08
-	elif base_species == "cat" and has_equip("hat_catband"):
-		rare_p += 0.09
-
-	rare_p = clampf(rare_p, 0.02, RARE_P_MAX)
-	uncommon_p = clampf(uncommon_p, 0.15, 0.46)
-
-	var roll: float = randf()
-	var tier: int = 0
-	if roll < rare_p:
-		tier = 2
-	elif roll < rare_p + uncommon_p:
-		tier = 1
-
+	# 2) 등급 판정 (ADR-014): 상위부터 순차 굴림 tier 4 → 3 → 2 → 1, 모두 빗나가면 tier 0
+	var tier: int = roll_tier_for(base_species, size)
+	if tier == UNIQUE_TIER and is_unique_summoned(base_species):
+		tier = 3  # 이번 런에 이미 소환한 계열 유일(보유·판매 무관) → 영웅으로 치환
 	return _species_tier_to_id(base_species, tier)
+
+## 계열 전용 모자 (+고등급 확률). 까마귀(선글라스)·쥐는 해당 없음
+func _has_family_hat(base_species: String) -> bool:
+	match base_species:
+		"pigeon": return has_equip("hat_baker")
+		"sparrow": return has_equip("hat_chick")
+		"seagull": return has_equip("hat_captain")
+		"cat": return has_equip("hat_catband")
+	return false
+
+## tier(1~4) 단독 출현 확률 (각 상한 적용 후). 시뮬레이션·툴팁·테스트용으로 공개
+func get_tier_probability(tier: int, base_species: String, bait_size: int) -> float:
+	if tier <= 0 or tier >= TIER_P_BASE.size():
+		return 0.0
+	var p: float = TIER_P_BASE[tier] + float(deadline_idx) * TIER_P_PER_DEADLINE[tier] \
+		+ float(get_meta_lv("meta_rare")) * TIER_P_PER_META[tier]
+	if bait_size == 2:
+		p += TIER_P_BAIT2[tier]
+	elif bait_size >= 3:
+		p += TIER_P_BAIT3[tier]
+	if _has_family_hat(base_species):
+		p += TIER_P_HAT[tier]
+	return clampf(p, 0.0, TIER_P_CAP[tier])
+
+func roll_tier_for(base_species: String, bait_size: int) -> int:
+	for tier in [4, 3, 2, 1]:
+		if randf() < get_tier_probability(tier, base_species, bait_size):
+			return tier
+	return 0
 
 func _species_tier_to_id(base_species: String, tier: int) -> String:
 	for c in IncData.CREATURES:
@@ -631,6 +712,16 @@ func get_hype_mult() -> float:
 func _add_special_and_base(special_id: String, base_id: String, total: float) -> void:
 	add_creature(special_id, 1.0)
 	add_creature(base_id, maxf(0.0, total - 1.0))
+
+func _add_boost(base_species: String, pct: int, src_cid: String) -> void:
+	_throw_boosts[base_species] = int(_throw_boosts.get(base_species, 0)) + pct
+	_throw_boost_src[base_species] = src_cid
+
+## 🌟 유일 도착 처리: 런 소환 기록 + 판매용 1마리 (나머지 추가분은 기본 군단으로)
+func _arrive_unique(cid: String, base_species: String, total_add: float) -> void:
+	summoned_uniques[base_species] = cid
+	_add_special_and_base(cid, base_species + "_base", maxf(1.0, total_add))
+	uniques_changed.emit(get_active_unique_ids())
 
 func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 	var cdef: Dictionary = IncData.get_creature(cid)
@@ -648,88 +739,132 @@ func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 	match base:
 		"pigeon":
 			var call_bonus: float = (1.0 if bait_id == "bread_salt" else 0.0) + (1.0 if has_equip("hat_baker") else 0.0)
-			if tier == 0:
-				added = (1.0 + 1.0 + call_bonus) * hype
-				add_creature("pigeon_base", added)
-				headline = "%s 비둘기 +%s (친구 호출!)" % [icon, IncData.fmt_num(added)]
-			elif tier == 1:
-				added = (2.0 + 2.0 + call_bonus) * hype
-				_add_special_and_base("pigeon_chicken", "pigeon_base", added)
-				headline = "%s 닭둘기! +%s마리 합류!" % [icon, IncData.fmt_num(added)]
-			else:
-				# 🤖 메카비둘기: 기본 +4×입소문, 이번 투척 비둘기 추가분 ×3은 투척 끝에 별도 폭발 스텝으로 정산
-				added = 4.0 * hype
-				_add_special_and_base("pigeon_mecha", "pigeon_base", added)
-				_throw_boosts["pigeon"] = int(_throw_boosts.get("pigeon", 0)) + 1
-				_throw_boost_src["pigeon"] = cid
-				headline = "🤖 메카비둘기 전파 수신! +%s (곧 이번 투척 비둘기 ×3!)" % IncData.fmt_num(added)
+			match tier:
+				0:
+					added = (1.0 + 1.0 + call_bonus) * hype
+					add_creature("pigeon_base", added)
+					headline = "%s 비둘기 +%s (친구 호출!)" % [icon, IncData.fmt_num(added)]
+				1:
+					added = (2.0 + 2.0 + call_bonus) * hype
+					_add_special_and_base(cid, "pigeon_base", added)
+					headline = "%s 닭둘기! +%s마리 합류!" % [icon, IncData.fmt_num(added)]
+				2:
+					# 🐔 토종닭: +3×입소문, 이번 투척 비둘기계 ×2(+100%)는 투척 끝 증폭 스텝에서 정산
+					added = 3.0 * hype
+					_add_special_and_base(cid, "pigeon_base", added)
+					_add_boost("pigeon", TIER_BOOST_PCT[2], cid)
+					headline = "%s %s 탈주! +%s (곧 이번 투척 비둘기 ×2!)" % [icon, cname, IncData.fmt_num(added)]
+				3:
+					added = 4.0 * hype
+					_add_special_and_base(cid, "pigeon_base", added)
+					_add_boost("pigeon", TIER_BOOST_PCT[3], cid)
+					headline = "%s 메카비둘기 전파 수신! +%s (곧 이번 투척 비둘기 ×3!)" % [icon, IncData.fmt_num(added)]
+				_:
+					added = 10.0 * hype
+					_arrive_unique(cid, "pigeon", added)
+					headline = "🌟%s %s 강림!!! +%s · 비둘기 추가분 상시 +50%%!" % [icon, cname, IncData.fmt_num(added)]
 
 		"sparrow":
 			var extra_sp: float = 1.0 if has_equip("hat_chick") else 0.0
-			if tier == 0:
-				added = (2.0 + extra_sp) * hype
-				add_creature("sparrow_base", added)
-				headline = "%s 참새 +%s마리 함께 도착!" % [icon, IncData.fmt_num(added)]
-			elif tier == 1:
-				added = (4.0 + extra_sp) * hype
-				_add_special_and_base("sparrow_chubby", "sparrow_base", added)
-				headline = "%s 통통 아기참새 +%s마리 우르르!" % [icon, IncData.fmt_num(added)]
-			else:
-				added = 5.0 * hype
-				_add_special_and_base("sparrow_king", "sparrow_base", added)
-				_throw_boosts["sparrow"] = int(_throw_boosts.get("sparrow", 0)) + 1
-				_throw_boost_src["sparrow"] = cid
-				headline = "👑 참새 대장떼 등장! +%s (곧 이번 투척 참새 ×3!)" % IncData.fmt_num(added)
+			match tier:
+				0:
+					added = (2.0 + extra_sp) * hype
+					add_creature("sparrow_base", added)
+					headline = "%s 참새 +%s마리 함께 도착!" % [icon, IncData.fmt_num(added)]
+				1:
+					added = (4.0 + extra_sp) * hype
+					_add_special_and_base(cid, "sparrow_base", added)
+					headline = "%s %s +%s마리 우르르!" % [icon, cname, IncData.fmt_num(added)]
+				2:
+					added = 4.0 * hype
+					_add_special_and_base(cid, "sparrow_base", added)
+					_add_boost("sparrow", TIER_BOOST_PCT[2], cid)
+					headline = "%s %s 등장! +%s (곧 이번 투척 참새 ×2!)" % [icon, cname, IncData.fmt_num(added)]
+				3:
+					added = 5.0 * hype
+					_add_special_and_base(cid, "sparrow_base", added)
+					_add_boost("sparrow", TIER_BOOST_PCT[3], cid)
+					headline = "%s %s 등장! +%s (곧 이번 투척 참새 ×3!)" % [icon, cname, IncData.fmt_num(added)]
+				_:
+					added = 10.0 * hype
+					_arrive_unique(cid, "sparrow", added)
+					headline = "🌟%s %s 강림!!! +%s · 참새 투척마다 상시 합류!" % [icon, cname, IncData.fmt_num(added)]
 
 		"crow":
-			add_creature(cid, 1.0)
-			added = 1.0
-			var base_coin: int = 1800 if tier == 0 else (4800 if tier == 1 else 15000)
-			if bait_id == "snack_chips":
-				base_coin *= 2
-			if has_equip("hat_shades"):
-				base_coin += 1200
-			var gold_mult: float = 1.0 + float(get_meta_lv("meta_gold")) * 0.20
-			earned = int(round(float(base_coin) * gold_mult))
-			money += earned
-			headline = "%s %s! +%s 물어옴!" % [icon, cname, IncData.fmt_won(earned)]
+			if tier == UNIQUE_TIER:
+				# 🦅 월가 독수리: 즉시 ₩12,000 (시세 조작·감자칩 배수 없음) + 매일 저녁 배당금
+				_arrive_unique(cid, "crow", 1.0)
+				added = 1.0
+				earned = EAGLE_ARRIVAL_WON
+				money += earned
+				headline = "🌟%s %s 강림!!! +%s · 매일 저녁 배당금!" % [icon, cname, IncData.fmt_won(earned)]
+			else:
+				add_creature(cid, 1.0)
+				added = 1.0
+				var coin_table: Array[int] = [1800, 3600, 6500, 15000]
+				var base_coin: int = coin_table[clampi(tier, 0, 3)]
+				if bait_id == "snack_chips":
+					base_coin *= 2
+				if has_equip("hat_shades"):
+					base_coin += 1200
+				var gold_mult: float = 1.0 + float(get_meta_lv("meta_gold")) * 0.20
+				earned = int(round(float(base_coin) * gold_mult))
+				money += earned
+				headline = "%s %s! +%s 물어옴!" % [icon, cname, IncData.fmt_won(earned)]
 
 		"seagull":
-			add_creature(cid, 1.0)
-			added = 1.0
-			if tier == 2:
-				# ✈️ 편대 갈매기: 기본 +4×입소문 + 이번 투척 갈매기 ×3 (+35% 확률 1회 추가 연쇄 +200%)
-				var base_g: float = 4.0 * hype
-				add_creature("seagull_base", base_g)
-				added += base_g
-				var boosts: int = 1
-				var chain_p: float = 0.35 + (0.08 if has_equip("hat_captain") else 0.0)
-				var chained: bool = randf() < chain_p
-				if chained:
-					boosts += 1
-				_throw_boosts["seagull"] = int(_throw_boosts.get("seagull", 0)) + boosts
-				_throw_boost_src["seagull"] = cid
-				headline = "✈️ 편대 갈매기%s! +%s (곧 이번 투척 갈매기 ×%d!)" % [" 2연쇄" if chained else "", IncData.fmt_num(added), 1 + 2 * boosts]
-			else:
-				var proc_p: float = 0.28 if tier == 0 else 0.50
-				if bait_id == "snack_popcorn":
-					proc_p += 0.22
-				if has_equip("hat_captain"):
-					proc_p += 0.14
-				if randf() < proc_p:
-					var bonus_g: float = ((2.0 if tier == 0 else 4.0) + (1.0 if has_equip("hat_captain") else 0.0)) * hype
-					add_creature("seagull_base", bonus_g)
-					added += bonus_g
-					headline = "%s 갈매기 로또! +%s마리 추가 호출!" % [icon, IncData.fmt_num(added)]
-				else:
-					headline = "%s %s +1마리 합류" % [icon, cname]
+			var penguin_p: float = PENGUIN_AURA_P if has_active_unique("seagull") else 0.0
+			match tier:
+				0, 1:
+					add_creature(cid, 1.0)
+					added = 1.0
+					var proc_p: float = (0.28 if tier == 0 else 0.50) + penguin_p
+					if bait_id == "snack_popcorn":
+						proc_p += 0.22
+					if has_equip("hat_captain"):
+						proc_p += 0.14
+					if randf() < proc_p:
+						var bonus_g: float = ((2.0 if tier == 0 else 4.0) + (1.0 if has_equip("hat_captain") else 0.0)) * hype
+						add_creature("seagull_base", bonus_g)
+						added += bonus_g
+						headline = "%s 갈매기 로또! +%s마리 추가 호출!" % [icon, IncData.fmt_num(added)]
+					else:
+						headline = "%s %s +1마리 합류" % [icon, cname]
+				2:
+					added = 3.0 * hype
+					_add_special_and_base(cid, "seagull_base", added)
+					_add_boost("seagull", TIER_BOOST_PCT[2], cid)
+					headline = "%s %s 출몰! +%s (곧 이번 투척 갈매기 ×2!)" % [icon, cname, IncData.fmt_num(added)]
+				3:
+					# ✈️ 편대장: +4×입소문 + 이번 투척 ×3(+200%) + 35% 1연쇄(+200%, 선장 모자 +8%, 펭귄 +20%)
+					added = 4.0 * hype
+					_add_special_and_base(cid, "seagull_base", added)
+					var pct: int = TIER_BOOST_PCT[3]
+					var chain_p: float = 0.35 + (0.08 if has_equip("hat_captain") else 0.0) + penguin_p
+					var chained: bool = randf() < chain_p
+					if chained:
+						pct += TIER_BOOST_PCT[3]
+					_add_boost("seagull", pct, cid)
+					headline = "%s %s%s! +%s (곧 이번 투척 갈매기 ×%d!)" % [icon, cname, " 1연쇄" if chained else "", IncData.fmt_num(added), 1 + pct / 100]
+				_:
+					added = 10.0 * hype
+					_arrive_unique(cid, "seagull", added)
+					headline = "🌟%s %s 강림!!! +%s · 갈매기 호출·연쇄 확률 +20%%!" % [icon, cname, IncData.fmt_num(added)]
 
 		"rat":
-			add_creature(cid, 1.0)
 			added = 1.0
-			var target_size: int = 1 if tier == 0 else (2 if tier == 1 else 3)
+			var target_size: int = 1
+			match tier:
+				0: target_size = 1
+				1: target_size = 2 if randf() < 0.60 else 1
+				2: target_size = 2
+				_: target_size = 3
 			if bait_id == "feed_cheese" and target_size < 3:
 				target_size += 1
+			if tier == UNIQUE_TIER:
+				_arrive_unique(cid, "rat", 1.0)
+			else:
+				add_creature(cid, 1.0)
 			var chosen_a: String = _pick_random_bait_of_size(target_size)
 			if has_equip("bag_carrot"):
 				var chosen_b: String = _pick_random_bait_of_size(target_size)
@@ -748,13 +883,20 @@ func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 				})
 				bait_found = chosen_a
 				headline = "%s %s! %s %s 물어옴!" % [icon, cname, str(bdef["icon"]), str(bdef["name"])]
+			if tier == UNIQUE_TIER:
+				headline = "🌟" + headline + " · 매일 밤 3칸 택배!"
 
 		"cat":
-			add_creature(cid, 1.0)
-			added = 1.0
-			pending_cat_gifts.append({"tier": tier, "name": cname, "icon": icon})
-			var tag: String = "어제 증가분 대보은" if tier == 2 else ("대량 보은" if tier == 1 else "비둘기 보은")
-			headline = "%s %s! 내일 아침 %s 예약!" % [icon, cname, tag]
+			if tier == UNIQUE_TIER:
+				added = 10.0 * hype
+				_arrive_unique(cid, "cat", added)
+				headline = "🌟%s %s 강림!!! +%s · 매일 아침 어제 증가분 +50%%!" % [icon, cname, IncData.fmt_num(added)]
+			else:
+				add_creature(cid, 1.0)
+				added = 1.0
+				pending_cat_gifts.append({"tier": tier, "name": cname, "icon": icon})
+				var tag: String = "어제 증가분 대보은" if tier == 3 else ("대량 보은" if tier >= 1 else "비둘기 보은")
+				headline = "%s %s! 내일 아침 %s 예약!" % [icon, cname, tag]
 
 	return {
 		"creature_id": cid, "headline": headline,
@@ -776,6 +918,9 @@ func _pick_random_bait_of_size(sz: int) -> String:
 func _enter_phone_market() -> void:
 	phase = Phase.PHONE_MARKET
 	market_rerolls_today = 0
+	# 🦅 월가 독수리 (ADR-014): 보유 중이면 매일 저녁 배당금 자동 상납
+	last_dividend = EAGLE_DIVIDEND_WON if has_active_unique("crow") else 0
+	money += last_dividend
 	_roll_market_stock()
 	phase_changed.emit(phase)
 	save_game()
@@ -833,40 +978,42 @@ func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
 	var sell_n: float = minf(cur, floor(count_to_sell))
 	if sell_n < 1.0:
 		return false
+	var cdef: Dictionary = IncData.get_creature(cid)
+	var tier: int = clampi(int(cdef["tier"]), 0, SELL_DEPART_RATE.size() - 1)
+	var base_id: String = str(cdef["base"]) + "_base"
+	# ADR-014: 1마리 판매마다 같은 계열 기본 군단이 등급별 비율로 이탈 (최소 이탈 하한, 보유량 이내)
+	var departed: float = preview_sell_departure(cid, sell_n)
 	army_counts[cid] = cur - sell_n
+	army_counts[base_id] = maxf(0.0, float(army_counts.get(base_id, 0.0)) - departed)
 	var unit_p: int = get_creature_sell_unit_price(cid)
 	var gain: int = int(minf(999999.0, sell_n * float(unit_p)))
 	money += gain
-	# ADR-013: 변종 1마리당 해당 종 기본 군단 5%, 희귀 1마리당 15% 동반 이탈 (마리마다 floor로 순차 적용)
-	var departed: float = 0.0
-	var cdef: Dictionary = IncData.get_creature(cid)
-	var rate: float = SELL_DEPART_RATE[clampi(int(cdef["tier"]), 0, 2)]
-	if rate > 0.0:
-		var base_id: String = str(cdef["base"]) + "_base"
-		var base_n: float = float(army_counts.get(base_id, 0.0))
-		for _i in range(int(minf(sell_n, 100000.0))):
-			var leave: float = floor(base_n * rate)
-			if leave <= 0.0:
-				break
-			base_n -= leave
-			departed += leave
-		army_counts[base_id] = base_n
-	last_sale = {"creature_id": cid, "sold": sell_n, "money": gain, "departed": departed}
+	last_sale = {"creature_id": cid, "sold": sell_n, "money": gain, "departed": departed, "unique_lost": tier == UNIQUE_TIER}
+	if tier == UNIQUE_TIER:
+		uniques_changed.emit(get_active_unique_ids())  # 영구 오라 즉시 소멸 (summoned_uniques는 유지 → 재등장 금지)
 	_sfx("play_absorb", [3])
 	save_game()
 	state_changed.emit()
 	return true
 
-## 판매 시 함께 떠날 기본 군단 수 미리보기 (UI 표시용)
+## 1마리 판매당 이탈 수: floor(기본 군단 × 등급 이탈률), 최소 하한(희귀 2×입소문 · 영웅 4×입소문 · 변종 1), 보유량 이내
+func _sell_departure_once(tier: int, base_n: float) -> float:
+	var rate: float = SELL_DEPART_RATE[tier]
+	if rate <= 0.0 or base_n <= 0.0:
+		return 0.0
+	var min_leave: float = SELL_DEPART_MIN[tier] * (get_hype_mult() if SELL_DEPART_MIN_HYPE[tier] else 1.0)
+	return minf(base_n, maxf(floor(base_n * rate), min_leave))
+
+## 판매 시 함께 떠날 기본 군단 수 미리보기 (UI 표시용 · 판매 정산도 같은 계산을 씀)
 func preview_sell_departure(cid: String, count_to_sell: float) -> float:
 	var cdef: Dictionary = IncData.get_creature(cid)
-	var rate: float = SELL_DEPART_RATE[clampi(int(cdef["tier"]), 0, 2)]
-	if rate <= 0.0:
+	var tier: int = clampi(int(cdef["tier"]), 0, SELL_DEPART_RATE.size() - 1)
+	if SELL_DEPART_RATE[tier] <= 0.0:
 		return 0.0
 	var base_n: float = float(army_counts.get(str(cdef["base"]) + "_base", 0.0))
 	var departed: float = 0.0
 	for _i in range(int(minf(floor(count_to_sell), 100000.0))):
-		var leave: float = floor(base_n * rate)
+		var leave: float = _sell_departure_once(tier, base_n)
 		if leave <= 0.0:
 			break
 		base_n -= leave
@@ -1030,7 +1177,7 @@ func choose_event_option(opt_a: bool) -> String:
 				msg = "📦 공짜 중고 장비 택배 1개를 주워 집으로 가져왔다!"
 		"cat_meeting":
 			if opt_a:
-				pending_cat_gifts.append({"tier": 2, "name": "동네 대장 삼색냥", "icon": "🦁"})
+				pending_cat_gifts.append({"tier": 3, "name": "동네 대장 삼색냥", "icon": "🦁"})
 				msg = "🦁 삼색냥이 고개를 끄덕였다! 내일 아침 2배 대보은 확정!!"
 			else:
 				money += 3500
@@ -1049,6 +1196,14 @@ func _enter_home_prep() -> void:
 	# 전날 공원에서 다 뿌린 가방은 비우고 내일 가방을 새로 싼다!
 	bag_baits.clear()
 	thrown_mask.clear()
+	# 🦫 유자 카피바라 (ADR-014): 보유 중이면 매일 밤 3칸 대형 먹이 1개 공짜 택배
+	if has_active_unique("rat"):
+		var cap_bait: String = _pick_random_bait_of_size(3)
+		var cap_def: Dictionary = IncData.get_bait(cap_bait)
+		pending_parcels.append({
+			"kind": "bait", "id": cap_bait, "source": "🦫 카피바라 야간 택배",
+			"label": "%s %s (%d칸)" % [str(cap_def["icon"]), str(cap_def["name"]), int(cap_def["size"])],
+		})
 	phase_changed.emit(phase)
 	save_game()
 	state_changed.emit()
@@ -1285,7 +1440,8 @@ func sleep_and_start_next_day() -> void:
 	state_changed.emit()
 
 func _resolve_morning_gifts() -> void:
-	if pending_cat_gifts.is_empty() and pending_lunchbox_bonus <= 0:
+	var lucky_on: bool = has_active_unique("cat")
+	if pending_cat_gifts.is_empty() and pending_lunchbox_bonus <= 0 and not lucky_on:
 		return
 	var lines: Array[String] = []
 	var total_added: float = 0.0
@@ -1293,32 +1449,39 @@ func _resolve_morning_gifts() -> void:
 	var bell_on: bool = has_equip("acc_bell")
 	var calico_double_used: bool = false
 	var hype: float = get_hype_mult()
+	var base_table: Array[float] = [3.0, 7.0, 14.0]  # 고등어·치즈태비·너구리 (×입소문)
 
 	for g in pending_cat_gifts:
-		var tier: int = int(g["tier"])
-		# ADR-010: 삼색냥 대보은은 하루 최대 1회. 초과분은 치즈태비 수준(+8×입소문)으로 정산
-		var capped_calico: bool = (tier == 2 and calico_double_used)
+		var tier: int = clampi(int(g["tier"]), 0, 3)
+		# ADR-010: 삼색냥 대보은은 하루 최대 1회. 초과분은 한 등급 아래(너구리 +14×입소문)로 정산
+		var capped_calico: bool = (tier == 3 and calico_double_used)
 		if capped_calico:
-			tier = 1
+			tier = 2
 		var icon: String = str(g["icon"])
 		var gname: String = str(g["name"])
 		var mult: float = 2.0 if (bell_on and randf() < 0.35) else 1.0
 		var bell_tag: String = " 🔔방울 2배!!" if mult > 1.5 else ""
-		if tier == 2:
-			# 🦁 삼색냥 (ADR-013): 어제 공원 증가분을 한 번 더(+100%), 최소 +12×입소문.
-			# 방울 목걸이 35% 발동 시 +200%. 누적 군단 전체가 아니라 '어제 증가분' 기준.
+		if tier == 3:
+			# 🦁 삼색냥: 어제 공원 증가분을 한 번 더(+100%), 최소 +12×입소문. 방울 35% 발동 시 +200%.
 			calico_double_used = true
 			var add_n: float = floor(maxf(yesterday_gain, 12.0 * hype) * mult)
 			add_creature("pigeon_base", add_n)
 			total_added += add_n
 			lines.append("%s %s 대보은!! 어제만큼 한 번 더! 비둘기 +%s마리%s" % [icon, gname, IncData.fmt_num(add_n), bell_tag])
 		else:
-			var base_n: float = ((3.0 if tier == 0 else 8.0) + cat_extra) * hype
-			var add_n: float = base_n * mult
+			var add_n: float = (base_table[tier] + cat_extra) * hype * mult
 			add_creature("pigeon_base", add_n)
 			total_added += add_n
 			var cap_tag: String = " (오늘 대보은은 이미 받음)" if capped_calico else ""
 			lines.append("%s %s 보은! 비둘기 +%s마리%s%s" % [icon, gname, IncData.fmt_num(add_n), bell_tag, cap_tag])
+
+	# ⛩️ 황금 복고양이 (ADR-014): 보유 중이면 매일 아침 어제 증가분 +50% (삼색냥과 독립 합산)
+	if lucky_on:
+		var lucky_n: float = floor(yesterday_gain * LUCKY_CAT_AURA)
+		if lucky_n > 0.0:
+			add_creature("pigeon_base", lucky_n)
+			total_added += lucky_n
+			lines.append("⛩️ 황금 복고양이 상시 보은! 어제 증가분 +50%% → 비둘기 +%s마리" % IncData.fmt_num(lucky_n))
 
 	if pending_lunchbox_bonus > 0:
 		add_creature("pigeon_base", float(pending_lunchbox_bonus))
@@ -1373,6 +1536,9 @@ func save_game() -> void:
 		"last_protest_result": last_protest_result,
 		"park_gain_today": park_gain_today,
 		"yesterday_gain": yesterday_gain,
+		"summoned_uniques": summoned_uniques,
+		"last_dividend": last_dividend,
+		"data_version": 43,
 		"stamps": stamps,
 		"meta_levels": meta_levels,
 		"run_earned_stamps": run_earned_stamps,
@@ -1398,12 +1564,25 @@ func _load_meta_and_check_save() -> void:
 		_setup_fresh_run(false)
 		return
 	var d: Dictionary = parsed
-	discovered = d.get("discovered", {})
+	discovered = _migrate_discovered(d.get("discovered", {}), int(d.get("data_version", 0)) < 43)
 	stamps = int(d.get("stamps", 0))
 	meta_levels = d.get("meta_levels", {})
 	total_runs = int(d.get("total_runs", 0))
 	best_army_ever = float(d.get("best_army_ever", 0.0))
 	has_saved_run = (int(d.get("phase", Phase.PARK_DAY)) != Phase.GAME_OVER)
+
+## v4.2(18종) 세이브 호환: 등급이 바뀐 종 ID를 같은 등급의 v4.3 종으로 옮김
+func _migrate_creature_id(cid: String, legacy: bool) -> String:
+	if legacy and IncData.LEGACY_CREATURE_IDS.has(cid):
+		return str(IncData.LEGACY_CREATURE_IDS[cid])
+	return cid
+
+func _migrate_discovered(src: Variant, legacy: bool) -> Dictionary:
+	var out: Dictionary = {}
+	if src is Dictionary:
+		for k in src.keys():
+			out[_migrate_creature_id(str(k), legacy)] = true
+	return out
 
 func load_game() -> bool:
 	var f: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
@@ -1424,12 +1603,14 @@ func load_game() -> bool:
 	day_in_cycle = int(d.get("day_in_cycle", 1))
 	total_day = int(d.get("total_day", 1))
 	police_warnings = int(d.get("police_warnings", 0))
-	money = int(d.get("money", 1500))
+	money = int(d.get("money", START_MONEY))
 	_init_empty_army()
+	var legacy: bool = int(d.get("data_version", 0)) < 43
 	var saved_army: Dictionary = d.get("army_counts", {})
 	for k in saved_army.keys():
-		army_counts[str(k)] = float(saved_army[k])
-	discovered = d.get("discovered", {})
+		var key: String = _migrate_creature_id(str(k), legacy)
+		army_counts[key] = float(army_counts.get(key, 0.0)) + float(saved_army[k])
+	discovered = _migrate_discovered(d.get("discovered", {}), legacy)
 	transformed_landmarks = d.get("transformed_landmarks", {})
 	event_bag_bonus = int(d.get("event_bag_bonus", 0))
 
@@ -1474,6 +1655,17 @@ func load_game() -> bool:
 	pending_lunchbox_bonus = int(d.get("pending_lunchbox_bonus", 0))
 	park_gain_today = float(d.get("park_gain_today", 0.0))
 	yesterday_gain = float(d.get("yesterday_gain", 0.0))
+	summoned_uniques.clear()
+	var su: Variant = d.get("summoned_uniques", {})
+	if su is Dictionary:
+		for sk in su.keys():
+			summoned_uniques[str(sk)] = str(su[sk])
+	last_dividend = int(d.get("last_dividend", 0))
+	if legacy:
+		# v4.2 세이브: 등급이 한 칸 올라간 삼색냥 아침 보은 예약을 새 등급으로 보정
+		for cg in pending_cat_gifts:
+			if int(cg.get("tier", 0)) == 2:
+				cg["tier"] = 3
 	stamps = int(d.get("stamps", 0))
 	meta_levels = d.get("meta_levels", {})
 	run_earned_stamps = int(d.get("run_earned_stamps", 0))
@@ -1487,6 +1679,7 @@ func load_game() -> bool:
 	home_input_locked = false
 	if phase == Phase.PHONE_MARKET and market_equips.is_empty():
 		_roll_market_stock()
+	uniques_changed.emit(get_active_unique_ids())
 	# 시위 결과 화면에서 저장된 경우: 결과(성금·경고)는 이미 반영됐으므로 다음 단계로 진행만 한다.
 	# (예전엔 HOME_PREP로 떨어져 같은 차수 시위를 다시 치르며 성금이 중복 지급됐음)
 	if saved_phase == Phase.PROTEST and not last_protest_result.is_empty():
