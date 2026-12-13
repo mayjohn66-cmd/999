@@ -6,7 +6,6 @@ const DISPLAY := Vector2i(350, 626)
 var app := SubViewport.new()
 var stage := SubViewport.new()
 var grip := Node3D.new()
-var outline := ShaderMaterial.new()
 var glass := ShaderMaterial.new()
 var focus := ShaderMaterial.new()
 var pocket := 0.0
@@ -54,14 +53,6 @@ void fragment(){
 	COLOR = vec4(bg * (1.0 - amount * (0.18+0.54*vignette)) * vec3(1.0,0.93,0.89),1.);
 }"""
 	focus.shader = blur
-	var ink := Shader.new()
-	ink.code = """
-shader_type spatial;
-render_mode unshaded, cull_front;
-void vertex(){ VERTEX += NORMAL * 2.7; }
-void fragment(){ ALBEDO = vec3(0.023,0.017,0.024); }
-"""
-	outline.shader = ink
 	_build_hand()
 	_build_phone()
 	visibility_changed.connect(_power)
@@ -97,30 +88,37 @@ func _joint(a: Vector3, b: Vector3, radius: float, color: Color) -> void:
 	capsule.height = a.distance_to(b) + 2*radius
 	capsule.radius = radius
 	var node := _part(capsule, (a+b)/2, color)
-	if radius > 20:
-		node.material_override.next_pass = outline
 	node.quaternion = Quaternion(Vector3.UP, (b-a).normalized())
 
+const Fingers = preload("res://scripts/finger_rig.gd")
+var fingers: Array[Fingers] = []
+var hands: Array[Node3D] = []
+var _tap_side := 0
+
 func _build_hand() -> void:
-	var skin := Color("#ffc8a4")
-	var shade := Color("#e89d7d")
-	_joint(Vector3(-70,-86,-173),Vector3(135,-171,-172),127,skin)
-	_joint(Vector3(122,-182,-157),Vector3(302,-356,-146),112,skin)
-	_joint(Vector3(310,-370,-102),Vector3(652,-680,-98),140,Color("#566579"))
-	_joint(Vector3(275,-325,-94),Vector3(302,-352,-94),121,Color("#354359"))
-	for i in 4:
-		var y := 65.0 - i*81.0 + i*i*1.4
-		var x := -225.0 + i*1.3
-		var r := 38.0-i*1.8
-		_joint(Vector3(-46,y-70,-148),Vector3(x,y-23,-73),r,shade)
-		_joint(Vector3(x,y-23,-73),Vector3(x+1,y,-7),r,skin)
-		_joint(Vector3(x+1,y,-7),Vector3(x+19,y+6,14),r-1,skin)
-	# The thumb rests on the rail, clear of the scroll and purchase targets.
-	_joint(Vector3(162,-169,-118),Vector3(234,-110,-54),75,skin)
-	_joint(Vector3(234,-110,-54),Vector3(245,-28,-14),54,skin)
-	_joint(Vector3(245,-28,-14),Vector3(241,25,18),46,skin)
-	_joint(Vector3(241,25,18),Vector3(216,91,36),40,skin)
-	_joint(Vector3(230,64,70),Vector3(221,85,72),18,Color("#ffc0a6"))
+	for side in [1, -1]:
+		var rig := Fingers.new(side)
+		fingers.append(rig)
+		var arm := rig.model
+		var pivot := Node3D.new()
+		grip.add_child(pivot)
+		pivot.add_child(arm)
+		hands.append(pivot)
+		var anchor := Vector3(-0.24, 0, 0.145) if side == 1 else Vector3(0.215, 0, 0.175)
+		arm.position = -anchor
+
+func _hold(t: float) -> void:
+	for i in 2:
+		var side := 1.0 if i == 0 else -1.0
+		var release := smoothstep(0.0, 0.37, t) if i == 1 else 0.0
+		var hand := hands[i]
+		# Keep the right hand fixed on the rail. The other hand enters from below.
+		var press := sin(PI*touch) if i == _tap_side else 0.0
+		fingers[i].hold_phone(release, press, 0.12*sin(clock*2.2+i))
+		hand.position = Vector3(side*(250 + release*300 - press*6), -115-i*23-release*370, -5+release*40-press*4)
+		var roll := Basis(Vector3.BACK, deg_to_rad(-side * (48 + press*2)))
+		var pitch := Basis(Vector3.RIGHT, deg_to_rad(24 + release*18))
+		hand.basis = (roll * pitch * Basis(Vector3.UP, deg_to_rad(-side*54))).scaled(Vector3.ONE*830)
 
 # Extruded rounded rectangle with a UV-mapped front face.
 func _slab(w: float, h: float, radius: float, z: float, depth: float, color: Color) -> MeshInstance3D:
@@ -194,6 +192,7 @@ func _process(delta: float) -> void:
 
 func _pose() -> void:
 	var t := maxf(pocket, pocket*0.16)
+	_hold(t)
 	grip.position = Vector3(395*t, -830*t + sin(clock*2.2)*1.8 - touch*2,0)
 	grip.rotation_degrees = Vector3(-4+28*t+touch, -7-34*t+sin(clock*1.6), 2.0-21*t+0.23*sin(clock*1.9))
 	grip.scale = Vector3.ONE * (1.0 - 0.19*t)
@@ -209,6 +208,7 @@ func _pose() -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_tap_side = 0 if (screen_transform.affine_inverse() * event.position).x >= DISPLAY.x*0.5 else 1
 		touch = 1
 	app.push_input(event.xformed_by(screen_transform.affine_inverse()), true)
 	accept_event()
