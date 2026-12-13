@@ -265,11 +265,17 @@ func set_rejection_phone(progress: float) -> void:
 	if _phone_sms_panel == null:
 		return
 	var p: float = clampf(progress, 0.0, 1.0)
+	if p <= 0.01 and not _phone_sms_panel.visible:
+		return
 	_phone_sms_panel.visible = p > 0.01
-	if p > 0.01:
-		var vp_h: float = get_viewport().get_visible_rect().size.y
-		_phone_sms_panel.position.y = lerpf(vp_h + 40.0, vp_h * 0.28, p)
-		_phone_sms_panel.modulate.a = p
+	# Let the existing intro skip handler receive clicks while reading the SMS.
+	_phone.mouse_filter = Control.MOUSE_FILTER_IGNORE if _phone_sms_panel.visible else Control.MOUSE_FILTER_STOP
+	_phase_backdrop.mouse_filter = _phone.mouse_filter
+	_phone.visible = _market_panel.visible or _phone_sms_panel.visible
+	_phase_backdrop.visible = _phone.visible
+	_phase_backdrop.material = _phone.focus if _phone.visible else null
+	if _phone_sms_panel.visible:
+		_pocket(1.0-p)
 
 func _show_toast(msg: String, duration: float = 2.6, col: Color = Color("#ffd166")) -> void:
 	_toast_lbl.text = msg
@@ -962,23 +968,33 @@ func _build_title_and_intro_overlays() -> void:
 	_root.add_child(_cinematic_fade)
 
 	_phone_sms_panel = PanelContainer.new()
-	_phone_sms_panel.anchor_left = 0.5
-	_phone_sms_panel.anchor_right = 0.5
-	_phone_sms_panel.offset_left = -165
-	_phone_sms_panel.offset_right = 165
-	_phone_sms_panel.custom_minimum_size = Vector2(330, 250)
-	_phone_sms_panel.visible = false
-	_phone_sms_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_phone_sms_panel.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 16))
-	_root.add_child(_phone_sms_panel)
+	_phone_sms_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_phone_sms_panel.hide()
+	_phone_sms_panel.add_theme_stylebox_override("panel", UISkin.box(Color("#dfe9f6"), 0, 16, 0, UISkin.INK, 0))
+	_phone.app.add_child(_phone_sms_panel)
 	var ph_v := VBoxContainer.new()
-	ph_v.add_theme_constant_override("separation", 10)
+	ph_v.add_theme_constant_override("separation", 14)
 	_phone_sms_panel.add_child(ph_v)
-	ph_v.add_child(_lbl("📱 [채용팀 알림] 14:02", 15, Color("#9aa5b8"), HORIZONTAL_ALIGNMENT_CENTER))
-	ph_v.add_child(_lbl("❌ 47연속 서류 탈락", 24, Color("#ff595e"), HORIZONTAL_ALIGNMENT_CENTER))
-	var sms_txt := _lbl("\"귀하의 역량은 우수하나 아쉽게도\n이번 채용에 모시지 못하게 되었습니다.\"", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var status := Control.new()
+	status.custom_minimum_size.y = 46
+	status.draw.connect(_phone.draw_status.bind(status))
+	ph_v.add_child(status)
+	ph_v.add_child(_lbl("14:02", 68, UISkin.INK, HORIZONTAL_ALIGNMENT_CENTER))
+	ph_v.add_child(_lbl("새 메시지  1건", 16, UISkin.NAVY, HORIZONTAL_ALIGNMENT_CENTER))
+	var notification := PanelContainer.new()
+	notification.add_theme_stylebox_override("panel", UISkin.box(Color.WHITE, 20, 18, 0, UISkin.INK, 0))
+	ph_v.add_child(notification)
+	var message := VBoxContainer.new()
+	message.add_theme_constant_override("separation", 12)
+	notification.add_child(message)
+	message.add_child(_lbl("채용팀     ·     방금 전", 16, UISkin.NAVY))
+	message.add_child(_lbl("서류 전형 결과 안내", 24))
+	var sms_txt := _lbl("귀하의 역량은 우수하나 아쉽게도 이번 채용에 모시지 못하게 되었습니다.", 18)
 	sms_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ph_v.add_child(sms_txt)
+	message.add_child(sms_txt)
+	var count := _lbl("47연속 서류 탈락", 22, UISkin.SEAL, HORIZONTAL_ALIGNMENT_CENTER)
+	UISkin.badge(count, UISkin.PINK, Color("#a72134"))
+	ph_v.add_child(count)
 
 	_cinematic_sub_lbl = _lbl("", 24, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	_cinematic_sub_lbl.anchor_left = 0.5
@@ -1084,7 +1100,7 @@ func _refresh_all() -> void:
 	var p: int = GameState.phase
 	var was_market := _market_panel.visible
 	_market_panel.visible = in_game and p == GameState.Phase.PHONE_MARKET
-	_phone.visible = _market_panel.visible
+	_phone.visible = _market_panel.visible or _phone_sms_panel.visible
 	_phase_backdrop.material = _phone.focus if _phone.visible else null
 	if was_market != _market_panel.visible:
 		_market_visibility_changed()
@@ -1094,7 +1110,7 @@ func _refresh_all() -> void:
 		_align_warning.call_deferred()
 	_event_panel.visible = in_game and p == GameState.Phase.EVENT
 	_end_panel.visible = in_game and (p == GameState.Phase.GAME_OVER or p == GameState.Phase.VICTORY)
-	_phase_backdrop.visible = _market_panel.visible or _protest_panel.visible or _event_panel.visible or _end_panel.visible
+	_phase_backdrop.visible = _phone.visible or _protest_panel.visible or _event_panel.visible or _end_panel.visible
 
 	if _park_hud.visible:
 		_refresh_park_hud()
