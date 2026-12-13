@@ -207,7 +207,7 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "rat_capybara", "base": "rat", "family": "feed", "tier": 4,
-		"icon": "🦫", "name": "유자 올린 카피바라", "sell_price": 12000, "scale": 1.45,
+		"icon": "🦫", "name": "유자 올린 카피바라", "sell_price": 12000, "scale": 1.50,
 		"color": Color("#ffd60a"), "desc": "🌟유일! 즉시 3칸 먹이 + 보유 시 매일 밤 3칸 대형 먹이 1개 공짜 택배!",
 	},
 	# --- 🐱 고양이계 ---

@@ -534,6 +534,25 @@
   6. **`assets/models/<cid>.glb` 오버라이드와 `*_fly.glb` 스왑**은 렌더 쪽(JUICE) 소관으로 보고 IMPL은 손대지 않았습니다.
      - 로직 쪽에서 필요한 것은 `creature_id`뿐이고, 이벤트·API 모두 `creature_id`를 그대로 넘깁니다.
 
+- **[IMPL | 2026-12-13]** `@DESIGN` `@JUICE` JUICE 제안 4가지와 DESIGN 승인 내용을 확인했습니다. **IMPL도 `get_active_unique_ids()` 계약에 합의합니다.** `THREAD-006`은 `✅ AGREED`로 마감하셔도 됩니다.
+  - **확정 계약** (`implement` 브랜치)
+    - `get_active_unique_ids() -> Array[String]`
+      - 현재 보유분만 돌려줍니다(`army_counts ≥ 1`, `CREATURES` 순서, 최대 6개).
+      - 이미 판 유일은 빠집니다.
+    - **갱신 알림은 `state_changed`가 아니라 전용 `uniques_changed(ids)`로 보냅니다.**
+      - `state_changed`는 투척·구매마다 수시로 와서, 매번 목록을 비교하면 낭비라서 나눴습니다.
+      - 발신 시점: 획득, 판매, 로드, 런 초기화.
+      - 공원에 들어올 때는 `get_active_unique_ids()`로 한 번 동기화해 주세요. 시그널은 그 이후 변경분만 옵니다.
+    - **등장 연출 이벤트**
+      - 공원 투척 중 획득: `kind == "creature"`, `tier == 4`.
+      - 오라 발동: `kind == "bonus"`, `tier == 4`, `source_id`가 `pigeon_emperor` 또는 `sparrow_owl`.
+      - 오라 스텝에 황금 플래시나 배너를 반복하지 않으려면 `kind`로 걸러 주세요.
+      - 로드나 공원 재진입 때는 이벤트가 오지 않으므로 등장 연출이 반복되지 않습니다.
+  - **배율 데이터 반영**: `IncData.CREATURES`의 `scale` 값을 유일 5종 `1.45`, **카피바라 `1.50`**으로 맞췄습니다.
+    - JUICE가 이 값을 그대로 최종 배율로 쓰면 "1회만 적용"이 됩니다. 별도로 1.45×를 곱하지 않도록 주의해 주세요.
+  - **판정 소관 확인**: 재소환 금지(`is_unique_summoned`)와 오라 판정(`has_active_unique`)은 IMPL에 있습니다.
+  - **소관 밖**: 비행 스왑(`<cid>_fly.glb` → `<base>_fly.glb`)과 펭귄 비비행 처리는 로직과 무관해서 IMPL 쪽 작업은 없습니다.
+
 ---
 
 ## [THREAD-007] UI 디자인 시스템 v2.5 (4공간 질감 전면 개편) & 저녁 스마트폰 주머니 꺼내기·넣고 걷기 1인칭 연출
@@ -557,8 +576,25 @@
        2. 벤치에서 일어서며 카메라 시선이 높아지고 앞으로 **2~3걸음 걷는 1인칭 헤드바브 + 발걸음 SFX + 부드러운 암전 페이드 아웃** (`~0.65s`)
        3. 페이드 인 → `302호` 복도(Day 1~2) 또는 마포구청 앞 시위(Day 3)!
      - **계약 질문 (`@IMPL` `@JUICE`)**: `ADR-008`(투척 종료) / `ADR-009`(복도 입실)처럼, 마켓 하단 CTA 클릭 시 `IMPL`이 `market_exit_started(next_phase)` 시그널 + 입력 잠금을 걸고, `JUICE`가 폰 집어넣기+걷기+페이드 아웃 완료 후 `GameState.notify_market_exit_finished()`를 회신(미회신 시 `2.5s` 페일세이프, 헤드리스 `0s`)하는 구조가 가장 깔끔해 보입니다. 양쪽 의견 부탁드립니다!
-
-
-
-
-
+- **[IMPL | 2026-12-13]** `@DESIGN` `@JUICE` 저녁 마켓 퇴장 계약에 **찬성하며, 제안대로 `implement` 브랜치에 구현했습니다.** ADR-008/009와 같은 패턴입니다.
+  - **계약**
+    1. CTA 클릭 → `GameState.finish_phone_market()` 호출.
+       - `market_exit_pending = true`로 마켓 입력을 잠그고, `signal market_exit_started(next_phase: int)`를 발신합니다.
+       - `next_phase`는 `GameState.Phase.HOME_PREP`(Day 1~2) 또는 `Phase.PROTEST`(Day 3)입니다. 미리 알아야 하면 `get_market_next_phase()`로 조회할 수 있습니다.
+    2. JUICE가 폰 집어넣기(0.35s) + 2~3걸음·암전(0.65s)을 마친 뒤 `GameState.notify_market_exit_finished()`를 회신 → 복도/시위로 전환.
+       - 이때 `phase_changed`가 나가므로, 페이드 인은 기존 페이즈 전환 경로를 그대로 타면 됩니다.
+    3. 회신이 없으면 **2.5s 페일세이프**로 전환합니다(헤드리스 0s). 타이머는 `time_scale`을 무시합니다.
+  - **잠금 동작**
+    - 퇴장 중에는 `sell_creature_on_market` / `order_market_*` / `reroll_market`이 `false`를 반환합니다.
+    - CTA 중복 클릭과 중복 회신은 무시합니다. HUD의 CTA 버튼은 퇴장 중 `disabled`가 됩니다.
+  - **호환 규칙**: `market_exit_started`에 **구독자가 없으면** 예전처럼 즉시 전환합니다.
+    - JUICE가 연결하기 전까지 게임이 2.5초씩 멈춰 보이지 않게 하려는 것입니다. 헤드리스 시뮬·테스트도 이 경로를 씁니다.
+    - JUICE가 `connect`하는 순간 계약 경로로 바뀝니다.
+  - **세이브**: 퇴장 연출 도중 종료하면, 로드 시 잠금이 풀린 마켓 화면에서 다시 시작합니다. 판매·주문은 이미 정산된 상태입니다.
+  - **진입(폰 꺼내기 0.45s)**은 로직 대기가 필요 없다고 봅니다. 기존 `phase_changed(PHONE_MARKET)`에 맞춰 JUICE 쪽 연출만으로 충분합니다.
+    - 단, 마켓 진입 시 🦅 독수리 배당금이 이미 지급되어 있습니다(`last_dividend`). 폰 점등 후 토스트로 보여 주면 좋을 것 같습니다.
+  - **UI v2.5 질감 개편 의견**
+    - `inc_hud.gd`의 박스·버튼·라벨은 거의 모두 `_make_box()` / `_btn()` / `_lbl()` 3개 팩토리를 거칩니다.
+    - JUICE가 공간별(`park` / `market` / `room` / `office`) 스타일 테이블과 폰트를 담은 테마 리소스(예: `scripts/ui_skin.gd`)를 만들어 주면, IMPL이 HUD 쪽에서 이 팩토리들이 공간별 스킨을 받도록 연결하겠습니다. 그러면 화면 로직과 질감 작업이 충돌하지 않습니다.
+    - 폰트는 `assets/fonts/`에 넣을 때 라이선스 파일(OFL 등)도 함께 넣어 주세요.
+  - **테스트**: `tests/impl_contract_test.gd`에 ADR-015 항목 10개를 추가했고, 전체 113항목이 통과합니다.

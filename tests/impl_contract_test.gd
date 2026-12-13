@@ -39,6 +39,7 @@ func _run() -> void:
 	await _test_day_finish()
 	_test_home_parcels()
 	_test_adr014()
+	await _test_market_exit()
 	_test_bag_rules()
 	_test_calico_cap()
 	_test_save_load()
@@ -475,3 +476,47 @@ func _test_adr014() -> void:
 	_check(is_equal_approx(float(GS.army_counts["sparrow_parrot"]), 2.0) and is_equal_approx(float(GS.army_counts["seagull_duck"]), 3.0) and is_equal_approx(float(GS.army_counts["seagull_gang"]), 0.0), "v4.2 ID 이관 (참새 대장떼→모란앵무, 깡패(변종)→청둥오리)")
 	_check(GS.discovered.has("crow_magpie") and int(GS.pending_cat_gifts[0]["tier"]) == 3, "도감·삼색냥 예약 이관")
 	GS.equipped["hat"] = ""
+
+# --- ADR-015: 마켓 퇴장 (폰 집어넣기·걷기) → market_exit_started → 회신/2.5s 페일세이프 ---
+func _market_day(day: int) -> void:
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.add_creature("pigeon_base", 50.0)
+	GS.day_in_cycle = day
+	GS._enter_phone_market()
+
+func _test_market_exit() -> void:
+	var got: Array = []
+	var on_exit := func(np): got.append(np)
+	# 구독자 없음 → 예전처럼 즉시 전환 (시뮬·헤드리스 호환)
+	_market_day(1)
+	GS.finish_phone_market()
+	_check(GS.phase == GS.Phase.HOME_PREP, "구독자 없으면 즉시 복도 전환")
+
+	GS.market_exit_started.connect(on_exit)
+	GS.market_exit_failsafe_sec = 99.0
+	_market_day(1)
+	GS.add_creature("pigeon_chicken", 1.0)
+	GS.finish_phone_market()
+	_check(got.size() == 1 and int(got[0]) == GS.Phase.HOME_PREP, "market_exit_started(HOME_PREP) 발신")
+	_check(GS.phase == GS.Phase.PHONE_MARKET and GS.market_exit_pending, "회신 전에는 마켓 유지 + 입력 잠금")
+	_check(not GS.sell_creature_on_market("pigeon_chicken", 1.0) and not GS.reroll_market(), "퇴장 중 판매·새로고침 거부")
+	GS.finish_phone_market()
+	_check(got.size() == 1, "CTA 중복 클릭 무시")
+	GS.notify_market_exit_finished()
+	_check(GS.phase == GS.Phase.HOME_PREP and not GS.market_exit_pending, "notify_market_exit_finished → 복도 전환")
+	GS.notify_market_exit_finished()
+	_check(GS.phase == GS.Phase.HOME_PREP, "중복 회신 무시")
+
+	_market_day(3)
+	GS.finish_phone_market()
+	_check(int(got[got.size() - 1]) == GS.Phase.PROTEST, "3일차 → market_exit_started(PROTEST)")
+	GS.notify_market_exit_finished()
+	_check(GS.phase == GS.Phase.PROTEST, "회신 → 시위 전환")
+
+	_market_day(2)
+	GS.market_exit_failsafe_sec = 0.0
+	GS.finish_phone_market()
+	await _frames(2)
+	_check(GS.phase == GS.Phase.HOME_PREP, "회신 없으면 페일세이프로 전환")
+	GS.market_exit_started.disconnect(on_exit)
