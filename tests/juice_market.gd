@@ -8,6 +8,15 @@ func _frames(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
 
+func _click(hud: IncHUD, button: Button) -> void:
+	var point: Vector2 = hud._phone.screen_transform * button.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = point
+		click.pressed = pressed
+		get_viewport().push_input(click, true)
+
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		push_error("Market motion test needs a display.")
@@ -28,10 +37,23 @@ func _ready() -> void:
 		assert(hud.market_input_locked())
 		await _frames(32)
 		assert(not hud.market_input_locked())
-		assert(hud._market_panel.get_rect().get_center().distance_to(hud._root.size * 0.5) < 1)
+		assert(hud._market_panel.size.is_equal_approx(Vector2(hud._phone.app.size)))
+		_click(hud, hud._market_tab_sell)
+		await _frames(3)
+		assert(hud._market_sell_scroll.visible)
+		_click(hud, hud._market_tab_buy)
+		await _frames(3)
+		assert(hud._market_buy_scroll.visible)
+		GameState.money = 90000
+		hud._refresh_market()
+		await _frames(3)
+		var purchase: Button = hud._market_bait_box.get_child(0).get_child(-1)
+		_click(hud, purchase)
+		await _frames(3)
+		assert(GameState.market_baits[0] == "")
 		assert(not hud._market_done_btn.disabled)
-		hud._market_done_btn.pressed.emit()
-		hud._market_done_btn.pressed.emit()
+		_click(hud, hud._market_done_btn)
+		_click(hud, hud._market_done_btn)
 		assert(exits == day)
 		await _frames(34)
 		assert(GameState.market_exit_pending and hud.market_input_locked())
