@@ -312,6 +312,8 @@ func _add_camera_shake(amount: float) -> void:
 	_cam_shake = maxf(_cam_shake, amount)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _hud and _hud.market_input_locked():
+		return
 	if GameState.title_transitioning:
 		if (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) or (event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_SPACE):
 			GameState.finish_title_transition()
@@ -490,7 +492,12 @@ func _process(delta: float) -> void:
 	var cam_pos: Vector3 = CAM_BASE_POS.lerp(Vector3(0.0, 4.4, 1.8), zoom_t * 0.65)
 	var cam_look: Vector3 = CAM_BASE_LOOK.lerp(Vector3(0.0, 5.5, -25.0), zoom_t)
 	if GameState.phase == GameState.Phase.PHONE_MARKET:
-		cam_look.y -= 1.6
+		var t := _hud.market_walk
+		var rise := smoothstep(0.0, 0.35, t)
+		var stride := clampf((t - 0.2) / 0.8, 0, 1)
+		var bob := sin(stride * TAU * 2.0) * 0.055
+		cam_pos += Vector3(sin(stride * TAU) * 0.052, rise * 0.52 + bob, -stride * 1.35)
+		cam_look.y += -1.6 + rise * 1.9 + bob
 	else:
 		cam_look.x += _look_offset.x * 1.8 * (1.0 - zoom_t)
 		cam_look.y -= _look_offset.y * 0.8 * (1.0 - zoom_t)

@@ -501,7 +501,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	_box(door_hinge, Vector3(1.36, 2.32, 0.12), door_mat, Vector3(0.68, 1.16, 0.0))
 	# 디지털 도어락 & 문손잡이
 	_box(door_hinge, Vector3(0.14, 0.34, 0.18), ToonFactory.make_toon_mat(Color("#11131a"), 0.01), Vector3(1.16, 1.12, 0.02))
-	_add_sign(door_hinge, "🚪 302호 (김구구)", Vector3(0.68, 1.75, 0.14), Color("#ffd166"), 44)
+	_add_sign(door_hinge, "302호  김구구", Vector3(0.68, 1.75, 0.14), Color("#ffd166"), 44).pixel_size = 0.0035
 
 	# 복도 문 앞 3D 택배 더미 (최대 5개)
 	var hall_parcels: Array[Node3D] = []
