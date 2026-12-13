@@ -711,7 +711,7 @@ func _build_room_hud_and_popups() -> void:
 	_rr_box.add_theme_constant_override("separation", 8)
 	rv.add_child(_rr_box)
 
-	# --- ④ 📌 벽면 시위 작전판 (🌳 영구 업그레이드 / 📖 18종 도감 2탭!) ---
+	# --- ④ 📌 벽면 시위 작전판 (🌳 영구 업그레이드 / 📖 30종 도감 2탭!) ---
 	_room_board_popup = _make_room_popup_shell(860, 520, Color("#c77dff"))
 	var bdv := VBoxContainer.new()
 	bdv.add_theme_constant_override("separation", 10)
@@ -722,7 +722,7 @@ func _build_room_hud_and_popups() -> void:
 	_board_tab_meta = _btn("🌳 영구 업그레이드", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(170, 36))
 	_board_tab_meta.pressed.connect(func(): _board_mode = "meta"; _refresh_board_popup())
 	bdh.add_child(_board_tab_meta)
-	_board_tab_codex = _btn("📖 18종 생물 도감", Color("#2a3a58"), Color.WHITE, 15, Vector2(170, 36))
+	_board_tab_codex = _btn("📖 30종 생물 도감", Color("#2a3a58"), Color.WHITE, 15, Vector2(170, 36))
 	_board_tab_codex.pressed.connect(func(): _board_mode = "codex"; _refresh_board_popup())
 	bdh.add_child(_board_tab_codex)
 	_board_stamps_lbl = _lbl("🏛️ 민원 도장: 0개", 18, Color("#80ed99"), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -747,7 +747,7 @@ func _build_room_hud_and_popups() -> void:
 	_board_codex_scroll.visible = false
 	bdv.add_child(_board_codex_scroll)
 	_board_codex_grid = GridContainer.new()
-	_board_codex_grid.columns = 3
+	_board_codex_grid.columns = 5   # ADR-014: 1줄 = 1계열 (일반·변종·희귀·영웅·🌟유일)
 	_board_codex_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_board_codex_grid.add_theme_constant_override("h_separation", 8)
 	_board_codex_grid.add_theme_constant_override("v_separation", 8)
@@ -930,7 +930,7 @@ func _build_settings_modal() -> void:
 		_mute_btn.text = "🔇 효과음 & BGM: 꺼짐" if m else "🔊 효과음 & BGM: 켜짐"
 	)
 	sv.add_child(_mute_btn)
-	var b_meta := _btn("🌳 영구 업그레이드 · 📖 18종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
+	var b_meta := _btn("🌳 영구 업그레이드 · 📖 30종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
 	b_meta.pressed.connect(func():
 		_settings_panel.visible = false
 		open_room_popup("board")
@@ -1136,7 +1136,7 @@ func _refresh_equip_popover() -> void:
 			var l := _lbl("%s %s — %s" % [str(edef["icon"]), str(edef["name"]), str(edef["desc"])], 12, Color("#ffd166"))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_equip_pop_box.add_child(l)
-	var b_board := _btn("📌 도감 (%d/18) · 🌳 도장 (%d)" % [GameState.discovered.size(), GameState.stamps], Color("#6a2c70"), Color("#ffd166"), 13, Vector2(0, 32))
+	var b_board := _btn("📌 도감 (%d/%d) · 🌳 도장 (%d)" % [GameState.discovered.size(), IncData.CREATURES.size(), GameState.stamps], Color("#6a2c70"), Color("#ffd166"), 13, Vector2(0, 32))
 	b_board.pressed.connect(func():
 		_equip_popover.visible = false
 		open_room_popup("board")
@@ -1353,6 +1353,8 @@ func _refresh_board_popup() -> void:
 
 func _refresh_market() -> void:
 	_market_money_lbl.text = "💰 %s" % IncData.fmt_won(GameState.money)
+	if GameState.last_dividend > 0:
+		_market_money_lbl.text += " (🦅배당 +%s)" % IncData.fmt_won(GameState.last_dividend)
 	_market_parcel_lbl.text = "📦 %d" % GameState.get_home_parcel_count()
 	var rc: int = GameState.get_market_reroll_cost()
 	_market_reroll_btn.text = "🔄무료" if rc == 0 else "🔄₩1k"
@@ -1437,7 +1439,15 @@ func _refresh_market() -> void:
 			var up: int = GameState.get_creature_sell_unit_price(cid)
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 5)
-			var nl := _lbl("%s %s ×%s\n%s/마리" % [str(c["icon"]), str(c["name"]), IncData.fmt_num(cnt), IncData.fmt_won(up)], 13, IncData.TIER_COLORS[int(c["tier"])])
+			# ADR-014: 변종·희귀·영웅·유일은 1마리 팔 때마다 같은 계열 기본 군단이 5/10/15/20% 함께 떠난다
+			var tier_c: int = clampi(int(c["tier"]), 0, IncData.TIER_COLORS.size() - 1)
+			var dep_txt: String = ""
+			if tier_c >= 1:
+				dep_txt = "  ⚠️1마리당 같은 계열 기본 군단 -%d%% (지금 1마리 팔면 -%s)" % [int(GameState.SELL_DEPART_RATE[tier_c] * 100.0), IncData.fmt_num(GameState.preview_sell_departure(cid, 1.0))]
+			if tier_c == GameState.UNIQUE_TIER:
+				dep_txt += "\n  🌟팔면 이번 런 영구 상실 & 상시 오라 즉시 소멸!"
+			var nl := _lbl("%s %s ×%s\n%s/마리%s" % [str(c["icon"]), str(c["name"]), IncData.fmt_num(cnt), IncData.fmt_won(up), dep_txt], 13, IncData.TIER_COLORS[tier_c])
+			nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(nl)
 			var cid_cap: String = cid
@@ -1489,12 +1499,12 @@ func _refresh_end_screen() -> void:
 	if GameState.phase == GameState.Phase.VICTORY:
 		_end_title_lbl.text = "🏆 1억 마리 달성!! 《구구구청(區)》 취임!!"
 		_end_title_lbl.add_theme_color_override("font_color", Color("#ffd166"))
-		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 군단과 함께 마포구청을 점령했습니다!!\n\n📅 소요일: %d일  |  📖 도감: %d/18  |  🏛️ 도장: %d개 (+%d)" % [
+		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 군단과 함께 마포구청을 점령했습니다!!\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
 			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 	else:
 		_end_title_lbl.text = "🚓 경찰 신고 누적 — 구구단 해산!"
 		_end_title_lbl.add_theme_color_override("font_color", Color("#ff595e"))
-		_end_body_lbl.text = "%s에서 경찰 경고가 누적되어 연행되었습니다…\n\n🕊️ 최종 군단: %s 마리  |  📅 생존: %d일  |  📖 도감: %d/18\n🏛️ 보유 도장: %d개 (+%d · 영구 강화 후 더 강하게 재도전!)" % [
+		_end_body_lbl.text = "%s에서 경찰 경고가 누적되어 연행되었습니다…\n\n🕊️ 최종 군단: %s 마리  |  📅 생존: %d일  |  📖 도감: %d/30\n🏛️ 보유 도장: %d개 (+%d · 영구 강화 후 더 강하게 재도전!)" % [
 			str(GameState.get_deadline_def()["title"]), IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
