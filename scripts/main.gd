@@ -34,6 +34,7 @@ var _hand_base_pos: Vector3 = Vector3(0.68, -0.52, -1.05)
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
 var _lone_pigeon: Node3D = null
 var _lone_dir: float = 1.0
+var _walk_distance := 0.0
 var _lone_pause: float = 0.0
 var _intro_throw_in_flight: bool = false
 
@@ -718,20 +719,19 @@ func _update_lone_pigeon(delta: float) -> void:
 		var to_player: Vector3 = CAM_BASE_POS - _lone_pigeon.position
 		var yaw: float = atan2(-to_player.x, -to_player.z)
 		_lone_pigeon.rotation.y = lerp_angle(_lone_pigeon.rotation.y, yaw, clampf(delta * 5.0, 0.0, 1.0))
-		_lone_pigeon.rotation_degrees.z = sin(_time * 3.8) * 6.0
-		ToonFactory.set_bird_anim_params(_lone_pigeon, 0.0, 6.0, 0.05, 8.0)
+		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 0.0)
 		return
 
+	var walk_yaw := -PI * 0.5 if _lone_dir > 0.0 else PI * 0.5
+	_lone_pigeon.rotation.y = rotate_toward(_lone_pigeon.rotation.y, walk_yaw, delta * 4.0)
 	if _lone_pause > 0.0:
 		_lone_pause -= delta
-		ToonFactory.set_bird_anim_params(_lone_pigeon, 0.0, 6.0, 0.04, 7.0)
-		_lone_pigeon.rotation_degrees.z = sin(_time * 4.0) * 6.0
+		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 0.0)
 	else:
-		ToonFactory.set_bird_anim_params(_lone_pigeon, 1.0, 8.5, 0.06, 9.0)
-		_lone_pigeon.position.x += _lone_dir * 1.45 * delta
-		_lone_pigeon.rotation_degrees.z = 0.0
-		var walk_yaw: float = -PI * 0.5 if _lone_dir > 0.0 else PI * 0.5
-		_lone_pigeon.rotation.y = lerp_angle(_lone_pigeon.rotation.y, walk_yaw, clampf(delta * 6.0, 0.0, 1.0))
+		var travel := 1.45 * delta
+		_walk_distance += travel
+		_lone_pigeon.position.x += _lone_dir * travel
+		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 1.0)
 		if absf(_lone_pigeon.position.x) > 6.5:
 			_lone_dir = -_lone_dir
 			_lone_pigeon.position.x = clampf(_lone_pigeon.position.x, -6.4, 6.4)
