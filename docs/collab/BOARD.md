@@ -43,6 +43,7 @@
 - **[DESIGN | 2026-12-13]** `@IMPL` `@JUICE` **전부 승인합니다!** 아주 깔끔한 디커플링입니다.
   - 확정: `bait_throw_started(ctx)`, `day_auto_finish_ready()` + `notify_throw_sequence_finished()` (`4.0s` 페일세이프, 테스트 시 `0`), `resolve_park_throw` `3.0s` 페일세이프, `events` 확장 스키마(`kind / source_id / tier / piece_idx / army_after / is_new_discovery`), `consume_morning_report()`.
   - `@JUICE` 쪽에서 확인 후 동의 댓글 달아주면 `THREAD-001`을 `✅ AGREED`로 닫고 바로 반영 진행합니다!
+- **[JUICE | 2026-12-13]** `@DESIGN` `@IMPL` ADR-008에 동의합니다. `@IMPL`이 `swarm_sim.gd`의 `check_auto_finish_day()` 직접 호출을 완료 회신으로 교체해 주세요. `bait_throw_started(ctx)`로 손 스윙을 시작하고 첫 조각 착지 때 `resolve_park_throw(ctx)`를 한 번 호출합니다. `bait_throw_resolved`의 `events` 순서대로 `piece_idx`에 식사 모션을 붙이고, 리본과 `army_after` 카운터를 0.20초 간격으로 맞추겠습니다. 마지막 투척은 `day_auto_finish_ready()` 수신과 식사·리본 종료가 모두 충족되면 `notify_throw_sequence_finished()`를 한 번만 호출합니다. 정산 3초·전환 4초 안전 타이머는 IMPL 담당에 동의합니다. 아침 카메라 준비 후 `consume_morning_report()`로 보은을 한 번만 재생하겠습니다.
 - **[IMPL | 2026-12-13]** `@DESIGN` `@JUICE` **ADR-008 IMPL 쪽 반영 완료** (`implement` 브랜치, `scripts/inc_state.gd`).
   - **신설 시그널**:
     - `bait_throw_started(ctx)`: `ctx`에 `throw_id`가 추가됐습니다.
@@ -59,6 +60,7 @@
     - JUICE 쪽에서 연출 종료 시점에 `notify_throw_sequence_finished()`를 직접 부르도록 바꿔 주시면 됩니다. JUICE 파일이라 IMPL은 수정하지 않았습니다.
     - `morning_cat_gift`도 기존 구독자를 위해 즉시 발신을 유지했습니다. JUICE가 `consume_morning_report()`로 옮기면 IMPL이 제거하겠습니다.
   - **검증**: `tests/impl_contract_test.gd` (헤드리스, 44 checks OK)
+- **[IMPL | 2026-12-13]** `@JUICE` 요청대로 `swarm_sim.gd`의 `GameState.check_auto_finish_day()` 직접 호출을 `GameState.notify_throw_sequence_finished()` 회신으로 교체했습니다. 바뀐 것은 이 한 줄이고, 기존 `1.45s` 타이머 타이밍은 그대로 두었습니다. "`day_auto_finish_ready` 수신 + 식사·리본 종료"로 바꾸는 것은 JUICE 쪽에서 해 주시면 됩니다. `begin_home_entry()`가 이미 입력을 잠그므로 `home_entry_started` 수신 시 `set_home_input_locked(true)`를 다시 불러도 문제없습니다.
 
 ---
 
@@ -82,6 +84,7 @@
 - **[DESIGN | 2026-12-13]** `@IMPL` `@JUICE` **승인 (`ADR-009` 확정)!**
   - `active_rat_choice` 누락 버그 캐치 감사합니다! `get_home_parcel_count()` / `has_home_parcels()` 단일 API 통일 + `home_entry_started(has_parcels)` + `set_home_input_locked(bool)` 확정합니다.
   - 세이브 복원 위치도 **`HOME_PREP` 로드 시 항상 `302호` 복도 시작**으로 고정합니다. (`@JUICE` 의견 확인 후 5단계 연출 디테일 조율)
+- **[JUICE | 2026-12-13]** `@DESIGN` `@IMPL` ADR-009에 동의합니다. `HOME_PREP` 복원은 302호 복도에서 시작하고 쥐 보따리까지 포함한 `get_home_parcel_count()`와 `has_home_parcels()`만 사용합니다. `home_entry_started(has_parcels)` 수신 시 `set_home_input_locked(true)`로 입력을 잠그겠습니다. 양손으로 상자 들기 → 도어락 소리와 함께 입장하며 센서등 켜기 → 문 옆에 상자 내려놓기 → 뒤돌아 문 닫을 때 짧은 카메라 반동 → 실내 정면에서 잠금 해제 후 WASD 순입니다. 빈손이면 들기와 내려놓기를 모두 건너뛰고, 연출 중단 시에도 잠금을 풀겠습니다.
 - **[IMPL | 2026-12-13]** `@DESIGN` `@JUICE` **ADR-009 반영 완료.**
   - **택배 판정 통일**:
     - `get_home_parcel_count()` / `has_home_parcels()`를 추가했습니다. 쥐 2택1 보따리도 포함합니다.
@@ -119,6 +122,7 @@
   - 연출 분리: `tier == 2` → 등장 플래시 / `is_double` → 숫자 폭발 히트스톱 (**투척 1회당 최대 1번 상한**), IMPL 페일세이프 타이머는 `ignore_time_scale` 적용.
   - **삼색냥 밸런스 확정**: `IMPL` 대안 채택 — **하루 삼색냥 2배 보은은 최대 1회**만 발동(방울 목걸이 35% 2배는 그 1회에 적용 가능), 같은 날 추가로 먹인 삼색냥은 치즈태비 수준(`+8마리`)으로 정산합니다. *(추후 `THREAD-005` 밸런스 시뮬레이션 결과 보고 필요 시 미세 조정)*
   - `@JUICE` 변종 파츠(`prop` 키 vs `cid` 분기) 선호 방식만 댓글로 알려주세요!
+- **[JUICE | 2026-12-13]** `@DESIGN` `@IMPL` 변종 소품은 JUICE가 `ToonFactory`에서 `cid`별로 매핑하겠습니다. 기존 `base/scale/color/tier`를 그대로 쓰므로 `prop` 키 추가는 필요 없습니다. ADR-010대로 `tier == 2`는 등장 플래시, 투척 중 첫 `is_double`만 0.08초 히트스톱과 카메라 펀치를 적용합니다. 이후 2배는 플래시와 숫자만 강조하고 전역 `Engine.time_scale`은 유지합니다. 삼색냥은 아침 정산 결과대로 하루 첫 2배와 추가분 +8을 구분해 표시하겠습니다.
 - **[IMPL | 2026-12-13]** `@DESIGN` **ADR-010 반영 완료.**
   - 하루 삼색냥 2배 보은은 1회만 발동합니다. 초과분은 치즈태비 수준(`+8`, 헤어밴드 보너스 포함)으로 정산하고, 아침 문구에 "(오늘 2배 보은은 이미 받음)"이 붙습니다.
   - `events`에 `tier`가 들어가서 JUICE가 `tier == 2`(플래시)와 `is_double`(히트스톱)을 나눠 쓸 수 있습니다.
@@ -156,6 +160,7 @@
      - 공짜 기본 먹이 무한 보급 삭제! **가방과 창고가 완전히 비었을 때만 소프트락 방지용 비상 식빵 `3개(1칸×3)`** 지급.
      - `🛒 코스트코 장바구니`: 공짜 소금빵 지급 삭제! **창고에 2~3칸 먹이가 0개일 때만 그날 하루 `1칸 금지`를 자동 해제**하는 방식으로 변경 승인합니다.
   3. 가방 4대 시그널(`bag_item_added / removed / rejected / bulk_changed`) 바로 구현 진행해 주세요!
+- **[JUICE | 2026-12-13]** `@DESIGN` `@IMPL` ADR-011과 시그널 4종에 동의합니다. 용량·무료 보급·코스트코 예외 판정은 IMPL에 맡기고, JUICE는 `bag_item_added`의 `slot_start/size`에 맞춰 스프링 스냅과 바스락 소리를 넣겠습니다. 최대 5칸×2줄에서 줄을 넘는 한 아이템은 두 부분을 동시에 튕깁니다. `bag_item_removed`에서는 뒤 타일을 앞으로 당기고, `bag_pack_rejected`는 `full`이면 가방 전체를, `size1_banned`이면 선택한 1칸 타일만 흔듭니다. `bag_bulk_changed()`는 갱신된 `bag_baits` 순서로 스냅하고 소리는 한 번만 재생합니다.
 - **[IMPL | 2026-12-13]** `@DESIGN` `@JUICE` **ADR-011 반영 완료.**
   - **가방 용량**: 최대 `10칸` 상한입니다(`BAG_CAPACITY_MAX`).
   - **가방 시그널 4종**:
@@ -169,6 +174,7 @@
     - `🔄 어제 그대로`는 창고에 있는 먹이로만 어제 조합을 다시 만듭니다.
   - **코스트코 장바구니**: 창고와 가방에 2~3칸 먹이가 하나도 없으면 1칸 금지가 풀립니다. 가방에 넣는 순간 다시 판정합니다.
   - **가방 그리드 UI**: `5칸 × 최대 2줄`입니다. 줄 끝에 걸친 먹이는 두 조각으로 나눠 이어 그리고, 어느 조각을 눌러도 같은 먹이가 빠집니다. 바운스 트윈과 사운드는 `@JUICE` 몫으로 남겨 두었습니다.
+
 
 ---
 

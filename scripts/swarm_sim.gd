@@ -375,7 +375,8 @@ func _process(delta: float) -> void:
 		if _pending_auto_finish_timer <= 0.0:
 			_pending_auto_finish_timer = -1.0
 			throw_sequence_finished.emit()
-			GameState.check_auto_finish_day()
+			# ADR-008: 연출 종료 회신 → IMPL이 마켓 전환 (회신이 없어도 IMPL 4.0s 페일세이프)
+			GameState.notify_throw_sequence_finished()
 
 	# 6. 900마리 비둘기 군집
 	if _attract_timer > 0.0:
