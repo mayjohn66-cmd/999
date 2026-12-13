@@ -36,6 +36,7 @@ var _lone_pigeon: Node3D = null
 var _lone_dir: float = 1.0
 var _walk_distance := 0.0
 var _lone_pause: float = 0.0
+var _lone_action := 0
 var _intro_throw_in_flight: bool = false
 
 var _legs_root: Node3D = null
@@ -719,14 +720,22 @@ func _update_lone_pigeon(delta: float) -> void:
 		var to_player: Vector3 = CAM_BASE_POS - _lone_pigeon.position
 		var yaw: float = atan2(-to_player.x, -to_player.z)
 		_lone_pigeon.rotation.y = lerp_angle(_lone_pigeon.rotation.y, yaw, clampf(delta * 5.0, 0.0, 1.0))
-		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 0.0)
+		ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", fposmod(_time, 1.35))
 		return
 
 	var walk_yaw := -PI * 0.5 if _lone_dir > 0.0 else PI * 0.5
 	_lone_pigeon.rotation.y = rotate_toward(_lone_pigeon.rotation.y, walk_yaw, delta * 4.0)
 	if _lone_pause > 0.0:
 		_lone_pause -= delta
-		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 0.0)
+		var t := 1.6 - _lone_pause
+		if t < 0.0:
+			ToonFactory.sample_rigged_bird(_lone_pigeon, &"Idle", t + 0.8)
+		else:
+			match _lone_action:
+				0: ToonFactory.feed_bird(_lone_pigeon, t)
+				1: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", t)
+				2: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Preen", t)
+				3: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Shake", t)
 	else:
 		var travel := 1.45 * delta
 		_walk_distance += travel
@@ -735,7 +744,8 @@ func _update_lone_pigeon(delta: float) -> void:
 		if absf(_lone_pigeon.position.x) > 6.5:
 			_lone_dir = -_lone_dir
 			_lone_pigeon.position.x = clampf(_lone_pigeon.position.x, -6.4, 6.4)
-			_lone_pause = randf_range(1.4, 2.8)
+			_lone_pause = 2.4
+			_lone_action = (_lone_action + 1) % 4
 
 func _update_sms_punch_intro(delta: float) -> void:
 	_intro_time += delta
