@@ -8,6 +8,11 @@ extends Node
 ## ============================================================================
 
 const SAVE_PATH := "user://gugudan_v4_save.json"
+## 기기 설정(런 세이브와 분리 — 새 게임/패배해도 유지)
+const SETTINGS_PATH := "user://gugudan_settings.cfg"
+const SWARM_DENSITY_SCALE: Array[float] = [0.5, 0.75, 1.0]   # ADR-021 군집 밀도: 낮음 / 보통 / 높음
+const SWARM_DENSITY_NAMES: Array[String] = ["낮음", "보통", "높음"]
+const SETTING_DEFAULTS: Dictionary = {"swarm_density": 2}
 
 enum Phase {
 	PARK_DAY,
@@ -46,6 +51,8 @@ signal bag_pack_rejected(bait_id: String, reason: String)
 signal bag_bulk_changed
 ## (ADR-014) 🌟유일 보유 목록이 바뀔 때(소환·판매·새 런·로드) 1회. ids = get_active_unique_ids()
 signal uniques_changed(ids: Array)
+## 기기 설정 변경 (key, value) — 예: "swarm_density" → 0/1/2
+signal settings_changed(key: String, value: Variant)
 ## (ADR-015) 마켓 하단 CTA 클릭 → 폰 집어넣기·걷기·페이드 시작. next_phase = Phase.HOME_PREP | Phase.PROTEST
 ## JUICE는 연출이 끝나면 notify_market_exit_finished()를 호출 (미호출 시 2.5s 페일세이프, 헤드리스 0s)
 signal market_exit_started(next_phase: int)
@@ -171,12 +178,48 @@ func _ready() -> void:
 		day_finish_failsafe_sec = 0.0
 		market_exit_failsafe_sec = 0.0
 		title_transition_failsafe_sec = 0.0
+	_load_settings()
 	_init_empty_army()
 	has_saved_run = FileAccess.file_exists(SAVE_PATH)
 	if has_saved_run:
 		_load_meta_and_check_save()
 	else:
 		_setup_fresh_run(false)
+
+## ============================================================================
+## ⚙️ 기기 설정 (ADR-021 군집 밀도 등) — ConfigFile, 런 세이브와 별개
+## ============================================================================
+var settings: Dictionary = SETTING_DEFAULTS.duplicate()
+var settings_save_enabled: bool = true
+
+func _load_settings() -> void:
+	settings = SETTING_DEFAULTS.duplicate()
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) != OK:
+		return
+	for k in cf.get_section_keys("settings") if cf.has_section("settings") else []:
+		settings[k] = cf.get_value("settings", k)
+	settings["swarm_density"] = clampi(int(settings.get("swarm_density", 2)), 0, SWARM_DENSITY_SCALE.size() - 1)
+
+func get_setting(key: String, default_value: Variant = null) -> Variant:
+	return settings.get(key, SETTING_DEFAULTS.get(key, default_value))
+
+func set_setting(key: String, value: Variant) -> void:
+	if key == "swarm_density":
+		value = clampi(int(value), 0, SWARM_DENSITY_SCALE.size() - 1)
+	if settings.get(key) == value:
+		return
+	settings[key] = value
+	if settings_save_enabled:
+		var cf := ConfigFile.new()
+		for k in settings:
+			cf.set_value("settings", k, settings[k])
+		cf.save(SETTINGS_PATH)
+	settings_changed.emit(key, value)
+
+## ADR-021: MultiMesh 레이어 상한 × 이 값 = 밀도 적용 상한 (낮음 0.5 / 보통 0.75 / 높음 1.0)
+func get_swarm_density_scale() -> float:
+	return SWARM_DENSITY_SCALE[clampi(int(get_setting("swarm_density", 2)), 0, SWARM_DENSITY_SCALE.size() - 1)]
 
 func _init_empty_army() -> void:
 	army_counts.clear()

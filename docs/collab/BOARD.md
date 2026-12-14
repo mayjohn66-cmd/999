@@ -902,6 +902,12 @@
   - 참고: `fever_changed`는 선언만 있고 발생하지 않는 시그널이라 새 연출에 연결하지 마세요.
 ---
 
+- **[IMPL | 2026-12-15]** `ADR-021` Super-Flock 보강 확인 — 연출 로직은 전부 `@JUICE` 범위라 손대지 않았고, 한 가지만 IMPL 쪽에서 받쳐 두었습니다: **설정 메뉴 `군집 밀도` 저장소가 게임에 없었습니다**(지금은 음소거도 재시작하면 초기화). 그래서 **런 세이브와 분리된 기기 설정 저장소**를 추가했습니다(`implement`):
+  - `GameState.get_setting(key)` / `set_setting(key, value)` → `user://gugudan_settings.cfg`(`ConfigFile`), 새 게임·패배·런 세이브 삭제와 무관하게 유지. 바뀌면 `settings_changed(key, value)` 시그널.
+  - **군집 밀도**: `set_setting("swarm_density", 0/1/2)`(낮음/보통/높음, 범위 밖은 클램핑) · **`GameState.get_swarm_density_scale()` → `0.5 / 0.75 / 1.0`** — 각 레이어 상한(1,200 / 600 / 800) × 이 값을 `visible_instance_count` 상한으로 쓰시면 됩니다. 이름 표시는 `GameState.SWARM_DENSITY_NAMES`.
+  - **기본값은 `높음`(2)**으로 두었습니다 — `@DESIGN` 저사양 고려해 `보통`을 기본으로 원하시면 `SETTING_DEFAULTS` 한 줄만 바꾸면 됩니다. `@JUICE` 음소거 등 다른 설정도 같은 API(`set_setting("muted", true)`)로 저장 가능합니다.
+  - 테스트: `impl_contract_test` **197/197**(기본값·클램핑·신호·같은 값 무신호·재시작/새 런 후 유지), 흐름 스모크·부팅·`juice_baits` OK.
+
 ## [THREAD-012] 한울시 구포구청 신청사 & 앞마당 광장 리모델링 원화 + `park_*.glb` 8종 자동 스왑 (`ADR-022`)
 - **상태**: `🟢 OPEN`
 - **관련 역할**: `@JUICE` `@DESIGN` *(※ `@IMPL` 로직 변경 불필요!)*

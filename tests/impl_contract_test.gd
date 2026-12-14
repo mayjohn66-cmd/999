@@ -51,6 +51,7 @@ func _run() -> void:
 	_test_adr019_020()
 	_test_adr023_title_guard()
 	await _test_adr023_opening()
+	_test_settings()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -773,3 +774,26 @@ func _test_adr023_opening() -> void:
 	GS.title_pickup_started.disconnect(c1)
 	GS.title_dismissed.disconnect(c2)
 	GS.title_transition_failsafe_sec = saved_sec
+
+# --- 기기 설정 (ADR-021 군집 밀도) — 런 세이브와 분리 ---
+func _test_settings() -> void:
+	if FileAccess.file_exists(GS.SETTINGS_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SETTINGS_PATH))
+	GS._load_settings()
+	_check(int(GS.get_setting("swarm_density")) == 2 and is_equal_approx(GS.get_swarm_density_scale(), 1.0), "기본 밀도 높음(100%)")
+	var got: Array = []
+	var cb := func(k, v): got.append([k, v])
+	GS.settings_changed.connect(cb)
+	GS.set_setting("swarm_density", 0)
+	_check(is_equal_approx(GS.get_swarm_density_scale(), 0.5) and got.size() == 1 and got[0][1] == 0, "낮음 50% + settings_changed")
+	GS.set_setting("swarm_density", 0)
+	_check(got.size() == 1, "같은 값은 신호 없음")
+	GS.set_setting("swarm_density", 9)
+	_check(int(GS.get_setting("swarm_density")) == 2, "범위 밖 값 클램핑")
+	GS.set_setting("swarm_density", 1)
+	GS._setup_fresh_run(true)
+	GS.settings = {}
+	GS._load_settings()
+	_check(int(GS.get_setting("swarm_density")) == 1 and is_equal_approx(GS.get_swarm_density_scale(), 0.75), "재시작·새 런 후에도 설정 유지(보통 75%)")
+	GS.settings_changed.disconnect(cb)
+	GS.set_setting("swarm_density", 2)
