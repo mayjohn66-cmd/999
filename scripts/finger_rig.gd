@@ -91,6 +91,17 @@ func gather_bread(pinch: float, amount: float) -> void:
 	pose(Finger.RING,Vector3(3,5,3)+Vector3(20,23,10)*amount)
 	pose(Finger.LITTLE,Vector3(3,5,3)+Vector3(22,24,12)*amount)
 
+# Start in the same curl used to collect the last crumbs, then extend the
+# index finger first and let the ring and little fingers trail the sweep.
+func scatter_bread(open: float, relax: float) -> void:
+	var rest := Vector3(3,5,3)
+	pose(Finger.THUMB,Vector3(3,3,4).lerp(Vector3(-8,-8,-5),open).lerp(Vector3(2,5,3),relax))
+	const CURL := [Vector3(6,7,2),Vector3(14,19,11),Vector3(23,28,13),Vector3(25,29,15)]
+	for j in 4:
+		var bend := smoothstep(j*.065,.68+j*.09,open)
+		var pose_angles: Vector3 = CURL[j].lerp(Vector3(-15,-19,-13),bend)
+		pose((j+1) as Finger,pose_angles.lerp(rest,relax),(j-1.5)*4*bend*(1-relax))
+
 func hold_box() -> void:
 	pose(Finger.THUMB, Vector3(-6, 4, 4))
 	pose(Finger.INDEX, Vector3(-5, -8, 2))

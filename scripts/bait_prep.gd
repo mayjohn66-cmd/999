@@ -13,6 +13,7 @@ var half := MeshInstance3D.new()
 var other := MeshInstance3D.new()
 var sounded := false
 var torn_count := 0
+var with_clip := false
 
 func setup(camera: Camera3D, rig: Dictionary) -> void:
 	right = rig.root
@@ -26,7 +27,7 @@ func setup(camera: Camera3D, rig: Dictionary) -> void:
 	stage.add_child(half)
 	stage.add_child(other)
 	right.add_child(bits)
-	for j in 10:
+	for j in Bait.SLICE_COUNT+1:
 		var piece := MeshInstance3D.new()
 		var r := .018*sqrt(j)
 		piece.position = Vector3(r*cos(j*2.4),.026-r*.4,r*sin(j*2.4))
@@ -91,24 +92,50 @@ const PINCHES := [Vector3(.125,.111,.014),Vector3(.122,.060,.012),Vector3(.108,-
 
 const PALM := Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(-.014,-.060,.079))
 
-func snap_slice(pull: float, u: float, recovery: float) -> void:
-	# Lead with the arm, uncock over ~55 ms, then let the hand settle.
-	var whip := smoothstep(.39,.72,u)
-	var lag := pull*(1-whip)
-	var follow := whip*(1-.57*smoothstep(.73,1,u))
-	var wrist := Vector3(-7,14,12)*lag+Vector3(15,-30,-18)*follow
-	var delta := grip.flick_wrist(wrist*(1-smoothstep(0,.49,recovery)))
-	if bits.visible:
-		# Roll the handful toward the fingers as the palm tips forward.
-		var cupped := PALM
-		cupped.origin += Vector3(-.047,.027,-.011)*pull
-		bits.transform = delta*cupped
+# The third pinch feeds straight into the cross-body wind-up.
+# Clear the stack from the thumb side toward the heel of the palm.
+const DROP_ORDER := [4,7,1,6,0,2,3,5,8,9]
+const READY_POS := Vector3(-.47,-.15,-.90)
+const READY_ANGLE := Vector3(-19,0,-6)
+const LOADED_WRIST := Vector3(-6,14,9)
+const CUPPED_OFFSET := Vector3(.014,.007,-.017)
+
+func _cup(wrist: Vector3, load_amount: float, roll: float) -> void:
+	var cupped := PALM
+	cupped.origin += CUPPED_OFFSET*load_amount + Vector3(-.098,.037,-.046)*roll
+	bits.transform = grip.flick_wrist(wrist)*cupped
+
+func sweep_slice(u: float, recovery: float, base: Vector3, rot: Vector3, last: bool) -> void:
+	# Follow a shallow arc, with the wrist and fingers trailing the forearm.
+	var across := smoothstep(0,1,u)
+	var arc := sin(PI*across)
+	var whip := smoothstep(.31,.64,u)
+	var settle := smoothstep(.72,1,u)
+	var relax := smoothstep(0,.58,recovery)
+	var pos := READY_POS.lerp(Vector3(.69,-.115,-.915),across)
+	pos += Vector3(0,.028,-.178)*arc
+	var angles := READY_ANGLE.lerp(Vector3(24,-39,10),across)
+	var wrist := LOADED_WRIST.lerp(Vector3(12,-32,-19),whip)*(1-.52*settle)
+	if with_clip:
+		angles.z += 12*sin(PI*settle)
+	right.position = pos.lerp(base,smoothstep(0,1,recovery))
+	right.position.y -= .63*relax if last else .25*sin(PI*recovery)
+	right.rotation_degrees = angles.lerp(rot,relax)
+	_cup(wrist*(1-relax),1,smoothstep(.12,.75,u))
+	grip.scatter_bread(smoothstep(.10,.77,u),relax)
+
+
+# Sample every release, including those between two rendered frames.
+func drop_slice_piece(index: int, at: float) -> Vector3:
+	sweep_slice(at/Bait.SLICE_SWING,0,Vector3.ZERO,Vector3.ZERO,false)
+	var crumb := bits.get_child(DROP_ORDER[index]) as Node3D
+	crumb.hide()
+	return crumb.global_position
 
 func _slice(base: Vector3, t: float) -> void:
 	held.hide()
-	bits.transform = PALM
 	var reach := smoothstep(0,.16,t)
-	var lower := smoothstep(.78,.965,t)
+	var lower := smoothstep(.76,.894,t)
 	var step := clampf((t-.16)/.21,0,3)
 	var index := mini(2,int(step))
 	var beat := step-index
@@ -134,12 +161,15 @@ func _slice(base: Vector3, t: float) -> void:
 	var finger := cut+frame*contact+recoil*.45
 	var retract := tug*(1-relax) if index<2 else tug
 	var palm := Vector3(.253,-.094,-.626)
-	var return_t := smoothstep(.85,1,t)
+	var draw := smoothstep(.808,.995,t)
 	var pinching := smoothstep(.03,.28,beat)*(1-smoothstep(.52,.84,beat))
 	right.position = base.lerp(finger+Vector3(.069,-.025,.026),reach)
-	right.position = right.position.lerp(palm,retract).lerp(base,return_t)
-	right.rotation_degrees = right.rotation_degrees.lerp(Vector3(-18,10,-5).lerp(Vector3(-19,1,-6),retract),reach*(1-return_t))
-	grip.gather_bread(maxf(pinching,smoothstep(.72,.84,t)*.74),reach*(1-return_t))
+	right.position = right.position.lerp(palm,retract).lerp(READY_POS,draw)
+	right.position.y -= .067*sin(PI*draw)
+	right.rotation_degrees = right.rotation_degrees.lerp(Vector3(-18,10,-5).lerp(Vector3(-19,1,-6),retract),reach)
+	right.rotation_degrees = right.rotation_degrees.lerp(READY_ANGLE,draw)
+	_cup(LOADED_WRIST*draw,draw,0)
+	grip.gather_bread(maxf(pinching,smoothstep(.72,.84,t)*.74),reach)
 	if beat>=.34 and beat<.84:
 		var tuck := smoothstep(.49,.84,beat)
 		Bait.apply(other,"bread_white",true)
@@ -150,8 +180,8 @@ func _slice(base: Vector3, t: float) -> void:
 	bits.visible = count>0
 	for piece: MeshInstance3D in bits.get_children():
 		var j := piece.get_index()
-		var collected := smoothstep(.62,.88,step-floorf(j/3.0))
-		piece.visible = collected>0 and j<9
+		var collected := smoothstep(.62,.88,step-minf(2,floorf(j/3.0)))
+		piece.visible = collected>0 and j<Bait.SLICE_COUNT+int(with_clip)
 		if piece.visible:
 			Bait.apply(piece,"bread_white",true)
 			piece.scale = Vector3.ONE*(.44+.06*(j%3))*collected

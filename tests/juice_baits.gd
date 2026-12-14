@@ -7,6 +7,7 @@ var ready_count := 0
 
 func _ready() -> void:
 	Sfx.muted = true
+	Sfx._bgm_player.stop()
 	GameState.save_enabled = false
 	GameState._setup_fresh_run(true)
 	GameState.title_active = false
@@ -46,6 +47,7 @@ func _ready() -> void:
 		var prep: float = main.Bait.prep_duration(food.id)
 		var ticks := 0
 		var before_snap := Quaternion.IDENTITY
+		var previous_x := -INF
 		while GameState.throw_input_locked:
 			await get_tree().process_frame
 			ticks += 1
@@ -55,10 +57,21 @@ func _ready() -> void:
 			if food.id == "bread_white":
 				var rig: Skeleton3D = main._fingers.skeleton
 				var wrist := rig.get_bone_pose_rotation(rig.find_bone("Wrist"))
-				if ticks == 119:
+				if ticks == 112:
+					assert(main._hand_rig.position.x < -.41)
 					before_snap = wrist
 					assert(not main._released and main._prep.bits.visible)
-				if ticks == 123:
+				if ticks >= 112:
+					assert(main._hand_rig.position.x >= previous_x)
+					previous_x = main._hand_rig.position.x
+					var in_hand := 0
+					for bit in main._prep.bits.get_children():
+						in_hand += int(main._prep.bits.visible and bit.visible)
+					assert(in_hand+main._next_crumb == 9)
+				if ticks == 119:
+					assert(main._next_crumb > 1 and main._next_crumb < 8)
+				if ticks == 125:
+					assert(main._next_crumb == 9 and main._hand_rig.position.x > .51)
 					assert(main._released and before_snap.angle_to(wrist)>deg_to_rad(35))
 				if ticks in [40,63,86]:
 					var n := [40,63,86].find(ticks)+1
@@ -85,13 +98,19 @@ func _ready() -> void:
 		var pieces: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
 		assert(pieces.size()==ctx.pieces)
 		assert(not main._prep.stage.visible and not main._prep.bits.visible)
-		if main.Bait.handful(food.id):
+		if main.Bait.handful(food.id) and food.id!="bread_white":
 			for j in int(food.size):
 				assert(pieces[j].t == pieces[0].t and pieces[j].node.get_child_count()>0)
 		if food.id == "bread_white":
-			var node: MeshInstance3D = pieces[0].node
-			assert(node.get_child_count()==8)
-			assert(node.get_child(7).global_position.x > node.get_child(0).global_position.x)
+			var fan: Array = main._swarm._swept_crumbs.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
+			assert(fan.size()==8)
+			fan.insert(4,pieces[0])
+			for j in range(1,fan.size()):
+				assert(fan[j].t < fan[j-1].t)
+				assert(fan[j].start.x > fan[j-1].start.x)
+				assert(fan[j].end.x > fan[j-1].end.x)
+			assert(fan.back().start.x-fan.front().start.x > .85)
+			assert(fan.back().end.x-fan.front().end.x > 11)
 		if ctx.tank:
 			assert(pieces[3].gold)
 		if ctx.clip:

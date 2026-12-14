@@ -31,11 +31,13 @@ var _active_count: int = 10
 
 var _attract_point: Vector3 = Vector3(0, 0.2, -2.5)
 var _attract_timer: float = 0.0
+var _slice_scattered := false
 var _protest_march_timer: float = 0.0
 var _time: float = 0.0
 
 var _fx_parent: Node3D
 var _flying_baits: Array[Dictionary] = []
+var _swept_crumbs: Array[Dictionary] = []
 var _crumbs: Array[Dictionary] = []
 var _visitors: Array[Dictionary] = []   # 먹이 먹으러 달려오는 3D 생물 액터들!
 var _popups: Array[Dictionary] = []     # 3D 머리 위 효과 배너 팝업!
@@ -142,19 +144,51 @@ func _sync_flock_size() -> void:
 const Bait = preload("res://scripts/bait_visual.gd")
 var _landing_points: Array[Vector3] = []
 
-func launch_intro_throw(start_pos: Vector3) -> void:
-	launch_bait_throw({"bait_def":IncData.BAITS[0],"pieces":1,"intro":true},start_pos)
+# World-space offsets along the lawn. Vary depth so the crumbs do not
+# land in a row. The flock uses the same points as the rendered crumbs.
+const SLICE_FAN := [
+	Vector3(-6.35,0,2.90), Vector3(-4.62,0,1.25), Vector3(-3.35,0,2.28),
+	Vector3(-1.74,0,-.31), Vector3.ZERO, Vector3(1.44,0,1.36),
+	Vector3(3.08,0,.34), Vector3(4.78,0,1.84), Vector3(6.28,0,2.71)
+]
+
+func slice_targets(ctx: Dictionary) -> Array[Vector3]:
+	var center := Vector3(0,.205,-2.2)
+	if not ctx.get("intro",false):
+		center = Vector3(randf_range(-.65,.65),.205,randf_range(-2.5,-1.45))
+	var targets: Array[Vector3] = [center]
+	if ctx.get("clip",false):
+		targets.append(center + Vector3(3.9,0,1.25))
+	return targets
+
+# Only the centre and optional clip crumb count toward game rewards.
+func launch_slice_crumb(ctx: Dictionary, index: int, origin: Vector3, targets: Array[Vector3], age: float) -> void:
+	var scored := index == Bait.SLICE_MIDDLE or index == Bait.SLICE_COUNT
+	var bit := MeshInstance3D.new()
+	Bait.apply(bit,"bread_white",true)
+	_fx_parent.add_child(bit)
+	bit.position = origin
+	if scored:
+		var slot := int(index == Bait.SLICE_COUNT)
+		_flying_baits.append({
+			"node":bit,"start":origin,"end":targets[slot],"t":age,"ctx":ctx,"index":slot,
+			"dur":.42,"arc":Bait.ARC[0],"landed":false,"points":targets,"trail":0.0,"gold":false,
+		})
+	else:
+		var lane := float(index-Bait.SLICE_MIDDLE)/Bait.SLICE_MIDDLE
+		_swept_crumbs.append({
+			"node":bit,"start":origin,"end":targets[0]+SLICE_FAN[index],"t":age,"ctx":ctx,"index":index,
+			"dur":.427-.042*absf(lane)+.012*sin(index*2.4),
+			"arc":.93+.27*sin(index*2.4),"landed":false,
+		})
 
 func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 	var food: Dictionary = ctx.bait_def
 	var family: String = food.family
 	var k := int(food.size)-1
-	var intro := bool(ctx.get("intro",false))
 	var spread: float = Bait.SPREAD[k]
 	var center := Vector3(randf_range(-1.3,1.3),.205,randf_range(-2.8,-1.2))
-	if intro:
-		center = Vector3(0,.205,-2.2)
-	elif family == "snack":
+	if family == "snack":
 		spread *= 1.25
 		center.z += 1.2
 	elif family == "feed":
@@ -178,8 +212,6 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 		var scatter := Bait.handful(food.id)
 		if scatter:
 			var extra := 5 if family=="feed" else 3
-			if food.id == "bread_white" and i == 0:
-				extra = 8
 			for j in extra:
 				var bit := MeshInstance3D.new()
 				Bait.apply(bit,food.id,true)
@@ -190,12 +222,12 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 			delay = .12 if scatter else (i-1)*.05+.12
 		_flying_baits.append({
 			"node":node,"start":start_pos,"end":end,"t":-delay,
-			"dur":.42 if food.id=="bread_white" else Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
+			"dur":Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
 			"index":i,"ctx":ctx,"points":points,"landed":false,"trail":0.0,
 			"gold":i==3 and ctx.get("tank",false),
 		})
 
-func _advance_bait(fb: Dictionary, delta: float) -> bool:
+func _advance_bait(fb: Dictionary, delta: float, visual := false) -> bool:
 	var node: MeshInstance3D = fb.node
 	var ctx: Dictionary = fb.ctx
 	var food: Dictionary = ctx.bait_def
@@ -215,6 +247,23 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	node.scale = Vector3.ONE*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
 	node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)
+	if visual:
+		var j: int = fb.index
+		node.scale *= .52+.057*(j%4)
+		node.rotation *= 1+.09*j
+		var ground: float = age-fb.dur
+		if ground >= 0:
+			if not fb.landed:
+				fb.landed = true
+				_spawn_impact_burst(dst,food.color,2)
+			node.position.y += sin(PI*minf(1,ground/(.10+.016*(j%4))))*(.09+.021*(j%4))
+			node.scale *= 1-smoothstep(.26,.41,ground)
+			if ground >= .41:
+				node.queue_free()
+				return true
+		return false
+	if food.id == "bread_white":
+		node.scale *= .65
 	if node.get_child_count() > 0:
 		node.scale *= .48 if feed else .65
 		for bit: MeshInstance3D in node.get_children():
@@ -222,15 +271,7 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 			var a: float = 2.4*j + fb.index*1.7
 			var radius := (.32 if feed else .57) * (.6+.18*j)
 			var offset := Vector3(cos(a),sin(a*3)*.5*(1-u),sin(a))*radius
-			if food.id == "bread_white" and fb.index == 0:
-				var lane := (j/7.0-.5)*2
-				offset = Vector3(lane*3.8,(sin(a)*.83+.36)*(1-u),cos(a)*1.22+lane*lane)
 			bit.global_position = node.global_position+offset*u
-			if food.id=="bread_white" and u>=1:
-				var bounce := clampf((age-fb.dur)/(.10+.016*(j%4)),0,1)
-				bit.global_position.y += sin(PI*bounce)*(.09+.021*(j%4))
-				if not fb.landed:
-					_spawn_impact_burst(bit.global_position,food.color,2)
 			bit.rotation = Vector3(a,u*TAU*(1+j*.23),a+u*4)
 			bit.scale = node.scale*(.68+.08*(j%5))*(1-smoothstep(.26,.41,age-fb.dur))
 	if u < 1:
@@ -243,6 +284,7 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 		_spawn_impact_burst(dst,Color("#ffd144") if fb.gold else food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
 		Sfx.play_bait_land(food.family,k)
 		if fb.index == 0:
+			_slice_scattered = food.id=="bread_white" and not ctx.get("intro",false)
 			_attract_point = dst
 			_attract_timer = 0.0 if feed else 2.6
 			if ctx.get("intro",false):
@@ -296,6 +338,7 @@ func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 	# 어제 먹인 고양이가 아침 벤치 앞에서 비둘기를 물고 인사하는 3D 연출!
 	var pos := Vector3(0.0, 0.16, -2.0)
 	_spawn_visitor_animal("cat_calico", pos, str(summary_lines[0]) if not summary_lines.is_empty() else "🐱 고양이의 보은!", true, 0.0)
+	_slice_scattered = false
 	_attract_point = pos
 	_attract_timer = 3.0
 
@@ -367,13 +410,15 @@ func _spawn_impact_burst(pos: Vector3, col: Color, count: int, trail := false) -
 		})
 
 func play_protest_march() -> void:
+	_slice_scattered = false
 	_protest_march_timer = 3.2
 	_attract_point = Vector3(0.0, 1.6, -23.0)
 	_attract_timer = 3.2
 	Sfx.play_charge()
 
 func clear_park_fx() -> void:
-	for list in [_flying_baits,_crumbs]:
+	_slice_scattered = false
+	for list in [_flying_baits,_swept_crumbs,_crumbs]:
 		for fx in list:
 			fx.node.queue_free()
 		list.clear()
@@ -399,6 +444,10 @@ func _process(delta: float) -> void:
 	for i in range(_flying_baits.size() - 1, -1, -1):
 		if _advance_bait(_flying_baits[i],delta):
 			_flying_baits.remove_at(i)
+
+	for i in range(_swept_crumbs.size()-1,-1,-1):
+		if _advance_bait(_swept_crumbs[i],delta,true):
+			_swept_crumbs.remove_at(i)
 
 	# 2. 부스러기 파편
 	for i in range(_crumbs.size() - 1, -1, -1):
@@ -570,7 +619,12 @@ func _update_flock(delta: float) -> void:
 			target = Vector3(cos(angle) * 7.5, 1.5 + sin(angle * 2.0) * 1.8, -22.5 + sin(angle) * 3.0)
 		elif _attract_timer > 0.0:
 			var ring_r: float = 0.8 + fmod(ph * 1.7, 3.4)
-			target = _attract_point + Vector3(cos(ph * 3.0) * ring_r, 0.16, sin(ph * 3.0) * ring_r)
+			var food_point := _attract_point
+			if _slice_scattered:
+				# Interleave targets across the fan even for a small flock.
+				food_point += SLICE_FAN[((i+1)*Bait.SLICE_MIDDLE)%SLICE_FAN.size()]
+				ring_r *= .38
+			target = food_point + Vector3(cos(ph * 3.0) * ring_r, 0.16, sin(ph * 3.0) * ring_r)
 		else:
 			target = Vector3(sin(_time * 0.45 + ph) * 9.2, 0.16, -3.0 + cos(_time * 0.38 + ph * 1.3) * 5.6)
 

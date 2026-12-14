@@ -19,6 +19,15 @@ const FLIGHT := [.28, .34, .40]
 const SPREAD := [.45, .95, 1.55]
 const PUNCH := [1.5, 2.2, 3.2]
 const CRUMBS := [4, 8, 14]
+# The centre piece resolves the throw. A clip adds a separate last drop.
+const SLICE_COUNT := 9
+const SLICE_MIDDLE := 4
+const SLICE_SWING := .285
+const SLICE_FIRST := .046
+const SLICE_STEP := .022
+const SLICE_HIT := SLICE_FIRST + SLICE_MIDDLE*SLICE_STEP
+const SLICE_BONUS := SLICE_HIT + .12
+
 static var _mesh := {}
 static var _mat: ShaderMaterial
 

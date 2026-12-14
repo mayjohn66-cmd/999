@@ -33,6 +33,8 @@ var _prep := preload("res://scripts/bait_prep.gd").new()
 var _throw: Dictionary = {}
 var _elapsed := 0.0
 var _released := false
+var _next_crumb := 0
+var _slice_targets: Array[Vector3] = []
 var _unlocked := false
 var _reloaded := false
 var _feed_follow := 0.0
@@ -457,7 +459,7 @@ func _attempt_intro_bread_throw() -> void:
 	if _intro_throw_in_flight:
 		return
 	_intro_throw_in_flight = true
-	_start_swing({"bait_def": IncData.BAITS[0], "is_last": false, "intro": true})
+	_start_swing({"bait_def": IncData.BAITS[0], "is_last": false, "intro": true, "pieces": 1})
 
 func _attempt_park_throw() -> void:
 	if GameState.intro_throw_pending:
@@ -470,10 +472,57 @@ func _start_swing(ctx: Dictionary) -> void:
 	_prep.clear()
 	_elapsed = -Bait.prep_duration(ctx.bait_def.id)
 	_released = false
+	_next_crumb = 0
+	_prep.with_clip = ctx.get("clip",false)
 	_unlocked = false
 	_reloaded = false
 	_show_food(ctx.bait_def)
 	_held_bait.visible = true
+
+func _animate_slice_sweep(delta: float, base: Vector3, rot: Vector3) -> void:
+	var u := minf(_elapsed/Bait.SLICE_SWING,1)
+	var recovery := clampf((_elapsed-Bait.SLICE_SWING)/.22,0,1)
+	var last := bool(_throw.is_last)
+	_hand_rig.visible = not _hud.is_modal_blocking()
+	var kick := clampf((_elapsed-Bait.SLICE_HIT)/.18,0,1)
+	_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(-1.35*sin(PI*kick)*(1-kick)*1.7))
+	_camera.rotate_object_local(Vector3.BACK,deg_to_rad(.85*sin(TAU*u)))
+
+	var count := Bait.SLICE_COUNT + int(_prep.with_clip)
+	while _next_crumb < count:
+		var at := Bait.SLICE_FIRST + _next_crumb*Bait.SLICE_STEP
+		if _next_crumb == Bait.SLICE_COUNT:
+			at = Bait.SLICE_BONUS
+		if _elapsed < at:
+			break
+		if _next_crumb == 0:
+			_released = true
+			Sfx.play_slice_sweep(Bait.SLICE_BONUS - Bait.SLICE_FIRST)
+			_slice_targets = _swarm.slice_targets(_throw)
+		var origin := _prep.drop_slice_piece(_next_crumb,at)
+		# SwarmSim runs after us and will add this frame's delta.
+		_swarm.launch_slice_crumb(_throw,_next_crumb,origin,_slice_targets,_elapsed-at-delta)
+		_next_crumb += 1
+		if _next_crumb == count:
+			_prep.clear(false)
+	_prep.sweep_slice(u,recovery,base,rot,last)
+	_unlock_swing(0)
+	if recovery >= .5 and not _reloaded:
+		_reload_bait()
+	if recovery >= 1:
+		_throw = {}
+		_sync_visuals()
+
+func _unlock_swing(k: int) -> void:
+	if not _unlocked and _elapsed >= Bait.LOCK[k]:
+		_unlocked = true
+		if _throw.has("throw_id"):
+			GameState.unlock_park_throw(_throw.throw_id)
+
+func _reload_bait() -> void:
+	_reloaded = true
+	_show_food(GameState.get_selected_bait_def())
+	_held_bait.visible = not _throw.is_last and not _intro_throw_in_flight and GameState.get_remaining_baits_count()>0
 
 func _animate_throw(delta: float) -> void:
 	var active := not _throw.is_empty()
@@ -481,7 +530,7 @@ func _animate_throw(delta: float) -> void:
 	var family: String = food.family
 	var k := int(food.size) - 1
 	var wind: float = Bait.WIND[k]
-	var swing: float = .17 if food.id == "bread_white" else Bait.SWING[k]
+	var swing: float = Bait.SWING[k]
 	var size_pitch := -8.0 if k == 2 else 0.0
 	var bob := sin(_time*(1.6 if k == 2 else 2.2))*.01
 	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
@@ -499,6 +548,9 @@ func _animate_throw(delta: float) -> void:
 			if _elapsed < 0:
 				_feed_follow = maxf(0,_feed_follow-delta)
 				return
+		if food.id == "bread_white":
+			_animate_slice_sweep(delta,base,rot)
+			return
 		var pull := 1.0-pow(1.0-minf(1.0,_elapsed/wind),2)
 		var u := clampf((_elapsed-wind)/swing,0,1)
 		var sweep := smoothstep(0,1,u)
@@ -515,9 +567,6 @@ func _animate_throw(delta: float) -> void:
 		if Bait.handful(food.id):
 			reach = Vector3(-.44,.165,-.34) if family=="bread" else Vector3(-.36,.13,-.26)
 			sweep = smoothstep(.10,.91,u)
-		if food.id == "bread_white":
-			reach = Vector3(-.49,.115,-.21)
-			sweep = smoothstep(.02,.90,u)
 		var motion := Vector3(.07,-.09,.11)*pull*(1-sweep) + reach*sweep
 		motion.y -= sin(PI*u)*.048
 		var angle := Vector3(-22-5*k-(5 if heavy else 0),0,-10)*pull*(1-snap)
@@ -528,15 +577,11 @@ func _animate_throw(delta: float) -> void:
 			angle.x -= 22*snap
 		if Bait.handful(food.id):
 			angle.z += 35*snap
-		if food.id == "bread_white":
-			motion.y += .072*pull*(1-sweep)
-			angle = Vector3(-13,0,-7)*pull*(1-sweep)+Vector3(24,12,9)*sweep
-			_prep.snap_slice(pull,u,reload_t)
 		if food.id == "bread_baguette":
 			angle.z += sin(PI*4*pull)*6*(1.0-sweep)
 		if _throw.get("clip",false):
 			angle.z += 17*sin(PI*clampf((_elapsed-end+.035)/.12,0,1))
-		opened = smoothstep(.43,.68,u) if food.id=="bread_white" else smoothstep(.30,.67,u)
+		opened = smoothstep(.30,.67,u)
 		if reload_t > 0:
 			var dip := smoothstep(.05,.52,reload_t)
 			var back := clampf((reload_t-.5)*2,0,1)
@@ -561,10 +606,7 @@ func _animate_throw(delta: float) -> void:
 		var kick := clampf(since/.18,0,1)
 		_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(1.2*pull*(1-sweep)-Bait.PUNCH[k]*sin(PI*kick)*(1-kick)*1.7))
 		_camera.rotate_object_local(Vector3.BACK,deg_to_rad(.8*pull*(1-sweep)))
-		if not _unlocked and _elapsed >= Bait.LOCK[k]:
-			_unlocked = true
-			if _throw.has("throw_id"):
-				GameState.unlock_park_throw(_throw.throw_id)
+		_unlock_swing(k)
 		if reload_t >= 1 and not release_now:
 			_throw = {}
 			_sync_visuals()
@@ -588,17 +630,12 @@ func _animate_throw(delta: float) -> void:
 			if Bait.handful(food.id):
 				origin = _prep.bits.global_position
 			_prep.clear(false)
-			if _throw.get("intro",false):
-				_swarm.launch_intro_throw(origin)
-			else:
-				_swarm.launch_bait_throw(_throw,origin)
+			_swarm.launch_bait_throw(_throw,origin)
 		if _released:
 			if _elapsed < wind+swing+.105:
 				_held_bait.visible = pouring and _elapsed < wind+swing+.08
 			elif not _reloaded:
-				_reloaded = true
-				_show_food(GameState.get_selected_bait_def())
-				_held_bait.visible = not _throw.is_last and GameState.get_remaining_baits_count()>0
+				_reload_bait()
 
 func _process(delta: float) -> void:
 	_time += delta

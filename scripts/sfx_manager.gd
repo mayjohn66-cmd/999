@@ -262,6 +262,7 @@ func _generate_all_sounds() -> void:
 
 var _rustle: AudioStreamWAV
 var _foot: AudioStreamWAV
+var _slice_swish: AudioStreamWAV
 
 func play_pocket() -> void:
 	if not _rustle:
@@ -287,6 +288,27 @@ func _cloth_or_step(cloth: bool) -> AudioStreamWAV:
 		else:
 			samples[i] = (noise + 0.48 * sin(TAU * t * (112 - 185 * t))) * exp(-32 * t)
 	return _make_wav(samples)
+
+# One soft stereo sweep, starting with the first crumb. Use a local RNG so
+# synthesising it cannot affect gameplay rolls.
+func play_slice_sweep(duration: float) -> void:
+	if not _slice_swish:
+		var frames := int(SAMPLE_RATE * duration)
+		var samples := PackedFloat32Array()
+		samples.resize(frames * 2)
+		var rng := RandomNumberGenerator.new()
+		var air := 0.0
+		for i in frames:
+			var u := float(i) / frames
+			var speed := sin(PI * u)
+			air = lerpf(air, rng.randf_range(-1, 1), .22 + .23 * speed)
+			var v := air * speed * .58
+			var pan := lerpf(.14, .86, smoothstep(.1, .9, u))
+			samples[2*i] = v * sqrt(1 - pan)
+			samples[2*i+1] = v * sqrt(pan)
+		_slice_swish = _make_wav(samples)
+		_slice_swish.stereo = true
+	_play(_slice_swish, -7.0)
 
 func play_scatter(family: String, size_index: int) -> void:
 	if not _rustle:
