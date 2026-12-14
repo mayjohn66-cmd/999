@@ -242,7 +242,7 @@ func _process(delta: float) -> void:
 			_army_flash_timer = 0.25
 		if _park_hud.visible:
 			var target: float = float(GameState.get_deadline_def()["target"])
-			_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_num(target)]
+			_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_target(target)]
 			_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
 	if _army_flash_timer > 0.0:
 		_army_flash_timer = maxf(0.0, _army_flash_timer - delta)
@@ -1143,7 +1143,7 @@ func _refresh_park_hud() -> void:
 	var army: float = GameState.get_total_army()
 	if absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
 		_displayed_army = army
-	_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_num(target)]
+	_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_target(target)]
 	_army_bar.max_value = 100.0
 	_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
 
@@ -1449,7 +1449,7 @@ func _refresh_market() -> void:
 		_market_done_btn.text = "바로 %s 출격!! (%s/%s)" % [
 			str(GameState.get_deadline_def()["title"]),
 			IncData.fmt_num(GameState.get_total_army()),
-			IncData.fmt_num(float(GameState.get_deadline_def()["target"])),
+			IncData.fmt_target(float(GameState.get_deadline_def()["target"])),
 		]
 		_app_button(_market_done_btn, "deadline")
 	else:
@@ -1567,7 +1567,7 @@ func _refresh_protest() -> void:
 		_protest_title_lbl.text = "🎉 %s 돌파 성공!!" % str(r.get("title", "시위"))
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#087c60"))
 		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s 마리 (목표 %s 돌파!)\n💰 성금 +%s  |  🏛️ 민원 도장 +%d개!" % [
-			str(r.get("quote", "")), IncData.fmt_num(army), IncData.fmt_num(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
+			str(r.get("quote", "")), IncData.fmt_num(army), IncData.fmt_target(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
 		]
 		_protest_btn.text = "🏠 의기양양하게 302호로 복귀!"
 	else:
@@ -1590,9 +1590,9 @@ func _refresh_event() -> void:
 
 func _refresh_end_screen() -> void:
 	if GameState.phase == GameState.Phase.VICTORY:
-		_end_title_lbl.text = "🏆 1억 마리 달성!! 《구구구청(區)》 취임!!"
+		_end_title_lbl.text = "🏆 999,999,999마리 달성!! 《구구구청(區)》 취임!!"
 		_end_title_lbl.add_theme_color_override("font_color", UISkin.NAVY)
-		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 군단과 함께 마포구청을 점령했습니다!!\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
+		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 군단과 함께 마포구청을 점령했습니다!!\n— 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기, 완결 —\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
 			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 	else:

@@ -358,47 +358,57 @@ const EQUIPMENTS: Array[Dictionary] = [
 ]
 
 ## ============================================================================
-## 4. 🏛️ 단일 구역(마포구) 8차 연속 마감 목표 (3일마다 구청 시위 · 군단 누적!)
+## 4. 🏛️ 단일 구역(마포구) 10차 연속 마감 목표 (ADR-017 · 3일마다 구청 시위 · 한 달 30일 · 군단 누적!)
 ## ============================================================================
 const DEADLINES: Array[Dictionary] = [
 	{
-		"num": 1, "target": 20.0, "reward": 3000, "hype": 1, "landmark": "plaza_statue",
-		"title": "1차 마포구청 시위", "quote": "구청 직원: \"저기... 비둘기 20마리랑 뭐 하시는 거예요?\"",
+		"num": 1, "target": 19.0, "reward": 3000, "hype": 1, "landmark": "plaza_statue",
+		"title": "1차 마포구청 시위", "quote": "구청 직원: \"저기... 비둘기 19마리랑 뭐 하시는 거예요?\"",
 		"sky_top": Color("#48a9e6"), "sky_hor": Color("#d8f3ff"),
 	},
 	{
-		"num": 2, "target": 120.0, "reward": 5000, "hype": 3, "landmark": "yeonnam_bakery",
+		"num": 2, "target": 99.0, "reward": 5000, "hype": 3, "landmark": "yeonnam_bakery",
 		"title": "2차 마포구청 시위", "quote": "경비실: \"어제보다 늘었네? 정문 바리케이드 쳐!!\"",
 		"sky_top": Color("#4399dd"), "sky_hor": Color("#cbeeff"),
 	},
 	{
-		"num": 3, "target": 1000.0, "reward": 7500, "hype": 20, "landmark": "hongdae_stage",
+		"num": 3, "target": 999.0, "reward": 7500, "hype": 20, "landmark": "hongdae_stage",
 		"title": "3차 마포구청 시위", "quote": "민원실장: \"민원 창구가 새 소리로 안 들립니다!!\"",
 		"sky_top": Color("#3b8ad4"), "sky_hor": Color("#c4e4ff"),
 	},
 	{
-		"num": 4, "target": 10000.0, "reward": 9500, "hype": 150, "landmark": "hanriver_ramen",
-		"title": "4차 마포구청 시위", "quote": "뉴스 속보: \"마포구 하늘이 까맣습니다! 1만 마리 집결!\"",
+		"num": 4, "target": 9999.0, "reward": 9500, "hype": 150, "landmark": "hanriver_ramen",
+		"title": "4차 마포구청 시위", "quote": "뉴스 속보: \"마포구 하늘이 까맣습니다! 9,999마리 집결!\"",
 		"sky_top": Color("#5578c7"), "sky_hor": Color("#f5d7b3"),
 	},
 	{
-		"num": 5, "target": 100000.0, "reward": 14000, "hype": 1200, "landmark": "hongdae_exit",
-		"title": "5차 마포구청 시위", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 10만 마리?!\"",
+		"num": 5, "target": 99999.0, "reward": 14000, "hype": 1200, "landmark": "hongdae_exit",
+		"title": "5차 마포구청 시위 (보름)", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 99,999마리?!\"",
 		"sky_top": Color("#5d6ab8"), "sky_hor": Color("#f4c29f"),
 	},
 	{
-		"num": 6, "target": 1000000.0, "reward": 20000, "hype": 8000, "landmark": "",
-		"title": "6차 마포구청 시위", "quote": "재난문자: \"[서울시] 마포구 일대 100만 마리 조류 집회 주의\"",
+		"num": 6, "target": 999999.0, "reward": 20000, "hype": 8000, "landmark": "",
+		"title": "6차 마포구청 시위", "quote": "재난문자: \"[서울시] 마포구 일대 999,999마리 조류 집회 주의\"",
 		"sky_top": Color("#635aa8"), "sky_hor": Color("#ffaa85"),
 	},
 	{
-		"num": 7, "target": 10000000.0, "reward": 30000, "hype": 60000, "landmark": "",
-		"title": "7차 마포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 지원 조례 써드릴게!!\"",
+		"num": 7, "target": 9999999.0, "reward": 30000, "hype": 60000, "landmark": "",
+		"title": "7차 마포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 조례 써드릴게!!\"",
 		"sky_top": Color("#564592"), "sky_hor": Color("#ff8c6b"),
 	},
 	{
-		"num": 8, "target": 100000000.0, "reward": 99999, "hype": 450000, "landmark": "mapo_office",
-		"title": "8차 최종 결전 — 1억 마리!", "quote": "🏆 마포구청 완전 점령!! 초대 《구구구청장》 김구구 취임!!",
+		"num": 8, "target": 99999999.0, "reward": 45000, "hype": 450000, "landmark": "",
+		"title": "8차 마포구청 시위", "quote": "서울시청: \"서울시 전체가 비둘기 날갯짓 소리로 진동합니다!\"",
+		"sky_top": Color("#4d3c88"), "sky_hor": Color("#ff9a6a"),
+	},
+	{
+		"num": 9, "target": 399999999.0, "reward": 65000, "hype": 1600000, "landmark": "",
+		"title": "9차 마포구청 시위 — 결전 전야", "quote": "비서실: \"청장님! 마포구 상공이 완전히 점령됐습니다!!\"",
+		"sky_top": Color("#45357e"), "sky_hor": Color("#ffb468"),
+	},
+	{
+		"num": 10, "target": 999999999.0, "reward": 999999, "hype": 3600000, "landmark": "mapo_office",
+		"title": "10차 최종 결전 — 999,999,999마리!", "quote": "🏆 초대 《구구구청장》 김구구 취임!! (월세 면제 조례 제정!)",
 		"sky_top": Color("#3c2f74"), "sky_hor": Color("#ffd166"),
 	},
 ]
@@ -485,14 +495,19 @@ static func get_equip(eid: String) -> Dictionary:
 	return {}
 
 static func fmt_num(v: float) -> String:
+	# ADR-017: 반올림 금지(버림) — 999,999,999가 "10.00억", 99,999가 "10.0만"으로 보이지 않게
 	var n: float = maxf(0.0, floor(v + 0.0001))
 	if n >= 100000000.0:
 		var eok: float = n / 100000000.0
-		return "%.2f억" % eok if eok < 10.0 else "%.1f억" % eok
+		return "%.2f억" % (floor(eok * 100.0) / 100.0) if eok < 10.0 else "%.1f억" % (floor(eok * 10.0) / 10.0)
 	if n >= 10000.0:
 		var man: float = n / 10000.0
-		return "%.1f만" % man if man < 100.0 else "%d만" % int(round(man))
-	return _add_commas(int(round(n)))
+		return "%.1f만" % (floor(man * 10.0) / 10.0) if man < 100.0 else "%d만" % int(floor(man))
+	return _add_commas(int(n))
+
+## ADR-017: 시위 목표 머릿수는 "9가 줄줄이" 보이도록 축약 없이 콤마 전체 표기 (999,999,999)
+static func fmt_target(v: float) -> String:
+	return _add_commas(int(maxf(0.0, floor(v + 0.0001))))
 
 static func fmt_won(amount: int) -> String:
 	return "₩%s" % _add_commas(maxi(0, amount))

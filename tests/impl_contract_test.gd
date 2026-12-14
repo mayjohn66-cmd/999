@@ -46,6 +46,7 @@ func _run() -> void:
 	_test_save_load()
 	_test_protest_reload()
 	_test_adr013()
+	_test_adr017()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -582,3 +583,57 @@ func _test_adr016() -> void:
 	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 70.0), "절반·여러 마리 판매도 거래 1건")
 	GS._enter_phone_market()
 	_check(GS.get_market_sales_left() == 3, "다음 날 저녁 판매 횟수 리셋")
+
+# --- ADR-017: 한 달(30일) 10차 시위 · 최종 999,999,999마리 · 표기 버림 ---
+func _test_adr017() -> void:
+	var D: Array[Dictionary] = IncData.DEADLINES
+	_check(D.size() == 10, "시위 10차 (got %d)" % D.size())
+	var tg: Array = [19, 99, 999, 9999, 99999, 999999, 9999999, 99999999, 399999999, 999999999]
+	var hy: Array = [1, 3, 20, 150, 1200, 8000, 60000, 450000, 1600000, 3600000]
+	var rw: Array = [3000, 5000, 7500, 9500, 14000, 20000, 30000, 45000, 65000, 999999]
+	var ok_t := true
+	var ok_h := true
+	var ok_r := true
+	var ok_s := true
+	var st: Array = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]
+	for i in range(mini(D.size(), 10)):
+		ok_t = ok_t and int(D[i]["target"]) == tg[i]
+		ok_h = ok_h and int(D[i]["hype"]) == hy[i]
+		ok_r = ok_r and int(D[i]["reward"]) == rw[i]
+		ok_s = ok_s and (1 + int(i / 2)) == st[i]
+		_check(int(D[i]["num"]) == i + 1, "%d차 num" % (i + 1))
+	_check(ok_t, "목표 19 → 999,999,999")
+	_check(ok_h, "입소문 ×1 → ×3,600,000")
+	_check(ok_r, "성금 ₩3,000 → ₩999,999")
+	_check(ok_s, "도장 1,1,2,2,3,3,4,4,5,5 (+10 엔딩)")
+	_check(str(D[9]["landmark"]) == "mapo_office" and str(D[7]["landmark"]) == "", "마포구청 랜드마크는 10차")
+	_check(IncData.fmt_num(999999999.0) == "9.99억", "999,999,999 → 9.99억 (got %s)" % IncData.fmt_num(999999999.0))
+	_check(IncData.fmt_num(399999999.0) == "3.99억", "399,999,999 → 3.99억")
+	_check(IncData.fmt_num(99999.0) == "9.9만", "99,999 → 9.9만")
+	_check(IncData.fmt_num(999999.0) == "99.9만", "999,999 → 99.9만")
+	_check(IncData.fmt_num(9999999.0) == "999만", "9,999,999 → 999만")
+	_check(IncData.fmt_num(999.0) == "999" and IncData.fmt_num(19.0) == "19", "1만 미만 그대로")
+	_check(IncData.fmt_target(999999999.0) == "999,999,999", "목표 콤마 전체 표기")
+	# 10차 돌파 → 엔딩 (+5 +10 도장)
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.deadline_idx = 9
+	GS.add_creature("pigeon_base", 1000000000.0)
+	var s0: int = GS.stamps
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	_check(GS.phase == GS.Phase.PROTEST and bool(GS.last_protest_result.get("success", false)), "10차 돌파 성공")
+	GS.continue_after_protest()
+	_check(GS.phase == GS.Phase.VICTORY, "10차 돌파 → 엔딩")
+	_check(GS.stamps - s0 == 15, "10차 도장 +15 (got %d)" % (GS.stamps - s0))
+	# 9차 돌파는 엔딩 아님
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.deadline_idx = 8
+	GS.add_creature("pigeon_base", 400000000.0)
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	GS.continue_after_protest()
+	_check(GS.phase != GS.Phase.VICTORY and GS.deadline_idx == 9, "9차 돌파 → 10차 진행")
