@@ -45,6 +45,7 @@ func _ready() -> void:
 		assert(main._held_bait.visible)
 		var prep: float = main.Bait.prep_duration(food.id)
 		var ticks := 0
+		var before_snap := Quaternion.IDENTITY
 		while GameState.throw_input_locked:
 			await get_tree().process_frame
 			ticks += 1
@@ -52,6 +53,13 @@ func _ready() -> void:
 			if ticks == 15 and prep > 0:
 				assert(not main._released and main._prep.stage.visible)
 			if food.id == "bread_white":
+				var rig: Skeleton3D = main._fingers.skeleton
+				var wrist := rig.get_bone_pose_rotation(rig.find_bone("Wrist"))
+				if ticks == 119:
+					before_snap = wrist
+					assert(not main._released and main._prep.bits.visible)
+				if ticks == 123:
+					assert(main._released and before_snap.angle_to(wrist)>deg_to_rad(35))
 				if ticks in [40,63,86]:
 					var n := [40,63,86].find(ticks)+1
 					assert(main._prep.torn_count == n and not main._released)
@@ -60,6 +68,7 @@ func _ready() -> void:
 						visible += int(bit.visible)
 					assert(visible == 3*n)
 			elif food.family == "bread":
+				assert(main._fingers.skeleton.get_bone_pose_rotation(main._fingers.skeleton.find_bone("Wrist")).is_equal_approx(Quaternion.IDENTITY))
 				if ticks == 16:
 					assert(absf(main._prep.left.position.y - main._hand_rig.position.y) < .02)
 					assert(main._prep.left.position.x < main._hand_rig.position.x)

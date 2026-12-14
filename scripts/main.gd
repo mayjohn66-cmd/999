@@ -516,7 +516,8 @@ func _animate_throw(delta: float) -> void:
 			reach = Vector3(-.44,.165,-.34) if family=="bread" else Vector3(-.36,.13,-.26)
 			sweep = smoothstep(.10,.91,u)
 		if food.id == "bread_white":
-			reach = Vector3(-.53,.10,-.22)
+			reach = Vector3(-.49,.115,-.21)
+			sweep = smoothstep(.02,.90,u)
 		var motion := Vector3(.07,-.09,.11)*pull*(1-sweep) + reach*sweep
 		motion.y -= sin(PI*u)*.048
 		var angle := Vector3(-22-5*k-(5 if heavy else 0),0,-10)*pull*(1-snap)
@@ -528,12 +529,14 @@ func _animate_throw(delta: float) -> void:
 		if Bait.handful(food.id):
 			angle.z += 35*snap
 		if food.id == "bread_white":
-			angle.z -= 14*snap
+			motion.y += .072*pull*(1-sweep)
+			angle = Vector3(-13,0,-7)*pull*(1-sweep)+Vector3(24,12,9)*sweep
+			_prep.snap_slice(pull,u,reload_t)
 		if food.id == "bread_baguette":
 			angle.z += sin(PI*4*pull)*6*(1.0-sweep)
 		if _throw.get("clip",false):
 			angle.z += 17*sin(PI*clampf((_elapsed-end+.035)/.12,0,1))
-		opened = smoothstep(.30,.67,u)
+		opened = smoothstep(.43,.68,u) if food.id=="bread_white" else smoothstep(.30,.67,u)
 		if reload_t > 0:
 			var dip := smoothstep(.05,.52,reload_t)
 			var back := clampf((reload_t-.5)*2,0,1)
@@ -584,7 +587,7 @@ func _animate_throw(delta: float) -> void:
 			var origin := _held_bait.to_global(Vector3(0,.065,-.035))
 			if Bait.handful(food.id):
 				origin = _prep.bits.global_position
-			_prep.clear()
+			_prep.clear(false)
 			if _throw.get("intro",false):
 				_swarm.launch_intro_throw(origin)
 			else:

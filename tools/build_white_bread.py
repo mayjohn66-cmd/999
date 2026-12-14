@@ -48,35 +48,63 @@ def read_mesh(path, bite=False):
     return p[indices], np.asarray(image)[y,x].astype(float)
 
 
-def emit(name, mesh, limit=None):
-    edges = []
-    for tri, rgb in zip(*mesh):
-        if limit is None:
+# (height, right edge) in mm. The second pinch hollows out the shoulder,
+# the third removes a lower scallop while leaving a tuft between the two.
+SHOULDER = [(2,180),(9,146),(16,149),(19,126),(27,113),(31,121),
+            (36,91),(44,86),(49,68),(53,77),(60,56),(71,60),(76,49),
+            (84,69),(88,63),(92,82),(98,76),(105,97),(111,91),(119,132)]
+LOWER = [(-110,180),(-99,147),(-91,151),(-85,122),(-77,118),(-74,103),
+         (-66,107),(-58,101),(-56,83),(-48,89),(-41,67),(-32,69),
+         (-27,53),(-17,57),(-10,48),(-4,65),(2,58),(9,83),(13,78),
+         (18,95),(22,90),(27,103)]
+
+
+def clip(poly, distance):
+    result, edge = [], []
+    for k, b in enumerate(poly):
+        a = poly[k-1]
+        da,db = distance(a),distance(b)
+        if (da>0) != (db>0):
+            q = a+(b-a)*(da/(da-db))
+            result.append(q)
+            edge.append(q[:3])
+        if db<=0:
+            result.append(b)
+    return result,edge
+
+
+def emit(name, mesh, profile=None):
+    if profile is None:
+        for tri,rgb in zip(*mesh):
             glb.face(name,tri,rgb.tolist(),False)
+        return
+    # Intersect the original coloured triangles with narrow horizontal bands.
+    # Close each band locally so no triangle bridges a concave bite.
+    rows = np.array([(-200,180),*profile,(200,180)])/1000
+    triangles = np.concatenate(mesh,axis=2)
+    low = triangles[:,:,1].min(axis=1)
+    high = triangles[:,:,1].max(axis=1)
+    for (y0,x0),(y1,x1) in zip(rows,rows[1:]):
+        edges = []
+        for tri in triangles[(low<y1)&(high>y0)]:
+            poly,_ = clip(tri,lambda p:y0-p[1])
+            poly,_ = clip(poly,lambda p:p[1]-y1)
+            poly,edge = clip(poly,lambda p:p[0]-x0-(x1-x0)*(p[1]-y0)/(y1-y0))
+            if len(poly)>=3:
+                glb.face(name,[q[:3] for q in poly],[q[3:].tolist() for q in poly],False)
+            if len(edge)==2:
+                edges.append(edge)
+        if not edges:
             continue
-        # Cut successively deeper across the existing torn corner.
-        dist = tri[:,0]+.65*tri[:,1]-limit
-        points,colors,seam = [],[],[]
-        for k in range(3):
-            a,b = dist[k-1],dist[k]
-            if (a>0)!=(b>0):
-                u = a/(a-b)
-                q = tri[k-1]*(1-u)+tri[k]*u
-                q[0] += .004*np.sin(169*q[1]+83*q[2])
-                seam.append(q)
-                points.append(q)
-                colors.append(rgb[k-1]*(1-u)+rgb[k]*u)
-            if b<=0:
-                points.append(tri[k])
-                colors.append(rgb[k])
-        if len(points)>=3:
-            glb.face(name,points,colors,False)
-        if len(seam)==2:
-            edges.append(seam)
-    if edges:
-        center = np.mean(edges,axis=(0,1))
-        for i,edge in enumerate(edges):
-            glb.face(name,[center,*edge],glb.rgb('ffedc5' if i%3 else 'ffe3ac'),False)
+        verts = np.concatenate(edges)
+        for y in (y0,y1):
+            ends = sorted(verts[abs(verts[:,1]-y)<1e-8],key=lambda v:v[2])
+            edges.extend(zip(ends[::2],ends[1::2]))
+        center = verts.mean(axis=0)
+        center[0] += .005*np.sin(y0*533)
+        for i,(a,b) in enumerate(edges):
+            tone = ('ffe8bb','ffefcf','f1ce92','fff1d1')[i%4]
+            glb.face(name,[a,b,center],glb.rgb(tone),False)
 
 
 if __name__=='__main__':
@@ -84,7 +112,7 @@ if __name__=='__main__':
     emit('Held',read_mesh(folder/'식빵1.glb'))
     torn = read_mesh(folder/'식빵2.glb')
     emit('Torn',torn)
-    emit('TornTwice',torn,.144)
-    emit('Remainder',torn,.076)
+    emit('TornTwice',torn,SHOULDER)
+    emit('Remainder',torn,LOWER+SHOULDER[5:])
     emit('Bite',read_mesh(folder/'식빵3.glb',True))
     glb.export(Path(__file__).resolve().parents[1]/'assets/models/baits/bread_white.glb')

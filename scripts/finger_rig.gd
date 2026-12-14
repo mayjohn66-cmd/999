@@ -6,6 +6,8 @@ const NAMES := ["Thumb", "Index", "Middle", "Ring", "Little"]
 const RIGHT := preload("res://assets/models/first_person/right_clean.glb")
 const LEFT := preload("res://assets/models/first_person/left_clean.glb")
 
+var _wrist: int
+var _wrist_rest: Transform3D
 var _right: bool
 var model: Node3D
 var skeleton: Skeleton3D
@@ -16,6 +18,8 @@ func _init(side: int) -> void:
 	_right = side == 1
 	model = (RIGHT if _right else LEFT).instantiate()
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	_wrist = skeleton.find_bone("Wrist")
+	_wrist_rest = skeleton.get_bone_global_rest(_wrist)
 	for digit in NAMES:
 		for joint in range(1, 4):
 			var index := skeleton.find_bone("%s_%d" % [digit, joint])
@@ -35,6 +39,16 @@ func pose(finger: Finger, angles: Vector3, spread := 0.0) -> void:
 	set_joint(finger, 1, angles.x, spread)
 	set_joint(finger, 2, angles.y)
 	set_joint(finger, 3, angles.z)
+
+# Rotate about the skinned wrist, in hand-rig axes. Return the identical
+# pivot transform for loose crumbs, which are outside the skeleton.
+func flick_wrist(degrees: Vector3) -> Transform3D:
+	var pivot := model.transform*_wrist_rest
+	var rotation := Basis.from_euler(degrees*PI/180.0)
+	var local := pivot.basis.inverse()*rotation*pivot.basis
+	var rest := skeleton.get_bone_rest(_wrist).basis
+	skeleton.set_bone_pose_rotation(_wrist,(rest*local).get_rotation_quaternion())
+	return Transform3D(rotation,pivot.origin-rotation*pivot.origin)
 
 func reset() -> void:
 	for k in _bones.size():

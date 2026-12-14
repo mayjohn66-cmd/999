@@ -34,7 +34,9 @@ func setup(camera: Camera3D, rig: Dictionary) -> void:
 		bits.add_child(piece)
 	clear()
 
-func clear() -> void:
+func clear(reset_wrist := true) -> void:
+	if reset_wrist:
+		grip.flick_wrist(Vector3.ZERO)
 	stage.hide()
 	bits.hide()
 	bits.transform = Transform3D(Basis.IDENTITY,Vector3(-.015,.055,.02))
@@ -85,11 +87,26 @@ func animate(food: Dictionary, base: Vector3, rot: Vector3, t: float) -> void:
 # Three pinches. Keep the remaining slice in the left hand while the right
 # thumb and index transfer each piece to the curled lower fingers.
 const SLICE_PARTS := ["Held","Torn","TornTwice","Remainder"]
-const PINCHES := [Vector3(.125,.111,.014),Vector3(.121,.051,.012),Vector3(.121,-.014,.011)]
+const PINCHES := [Vector3(.125,.111,.014),Vector3(.122,.060,.012),Vector3(.108,-.028,.011)]
+
+const PALM := Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(-.014,-.060,.079))
+
+func snap_slice(pull: float, u: float, recovery: float) -> void:
+	# Lead with the arm, uncock over ~55 ms, then let the hand settle.
+	var whip := smoothstep(.39,.72,u)
+	var lag := pull*(1-whip)
+	var follow := whip*(1-.57*smoothstep(.73,1,u))
+	var wrist := Vector3(-7,14,12)*lag+Vector3(15,-30,-18)*follow
+	var delta := grip.flick_wrist(wrist*(1-smoothstep(0,.49,recovery)))
+	if bits.visible:
+		# Roll the handful toward the fingers as the palm tips forward.
+		var cupped := PALM
+		cupped.origin += Vector3(-.047,.027,-.011)*pull
+		bits.transform = delta*cupped
 
 func _slice(base: Vector3, t: float) -> void:
 	held.hide()
-	bits.transform = Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(-.014,-.060,.079))
+	bits.transform = PALM
 	var reach := smoothstep(0,.16,t)
 	var lower := smoothstep(.78,.965,t)
 	var step := clampf((t-.16)/.21,0,3)
