@@ -29,6 +29,9 @@ func _ready() -> void:
 	GameState.day_auto_finish_ready.connect(func(): ready_count += 1)
 	for i in 4:
 		await get_tree().process_frame
+	var white := MeshInstance3D.new()
+	main.Bait.apply(white,"bread_white")
+	assert(main._prep.half.mesh==white.mesh and not main._prep.other.visible)
 	var balance := GameState.money
 	main._title.toss(.2)
 	var camera: Camera3D = main._camera
@@ -39,9 +42,20 @@ func _ready() -> void:
 	assert(main._title.target==first)
 	for tick in 214:
 		await get_tree().process_frame
+		if tick==9:
+			main.Bait.apply_part(white,"bread_white","Torn")
+			assert(main._prep.half.mesh==white.mesh and main._prep.other.visible)
+			main.Bait.apply_part(white,"bread_white","Pinch1")
+			assert(main._prep.other.mesh==white.mesh)
+		if tick==22:
+			assert(main._title.bread.visible and main._title.bread.mesh==white.mesh)
+			assert(not main._prep.other.visible)
 		if tick==100:
 			assert(main._title.bird.visible)
 	assert(not main._title.bird.visible and GameState.money==balance)
+	main.Bait.apply(white,"bread_white")
+	assert(main._prep.half.mesh==white.mesh and not main._title.crumb_shadow.visible)
+	white.free()
 	main._title.toss(-.3)
 	assert(main._title.running and not camera.is_position_in_frustum(main._title.approach))
 	for tick in 266:

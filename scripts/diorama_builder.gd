@@ -145,7 +145,12 @@ static func build_fp_hand_rig(side := 1) -> Dictionary:
 		var extended := ArrayMesh.new()
 		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		extended.surface_set_material(0,sleeve.mesh.surface_get_material(0))
+		var palette: StandardMaterial3D = sleeve.get_active_material(0)
+		var sleeve_paint := ShaderMaterial.new()
+		sleeve_paint.shader = preload("res://scripts/first_person_sleeve.gdshader")
+		sleeve_paint.set_shader_parameter("palette",palette.albedo_texture)
 		sleeve.mesh = extended
+		sleeve.material_override = sleeve_paint
 	arm.basis = Basis(Vector3.BACK, -0.46*side) * Basis(Vector3.UP, -0.82*side)
 	var grip := Vector3(-.25,0,.14) if side == 1 else Vector3(.215,0,.175)
 	arm.position = -(arm.basis * grip)
