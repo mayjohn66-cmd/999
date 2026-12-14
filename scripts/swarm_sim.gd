@@ -5,7 +5,6 @@ class_name SwarmSim
 ## 🕊️ 구구단 v4.0 — 노-조준 먹이 투척 → 3D 생물 몰려와 식사 → 효과 팝업 + 900마리 군집
 ## ============================================================================
 
-signal intro_bread_landed
 signal throw_sequence_finished
 
 const MAX_PIGEONS: int = 900
@@ -153,9 +152,7 @@ const SLICE_FAN := [
 ]
 
 func slice_targets(ctx: Dictionary) -> Array[Vector3]:
-	var center := Vector3(0,.205,-2.2)
-	if not ctx.get("intro",false):
-		center = Vector3(randf_range(-.65,.65),.205,randf_range(-2.5,-1.45))
+	var center := Vector3(randf_range(-.65,.65),.205,randf_range(-2.5,-1.45))
 	var targets: Array[Vector3] = [center]
 	if ctx.get("clip",false):
 		targets.append(center + Vector3(3.9,0,1.25))
@@ -284,15 +281,12 @@ func _advance_bait(fb: Dictionary, delta: float, visual := false) -> bool:
 		_spawn_impact_burst(dst,Color("#ffd144") if fb.gold else food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
 		Sfx.play_bait_land(food.family,k)
 		if fb.index == 0:
-			_slice_scattered = food.id=="bread_white" and not ctx.get("intro",false)
+			_slice_scattered = food.id=="bread_white"
 			_attract_point = dst
 			_attract_timer = 0.0 if feed else 2.6
-			if ctx.get("intro",false):
-				intro_bread_landed.emit()
-			else:
-				_landing_points = fb.points
-				GameState.resolve_park_throw(ctx)
-				_landing_points = []
+			_landing_points = fb.points
+			GameState.resolve_park_throw(ctx)
+			_landing_points = []
 	var ground: float = age-fb.dur
 	var bounces := 2 if food.family=="snack" or k==1 else 1
 	var beat := ground/.112
@@ -583,7 +577,6 @@ func _process(delta: float) -> void:
 func _update_flock(delta: float) -> void:
 	var show_flock: bool = (
 		not GameState.title_active
-		and not GameState.intro_throw_pending
 		and GameState.phase != GameState.Phase.HOME_PREP
 	)
 	if _use_custom_flock:

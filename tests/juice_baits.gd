@@ -1,6 +1,6 @@
 extends Node3D
 
-# godot --headless --fixed-fps 60 --quit-after 1200 tests/juice_baits.tscn
+# godot --headless --fixed-fps 60 --quit-after 1400 tests/juice_baits.tscn
 var results: Array[String] = []
 var started: Array[Dictionary] = []
 var ready_count := 0
@@ -10,8 +10,7 @@ func _ready() -> void:
 	Sfx._bgm_player.stop()
 	GameState.save_enabled = false
 	GameState._setup_fresh_run(true)
-	GameState.title_active = false
-	GameState.intro_throw_pending = true
+	GameState.title_active = true
 	GameState.phase = GameState.Phase.PARK_DAY
 	# Exercise visual landing callbacks instead of the headless instant fallback.
 	GameState.resolve_failsafe_sec = 3.0
@@ -30,11 +29,18 @@ func _ready() -> void:
 	GameState.day_auto_finish_ready.connect(func(): ready_count += 1)
 	for i in 4:
 		await get_tree().process_frame
-	main._attempt_park_throw()
-	main._attempt_park_throw()
-	for tick in 158:
+	var balance := GameState.money
+	main._title.toss(.2)
+	var first: Vector3 = main._title.target
+	main._title.toss(-.5)
+	assert(main._title.target==first)
+	for tick in 214:
 		await get_tree().process_frame
-	assert(not GameState.intro_throw_pending and not main._intro_throw_in_flight)
+		if tick==100:
+			assert(main._title.bird.visible)
+	assert(not main._title.bird.visible and GameState.money==balance)
+	GameState.title_transitioning = true
+	GameState.finish_title_transition()
 	assert(started.is_empty() and GameState.get_remaining_baits_count()==9)
 	for i in IncData.BAITS.size():
 		var food: Dictionary = IncData.BAITS[i]

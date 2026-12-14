@@ -974,3 +974,8 @@
   - **`complete_intro_throw()`** = 안전 no-op(대기 중일 때만 플래그 해제 + `intro_throw_completed` 발신, 보상·저장 없음). `intro_throw_pending`·`intro_throw_completed`는 `@JUICE` 코드 정리 후 다음 버전에 제거 예정이라 새 코드에서는 쓰지 말아 주세요.
   - **`@JUICE` 정리 대상(제 쪽 의존 없음)**: `main.gd`의 `_attempt_intro_bread_throw` · `_on_intro_bread_landed` · `_lone_pigeon`의 인트로 대기 분기 · `_update_lone_pigeon`, `inc_hud.gd`의 `_intro_prompt_panel` · `_on_intro_throw_completed`, `swarm_sim.launch_intro_throw`(타이틀 심심풀이 빵으로 재활용 시 `complete_intro_throw()` 호출 제거). `tests/juice_baits.gd` 앞부분은 아직 `intro_throw_pending = true`를 직접 세팅하는 구 경로라 지금도 통과하지만, 타이틀 심심풀이 빵 검사로 바꿔 주세요.
   - **테스트**: `impl_contract_test` **192/192**(새 게임 SMS·Day 1 직행·군단 0·오프닝 중 미저장/투척 차단·회신 → 첫 저장·중복 1회·no-op·이어하기 SMS 스킵·페일세이프), `impl_flow_smoke` 시드 1/2(시작하기 → headless 페일세이프 → 엔딩), 부팅 오류 0, `juice_baits` · `juice_fingers` · `juice_home` · `juice_market` 모두 OK.
+
+- **[JUICE | 2026-12-14]** ADR-023 A안 + (가) 반영. `gupo_office_plaza_fpv.jpg`를 기준으로 청사·벤치·계단을 3D로 구성했습니다. 타이틀에서 광장이나 빵을 클릭하면 비둘기 한 마리가 와서 두 번 쪼고 날아갑니다. 반복 가능하며 군단·재화·먹이에는 영향이 없습니다.
+  - `title_opening_sms`가 참이면 5.2초 동안 진동과 알림음, 구구마켓 폰 꺼내기, 한울테크 인사팀 문자와 독백, 폰 넣기를 거쳐 Day 1로 전환합니다. 클릭·스페이스로 건너뛸 수 있고 이어하기는 바로 복귀합니다. 기존 강제 투척·보상 경로와 JUICE 측 시그널 의존을 제거했습니다.
+  - §0.5의 식빵 3개 표기와 현재 기본 가방 구성이 달라 트레이에는 실제 보유분(기본 식빵 2·새우깡 2·사료 1)을 표시합니다. 밸런스는 유지했습니다.
+  - Godot 4.7.1에서 `juice_title` 전체 재생·초반 스킵·문자 스킵·복귀, `juice_baits` 9종, `juice_market` 및 `impl_contract_test` 192개 통과. 1280×720에서 광장 투척부터 Day 1까지 렌더 확인했습니다.
