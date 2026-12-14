@@ -469,7 +469,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	else:
 		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
 		v = build_bird_visual(base_sp, false, use_gold)
-		if tier >= 1 and base_sp == "seagull":
+		if tier >= 1 and tier < 4 and base_sp == "seagull":
 			var glasses := BoneAttachment3D.new()
 			var skull := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 			skull.add_child(glasses)
@@ -908,7 +908,7 @@ static func build_rat_visual() -> Node3D:
 
 	var cheese := BoxMesh.new()
 	cheese.size = Vector3(0.38, 0.26, 0.38)
-	_add_mesh(root, cheese, cheese_mat, Vector3(0, 0.64, 0.05), Vector3.ONE, Vector3(0, 22, 8))
+	_add_mesh(root, cheese, cheese_mat, Vector3(0, 0.64, 0.05), Vector3.ONE, Vector3(0, 22, 8)).name = "Cheese"
 	return root
 
 ## 돌발 이벤트: 뚱뚱한 길고양이 치즈태비 보스 모델

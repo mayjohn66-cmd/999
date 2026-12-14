@@ -1,0 +1,139 @@
+extends Node3D
+
+## Static GLBs face +Z. Bake their nested transforms once, then instance the
+## mesh parts. Embedded cameras, lights and animation players stay out of play.
+const Layout = preload("res://scripts/plaza_layout.gd")
+const DefaultModels = preload("res://assets/models/park/gupo_props.glb")
+const Shadow = preload("res://scripts/home_prop.gd")
+const CAR_COLOURS := [Color.WHITE,Color("#7da1c2"),Color("#e4b1a6")]
+const CONTACT := {
+	"bench": Vector2(2.42,1.05), "car_compact": Vector2(2.1,4.4),
+	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
+	"trash_bin": Vector2(.85,.8), "statue_pigeon": Vector2(2.58,2.58)
+}
+
+var _paint: ShaderMaterial
+var _statue: Array
+var _crest: Array[MultiMeshInstance3D] = []
+var _gold: Material
+var sources := {}
+
+func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
+	_paint = paint
+	# Keep the ink of the original wings on the victory medallion. The
+	# double-sided faces must share a palette even with mirrored normals.
+	var medal := Shader.new()
+	medal.code = """
+shader_type spatial;
+render_mode cull_disabled, unshaded;
+void fragment() {
+	float light = dot(COLOR.rgb,vec3(.30,.55,.15));
+	vec3 autumn = mix(vec3(.49,.24,.08),vec3(1.,.77,.19),smoothstep(.02,.39,light));
+	autumn = mix(autumn,vec3(1.,.94,.61),smoothstep(.56,.98,light));
+	ALBEDO = OUTPUT_IS_SRGB ? autumn : pow(autumn,vec3(2.2));
+}
+"""
+	_gold = ShaderMaterial.new()
+	_gold.shader = medal
+	var defaults := DefaultModels.instantiate()
+	var points := Layout.placements()
+	for id: String in Layout.ITEMS:
+		var path := directory+"park_"+id+".glb"
+		var parts: Array = []
+		if ResourceLoader.exists(path,"PackedScene"):
+			parts = _import(load(path),Layout.ITEMS[id])
+		if parts.is_empty():
+			var mesh: MeshInstance3D = defaults.get_node(NodePath(id))
+			parts = [[mesh.mesh,mesh.transform,[]]]
+			sources[id] = "fallback"
+		else:
+			sources[id] = path
+		if id=="statue_pigeon":
+			_statue = parts
+		else:
+			_place(self,id,parts,points[id])
+	defaults.free()
+
+func _collect(node: Node, parent: Transform3D, parts: Array) -> void:
+	var tr := parent
+	if node is Node3D:
+		if not node.visible:
+			return
+		tr *= node.transform
+	if node is MeshInstance3D and node.mesh and node.mesh.get_surface_count()>0:
+		var materials := []
+		for i in node.mesh.get_surface_count():
+			materials.append(node.get_active_material(i))
+		parts.append([node.mesh,tr,materials])
+	for child in node.get_children():
+		_collect(child,tr,parts)
+
+func _import(scene: PackedScene, height: float) -> Array:
+	if not scene or not scene.can_instantiate():
+		return []
+	var source := scene.instantiate()
+	var parts := []
+	_collect(source,Transform3D.IDENTITY,parts)
+	source.free()
+	if parts.is_empty():
+		return []
+	var bounds: AABB = parts[0][1]*parts[0][0].get_aabb()
+	for part in parts:
+		bounds = bounds.merge(part[1]*part[0].get_aabb())
+	if not bounds.is_finite() or bounds.size.y < .0001:
+		return []
+	var pivot := bounds.get_center()
+	pivot.y = bounds.position.y
+	var ratio := height/bounds.size.y
+	var normalize := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*ratio),-pivot*ratio)
+	for part in parts:
+		part[1] = normalize*part[1]
+	return parts
+
+func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
+	var root := Node3D.new()
+	root.name = id
+	parent.add_child(root)
+	var placements: Array[Transform3D] = []
+	for p in points:
+		placements.append(Transform3D(Basis(Vector3.UP,deg_to_rad(p[1])),p[0]))
+	for part in parts:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = id=="car_compact"
+		batch.instance_count = points.size()
+		var mesh: Mesh = part[0]
+		var generated: bool = part[2].is_empty()
+		if not generated and mesh is ArrayMesh:
+			# Override only our private copy. Never recolour the imported resource.
+			mesh = mesh.duplicate()
+			for i in part[2].size():
+				var mat: Material = part[2][i]
+				if batch.use_colors and mat is BaseMaterial3D:
+					mat = mat.duplicate()
+					mat.vertex_color_use_as_albedo = true
+				mesh.surface_set_material(i,mat)
+		batch.mesh = mesh
+		for j in placements.size():
+			batch.set_instance_transform(j,placements[j]*part[1])
+			if batch.use_colors:
+				batch.set_instance_color(j,CAR_COLOURS[j].srgb_to_linear())
+		var model := MultiMeshInstance3D.new()
+		model.multimesh = batch
+		model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if generated:
+			model.material_override = _paint
+		root.add_child(model)
+		if id=="emblem_crest":
+			_crest.append(model)
+	if CONTACT.has(id):
+		for tr in placements:
+			Shadow.shadow(root,tr.origin+Vector3(.04,.005,.04),CONTACT[id])
+			root.get_child(-1).basis = tr.basis
+
+func monument(parent: Node3D) -> void:
+	_place(parent,"statue_pigeon",_statue,[[Vector3(0,Layout.FLOOR,0),0]])
+
+func crown(active: bool) -> void:
+	for model in _crest:
+		model.material_override = _gold if active else (_paint if sources.emblem_crest=="fallback" else null)

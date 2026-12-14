@@ -24,19 +24,24 @@ static func placements() -> Dictionary:
 				points.trash_bin.append([point+Vector3(.2*side,0,-1.55),-side*90])
 		for j in 8:
 			var point := Vector3(side*(7.65+j*.71),.50,-2-j*2.16)
+			if side==1 and j<2:
+				point += Vector3(6,0,4.1)
 			points.tree_round.append([point,side*27*j])
 		for j in 4:
-			var point := Vector3(side*(6.25+j*1.33),FLOOR,-.52-j*5.30)
+			var point := Vector3(side*(6.05+j*1.33),FLOOR,-.52-j*5.30)
 			points.lamppost.append([point,0])
 		for j in 5:
 			points.bush_cluster.append([Vector3(side*(7.65+j*1.09),.70,-18.72),side*j*8])
-			points.bush_cluster.append([Vector3(side*(7.81+j*1.30),.48,-3.09-j*3.87),side*j*10])
+			var edge := Vector3(side*(7.81+j*1.30),.50,-3.09-j*3.87)
+			if side==1 and j==0:
+				edge += Vector3(6,0,4.1)
+			points.bush_cluster.append([edge,side*j*10])
 		for j in 3:
 			points.bush_cluster.append([Vector3(side*(11.26+2.85*j),7.46,-23.53),0])
 	points.bench.append([Vector3(0,FLOOR,11.85),180])
 	points.emblem_crest.append([Vector3(0,2.57,-21.35),0])
 	for i in 3:
-		points.car_compact.append([Vector3(-11.25-i*1.13,FLOOR,-2.35-i*4.4),76])
+		points.car_compact.append([Vector3(-12.50-i*1.45,FLOOR,-2.35-i*4.4),76])
 	return points
 
 static func _row(a: PackedVector3Array, center: Vector3, n: int, step := Vector3(.40,0,0)) -> void:
@@ -54,7 +59,7 @@ static func perches() -> PackedVector3Array:
 		_row(seats,item[0]+Vector3(0,3.60,0),3)
 	for item in p.tree_round:
 		_row(seats,item[0]+Vector3(0,3.70,0),2)
-	_row(seats,Vector3(-19.18,2.98,-5.00),4)
+	_row(seats,Vector3(-19.42,2.83,-5.26),4,Vector3(.36,0,-.176))
 	# 160 seats on terrace rails, roof gardens and side returns.
 	_row(seats,Vector3(0,5.08,-21.78),56)
 	for side in [-1,1]:
@@ -68,7 +73,7 @@ static func perches() -> PackedVector3Array:
 		_row(seats,Vector3(side*11.12,16.47,-32),15,Vector3(0,0,.40))
 		_row(seats,Vector3(side*14.1,8.01,-28.71),15)
 	for x in [-5,2]:
-		_row(seats,Vector3(x,16.59,-31),15)
+		_row(seats,Vector3(x,17.22,-31),15)
 	# Additional window sills and six skyline rooftops complete the last tier.
 	for h in [8.53,12.73]:
 		for side in [-1,1]:

@@ -7,6 +7,7 @@ class_name SwarmSim
 
 signal throw_sequence_finished
 
+var residents := preload("res://scripts/plaza_residents.gd").new()
 var flock := preload("res://scripts/plaza_flock.gd").new()
 var _attract_point := Vector3(0,.2,-2.5)
 var _arrival := 0
@@ -25,6 +26,8 @@ func _ready() -> void:
 
 	flock.name = "PlazaFlock"
 	add_child(flock)
+	residents.name = "Residents"
+	add_child(residents)
 
 	GameState.bait_throw_resolved.connect(_on_bait_throw_resolved)
 	GameState.morning_cat_gift.connect(_on_morning_cat_gift)
@@ -228,7 +231,13 @@ func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 	flock.attract(pos,[])
 
 func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_rare_pop: bool, delay: float, target := Vector3.INF, rat_bonus := false) -> void:
-	var visual: Node3D = ToonFactory.build_variant_creature_visual(cid)
+	var visual: Node3D = residents.actors.get(cid)
+	if visual:
+		visual.set_meta("visiting",true)
+		visual.scale = Vector3.ONE*float(IncData.get_creature(cid).scale)
+		is_rare_pop = true
+	else:
+		visual = ToonFactory.build_variant_creature_visual(cid)
 	if target == Vector3.INF:
 		target = eat_pos
 	if target.z>4.:
@@ -264,7 +273,8 @@ func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_r
 		morsel.visible = false
 		visual.set_meta("morsel", morsel)
 	visual.position = start_pos
-	_fx_parent.add_child(visual)
+	if not visual.get_parent():
+		_fx_parent.add_child(visual)
 
 	_visitors.append({
 		"node": visual, "scale": visual.scale, "start": start_pos, "eat_pos": eat_pos,
@@ -315,7 +325,10 @@ func clear_park_fx() -> void:
 	for v in _visitors:
 		var n: Node3D = v["node"]
 		if is_instance_valid(n):
-			n.queue_free()
+			if n.has_meta("perch"):
+				residents.rest(n)
+			else:
+				n.queue_free()
 	_visitors.clear()
 	for p in _popups:
 		var l: Label3D = p["node"]
@@ -412,6 +425,13 @@ func _process(delta: float) -> void:
 				continue
 			node.position = eat_p + Vector3(0, absf(sin((t - 0.42) * 18.0)) * 0.18, 0)
 			node.rotation_degrees.x = sin((t - 0.42) * 24.0) * 16.0
+		elif node.has_meta("perch"):
+			var back := (t-1.35)/.92
+			if back < 1:
+				residents.return_to_place(node,eat_p,v.scale,back)
+			else:
+				residents.rest(node)
+				_visitors.remove_at(i)
 		elif t < (2.22 if bird else 2.45):
 			var p: float = smoothstep(0.0, 1.0, (t - 1.35) / 0.60)
 			if bird:

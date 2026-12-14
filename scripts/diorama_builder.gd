@@ -8,6 +8,8 @@ class_name DioramaBuilder
 ## - 각 시위 승리 시 랜드마크가 눈앞에서 구구단 황금 버전으로 실시간 변신!
 ## ============================================================================
 
+const ParkProps = preload("res://scripts/park_props.gd")
+
 static func build_plaza(parent: Node3D) -> Dictionary:
 	var refs: Dictionary = {}
 	var root := Node3D.new()
@@ -34,11 +36,16 @@ void fragment() {
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	plaza.set_meta("paint",paint)
 	plaza.name = "Plaza"
+	var props := ParkProps.new()
+	props.name = "ParkProps"
+	plaza.add_child(props)
+	props.build(paint)
 	var statue_spot := Node3D.new()
-	statue_spot.position = Vector3(-6.6,0,-13.8)
+	statue_spot.name = "Landmark_plaza_statue"
+	statue_spot.position = Vector3(-5.62,0,-18.75)
 	root.add_child(statue_spot)
 	refs["plaza_statue"] = statue_spot
-	_add_sign(statue_spot, "구트럴파크 중앙 광장",Vector3(0,1.15,0),Color.WHITE,23)
+	_add_sign(statue_spot, "구트럴파크 중앙 광장",Vector3(0,1.14,1.06),Color.WHITE,23)
 
 	# 4. 랜드마크 2 (왼쪽 중경 — 🥐 모이동 소금빵 베이커리!)
 	var bakery := _build_building(
@@ -98,7 +105,7 @@ void fragment() {
 	office.name = "Landmark_mapo_office"
 	office.position = Vector3(0.0, 0.0, -25.8)
 	root.add_child(office)
-	_add_sign(office,"한울시 구포구청 본청",Vector3(0,5.42,1.0),Color.WHITE,37)
+	_add_sign(office,"한울시 구포구청 본청",Vector3(0,6.32,-1.84),Color.WHITE,56)
 	refs["mapo_office"] = office
 	return refs
 
@@ -181,6 +188,8 @@ static func reset_landmarks(refs: Dictionary) -> void:
 		var node: Node3D = refs[k]
 		if node == null:
 			continue
+		if k=="mapo_office":
+			node.get_node("../Plaza/ParkProps").crown(false)
 		if node.has_node("PigeonifiedCrown"):
 			var old := node.get_node("PigeonifiedCrown")
 			node.remove_child(old)
@@ -259,13 +268,7 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 
 	match landmark_id:
 		"plaza_statue":
-			# 중앙 광장에 🗽 거대 황금 비둘기 동상 건립!
-			_cyl(crown, 1.1, 1.4, 1.4, gold_mat, Vector3(0, 1.3, 0))
-			var statue_bird := ToonFactory.build_bird_visual("king_chicken_pigeon", true, true)
-			statue_bird.scale = Vector3.ONE * 1.9
-			statue_bird.position = Vector3(0, 2.0, 0)
-			statue_bird.rotation_degrees = Vector3(0, 180, 0)
-			crown.add_child(statue_bird)
+			node.get_node("../Plaza/ParkProps").monument(crown)
 			_rename_sign(node, "구구단 황금 동상 & 무료 급식소")
 		"yeonnam_bakery":
 			var giant_bread := SphereMesh.new()
@@ -297,14 +300,24 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 			_rename_sign(node, "구구역 9번출구")
 		"mapo_office":
 			# 🏛️ 최종 엔딩: 구포구청 → 《구구구청(區)》 & 구포역 → 《구구역》!
-			_box(crown, Vector3(15.4, 1.4, 9.2), gold_mat, Vector3(0, 12.6, 0))
+			_box(crown, Vector3(4.7, .56, 2.5), gold_mat, Vector3(0, 16.23, -6.85))
 			var mega_bird := ToonFactory.build_bird_visual("king_chicken_pigeon", true, true)
 			mega_bird.scale = Vector3.ONE * 3.4
-			mega_bird.position = Vector3(0, 13.4, 0.5)
+			mega_bird.position = Vector3(0, 16.51, -6.85)
 			mega_bird.rotation_degrees = Vector3(0, 180, 0)
 			crown.add_child(mega_bird)
 			# 붉은 구구단 대형 현수막
-			_box(crown, Vector3(11.6, 2.2, 0.25), red_mat, Vector3(0, 10.6, 4.35))
+			_box(crown, Vector3(12.5, 2.2, 0.18), red_mat, Vector3(0, 10.6, -2.64))
+			var banner := Label3D.new()
+			banner.text = "구구단   구청 점령!"
+			banner.font = preload("res://assets/fonts/Jua-Regular.ttf")
+			banner.font_size = 96
+			banner.pixel_size = .014
+			banner.modulate = Color("#ffe295")
+			banner.outline_size = 6
+			banner.position = Vector3(0,10.60,-2.53)
+			crown.add_child(banner)
+			node.get_node("../Plaza/ParkProps").crown(true)
 			_rename_sign(node, "한울시 구구구청")
 			if refs.has("hongdae_exit"):
 				_rename_sign(refs["hongdae_exit"],"구구역 9번출구")
