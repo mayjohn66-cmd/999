@@ -60,17 +60,15 @@ func hold_food(open: float, size_index := 0) -> void:
 
 func hold_bread(amount: float) -> void:
 	pose(Finger.THUMB, Vector3(2,5,3)+Vector3(4,4,3)*amount)
-	pose(Finger.INDEX, Vector3(3,5,3)+Vector3(6,8,4)*amount,3*amount)
-	pose(Finger.MIDDLE, Vector3(3,5,3)+Vector3(10,11,5)*amount)
+	if _right:
+		pose(Finger.INDEX, Vector3(3,5,3)+Vector3(6,8,4)*amount,3*amount)
+		pose(Finger.MIDDLE, Vector3(3,5,3)+Vector3(10,11,5)*amount)
+	else:
+		# The left mesh starts with a tighter curl. Keep fingertips behind the crust.
+		pose(Finger.INDEX,Vector3(-6,-9,-4)*amount)
+		pose(Finger.MIDDLE,Vector3(-3,-6,-3)*amount)
 	pose(Finger.RING, Vector3(3,5,3)+Vector3(14,14,7)*amount)
 	pose(Finger.LITTLE, Vector3(3,5,3)+Vector3(18,16,9)*amount,-4*amount)
-
-func pinch_bread(amount: float) -> void:
-	pose(Finger.THUMB, Vector3(-7,-6,-4)+Vector3(13,14,9)*amount)
-	pose(Finger.INDEX, Vector3(-6,-10,-5)+Vector3(3,4,2)*amount,3)
-	pose(Finger.MIDDLE, Vector3(-5,-7,-4)+Vector3(4,2,1)*amount)
-	pose(Finger.RING, Vector3(-3,-5,-2)+Vector3(5,6,3)*amount)
-	pose(Finger.LITTLE, Vector3(-1,0,1)+Vector3(6,7,4)*amount)
 
 func hold_box() -> void:
 	pose(Finger.THUMB, Vector3(-6, 4, 4))

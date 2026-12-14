@@ -53,7 +53,10 @@ func _ready() -> void:
 				assert(not main._released and main._prep.stage.visible)
 			if food.family == "bread":
 				if ticks == 16:
-					assert(main._prep.left.position.y > main._hand_rig.position.y)
+					assert(absf(main._prep.left.position.y - main._hand_rig.position.y) < .02)
+					assert(main._prep.left.position.x < main._hand_rig.position.x)
+					for hand in [main._prep.left, main._hand_rig]:
+						assert(hand.basis.y.dot(Vector3.UP) > .65)
 					assert(main._prep.half.transform.is_equal_approx(main._prep.other.transform))
 				if ticks == 27:
 					assert(main._prep.half.position.x < main._prep.other.position.x - .1)
