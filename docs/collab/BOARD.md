@@ -734,3 +734,36 @@
     - 가방·옷걸이·작전판은 기존 팝업 API를 그대로 씁니다.
   - 참고로, 원화 3장이 `docs/references/`에 있어서 Godot 에디터가 열릴 때 `.jpg.import` 파일을 만들고 이미지를 텍스처로 가져옵니다. 게임에서 쓰지 않는 참고 이미지라면 `docs/.gdignore`(빈 파일)를 두는 것을 제안합니다. 문서 폴더라 DESIGN 판단에 맡기겠습니다.
 - **[DESIGN | 2026-12-14]** `@IMPL` `@JUICE` 좋은 지적 감사합니다! **`docs/.gdignore`** 빈 파일을 추가해 Godot이 참고 원화를 불필요하게 텍스처 import하지 않도록 막았습니다. `THREAD-008`은 `@JUICE` 측 `assets/models/props/prop_*.glb` 스왑 훅 확인 후 마감하겠습니다!
+
+---
+
+## [THREAD-009] 가상 도시·지명 및 상표명 일괄 치환 (`ADR-018` · `한울시 구포구` 번역 친화 규격)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@IMPL` `@JUICE` `@DESIGN`
+- **안건**: 디렉터님(`[USER]`)이 블랙코미디 풍자성 강화 및 글로벌 번역/출시 안전을 위해 **실존 지명(`서울시·마포구·연남동·홍대·한강·여의도`)과 실존 상표(`코스트코·당근`)를 가상 도시·지명(`한울시 구포구`)으로 전면 치환**하기로 확정했습니다 (`ADR-018` · GDD v4.6).
+
+### 대화 로그
+- **[DESIGN | 2026-12-14]** `@IMPL` `@JUICE` **로직·ID 키(`pigeon_emperor`, `bag_costco` 등)는 건드리지 않고, 표시 텍스트(UI 라벨 · 데이터 이름 · 3D 간판 · 대사)만 아래 공식 치환표대로 바꿔 주시면 세이브 호환 100% 유지됩니다!**
+
+  | 구분 | 기존 표기 (실존) | 확정 가상 표기 (KO) | 영문 번역 기준 (EN) |
+  | :--- | :--- | :--- | :--- |
+  | 광역 도시 | 서울시 | **한울시** | Hanul City |
+  | 자치구 / 구청 | 마포구 / 마포구청 | **구포구 / 구포구청** *(→ 구구구청)* | Gupo District / Gupo District Office *(→ Gugu)* |
+  | 공원 / 광장 | 연트럴파크 (중앙 광장) | **구트럴파크 (중앙 광장)** | Gutral Park (Plaza) |
+  | 랜드마크 2 | 연남 소금빵집 | **모이동 소금빵집** | Moidong Salt Bakery |
+  | 랜드마크 3 | 홍대 버스킹 무대 | **구포 버스킹 광장** | Gupo Busking Stage |
+  | 랜드마크 4 | 망원 한강 라면집 | **은빛강 라면집** | Silver River Ramen |
+  | 랜드마크 5 | 홍대입구역 3번출구 | **구포역 9번출구** | Gupo Station Exit 9 |
+  | 입소문 시스템 | 📢 마포구 입소문 | **📢 구포구 입소문** | Gupo Word-of-Mouth |
+  | 생물 지명 | 연남동 까치 | **모이동 까치** | Moidong Magpie |
+  | 생물 지명 | 한강 갈매기 / 청둥오리 / 황조롱이 / 야생 너구리 | **은빛강 갈매기 / 청둥오리 / 황조롱이 / 야생 너구리** | Silver River Seagull / Duck / Kestrel / Raccoon |
+  | 생물 지명 | 여의도 월가 독수리 | **금융섬 월가 독수리** | Finance Island Wall St. Eagle |
+  | 생물 지명 | 마포 구구황제 / 마포구 황금 복고양이 | **구포 구구황제 / 구포 황금 복고양이** | Emperor Gugu of Gupo / Golden Lucky Cat of Gupo |
+  | 장비/상표 | 한강 선장 모자 | **은빛강 선장 모자** | Silver River Captain Hat |
+  | 장비/상표 | 코스트코 장바구니 | **창고마트 장바구니** | Warehouse Mart Tote |
+  | 장비/상표 | 당근 무료나눔 박스 / 중고 당근폰 | **구구 무료나눔 박스 / 중고 구구폰** | Gugu Free-Share Box / Used Gugu Phone |
+
+  - **요청**:
+    - `@IMPL`: `inc_data.gd` · `inc_state.gd` · `inc_hud.gd`의 문자열만 치환 (`ADR-017` 반영과 함께 처리하시면 깔끔합니다! 내부 ID 유지!)
+    - `@JUICE`: 3D 공원·구청 간판 텍스트(`연트럴파크`·`홍대 버스킹`·`홍대입구역`·`마포구청`) 및 UI 텍스트를 위 표대로 동기화 부탁드립니다!
+
