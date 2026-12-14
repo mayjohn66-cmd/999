@@ -52,6 +52,7 @@ func _run() -> void:
 	_test_adr023_title_guard()
 	await _test_adr023_opening()
 	_test_settings()
+	_test_adr025_home_entry()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -797,3 +798,47 @@ func _test_settings() -> void:
 	_check(int(GS.get_setting("swarm_density")) == 1 and is_equal_approx(GS.get_swarm_density_scale(), 0.75), "재시작·새 런 후에도 설정 유지(보통 75%)")
 	GS.settings_changed.disconnect(cb)
 	GS.set_setting("swarm_density", 2)
+
+# --- ADR-025: 302호 진입 방식 — 평소 밤 책상 직행, 1일차 첫 귀가·경찰 훈방만 복도 컷신 ---
+func _test_adr025_home_entry() -> void:
+	GS.meta_levels = {}
+	# 1일차 첫 귀가 → 복도
+	GS._setup_fresh_run(true)
+	GS.title_active = false
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	await_ok(GS.phase == GS.Phase.HOME_PREP)
+	_check(GS.home_use_hallway_cutscene and GS.home_hallway_reason == "first_day", "1일차 첫 귀가 → 복도 컷신")
+	# 평소 밤(2일차) → 책상 직행
+	GS.bag_baits.clear()
+	GS.pantry_baits.clear()
+	GS.sleep_and_start_next_day()
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	_check(GS.phase == GS.Phase.HOME_PREP and GS.total_day == 2 and not GS.home_use_hallway_cutscene and GS.home_hallway_reason == "", "2일차 평소 밤 → 책상 직행")
+	# 시위 성공 → 귀갓길 이벤트 → 평소 밤
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.total_day = 3
+	GS.add_creature("pigeon_base", 50.0)
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	GS.continue_after_protest()
+	if GS.phase == GS.Phase.EVENT:
+		GS.choose_event_option(false)
+	_check(GS.phase == GS.Phase.HOME_PREP and not GS.home_use_hallway_cutscene, "시위 성공 귀가 → 책상 직행")
+	# 시위 실패(경고 훈방) → 복도
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.total_day = 3
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	GS.continue_after_protest()
+	_check(GS.phase == GS.Phase.HOME_PREP and GS.home_use_hallway_cutscene and GS.home_hallway_reason == "police_warning", "경찰 경고 훈방 귀가 → 복도 컷신")
+	# 로드하면 책상에서 재개 (연출 상태 미저장)
+	_check(GS.load_game() and GS.phase == GS.Phase.HOME_PREP and not GS.home_use_hallway_cutscene, "HOME_PREP 로드 → 책상 착석 재개")
+
+func await_ok(cond: bool) -> void:
+	_check(cond, "1일차 마켓 종료 → 302호")

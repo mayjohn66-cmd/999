@@ -97,6 +97,10 @@ var _pending_throws: Dictionary = {}
 var throw_input_locked := false
 var day_finish_pending: bool = false
 var home_input_locked: bool = false
+## (ADR-025) 이번 밤 302호 진입 방식: true = 복도 문 앞 택배 들기 입실 컷신(특별 연출), false = 바로 책상 착석
+## 1일차 첫 귀가 · 시위 실패(경찰 경고) 훈방 귀가만 true. 세이브하지 않음(로드하면 책상에서 재개)
+var home_use_hallway_cutscene: bool = false
+var home_hallway_reason: String = ""   # "first_day" / "police_warning" / ""
 var pending_morning_report: Dictionary = {}   # {lines: Array[String], total_added: float}
 var _throw_boosts: Dictionary = {}           # 이번 투척 증폭 예약: base_species -> 누적 % (희귀 +100 · 영웅 +200, 합연산)
 var _throw_boost_src: Dictionary = {}        # base_species -> 폭발을 일으킨 마지막 희귀·영웅 creature_id
@@ -1325,9 +1329,9 @@ func continue_after_protest() -> void:
 			save_game()
 			state_changed.emit()
 			return
-		# 경고 훈방! 해당 차수 1일차부터 재도전하기 위해 자취방으로 복귀!
+		# 경고 훈방! 해당 차수 1일차부터 재도전하기 위해 자취방으로 복귀! (ADR-025: 복도 특별 연출)
 		day_in_cycle = 1
-		_enter_home_prep()
+		_enter_home_prep("police_warning")
 
 func _trigger_return_home_event() -> void:
 	var idx: int = (deadline_idx - 1) % IncData.EVENTS.size()
@@ -1377,9 +1381,14 @@ func choose_event_option(opt_a: bool) -> String:
 ## ============================================================================
 ## 🏠 페이즈 3: 자취방 복귀 — 📦 택배 언박싱 & 🎒 장비 정비 & 🍽️ 내일 가방 싸기
 ## ============================================================================
-func _enter_home_prep() -> void:
+func _enter_home_prep(hallway_reason: String = "") -> void:
 	phase = Phase.HOME_PREP
 	home_input_locked = false
+	# ADR-025: 평소 밤은 바로 책상 착석, 1일차 첫 귀가·경찰 훈방 귀가만 복도 입실 컷신
+	if hallway_reason == "" and total_day == 1:
+		hallway_reason = "first_day"
+	home_hallway_reason = hallway_reason
+	home_use_hallway_cutscene = hallway_reason != ""
 	# 전날 공원에서 다 뿌린 가방은 비우고 내일 가방을 새로 싼다!
 	bag_baits.clear()
 	thrown_mask.clear()
@@ -1877,8 +1886,10 @@ func load_game() -> bool:
 	throw_input_locked = false
 	day_finish_pending = false
 	market_exit_pending = false   # ADR-015: 퇴장 연출 중 저장됐어도 마켓 화면에서 다시 CTA를 누르면 됨
-	# ADR-009: HOME_PREP 로드 시 입력 잠금 해제 (연출 상태는 저장하지 않으므로 항상 302호 복도에서 재시작)
+	# ADR-009: HOME_PREP 로드 시 입력 잠금 해제 · ADR-025: 연출 상태는 저장하지 않으므로 로드하면 책상 착석에서 재개
 	home_input_locked = false
+	home_use_hallway_cutscene = false
+	home_hallway_reason = ""
 	if phase == Phase.PHONE_MARKET and market_equips.is_empty():
 		_roll_market_stock()
 	uniques_changed.emit(get_active_unique_ids())

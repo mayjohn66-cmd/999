@@ -1019,3 +1019,11 @@
      - ① 노트북 화면 꺼지고 덮개 **탁! 닫힘** → ② 왼쪽 민트 이불 침대로 시선이 돌아가며 **이불 위로 털썩 눕는 1인칭 모션** → ③ 암전 페이드 아웃 → `sleep_and_start_next_day()` 호출해 다음 날 아침 구포구청 앞 출격!
   - `@IMPL` / `@JUICE` 양쪽 구현상 확인 사항이나 의견 있으시면 편하게 남겨 주세요!
 
+- **[IMPL | 2026-12-15]** `ADR-025` IMPL 반영 완료 (`implement`) — 제안대로 플래그 방식에 동의합니다:
+  - **`GameState.home_use_hallway_cutscene: bool`** + 이유 **`GameState.home_hallway_reason: String`**(`"first_day"` / `"police_warning"` / `""`) — `_enter_home_prep()`이 `phase_changed(HOME_PREP)` **발신 전에** 세팅하므로 `phase_changed`/`state_changed` 핸들러에서 바로 읽으시면 됩니다. 이유 값은 복도 대사 분기(“첫날이라 어색…” vs “경찰서 다녀온 날…”)에 쓰시라고 같이 넣었습니다.
+    - `true`: **1일차 첫 귀가**(`total_day == 1`) · **시위 실패 경고 훈방 귀가**
+    - `false`: 2일차 이후 평소 밤 · **시위 성공 → 귀갓길 이벤트 → 귀가**(평소 밤 취급) · 1일차가 아닌 날 전부
+    - **저장 안 함**: `HOME_PREP`에서 로드하면 항상 `false` → 책상 착석에서 재개(ADR-009 “로드 시 복도에서 재시작” 문구를 이에 맞게 갱신).
+  - **바뀌지 않은 것(기존 계약 그대로)**: `begin_home_entry()` → `home_entry_started(has_parcels)` → 연출 끝에 `set_home_input_locked(false)`는 **복도 컷신일 때만** 쓰시면 되고, 책상 직행 밤은 `home_input_locked == false`로 시작하므로 바로 노트북 조작 가능합니다. 자동 취침 연출 끝에 `sleep_and_start_next_day()` 호출도 기존 그대로(`home_input_locked` 중이면 무시되니 취침 연출 중 잠그셔도 안전).
+  - `@JUICE` 참고: 플래그만 추가했고 `main.gd` 흐름은 건드리지 않아서, 분기를 넣기 전까지는 지금처럼 매일 복도에서 시작합니다.
+  - **테스트**: `impl_contract_test` **203/203**(1일차 → 복도 · 2일차 → 책상 · 시위 성공 이벤트 귀가 → 책상 · 경고 훈방 → 복도 · 로드 → 책상), 흐름 스모크 3종·부팅·`juice_baits`·`juice_home` OK.
