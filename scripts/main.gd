@@ -11,7 +11,7 @@ const CAM_BASE_POS: Vector3 = Vector3(0.0, 2.85, 11.75)
 const CAM_BASE_LOOK: Vector3 = Vector3(0.0, 1.35, -10.5)
 const UNDER_BENCH_CAM_POS: Vector3 = Vector3(-1.75, 0.25, 9.05)
 const UNDER_BENCH_CAM_LOOK: Vector3 = Vector3(0.45, 0.56, 1.5)
-const HALLWAY_SPAWN_POS: Vector3 = Vector3(0.0, 1.68, 87.6)
+const HALLWAY_SPAWN_POS: Vector3 = Vector3(0.36, 1.073, 88.54)
 const ROOM_ENTRY_POS: Vector3 = Vector3(0.0, 1.68, 81.6)
 const SMS_INTRO_DURATION: float = 4.25
 
@@ -214,8 +214,9 @@ func _on_intro_throw_completed() -> void:
 
 func _enter_hallway_mode() -> void:
 	_fp_pos = HALLWAY_SPAWN_POS
-	_fp_yaw = 0.0
-	_fp_pitch = -0.10
+	_fp_yaw = 0.285
+	_fp_pitch = -0.018
+	_camera.fov = 65.0
 	_home_entered_room = false
 	_home_carrying_parcel = false
 	_home_parcels_on_desk = false
@@ -273,6 +274,7 @@ func _sync_visuals() -> void:
 				dn.visible = _home_parcels_on_desk and (i < p_cnt)
 
 func _on_phase_changed(new_phase: int) -> void:
+	_camera.fov = 60.0
 	_home_refs.root.visible = new_phase == GameState.Phase.HOME_PREP
 	if new_phase == GameState.Phase.HOME_PREP:
 		_swarm.clear_park_fx()
@@ -529,6 +531,9 @@ func _process(delta: float) -> void:
 	_hand_rig.rotation_degrees = Vector3(swing_arc * 10.0, swing_arc * 12.0, -swing_arc * 18.0 - _look_offset.x * 4.0)
 	_hand_rig.visible = (GameState.phase == GameState.Phase.PARK_DAY) and not _hud.is_modal_blocking()
 
+func _hall_eye_height(z: float) -> float:
+	return 1.68 - maxf(0.0, z - 86.24) * (0.095 / 0.36)
+
 func _update_home_first_person(delta: float) -> void:
 	var door_hinge: Node3D = _home_refs.get("door_hinge", null)
 
@@ -539,13 +544,18 @@ func _update_home_first_person(delta: float) -> void:
 	if _home_entry_t >= 0.0:
 		_home_entry_t += delta
 		var t: float = _home_entry_t
+		_camera.fov = lerpf(65.0, 60.0, smoothstep(0.0, 0.65, t))
 		var inside_spot := Vector3(0.18, 1.68, 82.05)
 
 		if t < 0.35:
 			var p: float = smoothstep(0.0, 1.0, t / 0.35)
-			_fp_pos = _home_entry_start.lerp(Vector3(0.0, 1.68, 85.15), p * 0.45)
+			_fp_pos = _home_entry_start.lerp(Vector3(0.0, 1.68, 85.76), p)
+			_fp_pos.y = _hall_eye_height(_fp_pos.z)
 			_fp_yaw = lerp_angle(_fp_yaw, 0.0, clampf(delta * 8.0, 0.0, 1.0))
-			_fp_pitch = lerpf(-0.10, -0.46 if _home_entry_has_parcels else -0.06, sin(p * PI))
+			var glance := sin(p * PI)
+			_fp_pitch = lerpf(_fp_pitch, -0.08 - (0.51*glance if _home_entry_has_parcels else 0.0), minf(1.0, delta*22))
+			if _home_entry_has_parcels:
+				_fp_yaw = lerp_angle(_fp_yaw, -0.72*glance, minf(1.0, delta*14))
 			if _home_entry_has_parcels and t >= 0.22 and not _home_entry_picked_sfx:
 				_home_entry_picked_sfx = true
 				_home_carrying_parcel = true
@@ -553,8 +563,8 @@ func _update_home_first_person(delta: float) -> void:
 				_sync_visuals()
 		elif t < 1.05:
 			var p: float = smoothstep(0.0, 1.0, (t - 0.35) / 0.70)
-			_home_door_open = smoothstep(0.0, 1.0, minf(1.0, p * 1.6))
-			_fp_pos = Vector3(0.0, 1.68, 85.15).lerp(inside_spot, p)
+			_home_door_open = smoothstep(0.0, 0.44, p)
+			_fp_pos = Vector3(0.0, 1.68, 85.76).lerp(inside_spot, smoothstep(0.30, 1.0, p))
 			_fp_pos.y = 1.68 + absf(sin(p * PI * 3.0)) * 0.05
 			_fp_yaw = lerp_angle(_fp_yaw, 0.0, clampf(delta * 8.0, 0.0, 1.0))
 			_fp_pitch = lerpf(_fp_pitch, -0.08, clampf(delta * 6.0, 0.0, 1.0))
@@ -609,7 +619,7 @@ func _update_home_first_person(delta: float) -> void:
 			_sync_visuals()
 
 		if door_hinge != null:
-			door_hinge.rotation_degrees.y = -102.0 * _home_door_open
+			door_hinge.rotation_degrees.y = 91.0 * _home_door_open
 		_cam_shake = maxf(0.0, _cam_shake - delta * 2.5)
 		var shk := Vector3(randf_range(-1, 1) * _cam_shake * 0.08, randf_range(-1, 1) * _cam_shake * 0.08, 0.0)
 		_camera.position = _fp_pos + shk
@@ -620,7 +630,7 @@ func _update_home_first_person(delta: float) -> void:
 	if _home_entered_room and _home_door_open > 0.0:
 		_home_door_open = maxf(0.0, _home_door_open - delta * 2.2)
 		if door_hinge != null:
-			door_hinge.rotation_degrees.y = -102.0 * _home_door_open
+			door_hinge.rotation_degrees.y = 91.0 * _home_door_open
 
 	# 2) 팝업 열려 있으면 이동 정지
 	if _hud.is_modal_blocking():
@@ -651,8 +661,18 @@ func _update_home_first_person(delta: float) -> void:
 
 	# 복도 vs 자취방 내부 이동 경계 클램프
 	if not _home_entered_room:
-		_fp_pos.x = clampf(_fp_pos.x, -1.65, 1.65)
-		_fp_pos.z = clampf(_fp_pos.z, 85.15, 88.85)
+		# The rail encloses the open stairwell on the left. Slide along its corner.
+		_fp_pos.z = clampf(_fp_pos.z, 84.74, 88.84)
+		_fp_pos.x = clampf(_fp_pos.x, -2.14, 1.29)
+		if _fp_pos.x < -0.14 and _fp_pos.z > 85.90:
+			if -0.14 - _fp_pos.x < _fp_pos.z - 85.90:
+				_fp_pos.x = -0.14
+			else:
+				_fp_pos.z = 85.90
+		if GameState.has_home_parcels() and _fp_pos.z < 85.59:
+			_fp_pos.x = minf(_fp_pos.x, 0.63)
+		# Smooth the eye path over 36 cm treads with 9.5 cm risers.
+		_fp_pos.y = _hall_eye_height(_fp_pos.z)
 	else:
 		_fp_pos.x = clampf(_fp_pos.x, -3.55, 3.55)
 		_fp_pos.z = clampf(_fp_pos.z, 78.25, 83.10)
@@ -661,7 +681,7 @@ func _update_home_first_person(delta: float) -> void:
 			_fp_pos.x = maxf(_fp_pos.x, -1.85)
 
 	var bob_y: float = absf(sin(_fp_bob_t)) * 0.045 if in_vec.length_squared() > 0.01 else 0.0
-	_camera.position = Vector3(_fp_pos.x, 1.68 + bob_y, _fp_pos.z)
+	_camera.position = _fp_pos + Vector3.UP * bob_y
 	_camera.rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
 
 	# 4) 바라보는 3D 상호작용 오브젝트 감지 (복도 문 앞 택배 / 방 안 5대 가구)
@@ -794,7 +814,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 			Sfx.play_step(0.94 if step % 2 else 1.0)
 		_legs_hip.position = Vector3(0.0, 0.82 + arc*0.035, 0.04)
 		_camera.position = UNDER_BENCH_CAM_POS
-		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), p * 0.45), Vector3.UP)
+		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), p), Vector3.UP)
 		_hud.set_cinematic_fade(0.0)
 		_hud.set_rejection_phone(0.0)
 		_hud.set_cinematic_subtitle("")

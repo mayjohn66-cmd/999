@@ -467,10 +467,6 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	room.position = Vector3(0.0, 0.0, 80.0)
 	parent.add_child(room)
 
-	var hall_floor := ToonFactory.make_toon_mat(Color("#7c8494"), 0.0)
-	var hall_wall := ToonFactory.make_toon_mat(Color("#d3d8e2"), 0.0)
-	var ceil_mat := ToonFactory.make_toon_mat(Color("#e5e2d9"), 0.0)
-	var door_mat := ToonFactory.make_toon_mat(Color("#2f455c"), 0.025)
 	var desk_mat := ToonFactory.make_toon_mat(Color("#8d5b34"), 0.03)
 	var bed_mat := ToonFactory.make_toon_mat(Color("#4a6fa5"), 0.03)
 	var pillow_mat := ToonFactory.make_toon_mat(Color("#ffffff"), 0.025)
@@ -506,45 +502,51 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	_box(room, Vector3(3.75, 3.8, 0.28), wall_mat, Vector3(2.58, 1.85, 3.8))
 	_box(room, Vector3(1.50, 1.45, 0.28), wall_mat, Vector3(0.0, 3.05, 3.8))
 
-	# --- 2) 바깥 원룸 복도 (X: -2.2..+2.2, Z: +3.8..+9.4) ---
-	_box(room, Vector3(4.6, 0.24, 5.8), hall_floor, Vector3(0, -0.12, 6.7))
-	_box(room, Vector3(4.6, 0.24, 5.8), ceil_mat, Vector3(0, 3.35, 6.7))
-	_box(room, Vector3(0.28, 3.5, 5.8), hall_wall, Vector3(-2.25, 1.7, 6.7))
-	_box(room, Vector3(0.28, 3.5, 5.8), hall_wall, Vector3(2.25, 1.7, 6.7))
-	_box(room, Vector3(4.6, 3.5, 0.28), hall_wall, Vector3(0.0, 1.7, 9.5))
-
-	# 복도 형광등
-	var hall_light := OmniLight3D.new()
-	hall_light.light_color = Color("#e3f0ff")
-	hall_light.light_energy = 2.4
-	hall_light.omni_range = 10.0
-	hall_light.position = Vector3(0.0, 2.95, 6.4)
-	room.add_child(hall_light)
-	_box(room, Vector3(1.2, 0.08, 0.22), ToonFactory.make_toon_mat(Color("#ffffff"), 0.0), Vector3(0, 3.20, 6.4))
-
-	# --- 3) 302호 철제 현관문 (힌지 피벗: X=-0.68, Z=+3.8) ---
+	# Exterior landing. Door302 shares the landing coordinates until reparented.
+	var landing := preload("res://assets/models/hall_302.glb").instantiate()
+	landing.name = "Landing302"
+	room.add_child(landing)
+	for child in landing.get_children():
+		if child is MeshInstance3D:
+			child.material_override = surface
 	var door_hinge := Node3D.new()
 	door_hinge.name = "Door302Hinge"
-	door_hinge.position = Vector3(-0.68, 0.0, 3.8)
+	door_hinge.position = Vector3(0.68, 0.0, 3.8)
 	room.add_child(door_hinge)
-	_box(door_hinge, Vector3(1.36, 2.32, 0.12), door_mat, Vector3(0.68, 1.16, 0.0))
-	# 디지털 도어락 & 문손잡이
-	_box(door_hinge, Vector3(0.14, 0.34, 0.18), ToonFactory.make_toon_mat(Color("#11131a"), 0.01), Vector3(1.16, 1.12, 0.02))
-	_add_sign(door_hinge, "302호  김구구", Vector3(0.68, 1.75, 0.14), Color("#ffd166"), 44).pixel_size = 0.0035
+	var door := landing.get_node("Door302") as Node3D
+	landing.remove_child(door)
+	door_hinge.add_child(door)
+	door.position -= door_hinge.position
 
+	var kraft := StandardMaterial3D.new()
+	kraft.albedo_color = Color("#846042")
+	kraft.roughness = 1.0
+	var tape := StandardMaterial3D.new()
+	tape.albedo_color = Color("#967453")
+	var seam := StandardMaterial3D.new()
+	seam.albedo_color = Color("#503b2a")
+	var shade := StandardMaterial3D.new()
+	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.albedo_color = Color(0.09, 0.06, 0.04, 0.32)
 	# 복도 문 앞 3D 택배 더미 (최대 5개)
 	var hall_parcels: Array[Node3D] = []
 	var hp_offsets: Array[Vector3] = [
-		Vector3(-0.35, 0.25, 4.48), Vector3(0.32, 0.25, 4.52),
-		Vector3(-0.02, 0.25, 4.88), Vector3(-0.32, 0.72, 4.50),
-		Vector3(0.30, 0.72, 4.54),
+		Vector3(1.145, .23, 4.49), Vector3(1.16, .69, 4.49),
+		Vector3(1.14, .23, 5.08), Vector3(1.14, .69, 5.08),
+		Vector3(1.145, 1.15, 4.49),
 	]
 	for i in range(hp_offsets.size()):
 		var b_root := Node3D.new()
 		b_root.position = hp_offsets[i]
-		b_root.rotation_degrees = Vector3(0, randf_range(-16.0, 16.0), 0)
-		_box(b_root, Vector3(0.56, 0.46, 0.48), box_mat, Vector3.ZERO)
-		_box(b_root, Vector3(0.58, 0.06, 0.12), tape_mat, Vector3(0, 0.20, 0))
+		b_root.rotation_degrees = Vector3(0, [13.0, 7.0, 5.0, -6.0, 10.0][i], 0)
+		_box(b_root, Vector3(0.56, 0.449, 0.48), kraft, Vector3(0,.005,0))
+		_box(b_root, Vector3(.558,.012,.479), seam, Vector3(0,-.224,0))
+		_box(b_root, Vector3(.561,.003,.008), seam, Vector3(0,.23,0))
+		if hp_offsets[i].y < .3:
+			_box(b_root, Vector3(.66,.002,.56), shade, Vector3(.04,-.227,.025))
+		_box(b_root, Vector3(0.095, 0.008, 0.484), tape, Vector3(0, 0.23, 0))
+		_box(b_root, Vector3(.095,.106,.006), tape, Vector3(0,.18,.242))
 		b_root.visible = false
 		room.add_child(b_root)
 		hall_parcels.append(b_root)
