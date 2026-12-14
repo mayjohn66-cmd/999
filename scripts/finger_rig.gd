@@ -6,13 +6,15 @@ const NAMES := ["Thumb", "Index", "Middle", "Ring", "Little"]
 const RIGHT := preload("res://assets/models/first_person/right_clean.glb")
 const LEFT := preload("res://assets/models/first_person/left_clean.glb")
 
+var _right: bool
 var model: Node3D
 var skeleton: Skeleton3D
 var _bones: Array[int] = []
 var _rest: Array[Quaternion] = []
 
 func _init(side: int) -> void:
-	model = (RIGHT if side == 1 else LEFT).instantiate()
+	_right = side == 1
+	model = (RIGHT if _right else LEFT).instantiate()
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	for digit in NAMES:
 		for joint in range(1, 4):
@@ -39,17 +41,22 @@ func reset() -> void:
 		skeleton.set_bone_pose_rotation(_bones[k], _rest[k])
 
 func hold_phone(release: float, press: float, sway: float) -> void:
-	pose(Finger.THUMB, Vector3(-2, 2, 2) + Vector3(6, 9, 7)*press - Vector3(10, 10, 7)*release, press*4)
-	pose(Finger.INDEX, Vector3(2, 4, 3)*(1.0+sway) - Vector3(10, 16, 13)*release)
-	pose(Finger.MIDDLE, Vector3(3, 5, 4) - Vector3(11, 17, 11)*release)
-	pose(Finger.RING, Vector3(4, 6, 4) - Vector3(12, 16, 10)*release)
-	pose(Finger.LITTLE, Vector3(5, 7, 5) - Vector3(12, 15, 9)*release)
+	# Clamp the rear fingers independently of the tapping thumb.
+	var index := Vector3(6, 6, 3) if _right else Vector3(7, 6, 3)
+	var middle := Vector3(19, 13, 4) if _right else Vector3(9, 7, 4)
+	var ring := Vector3(32, 21, 5) if _right else Vector3(10, 8, 4)
+	var little := Vector3(42, 27, 6) if _right else Vector3(15, 10, 5)
+	pose(Finger.THUMB, Vector3(-2, 2, 2) + Vector3(2, 3, 3)*press - Vector3(10, 10, 7)*release, press*4)
+	pose(Finger.INDEX, index + Vector3.ONE*sway - Vector3(10, 16, 13)*release, (2.0 if _right else 6.0)*(1.0-release))
+	pose(Finger.MIDDLE, middle - Vector3(11, 17, 11)*release, (-2.0 if _right else 2.0)*(1.0-release))
+	pose(Finger.RING, ring - Vector3(12, 16, 10)*release)
+	pose(Finger.LITTLE, little - Vector3(12, 15, 9)*release)
 
-func hold_food(open: float) -> void:
-	pose(Finger.THUMB, Vector3(2, 5, 3) - Vector3(12, 14, 12)*open)
+func hold_food(open: float, size_index := 0) -> void:
+	pose(Finger.THUMB, Vector3(2, 5, 3) - Vector3(2, 3, 2)*size_index - Vector3(12, 14, 12)*open)
 	for i in range(1, 5):
 		var amount := smoothstep(0.04*(i-1), 0.84+0.04*(i-1), open)
-		pose(i as Finger, Vector3(3, 5, 3) - Vector3(15, 22, 15)*amount, (i-2.5)*3*amount)
+		pose(i as Finger, Vector3(3, 5, 3) - Vector3(1, 2, 2)*size_index - Vector3(15, 22, 15)*amount, (i-2.5)*3*amount)
 
 func hold_box() -> void:
 	pose(Finger.THUMB, Vector3(-6, 4, 4))

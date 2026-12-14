@@ -85,7 +85,8 @@ var market_exit_failsafe_sec: float = 2.5
 var market_exit_pending: bool = false         # (ADR-015) 퇴장 연출 중 → 마켓 입력 잠금
 var _market_exit_serial: int = 0
 var _throw_serial: int = 0
-var _pending_throw_ctx: Dictionary = {}
+var _pending_throws: Dictionary = {}
+var throw_input_locked := false
 var day_finish_pending: bool = false
 var home_input_locked: bool = false
 var pending_morning_report: Dictionary = {}   # {lines: Array[String], total_added: float}
@@ -227,7 +228,8 @@ func _reset_day_throw_flags() -> void:
 	selected_bag_idx = 0
 	throw_in_flight = false
 	day_first_throw_done = false
-	_pending_throw_ctx = {}
+	_pending_throws.clear()
+	throw_input_locked = false
 	day_finish_pending = false
 
 ## ============================================================================
@@ -421,7 +423,7 @@ func select_bag_bait(idx: int) -> void:
 ## ☀️ 페이즈 1: 공원 벤치 — 노-조준 간편 투척 & 식사 후 효과 정산!
 ## ============================================================================
 func begin_park_throw() -> Dictionary:
-	if phase != Phase.PARK_DAY or throw_in_flight or intro_throw_pending:
+	if phase != Phase.PARK_DAY or throw_input_locked or intro_throw_pending:
 		return {}
 	var idx: int = _ensure_valid_selected_idx()
 	if idx < 0:
@@ -434,17 +436,19 @@ func begin_park_throw() -> Dictionary:
 
 	thrown_mask[idx] = true
 	throw_in_flight = true
+	throw_input_locked = true
 	day_first_throw_done = true
 	_ensure_valid_selected_idx()
 
 	# 크기 = 투척 조각 수! (헬스장 민소매 3→4, 식빵 클립 마지막 투척 +1)
 	var pieces: int = int(bait_def["size"])
-	if pieces == 3 and has_equip("top_tank"):
+	var tank := pieces == 3 and has_equip("top_tank")
+	var clip := is_last and has_equip("acc_clip")
+	if tank:
 		pieces += 1
-	if is_last and has_equip("acc_clip"):
+	if clip:
 		pieces += 1
 
-	state_changed.emit()
 	_throw_serial += 1
 	var ctx: Dictionary = {
 		"bait_def": bait_def,
@@ -452,11 +456,15 @@ func begin_park_throw() -> Dictionary:
 		"is_first": is_first,
 		"is_last": is_last,
 		"throw_id": _throw_serial,
+		"bag_idx": idx,
+		"tank": tank,
+		"clip": clip,
 	}
-	_pending_throw_ctx = ctx
+	_pending_throws[_throw_serial] = ctx
+	state_changed.emit()
 	bait_throw_started.emit(ctx)
 	# ADR-008: JUICE가 착지 시 resolve_park_throw(ctx)를 부르지 못해도 3.0s 뒤 IMPL이 자체 정산
-	_arm_failsafe(resolve_failsafe_sec, _on_resolve_failsafe.bind(_throw_serial))
+	_arm_failsafe(resolve_failsafe_sec, _on_resolve_failsafe.bind(ctx.throw_id))
 	return ctx
 
 ## time_scale(히트스톱/슬로모션)의 영향을 받지 않는 페일세이프 타이머. sec <= 0이면 다음 프레임 즉시.
@@ -466,16 +474,26 @@ func _arm_failsafe(sec: float, cb: Callable) -> void:
 		return
 	get_tree().create_timer(sec, true, false, true).timeout.connect(cb)
 
+# Re-arm input independently of the previous flight. Stale callbacks cannot
+# unlock a newer swing, and non-animated callers still unlock at settlement.
+func unlock_park_throw(throw_id: int) -> void:
+	if throw_id == _throw_serial and throw_input_locked:
+		throw_input_locked = false
+		state_changed.emit()
+
 func _on_resolve_failsafe(throw_id: int) -> void:
-	if throw_in_flight and int(_pending_throw_ctx.get("throw_id", -1)) == throw_id:
-		resolve_park_throw(_pending_throw_ctx)
+	if _pending_throws.has(throw_id):
+		resolve_park_throw(_pending_throws[throw_id])
 
 func resolve_park_throw(throw_ctx: Dictionary) -> void:
-	# 같은 투척을 연출 착지와 페일세이프가 두 번 정산하지 않도록 throw_id로 1회만 허용
-	if not throw_in_flight or int(throw_ctx.get("throw_id", -1)) != int(_pending_throw_ctx.get("throw_id", -2)):
+	var id := int(throw_ctx.get("throw_id",-1))
+	if not _pending_throws.has(id):
 		return
-	throw_in_flight = false
-	_pending_throw_ctx = {}
+	throw_ctx = _pending_throws[id]
+	_pending_throws.erase(id)
+	throw_in_flight = not _pending_throws.is_empty()
+	if id == _throw_serial:
+		throw_input_locked = false
 	var bait_def: Dictionary = throw_ctx["bait_def"]
 	var pieces: int = int(throw_ctx["pieces"])
 	var is_first: bool = bool(throw_ctx["is_first"])
@@ -577,7 +595,7 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 	bait_throw_resolved.emit(bait_def, events)
 
 	# ADR-008: 마지막 먹이면 바로 마켓으로 넘기지 않고 연출 종료 회신(또는 4.0s 페일세이프)을 기다림
-	if get_remaining_baits_count() == 0:
+	if not throw_in_flight and get_remaining_baits_count() == 0:
 		day_finish_pending = true
 		day_auto_finish_ready.emit()
 		_arm_failsafe(day_finish_failsafe_sec, notify_throw_sequence_finished)
@@ -1574,6 +1592,14 @@ func consume_morning_report() -> Dictionary:
 ## ============================================================================
 ## 💾 세이브 / 로드 (JSON)
 ## ============================================================================
+# A flight has no reward yet. A save during overlapping throws must only
+# consume the slots that have already settled.
+func _settled_mask() -> Array[bool]:
+	var settled := thrown_mask.duplicate()
+	for ctx in _pending_throws.values():
+		settled[ctx.bag_idx] = false
+	return settled
+
 func save_game() -> void:
 	if not save_enabled:
 		return
@@ -1590,7 +1616,7 @@ func save_game() -> void:
 		"event_bag_bonus": event_bag_bonus,
 		"bag_baits": bag_baits,
 		"last_bag_template": last_bag_template,
-		"thrown_mask": thrown_mask,
+		"thrown_mask": _settled_mask(),
 		"pantry_baits": pantry_baits,
 		"equipped": equipped,
 		"market_equips": market_equips,
@@ -1697,6 +1723,7 @@ func load_game() -> bool:
 		thrown_mask.append(bool(m))
 	while thrown_mask.size() < bag_baits.size():
 		thrown_mask.append(false)
+	day_first_throw_done = thrown_mask.has(true)
 	pantry_baits.clear()
 	for pb in d.get("pantry_baits", []):
 		pantry_baits.append(str(pb))
@@ -1745,7 +1772,8 @@ func load_game() -> bool:
 	best_army_ever = float(d.get("best_army_ever", 0.0))
 	_ensure_valid_selected_idx()
 	throw_in_flight = false
-	_pending_throw_ctx = {}
+	_pending_throws.clear()
+	throw_input_locked = false
 	day_finish_pending = false
 	market_exit_pending = false   # ADR-015: 퇴장 연출 중 저장됐어도 마켓 화면에서 다시 CTA를 누르면 됨
 	# ADR-009: HOME_PREP 로드 시 입력 잠금 해제 (연출 상태는 저장하지 않으므로 항상 302호 복도에서 재시작)

@@ -287,3 +287,16 @@ func _cloth_or_step(cloth: bool) -> AudioStreamWAV:
 		else:
 			samples[i] = (noise + 0.48 * sin(TAU * t * (112 - 185 * t))) * exp(-32 * t)
 	return _make_wav(samples)
+
+func play_scatter(family: String, size_index: int) -> void:
+	if not _rustle:
+		_rustle = _cloth_or_step(true)
+	_play(_rustle,-7.0,1.95-size_index*.27)
+	if family == "snack":
+		_play(_wav_click,-12.0,1.7)
+
+func play_bait_land(family: String, size_index: int) -> void:
+	if family == "feed":
+		play_step(1.4-size_index*.16)
+	else:
+		_play(_wav_bread,-6.0,(1.58 if family=="snack" else 1.12)-.10*size_index)
