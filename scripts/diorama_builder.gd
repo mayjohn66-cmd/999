@@ -38,14 +38,14 @@ void fragment() {
 	statue_spot.position = Vector3(-6.6,0,-13.8)
 	root.add_child(statue_spot)
 	refs["plaza_statue"] = statue_spot
-	_add_sign(statue_spot, "구트럴파크 중앙 광장",Vector3(0,1.25,0),Color.WHITE,30)
+	_add_sign(statue_spot, "구트럴파크 중앙 광장",Vector3(0,1.15,0),Color.WHITE,23)
 
 	# 4. 랜드마크 2 (왼쪽 중경 — 🥐 모이동 소금빵 베이커리!)
 	var bakery := _build_building(
 		root, "Landmark_yeonnam_bakery",
 		Vector3(-21.0, 0.0, -8.5), Vector3(0, 26, 0),
 		Vector3(7.4, 5.4, 6.2), Color("#f6d39c"), Color("#d65a31"),
-		"🥐 모이동 소금빵집"
+		"모이동 소금빵집"
 	)
 	# 빵집 앞 노천 차양 & 대형 장식 소금빵
 	var awning_mat := ToonFactory.make_toon_mat(Color("#e63946"), 0.03)
@@ -66,7 +66,7 @@ void fragment() {
 	_box(stage, Vector3(7.8, 0.5, 5.4), neon_pink, Vector3(0, 5.5, 0))
 	for sx in [-2.8, 2.8]:
 		_box(stage, Vector3(1.1, 1.8, 1.0), amp_mat, Vector3(sx, 1.95, 1.2))
-	_add_sign(stage, "🎸 구포 버스킹 광장", Vector3(0, 6.6, 0), Color("#ff85b3"), 56)
+	_add_sign(stage, "구포 버스킹 광장", Vector3(0, 5.48, 2.79), Color("#ffccdf"), 46)
 	refs["hongdae_stage"] = stage
 
 	# 6. 랜드마크 4 (왼쪽 원경 — 🍜 은빛강 즉석라면 편의점!)
@@ -74,7 +74,7 @@ void fragment() {
 		root, "Landmark_hanriver_ramen",
 		Vector3(-29.8, 0.0, -19.5), Vector3(0, 20, 0),
 		Vector3(8.2, 5.2, 6.4), Color("#e0fbfc"), Color("#2ec4b6"),
-		"🍜 은빛강 라면집"
+		"은빛강 라면집"
 	)
 	var cup_mat := ToonFactory.make_toon_mat(Color("#ff595e"), 0.04)
 	_cyl(ramen, 1.2, 0.9, 1.8, cup_mat, Vector3(0, 6.2, 0))
@@ -90,7 +90,7 @@ void fragment() {
 	var glass_mat := ToonFactory.make_toon_mat(Color("#a8dadc"), 0.03)
 	_box(exit3, Vector3(7.4, 3.4, 4.8), glass_mat, Vector3(0, 1.7, 0))
 	_box(exit3, Vector3(8.0, 0.75, 5.4), line2_green, Vector3(0, 3.65, 0))
-	_add_sign(exit3, "🚇 구포역 9번출구", Vector3(0, 5.0, 0), Color("#80ed99"), 52)
+	_add_sign(exit3, "구포역 9번출구", Vector3(0, 3.65, 2.8), Color("#a6ffd4"), 42)
 	refs["hongdae_exit"] = exit3
 
 	# 8. 랜드마크 5 (정면 정중앙 수평선 — 🏛️ 웅장한 구포구청 본청 빌딩!)
@@ -98,8 +98,7 @@ void fragment() {
 	office.name = "Landmark_mapo_office"
 	office.position = Vector3(0.0, 0.0, -25.8)
 	root.add_child(office)
-	var sign := _add_sign(office,"구포구청 본청",Vector3(0,5.5,0),Color.WHITE,36)
-	sign.name = "MainSign"
+	_add_sign(office,"한울시 구포구청 본청",Vector3(0,5.42,1.0),Color.WHITE,37)
 	refs["mapo_office"] = office
 	return refs
 
@@ -180,8 +179,17 @@ static func build_hero_legs_rig() -> Dictionary:
 static func reset_landmarks(refs: Dictionary) -> void:
 	for k in refs.keys():
 		var node: Node3D = refs[k]
-		if node != null and node.has_node("PigeonifiedCrown"):
-			node.get_node("PigeonifiedCrown").queue_free()
+		if node == null:
+			continue
+		if node.has_node("PigeonifiedCrown"):
+			var old := node.get_node("PigeonifiedCrown")
+			node.remove_child(old)
+			old.queue_free()
+		if node.has_node("Signboard/Name"):
+			var label: Label3D = node.get_node("Signboard/Name")
+			label.text = label.get_meta("original")
+			label.modulate = label.get_meta("ink")
+			label.pixel_size = label.get_meta("letter_size")
 
 static func build_delivery_scooter_visual() -> Node3D:
 	var custom: Node3D = ToonFactory.try_load_custom_glb("scooter", 2.0, 0.025)
@@ -258,7 +266,7 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 			statue_bird.position = Vector3(0, 2.0, 0)
 			statue_bird.rotation_degrees = Vector3(0, 180, 0)
 			crown.add_child(statue_bird)
-			_add_sign(crown, "🗽 구구단 황금 동상 & 무료 급식소", Vector3(0, 5.6, 0), Color("#ffd166"), 58)
+			_rename_sign(node, "구구단 황금 동상 & 무료 급식소")
 		"yeonnam_bakery":
 			var giant_bread := SphereMesh.new()
 			giant_bread.radius = 1.6
@@ -269,24 +277,24 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 			mi.position = Vector3(0, 6.8, 0)
 			mi.scale = Vector3(1.5, 0.85, 1.0)
 			crown.add_child(mi)
-			_add_sign(crown, "🥐 구구 소금빵 본점 (청년 반값!)", Vector3(0, 8.8, 0), Color("#ffd166"), 60)
+			_rename_sign(node, "구구 소금빵 본점 (청년 반값!)")
 		"hongdae_stage":
 			var speaker_bird := ToonFactory.build_bird_visual("pigeon", true, true)
 			speaker_bird.scale = Vector3.ONE * 1.8
 			speaker_bird.position = Vector3(0, 5.8, 0)
 			speaker_bird.rotation_degrees = Vector3(0, 180, 0)
 			crown.add_child(speaker_bird)
-			_add_sign(crown, "🎸 구포 구구 버스킹 광장 (월세 반값!)", Vector3(0, 9.2, 0), Color("#ffd166"), 60)
+			_rename_sign(node, "구포 구구 버스킹 광장 (월세 반값!)")
 		"hanriver_ramen":
 			_cyl(crown, 1.55, 1.25, 2.2, gold_mat, Vector3(0, 6.6, 0))
-			_add_sign(crown, "🍜 은빛강 구구 무료 라면 보급소!", Vector3(0, 9.2, 0), Color("#ffd166"), 60)
+			_rename_sign(node, "은빛강 구구 무료 라면 보급소!")
 		"hongdae_exit":
 			var ex_bird := ToonFactory.build_bird_visual("pigeon", true, true)
 			ex_bird.scale = Vector3.ONE * 1.5
 			ex_bird.position = Vector3(0, 4.1, 0)
 			ex_bird.rotation_degrees = Vector3(0, 180, 0)
 			crown.add_child(ex_bird)
-			_add_sign(crown, "🚇 구구역 9번출구!", Vector3(0, 6.8, 0), Color("#ffd166"), 58)
+			_rename_sign(node, "구구역 9번출구")
 		"mapo_office":
 			# 🏛️ 최종 엔딩: 구포구청 → 《구구구청(區)》 & 구포역 → 《구구역》!
 			_box(crown, Vector3(15.4, 1.4, 9.2), gold_mat, Vector3(0, 12.6, 0))
@@ -297,10 +305,9 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 			crown.add_child(mega_bird)
 			# 붉은 구구단 대형 현수막
 			_box(crown, Vector3(11.6, 2.2, 0.25), red_mat, Vector3(0, 10.6, 4.35))
-			_add_sign(crown, "🏛️ 구구구청 (초대 구청장 김구구)", Vector3(0, 19.8, 0), Color("#ffd166"), 84)
+			_rename_sign(node, "한울시 구구구청")
 			if refs.has("hongdae_exit"):
-				var ex_node: Node3D = refs["hongdae_exit"]
-				_add_sign(ex_node, "🚇 구구역 9번출구!!", Vector3(0, 6.6, 0), Color("#ffd166"), 60)
+				_rename_sign(refs["hongdae_exit"],"구구역 9번출구")
 
 static func _build_building(parent: Node3D, node_name: String, pos: Vector3, rot_deg: Vector3, size: Vector3, wall_col: Color, roof_col: Color, sign_text: String) -> Node3D:
 	var n := Node3D.new()
@@ -317,7 +324,7 @@ static func _build_building(parent: Node3D, node_name: String, pos: Vector3, rot
 	_box(n, Vector3(size.x + 0.6, 0.65, size.z + 0.6), roof_mat, Vector3(0, size.y + 0.3, 0))
 	for wx in [-size.x * 0.26, size.x * 0.26]:
 		_box(n, Vector3(1.5, 1.4, 0.2), win_mat, Vector3(wx, size.y * 0.55, size.z * 0.5 + 0.06))
-	_add_sign(n, sign_text, Vector3(0, size.y + 1.85, 0), Color("#ffffff"), 54)
+	_add_sign(n, sign_text, Vector3(0, size.y + .3, size.z*.5+.38), Color("#ffffff"), 41)
 	return n
 
 static func _build_tree(parent: Node3D, pos: Vector3) -> void:
@@ -358,18 +365,40 @@ static func _cyl(parent: Node3D, top_r: float, bot_r: float, h: float, mat: Mate
 	parent.add_child(mi)
 	return mi
 
-static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fsize: int) -> Label3D:
-	var lbl := Label3D.new()
-	lbl.text = text
-	lbl.position = pos
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = fsize
-	lbl.outline_size = 12
-	lbl.modulate = col
-	lbl.pixel_size = 0.015
-	ToonFactory.apply_kr_label3d(lbl)
-	parent.add_child(lbl)
-	return lbl
+static func _rename_sign(node: Node3D, text: String) -> void:
+	var label: Label3D = node.get_node("Signboard/Name")
+	label.text = text
+	label.modulate = Color("#ffe083")
+	var original: String = label.get_meta("original")
+	label.pixel_size = float(label.get_meta("letter_size")) * minf(1.0, float(original.length())/text.length())
+
+static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fsize: int) -> void:
+	var board := Node3D.new()
+	board.name = "Signboard"
+	board.position = pos
+	parent.add_child(board)
+	var label := Label3D.new()
+	label.name = "Name"
+	label.font = preload("res://assets/fonts/Jua-Regular.ttf")
+	label.text = text
+	label.font_size = 64
+	label.pixel_size = .013*fsize/64.0
+	label.outline_size = 0
+	label.modulate = col
+	label.position.z = .071
+	label.set_meta("original",text)
+	label.set_meta("ink",col)
+	label.set_meta("letter_size",label.pixel_size)
+	var w := label.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,64).x*label.pixel_size+.48
+	var h := fsize*.018
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("#233f50")
+	_box(board,Vector3(w,h,.12),mat,Vector3.ZERO)
+	if text.begins_with("구트럴"):
+		for side in [-1,1]:
+			_box(board,Vector3(.075,1,.075),mat,Vector3(side*(w/2-.18),-.50,0))
+	board.add_child(label)
 
 ## ============================================================================
 ## 🏠 김구구의 구포구 원룸 복도(302호) + 1인칭 탐험용 자취방 3D 디오라마 (Z = +80.0 영역)

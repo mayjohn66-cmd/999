@@ -81,3 +81,12 @@ static func decoration(host: Control, kind: String) -> void:
 					for x in range(14, int(overlay.size.x)-28, 24):
 						overlay.draw_line(Vector2(x, y+12), Vector2(x+10, y), INK, 8)
 	)
+
+
+# IncData and older saves include decorative pictographs in display strings.
+# Keep the underlying identifiers and data intact, including the Korean text.
+static var _symbols: RegEx
+static func plain(value: String) -> String:
+	if not _symbols:
+		_symbols = RegEx.create_from_string(r"[\x{1f000}-\x{1faff}\x{2600}-\x{2660}\x{2662}-\x{27bf}\x{fe0f}\x{200d}]+[ ]?")
+	return _symbols.sub(value,"",true).strip_edges()

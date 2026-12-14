@@ -85,9 +85,6 @@ func _ready() -> void:
 	_hud.shake_requested.connect(_add_camera_shake)
 	_hud.room_popup_closed.connect(_on_room_popup_closed)
 
-	for lm_id in GameState.transformed_landmarks.keys():
-		DioramaBuilder.pigeonify_landmark(_landmark_refs, str(lm_id))
-
 	GameState.landmark_transformed.connect(_on_landmark_transformed)
 	GameState.state_changed.connect(_sync_visuals)
 	GameState.phase_changed.connect(_on_phase_changed)
@@ -242,6 +239,9 @@ func _on_phase_changed(new_phase: int) -> void:
 		_hud.set_room_interact_prompt("")
 	if GameState.transformed_landmarks.is_empty():
 		DioramaBuilder.reset_landmarks(_landmark_refs)
+	else:
+		for lm_id in GameState.transformed_landmarks:
+			DioramaBuilder.pigeonify_landmark(_landmark_refs,str(lm_id))
 	_sync_visuals()
 	_apply_sky_for_current_state()
 

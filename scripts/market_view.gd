@@ -2,6 +2,7 @@ extends Panel
 
 # Coordinates are in the phone's fixed 350 x 626 SubViewport.
 const UISkin = preload("res://scripts/ui_skin.gd")
+const Art = preload("res://scripts/market_art.gd")
 const INK = UISkin.INK
 const ORANGE = UISkin.ORANGE
 const LINE = Color("#e1e5ea")
@@ -51,6 +52,7 @@ func _panel(parent: Control, rect: Rect2, bg: Color, edge := LINE, radius := 10,
 
 func _text(parent: Control, rect: Rect2, value: String, px := 14, ink := INK, align := HORIZONTAL_ALIGNMENT_LEFT, wrap := false) -> Label:
 	var label := Label.new()
+	value = UISkin.plain(value)
 	label.text = value
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -107,8 +109,8 @@ func _ready() -> void:
 	status = _text(self,Rect2(18,12,312,20),"   19:42",14)
 	_text(self,Rect2(16,36,180,32),"구구마켓",23)
 	reroll = _button(self,Rect2(238,37,97,29),"",GameState.reroll_market,"quiet",13)
-	buy_tab = _button(self,Rect2(13,72,162,36),"📦  동네 장터",_tab.bind(false),"active",16)
-	sell_tab = _button(self,Rect2(175,72,162,36),"🐾  동물 팔기",_tab.bind(true),"flat",16)
+	buy_tab = _button(self,Rect2(13,72,162,36),"동네 장터",_tab.bind(false),"active",16)
+	sell_tab = _button(self,Rect2(175,72,162,36),"동물 팔기",_tab.bind(true),"flat",16)
 	feed = Control.new()
 	_place(self,feed,Rect2(13,111,324,440))
 	done = _button(self,Rect2(13,558,324,43),"",GameState.finish_phone_market,"primary",17)
@@ -135,7 +137,7 @@ func refresh() -> void:
 	_style(buy_tab,"flat" if selling else "active")
 	_style(sell_tab,"active" if selling else "flat")
 	var deadline := GameState.day_in_cycle == 3
-	done.text = "🏛 바로 구포구청 시위 출격!!" if deadline else "🏠 302호 복도로 복귀 (택배 %d개)" % GameState.get_home_parcel_count()
+	done.text = "구포구청 시위 출격" if deadline else "302호 복도로 복귀 (택배 %d개)" % GameState.get_home_parcel_count()
 	_style(done,"danger" if deadline else "primary")
 	done.disabled = GameState.market_exit_pending
 	for child in feed.get_children():
@@ -165,15 +167,12 @@ func _meta(item: Dictionary) -> String:
 	return "%s · 끌올 %d분 전 · ♡ %d" % [area,1+seed_id%53,1+(seed_id>>8)%31]
 
 func _art(parent: Control, rect: Rect2, item: Dictionary) -> void:
-	if item.has("size"):
-		var pic := TextureRect.new()
-		pic.texture = FoodArt.get_texture(item.id)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_place(parent,pic,rect)
-	else:
-		_text(parent,rect,item.icon,int(rect.size.y*.81),INK,CENTER)
+	var pic := TextureRect.new()
+	pic.texture = Art.texture(item)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(parent,pic,rect)
 
 func _thumbnail(parent: Control, item: Dictionary, animal := false) -> void:
 	var box := _panel(parent,Rect2(7,9,44,44),PAPER if animal else PEACH,INK,9,2)
@@ -289,7 +288,7 @@ func _detail(item: Dictionary, i: int, food: bool) -> void:
 	_chip(sheet,Rect2(16,188,33,33),item.seller.left(1),UISkin.BUTTER,INK,18)
 	_text(sheet,Rect2(56,183,180,22),item.seller,16)
 	_text(sheet,Rect2(56,204,192,19),_meta(item),12,GREY)
-	_text(sheet,Rect2(246,184,85,22),"%.1f℃  ☺" % item.manner_temp,16,Color("#bc4800"),RIGHT)
+	_text(sheet,Rect2(246,184,85,22),"%.1f℃" % item.manner_temp,16,Color("#bc4800"),RIGHT)
 	_panel(sheet,Rect2(264,210,66,5),LINE,LINE,3,0)
 	_panel(sheet,Rect2(264,210,clampf(item.manner_temp/50.0,0,1)*66,5),ORANGE,ORANGE,3,0)
 	_text(sheet,Rect2(17,228,312,30),item.name+"   ·   "+item.short_tag,19)
@@ -300,7 +299,7 @@ func _detail(item: Dictionary, i: int, food: bool) -> void:
 	_text(sheet,Rect2(24,352,302,49),_compare(item,food),14,GREY,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_text(sheet,Rect2(19,406,312,54),"“%s”" % item.market_flavor,14,INK,HORIZONTAL_ALIGNMENT_LEFT,true)
 	_panel(sheet,Rect2(2,463,346,1),LINE,LINE,0,0)
-	_text(sheet,Rect2(17,468,202,24),"♥   "+IncData.fmt_target(item.price)+"원",19)
+	_text(sheet,Rect2(17,468,202,24),"판매가   "+IncData.fmt_target(item.price)+"원",19)
 	_text(sheet,Rect2(40,491,187,19),"302호 문 앞 무료배송",13,GREEN)
 	confirm = _button(sheet,Rect2(220,470,114,41),"담기" if food else "주문하기",_order.bind(item,i,food),"primary",16)
 	if GameState.money < item.price:
@@ -372,7 +371,7 @@ func _sell(c: Dictionary) -> void:
 	var controls := _panel(sheet,Rect2(14,144,322,115),PAPER,INK,12,2)
 	if p.is_unique:
 		controls.add_theme_stylebox_override("panel",UISkin.box(Color("#fff1f1"),12,0,0,RED,2))
-		_text(controls,Rect2(12,10,298,32),"⚠  유일 개체 1마리 영구 판매",18,RED,CENTER)
+		_text(controls,Rect2(12,10,298,32),"주의 · 유일 개체 1마리 영구 판매",18,RED,CENTER)
 		_text(controls,Rect2(16,43,290,60),"판매 즉시 상시 오라가 사라집니다.\n이번 런에서는 다시 만날 수 없습니다.",15,RED,CENTER,true)
 	else:
 		_quantity_controls(controls,p)
@@ -467,8 +466,12 @@ func _update_preview(count: int) -> void:
 	proceeds.text = "+"+IncData.fmt_won(p.money)
 	departures.text = "−%s마리" % IncData.fmt_num(p.departed) if p.departed>0 else "없음"
 	army.text = "%s → %s / %s" % [IncData.fmt_num(p.army_now),IncData.fmt_num(p.army_after),IncData.fmt_target(p.target)]
-	var action := "⚠ 영구 판매하기" if p.is_unique else "%s마리 판매하기" % IncData.fmt_target(selected)
+	var action := "영구 판매하기" if p.is_unique else "%s마리 판매하기" % IncData.fmt_target(selected)
 	confirm.text = action+"  ("+proceeds.text+")"
+	var px := 17
+	while px>12 and UISkin.BODY.get_string_size(confirm.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>304:
+		px -= 1
+	confirm.add_theme_font_size_override("font_size",px)
 	confirm.disabled = not p.can_sell
 
 func _commit_sale() -> void:
@@ -476,4 +479,3 @@ func _commit_sale() -> void:
 		return
 	if GameState.sell_creature_on_market(animal_id,selected):
 		close_sheet()
-
