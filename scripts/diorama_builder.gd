@@ -177,40 +177,6 @@ static func _player_arm(side: int) -> Fingers:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return rig
 
-# Ring sections form the crust, the bevel and the lighter cut surface.
-static func bread_slice() -> ArrayMesh:
-	var contour := [
-		Vector2(-68, -34), Vector2(-76, -46), Vector2(-75, -58), Vector2(-63, -72),
-		Vector2(-39, -81), Vector2(0, -85), Vector2(39, -81), Vector2(63, -72),
-		Vector2(75, -58), Vector2(76, -46), Vector2(68, -34), Vector2(68, 55),
-		Vector2(64, 66), Vector2(53, 70), Vector2(-53, 70), Vector2(-64, 66), Vector2(-68, 55)]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := [Vector2(0.94,-26), Vector2(1,-20), Vector2(1,20), Vector2(0.94,26), Vector2(0.81,26), Vector2(0.80,27)]
-	var tones := ["#793715","#a7561e","#c77c31","#db9249","#a95719","#ffebc4"]
-	var n := contour.size()
-	for r in rings.size():
-		for k in n:
-			var point: Vector2 = contour[k]*rings[r].x
-			st.set_color(Color(tones[r]))
-			st.add_vertex(Vector3(point.x,rings[r].y,point.y)*0.001)
-			if r > 0:
-				var a := (r-1)*n+k
-				var b := (r-1)*n+(k+1)%n
-				for index in [a,b,b+n,a,b+n,a+n]:
-					st.add_index(index)
-	var top := (rings.size()-1)*n
-	for k in range(1,n-1):
-		for index in [0,k+1,k,top,top+k,top+k+1]:
-			st.add_index(index)
-	st.generate_normals()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	return st.commit()
-
 static func build_fp_hand_rig() -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
@@ -218,23 +184,29 @@ static func build_fp_hand_rig() -> Dictionary:
 
 	var fingers := _player_arm(1)
 	var arm := fingers.model
+	# Extend only the proximal sleeve in the throwing instance. The imported
+	# hand, wrist weights, phone and parcel rigs stay untouched.
+	for sleeve: MeshInstance3D in arm.find_children("*", "MeshInstance3D", true, false):
+		var arrays := sleeve.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var v := vertices[i]
+			var amount := smoothstep(.29,.54,v.x-v.z)
+			vertices[i] += Vector3(.67,-.11,-.18)*amount
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		var extended := ArrayMesh.new()
+		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		extended.surface_set_material(0,sleeve.mesh.surface_get_material(0))
+		sleeve.mesh = extended
 	arm.basis = Basis(Vector3.BACK, -0.46) * Basis(Vector3.UP, -0.82)
 	arm.position = -(arm.basis * Vector3(-0.25, 0, 0.14))
 	rig.add_child(arm)
 
-	# 손에 들고 있는 빵 (등급에 따라 색과 크기 동적 변경!)
-	var bread_mesh := BoxMesh.new()
-	bread_mesh.size = Vector3(0.16, 0.095, 0.16)
-	var bread_mi := MeshInstance3D.new()
-	bread_mi.name = "HeldBread"
-	bread_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bread_mi.mesh = bread_mesh
-	bread_mi.material_override = ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.015)
-	bread_mi.position = Vector3(0, 0.045, 0.01)
-	bread_mi.rotation_degrees = Vector3(8, 22, -6)
-	rig.add_child(bread_mi)
+	var bait_mi := MeshInstance3D.new()
+	bait_mi.name = "HeldBait"
+	rig.add_child(bait_mi)
 
-	return {"root": rig, "bread": bread_mi, "fingers": fingers}
+	return {"root": rig, "bait": bait_mi, "fingers": fingers}
 
 ## 🩴 벤치 밑 오프닝 연출용: 김구구의 츄리닝 양다리 + 흰 양말 + 주황 삼선 슬리퍼 (좌/우 독립 보행 관절!)
 static func build_hero_legs_rig() -> Dictionary:
@@ -461,184 +433,145 @@ static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fs
 ## - 복도(Z_local +4.0..+9.2)에서 시작 → 302호 문 앞 택배 확인 & 집어들고 문 열어 방 입장!
 ## - 방 안(Z_local -3.6..+3.6): 책상 택배 · 먹이 가방 · 벽 시위 작전판 · 옷걸이 · 침대!
 ## ============================================================================
+const Props = preload("res://scripts/home_prop.gd")
+
 static func build_home_room(parent: Node3D) -> Dictionary:
 	var room := Node3D.new()
 	room.name = "HomeStudioRoom"
-	room.position = Vector3(0.0, 0.0, 80.0)
+	room.position = Vector3(0,0,80)
 	parent.add_child(room)
+	var desk_mat := ToonFactory.make_toon_mat(Color("#81512e"), 0.012)
 
-	var floor_mat := ToonFactory.make_toon_mat(Color("#c49a6c"), 0.0)
-	var hall_floor := ToonFactory.make_toon_mat(Color("#7c8494"), 0.0)
+	# Interior only. The door, corridor and gameplay props remain independent.
+	var shell := preload("res://assets/models/room_302.glb").instantiate()
+	shell.name = "Room302"
+	room.add_child(shell)
+	# glTF stores linear COLOR_0. Compatibility expects sRGB for unlit output.
+	var wall_shader := Shader.new()
+	wall_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void vertex() {
+	if (OUTPUT_IS_SRGB) COLOR.rgb = pow(COLOR.rgb, vec3(1.0/2.2));
+}
+void fragment() { ALBEDO = COLOR.rgb; }
+"""
+	var surface := ShaderMaterial.new()
+	surface.shader = wall_shader
+	for child in shell.get_children():
+		if child is MeshInstance3D and child.name != "Glass":
+			child.material_override = surface
+
 	var wall_mat := ToonFactory.make_toon_mat(Color("#efe9dc"), 0.0)
-	var hall_wall := ToonFactory.make_toon_mat(Color("#d3d8e2"), 0.0)
-	var ceil_mat := ToonFactory.make_toon_mat(Color("#e5e2d9"), 0.0)
-	var door_mat := ToonFactory.make_toon_mat(Color("#2f455c"), 0.025)
-	var desk_mat := ToonFactory.make_toon_mat(Color("#8d5b34"), 0.03)
-	var bed_mat := ToonFactory.make_toon_mat(Color("#4a6fa5"), 0.03)
-	var pillow_mat := ToonFactory.make_toon_mat(Color("#ffffff"), 0.025)
-	var cork_mat := ToonFactory.make_toon_mat(Color("#c68b59"), 0.025)
-	var bag_mat := ToonFactory.make_toon_mat(Color("#f4a261"), 0.025)
-	var rack_mat := ToonFactory.make_toon_mat(Color("#5e503f"), 0.025)
-	var win_frame := ToonFactory.make_toon_mat(Color("#3a3d4a"), 0.02)
-	var night_glass := ToonFactory.make_toon_mat(Color("#1d2b4f"), 0.0)
-	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.025)
-	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.01)
-
-	# --- 1) 방 내부 바닥·천장·벽 (X: -4.4..+4.4, Z: -3.8..+3.8) ---
-	_box(room, Vector3(9.0, 0.24, 7.8), floor_mat, Vector3(0, -0.12, 0.0))
-	_box(room, Vector3(9.0, 0.24, 7.8), ceil_mat, Vector3(0, 3.65, 0.0))
-	_box(room, Vector3(9.0, 3.8, 0.28), wall_mat, Vector3(0, 1.85, -3.85))
-	_box(room, Vector3(0.28, 3.8, 7.8), wall_mat, Vector3(-4.45, 1.85, 0.0))
-	_box(room, Vector3(0.28, 3.8, 7.8), wall_mat, Vector3(4.45, 1.85, 0.0))
 	# 문틀 좌·우·상단 벽 (출입구 개방: X -0.70..+0.70, Y 0..2.35)
 	_box(room, Vector3(3.75, 3.8, 0.28), wall_mat, Vector3(-2.58, 1.85, 3.8))
 	_box(room, Vector3(3.75, 3.8, 0.28), wall_mat, Vector3(2.58, 1.85, 3.8))
 	_box(room, Vector3(1.50, 1.45, 0.28), wall_mat, Vector3(0.0, 3.05, 3.8))
 
-	# --- 2) 바깥 원룸 복도 (X: -2.2..+2.2, Z: +3.8..+9.4) ---
-	_box(room, Vector3(4.6, 0.24, 5.8), hall_floor, Vector3(0, -0.12, 6.7))
-	_box(room, Vector3(4.6, 0.24, 5.8), ceil_mat, Vector3(0, 3.35, 6.7))
-	_box(room, Vector3(0.28, 3.5, 5.8), hall_wall, Vector3(-2.25, 1.7, 6.7))
-	_box(room, Vector3(0.28, 3.5, 5.8), hall_wall, Vector3(2.25, 1.7, 6.7))
-	_box(room, Vector3(4.6, 3.5, 0.28), hall_wall, Vector3(0.0, 1.7, 9.5))
-
-	# 복도 형광등
-	var hall_light := OmniLight3D.new()
-	hall_light.light_color = Color("#e3f0ff")
-	hall_light.light_energy = 2.4
-	hall_light.omni_range = 10.0
-	hall_light.position = Vector3(0.0, 2.95, 6.4)
-	room.add_child(hall_light)
-	_box(room, Vector3(1.2, 0.08, 0.22), ToonFactory.make_toon_mat(Color("#ffffff"), 0.0), Vector3(0, 3.20, 6.4))
-
-	# --- 3) 302호 철제 현관문 (힌지 피벗: X=-0.68, Z=+3.8) ---
+	# Exterior landing. Door302 shares the landing coordinates until reparented.
+	var landing := preload("res://assets/models/hall_302.glb").instantiate()
+	landing.name = "Landing302"
+	room.add_child(landing)
+	for child in landing.get_children():
+		if child is MeshInstance3D:
+			child.material_override = surface
 	var door_hinge := Node3D.new()
 	door_hinge.name = "Door302Hinge"
-	door_hinge.position = Vector3(-0.68, 0.0, 3.8)
+	door_hinge.position = Vector3(0.68, 0.0, 3.8)
 	room.add_child(door_hinge)
-	_box(door_hinge, Vector3(1.36, 2.32, 0.12), door_mat, Vector3(0.68, 1.16, 0.0))
-	# 디지털 도어락 & 문손잡이
-	_box(door_hinge, Vector3(0.14, 0.34, 0.18), ToonFactory.make_toon_mat(Color("#11131a"), 0.01), Vector3(1.16, 1.12, 0.02))
-	_add_sign(door_hinge, "302호  김구구", Vector3(0.68, 1.75, 0.14), Color("#ffd166"), 44).pixel_size = 0.0035
+	var door := landing.get_node("Door302") as Node3D
+	landing.remove_child(door)
+	door_hinge.add_child(door)
+	door.position -= door_hinge.position
 
-	# 복도 문 앞 3D 택배 더미 (최대 5개)
+	Props.place(room,"hallway_cart",Vector3(-1.97,0,5.65),1.14,23,Vector2(1.08,.7))
+
+	# Identical 46 cm stacks before and after carrying. Visibility follows GameState.
 	var hall_parcels: Array[Node3D] = []
-	var hp_offsets: Array[Vector3] = [
-		Vector3(-0.35, 0.25, 4.48), Vector3(0.32, 0.25, 4.52),
-		Vector3(-0.02, 0.25, 4.88), Vector3(-0.32, 0.72, 4.50),
-		Vector3(0.30, 0.72, 4.54),
-	]
-	for i in range(hp_offsets.size()):
-		var b_root := Node3D.new()
-		b_root.position = hp_offsets[i]
-		b_root.rotation_degrees = Vector3(0, randf_range(-16.0, 16.0), 0)
-		_box(b_root, Vector3(0.56, 0.46, 0.48), box_mat, Vector3.ZERO)
-		_box(b_root, Vector3(0.58, 0.06, 0.12), tape_mat, Vector3(0, 0.20, 0))
-		b_root.visible = false
-		room.add_child(b_root)
-		hall_parcels.append(b_root)
+	var desk_parcels: Array[Node3D] = []
+	for i in 5:
+		var row := 1 if i == 2 or i == 3 else 0
+		var layer := 2 if i == 4 else i % 2
+		var shade := Vector2(.84,.78) if layer == 0 else Vector2.ZERO
+		for inside in [true,false]:
+			var pos := Vector3(1.16,layer*.448,4.47+row*.65)
+			if inside:
+				pos = Vector3(1.14+row*.69,layer*.448,2.87)
+			var parcel := Props.place(room,"parcel_box",pos,.888,-12.0+layer*8.0,shade)
+			parcel.visible = false
+			if inside:
+				desk_parcels.append(parcel)
+			else:
+				hall_parcels.append(parcel)
 
-	# --- 4) 방 안 가구 & 5대 상호작용 오브젝트 ---
-	# 따뜻한 스탠드 조명
+	# Desk and lamp, with a clear aisle between the chair and bed.
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("#ffd59e")
-	lamp.light_energy = 2.7
-	lamp.omni_range = 12.0
-	lamp.position = Vector3(-0.4, 2.85, -0.8)
+	lamp.light_energy = .66
+	lamp.omni_range = 2.2
+	lamp.position = Vector3(-.19,1.57,-2.79)
 	room.add_child(lamp)
+	_box(room,Vector3(3.35,.12,1.2),desk_mat,Vector3(1.15,.97,-2.98))
+	_box(room,Vector3(3.16,.16,.09),desk_mat,Vector3(1.15,.84,-2.53))
+	for lx in [-.37,2.67]:
+		for lz in [-3.43,-2.54]:
+			_box(room,Vector3(.106,.91,.106),desk_mat,Vector3(lx,.455,lz))
+			Props.shadow(room,Vector3(lx,0,lz),Vector2(.37,.35))
+	Props.shadow(room,Vector3(1.16,0,-2.93),Vector2(4.12,2.01))
+	Props.place(room,"desk_lamp",Vector3(-.125,1.03,-3.18),1.03,106,Vector2(.52,.51))
+	var laptop := Props.place(room,"laptop",Vector3(1.05,1.03,-2.94),1.28,-7,Vector2(1.13,1.01))
+	var bag := Props.place(room,"food_bag",Vector3(2.16,1.03,-3.02),1.22,-18,Vector2(.97,.72))
+	Props.place(room,"chair_jacket",Vector3(1.59,0,-1.66),1.77,142,Vector2(1.29,1.16))
+	Props.place(room,"water_ramen_pack",Vector3(3.48,0,-3.06),1.24,-7,Vector2(1.68,1.22))
+	var bin := Props.place(room,"trash_bin",Vector3(-1.105,0,-2.97),1.09,-12,Vector2(.94,.88))
+	var bed := Props.place(room,"bed",Vector3(-3.04,0,-1.48),4.16,0,Vector2(2.99,4.32))
+	var rack := Props.place(room,"hanger",Vector3(3.37,0,-1.08),2.66,71,Vector2(2.56,1.44))
+	Props.place(room,"laundry_basket",Vector3(3.16,0,.45),1.37,-20,Vector2(1.42,1.32))
+	var mat_edge := ToonFactory.make_toon_mat(Color("#966644"),.004)
+	var weave := ToonFactory.make_toon_mat(Color("#b89768"),0)
+	_box(room,Vector3(.91,.018,.96),mat_edge,Vector3(-1.31,.009,.03))
+	_box(room,Vector3(.87,.007,.92),weave,Vector3(-1.31,.021,.03))
+	for side in [-1,1]:
+		Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,-78+side*8,Vector2(.37,.78))
 
-	# 오른쪽 벽 밤 창문
-	_box(room, Vector3(0.18, 1.7, 2.4), win_frame, Vector3(4.30, 2.2, -1.6))
-	_box(room, Vector3(0.22, 1.45, 2.15), night_glass, Vector3(4.28, 2.2, -1.6))
-
-	# ① 정면 책상 (컵라면 + 낡은 노트북 + 내일 먹이 가방!)
-	_box(room, Vector3(3.6, 0.14, 1.35), desk_mat, Vector3(0.0, 0.96, -2.95))
-	for lx in [-1.65, 1.65]:
-		for lz in [-3.50, -2.40]:
-			_box(room, Vector3(0.12, 0.96, 0.12), desk_mat, Vector3(lx, 0.48, lz))
-
-	# 문 안쪽 현관 바닥 옆: 들고 들어와서 내려놓는 3D 택배 상자들! (최대 5개)
-	var desk_parcels: Array[Node3D] = []
-	var dp_offsets: Array[Vector3] = [
-		Vector3(1.22, 0.22, 2.90), Vector3(1.76, 0.22, 2.86),
-		Vector3(1.48, 0.22, 2.38), Vector3(1.26, 0.64, 2.88),
-		Vector3(1.74, 0.64, 2.86),
-	]
-	for i in range(dp_offsets.size()):
-		var b_root := Node3D.new()
-		b_root.position = dp_offsets[i]
-		b_root.rotation_degrees = Vector3(0, randf_range(-14.0, 14.0), 0)
-		_box(b_root, Vector3(0.50, 0.40, 0.44), box_mat, Vector3.ZERO)
-		_box(b_root, Vector3(0.52, 0.06, 0.10), tape_mat, Vector3(0, 0.18, 0))
-		b_root.visible = false
-		room.add_child(b_root)
-		desk_parcels.append(b_root)
-
-	# 책상 오른쪽: 내일 공원용 먹이 가방 3D 프롭!
-	var bag_prop := Node3D.new()
-	bag_prop.position = Vector3(1.12, 1.03, -2.85)
-	_box(bag_prop, Vector3(0.62, 0.52, 0.42), bag_mat, Vector3(0, 0.26, 0))
-	_box(bag_prop, Vector3(0.46, 0.18, 0.34), ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.02), Vector3(0, 0.56, 0))
-	_add_sign(bag_prop, "🍽️ 먹이 가방", Vector3(0, 1.05, 0), Color("#ffd166"), 36)
-	room.add_child(bag_prop)
-
-	# 😂 의미 없는 개그 상호작용 오브젝트 4종 (쉬었음 청년 원룸 감성!)
-	# 1) 책상 왼쪽: 다 먹은 컵라면 & 나무젓가락
 	var ramen_prop := Node3D.new()
-	ramen_prop.position = Vector3(-1.05, 1.03, -2.82)
-	_cyl(ramen_prop, 0.16, 0.12, 0.28, ToonFactory.make_toon_mat(Color("#e63946"), 0.015), Vector3(0, 0.14, 0))
-	_cyl(ramen_prop, 0.165, 0.165, 0.03, ToonFactory.make_toon_mat(Color("#ffd166"), 0.01), Vector3(0, 0.28, 0))
-	_box(ramen_prop, Vector3(0.38, 0.02, 0.03), ToonFactory.make_toon_mat(Color("#e9c46a"), 0.008), Vector3(0.06, 0.30, 0), Vector3(0, 22, 8))
+	ramen_prop.position = Vector3(.32,1.03,-2.71)
+	_cyl(ramen_prop,.154,.112,.272,ToonFactory.make_toon_mat(Color("#b23b2b"),.007),Vector3(0,.136,0))
+	_cyl(ramen_prop,.162,.162,.022,ToonFactory.make_toon_mat(Color("#ffdd86"),.004),Vector3(0,.28,0))
+	_cyl(ramen_prop,.145,.138,.049,ToonFactory.make_toon_mat(Color("#f5c879"),0),Vector3(0,.16,0))
+	for side in [-1,1]:
+		_box(ramen_prop,Vector3(.37,.014,.014),ToonFactory.make_toon_mat(Color("#ba844a"),.002),Vector3(.025,.294,side*.021),Vector3(0,22,0))
 	room.add_child(ramen_prop)
-
-	# 2) 책상 중앙: 채용사이트 켜진 낡은 노트북
-	var laptop_prop := Node3D.new()
-	laptop_prop.position = Vector3(-0.08, 1.03, -2.95)
-	var lap_body := ToonFactory.make_toon_mat(Color("#3a3f4b"), 0.015)
-	_box(laptop_prop, Vector3(0.66, 0.04, 0.44), lap_body, Vector3(0, 0.02, 0.06))
-	_box(laptop_prop, Vector3(0.66, 0.44, 0.04), lap_body, Vector3(0, 0.23, -0.15), Vector3(-14, 0, 0))
-	_box(laptop_prop, Vector3(0.58, 0.36, 0.02), ToonFactory.make_toon_mat(Color("#90e0ef"), 0.0), Vector3(0, 0.23, -0.13), Vector3(-14, 0, 0))
-	room.add_child(laptop_prop)
+	Props.shadow(ramen_prop,Vector3.ZERO,Vector2(.45,.42))
 
 	# 3) 책상 위 벽면: 월세 마감 빨간 동그라미 달력
 	var cal_prop := Node3D.new()
-	cal_prop.position = Vector3(0.0, 2.22, -3.68)
-	_box(cal_prop, Vector3(0.76, 0.92, 0.04), ToonFactory.make_toon_mat(Color("#f8f9fa"), 0.015), Vector3.ZERO)
-	_box(cal_prop, Vector3(0.76, 0.22, 0.05), ToonFactory.make_toon_mat(Color("#e63946"), 0.01), Vector3(0, 0.35, 0.01))
-	_box(cal_prop, Vector3(0.18, 0.18, 0.06), ToonFactory.make_toon_mat(Color("#ff595e"), 0.01), Vector3(0.12, -0.08, 0.02))
+	cal_prop.position = Vector3(1.94, 2.55, -3.68)
+	var paper := ToonFactory.make_toon_mat(Color("#d6bfa0"),.006)
+	var ink := ToonFactory.make_toon_mat(Color("#503524"),0)
+	_box(cal_prop,Vector3(.86,.77,.027),paper,Vector3.ZERO)
+	for i in 12:
+		_box(cal_prop,Vector3(.014,.063,.04),ink,Vector3(-.37+.067*i,.37,.011))
+	for week in 5:
+		var row := Label3D.new()
+		row.text = ""
+		for day in 7:
+			var date := week*7+day+1
+			if date <= 30:
+				row.text += "%02d   " % date
+		row.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.font_size = 24
+		row.pixel_size = .0021
+		row.outline_size = 0
+		row.modulate = Color("#553d35")
+		row.position = Vector3(-.368,.155-.099*week,.024)
+		cal_prop.add_child(row)
+	var red := ToonFactory.make_toon_mat(Color("#b73b31"),0)
+	_box(cal_prop,Vector3(.64,.028,.008),red,Vector3(0,.27,.022))
+	_box(cal_prop,Vector3(.077,.016,.008),red,Vector3(-.231,-.291,.023))
+	_box(cal_prop,Vector3(.2,.19,.013),ToonFactory.make_toon_mat(Color("#ffc34c"),.003),Vector3(.67,.047,.01),Vector3(0,0,7))
+	_box(cal_prop,Vector3(.18,.153,.013),ToonFactory.make_toon_mat(Color("#e68c78"),.003),Vector3(.64,-.19,.01),Vector3(0,0,-8))
 	room.add_child(cal_prop)
-
-	# 4) 책상 옆 바닥: 구겨진 이력서 가득한 휴지통
-	var trash_prop := Node3D.new()
-	trash_prop.position = Vector3(-2.15, 0.0, -2.85)
-	_cyl(trash_prop, 0.24, 0.18, 0.48, ToonFactory.make_toon_mat(Color("#6c757d"), 0.02), Vector3(0, 0.24, 0))
-	var paper_s := SphereMesh.new()
-	paper_s.radius = 0.11
-	paper_s.height = 0.22
-	var pmi := MeshInstance3D.new()
-	pmi.mesh = paper_s
-	pmi.material_override = ToonFactory.make_toon_mat(Color("#f8f9fa"), 0.01)
-	pmi.position = Vector3(0.04, 0.50, -0.02)
-	trash_prop.add_child(pmi)
-	room.add_child(trash_prop)
-
-	# ③ 방 오른쪽: 옷걸이 행거 (착용 장비 4부위)
-	var rack_node := Node3D.new()
-	rack_node.position = Vector3(3.15, 0.0, 0.65)
-	_cyl(rack_node, 0.06, 0.08, 1.95, rack_mat, Vector3(0, 0.98, 0))
-	_cyl(rack_node, 0.38, 0.42, 0.08, rack_mat, Vector3(0, 0.04, 0))
-	_box(rack_node, Vector3(0.85, 0.08, 0.08), rack_mat, Vector3(0, 1.82, 0))
-	_box(rack_node, Vector3(0.52, 0.72, 0.22), ToonFactory.make_toon_mat(Color("#5c6b73"), 0.02), Vector3(0, 1.38, 0))
-	_add_sign(rack_node, "🧥 옷걸이 (착용 장비)", Vector3(0, 2.28, 0), Color("#4cc9f0"), 36)
-	room.add_child(rack_node)
-
-	# ④ 방 왼쪽: 이불 덮인 침대 (잠들기!)
-	var bed_node := Node3D.new()
-	bed_node.position = Vector3(-3.05, 0.0, -0.95)
-	_box(bed_node, Vector3(1.95, 0.52, 3.15), bed_mat, Vector3(0, 0.26, 0))
-	_box(bed_node, Vector3(1.15, 0.20, 0.62), pillow_mat, Vector3(0, 0.60, -1.10))
-	_add_sign(bed_node, "🛏️ 침대 (잠들기)", Vector3(0, 1.25, 0), Color("#80ed99"), 38)
-	room.add_child(bed_node)
 
 	return {
 		"root": room,
@@ -647,14 +580,14 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 		"desk_parcels": desk_parcels,
 		"targets": {
 			"hall_door": Vector3(0.0, 1.0, 84.35),
-			"room_parcel": Vector3(1.42, 0.42, 82.78),
-			"room_bag": Vector3(1.12, 1.35, 77.15),
-			"room_rack": Vector3(3.15, 1.40, 80.65),
-			"room_bed": Vector3(-3.05, 0.70, 79.05),
-			"prop_ramen": Vector3(-1.05, 1.20, 77.18),
-			"prop_laptop": Vector3(-0.08, 1.24, 77.05),
-			"prop_calendar": Vector3(0.0, 2.22, 76.35),
-			"prop_trash": Vector3(-2.15, 0.40, 77.15),
+			"room_parcel": Vector3(1.14, 0.42, 82.87),
+			"room_bag": (room.position + bag.position) + Vector3.UP*.49,
+			"room_rack": (room.position + rack.position) + Vector3.UP*1.37,
+			"room_bed": (room.position + bed.position) + Vector3.UP*.75,
+			"prop_ramen": (room.position + ramen_prop.position) + Vector3.UP*.15,
+			"prop_laptop": (room.position + laptop.position) + Vector3.UP*.28,
+			"prop_calendar": room.position + cal_prop.position,
+			"prop_trash": (room.position + bin.position) + Vector3.UP*.44,
 		},
 	}
 
@@ -663,10 +596,7 @@ static func build_fp_parcel_rig() -> Node3D:
 	var rig := Node3D.new()
 	rig.name = "HeldParcelRig"
 	rig.position = Vector3(0.0, -0.44, -0.82)
-	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.015)
-	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.008)
-	_box(rig, Vector3(0.44, 0.32, 0.36), box_mat, Vector3.ZERO)
-	_box(rig, Vector3(0.46, 0.05, 0.09), tape_mat, Vector3(0, 0.145, 0))
+	Props.place(rig,"parcel_box",Vector3(0,-.157,0),.637,0)
 	for side in [-1, 1]:
 		var fingers := _player_arm(side)
 		fingers.hold_box()

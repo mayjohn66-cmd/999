@@ -288,13 +288,13 @@ func _on_intro_throw_completed() -> void:
 	_refresh_all()
 
 func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
-	_clear_children(_cascade_box)
-	_cascade_queue.clear()
-	_cascade_combo_idx = 0
+	if _cascade_queue.is_empty():
+		_clear_children(_cascade_box)
+		_cascade_combo_idx = 0
+		_cascade_step_timer = 0.02
 	for ev in events:
 		_cascade_queue.append(ev)
-	_cascade_step_timer = 0.02
-	_cascade_clear_timer = 2.8
+	_cascade_clear_timer = 2.8 + .20*_cascade_queue.size()
 
 func _spawn_cascade_pill(ev: Dictionary) -> void:
 	_cascade_combo_idx += 1
@@ -328,6 +328,8 @@ func _on_morning_cat_gift(summary_lines: Array, total_added: float) -> void:
 	shake_requested.emit(0.22)
 
 func _on_phase_changed(_p: int) -> void:
+	_cascade_queue.clear()
+	_clear_children(_cascade_box)
 	close_room_popups(false)
 	_refresh_all()
 
@@ -1161,7 +1163,7 @@ func _refresh_park_hud() -> void:
 		var used: bool = (i < GameState.thrown_mask.size() and GameState.thrown_mask[i])
 		var sel: bool = (not used and i == GameState.selected_bag_idx)
 		var card_btn: Button = _make_food_grid_tile(bid, false, used, sel, 72)
-		if GameState.throw_in_flight:
+		if GameState.throw_input_locked:
 			card_btn.disabled = true
 		var idx_cap: int = i
 		card_btn.pressed.connect(func():
