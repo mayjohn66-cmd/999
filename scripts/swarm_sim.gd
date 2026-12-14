@@ -33,6 +33,9 @@ var _attract_timer: float = 0.0
 var _slice_scattered := false
 var _protest_march_timer: float = 0.0
 var _time: float = 0.0
+var _visible_count := 0
+var _arrival := 0
+var _entry_delay := PackedFloat32Array()
 
 var _fx_parent: Node3D
 var _flying_baits: Array[Dictionary] = []
@@ -55,6 +58,7 @@ func _ready() -> void:
 	_sync_flock_size()
 
 func _init_multimesh_flock() -> void:
+	_entry_delay.resize(MAX_PIGEONS)
 	_pos.resize(MAX_PIGEONS)
 	_vel.resize(MAX_PIGEONS)
 	_phase.resize(MAX_PIGEONS)
@@ -66,21 +70,16 @@ func _init_multimesh_flock() -> void:
 	if not custom_data.is_empty():
 		var c_mesh: Mesh = custom_data["mesh"]
 		var c_tex: Texture2D = custom_data["albedo_tex"]
-		_custom_flap_mat = ToonFactory.create_pigeon_flap_material(c_tex, 0.016, true)
+		_custom_flap_mat = ToonFactory.create_pigeon_flap_material(c_tex, 0.009, true)
 		_mm_custom = _create_mm(c_mesh, _custom_flap_mat, true)
 		_use_custom_flock = true
 
-		var tints: Array[Color] = [
-			Color("#ffffff"), Color("#f2f6ff"), Color("#eef2f7"),
-			Color("#e4ecf5"), Color("#fff8e8"), Color("#ffd97d"),
-		]
 		for i in range(MAX_PIGEONS):
 			_pos[i] = Vector3(randf_range(LAWN_X_MIN, LAWN_X_MAX), 0.16, randf_range(LAWN_Z_MIN, LAWN_Z_MAX))
 			_vel[i] = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))
 			_phase[i] = randf() * TAU
-			_scale_f[i] = randf_range(0.68, 0.96)
-			var c: Color = tints[5] if (i % 23 == 0) else tints[i % 5]
-			_mm_custom.multimesh.set_instance_color(i, c)
+			_scale_f[i] = randf_range(1.18,1.30)
+			_mm_custom.multimesh.set_instance_color(i, ToonFactory.PIGEON_TINT)
 		return
 
 	var body_mesh := SphereMesh.new()
@@ -138,7 +137,7 @@ func _sync_flock_size() -> void:
 	_active_count = clampi(int(round(6.0 + pow(log_v, 1.9) * 19.0)), 4, MAX_PIGEONS)
 
 ## ============================================================================
-## 🍞 인트로 첫 빵 투척 (외로운 비둘기에게!)
+## 🍞 공원 먹이 투척
 ## ============================================================================
 const Bait = preload("res://scripts/bait_visual.gd")
 var _landing_points: Array[Vector3] = []
@@ -326,7 +325,7 @@ func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
 
 	# 마지막 먹이였다면 식사 & 효과 팝업을 충분히 보여준 뒤 자동으로 스마트폰 중고마켓 전환!
 	if not GameState.throw_in_flight and GameState.get_remaining_baits_count() == 0:
-		_pending_auto_finish_timer = minf(3.85,2.0+maxi(0,events.size()-1)*.2)
+		_pending_auto_finish_timer = minf(3.85,2.85+maxi(0,events.size()-1)*.2)
 
 func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 	# 어제 먹인 고양이가 아침 벤치 앞에서 비둘기를 물고 인사하는 3D 연출!
@@ -348,14 +347,22 @@ func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_r
 	if rat_bonus:
 		start_pos = Vector3(1.1,.15,8.0)
 	if visual.has_meta("gait"):
-		var gait: Vector4 = visual.get_meta("gait")
+		_arrival += 1
 		visual.set_meta("stride_scale", visual.scale.x)
 		var outward := (eat_pos - target).slide(Vector3.UP).normalized()
 		if outward.is_zero_approx():
 			outward = Vector3.RIGHT
 		var reach := float(ToonFactory.ACTIONS[visual.get_meta("species")][1]) * 1.30
 		eat_pos = Vector3(target.x, 0.15, target.z) + outward * reach * visual.scale.x
-		start_pos = eat_pos + outward * gait.x * 1.30 * visual.scale.x * 1.5
+		var side := -1.0 if outward.x<0 else 1.0
+		var run := _arrival%3==0 and target.z<4.0
+		if run:
+			side = -1.0
+		var z := 3.5 if run else 1.65
+		start_pos = ToonFactory.outside_view(get_viewport().get_camera_3d(),side,.15 if run else 3.8,z)
+		visual.set_meta("run_in",run)
+		visual.set_meta("arrival_yaw",atan2(outward.x,outward.z))
+		visual.hide()
 		var morsel := _make_bait_chunk_mesh(Color("#ffc35a"), 0.106)
 		visual.add_child(morsel)
 		morsel.top_level = true
@@ -460,7 +467,7 @@ func _process(delta: float) -> void:
 			node.position += v * delta
 			node.scale = Vector3.ONE * clampf(life * 2.5, 0.05, 1.0)
 
-	# 3. 먹이 먹으러 달려오는 3D 도심 생물들! (달려옴 0~0.42s → 콕콕 식사 & 효과 발동 0.42~1.35s → 퇴장 1.35~1.95s)
+	# 3. 먹이 먹으러 달려오는 3D 도심 생물들
 	for i in range(_visitors.size() - 1, -1, -1):
 		var v: Dictionary = _visitors[i]
 		var t: float = float(v["t"]) + delta
@@ -476,23 +483,16 @@ func _process(delta: float) -> void:
 		var start_p: Vector3 = v["start"]
 		var eat_p: Vector3 = v["eat_pos"]
 		var bird := node.has_meta("gait")
-		if bird and t < 0.42:
-			node.get_meta("morsel").visible = true
-			var progress := t / 0.42
-			node.position = start_p.lerp(eat_p, progress)
-			var facing := eat_p - start_p
-			node.rotation.y = atan2(-facing.x, -facing.z)
-			node.scale = v["scale"] * maxf(0.001, smoothstep(0.0, 0.18, progress))
-			if node.has_meta("rig_player"):
-				if progress < 0.24:
-					var player: AnimationPlayer = node.get_meta("rig_player")
-					var flight_length := player.get_animation(&"Flight").length
-					ToonFactory.sample_rigged_bird(node, &"Flight", flight_length - minf(0.25, flight_length) * (1.0 - progress / 0.24))
-				else:
-					ToonFactory.sample_rigged_bird(node, &"Landing", (progress - 0.24) * 0.5 / 0.76)
-			else:
-				ToonFactory.pose_bird(node, start_p.distance_to(node.position), 1.0 - smoothstep(0.85, 1.0, progress))
-		elif t < 0.42:
+		if bird:
+			var running: bool = node.get_meta("run_in")
+			var duration := 1.74 if running else 1.10
+			if t < duration:
+				node.get_meta("morsel").visible = true
+				ToonFactory.approach_bird(node,start_p,eat_p,node.get_meta("arrival_yaw"),t/duration,running)
+				continue
+			# Eat and exit timestamps are relative to the original contact at .42.
+			t = t-duration+.42
+		if t < 0.42:
 			var p: float = smoothstep(0.0, 1.0, t / 0.42)
 			node.position = start_p.lerp(eat_p, p)
 			node.position.y = 0.16 + absf(sin(t * 22.0)) * 0.24
@@ -510,8 +510,7 @@ func _process(delta: float) -> void:
 			if bird:
 				node.position = eat_p
 				node.scale = v["scale"]
-				var forward := eat_p - start_p
-				node.rotation.y = atan2(-forward.x, -forward.z)
+				node.rotation.y = node.get_meta("arrival_yaw")
 				var morsel: MeshInstance3D = node.get_meta("morsel")
 				morsel.visible = t < 0.795
 				morsel.scale = Vector3.ONE * (0.55 if t >= 0.525 else 1.0)
@@ -519,22 +518,17 @@ func _process(delta: float) -> void:
 				continue
 			node.position = eat_p + Vector3(0, absf(sin((t - 0.42) * 18.0)) * 0.18, 0)
 			node.rotation_degrees.x = sin((t - 0.42) * 24.0) * 16.0
-		elif t < 1.95:
+		elif t < (2.22 if bird else 1.95):
 			var p: float = smoothstep(0.0, 1.0, (t - 1.35) / 0.60)
 			if bird:
-				var direction := (start_p - eat_p).normalized()
-				node.rotation.y = atan2(direction.x, direction.z) + PI * smoothstep(0.0, 0.15, t - 1.35)
-				p = smoothstep(1.47, 1.95, t)
+				var departure := smoothstep(1.38,2.22,t)
+				var direction := start_p-eat_p
+				var yaw: float = node.get_meta("arrival_yaw")
+				node.rotation.y = lerp_angle(yaw,atan2(-direction.x,-direction.z),smoothstep(1.35,1.60,t))
 				node.get_meta("morsel").visible = false
-				node.position = eat_p + direction * start_p.distance_to(eat_p) * 1.5 * p
-				if node.has_meta("rig_player"):
-					if t < 1.73:
-						ToonFactory.sample_rigged_bird(node, &"Takeoff", (t - 1.35) * 0.48 / 0.38)
-					else:
-						ToonFactory.sample_rigged_bird(node, &"Flight", t - 1.73)
-				else:
-					ToonFactory.pose_bird(node, node.position.distance_to(eat_p), smoothstep(0.0, 0.1, p))
-				node.scale = v["scale"] * maxf(0.001, 1.0 - smoothstep(0.75, 1.0, p))
+				node.position = eat_p.lerp(start_p,departure)
+				node.position.y = .15+6.0*departure
+				ToonFactory.depart_bird(node,t-1.35)
 				continue
 			var exit_p := eat_p + Vector3((1.0 if eat_p.x >= 0.0 else -1.0) * 10.0, 0.0, -4.0)
 			node.position = eat_p.lerp(exit_p, p)
@@ -586,13 +580,24 @@ func _update_flock(delta: float) -> void:
 		_mm_head.visible = show_flock
 		_mm_beak.visible = show_flock
 	if not show_flock:
+		_visible_count = 0
 		return
+	if _active_count > _visible_count:
+		var camera := get_viewport().get_camera_3d()
+		for i in range(_visible_count,_active_count):
+			var side := -1.0 if i%2==0 else 1.0
+			_pos[i] = ToonFactory.outside_view(camera,side,.15,3.25+.90*sin(_phase[i]))
+			_vel[i] = Vector3(-side*4,0,0)
+			_entry_delay[i] = fmod((i-_visible_count)*.23,2.1)
+	_visible_count = _active_count
 
 	var zero_xform := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0))
 	var marching: bool = _protest_march_timer > 0.0
 
 	for i in range(MAX_PIGEONS):
-		if i >= _active_count:
+		if i < _active_count:
+			_entry_delay[i] = maxf(0,_entry_delay[i]-delta)
+		if i >= _active_count or _entry_delay[i]>0:
 			if _use_custom_flock:
 				_mm_custom.multimesh.set_instance_transform(i, zero_xform)
 			else:
@@ -619,11 +624,18 @@ func _update_flock(delta: float) -> void:
 				ring_r *= .38
 			target = food_point + Vector3(cos(ph * 3.0) * ring_r, 0.16, sin(ph * 3.0) * ring_r)
 		else:
-			target = Vector3(sin(_time * 0.45 + ph) * 9.2, 0.16, -3.0 + cos(_time * 0.38 + ph * 1.3) * 5.6)
+			target = Vector3(sin(_time * 0.45 + ph) * 4.55, 0.16, -3.0 + cos(_time * 0.38 + ph * 1.3) * 5.6)
 
+		# Enter through the open lane in front of the benches. On the
+		# right the stepped lawn requires a low flight until the last step.
+		var entering := absf(p.x)>4.8 and not marching and (_attract_timer<=0 or absf(p.x)>5.2)
+		if entering:
+			target = Vector3(signf(p.x)*4.1,.15,2.3)
 		var dir: Vector3 = target - p
 		var dist: float = dir.length()
 		var speed: float = 12.5 if marching else (8.8 if _attract_timer > 0.0 else 2.6)
+		if entering:
+			speed = 5.4
 		if dist > 0.25:
 			v = v.lerp(dir.normalized() * speed, clampf(delta * 4.5, 0.0, 1.0))
 		else:
@@ -632,10 +644,11 @@ func _update_flock(delta: float) -> void:
 		var previous := p
 		p += v * delta
 		if not marching:
-			p.x = clampf(p.x, LAWN_X_MIN - 2.0, LAWN_X_MAX + 2.0)
+			# Wide views can put the entry point beyond the normal plaza bounds.
+			p.x = clampf(p.x,minf(previous.x,LAWN_X_MIN-2),maxf(previous.x,LAWN_X_MAX+2))
 			p.z = clampf(p.z, LAWN_Z_MIN - 4.0, LAWN_Z_MAX + 1.2)
 			if _use_custom_flock:
-				p.y = 0.15
+				p.y = .15+1.65*smoothstep(4.65,8.1,p.x)
 			else:
 				p.y = 0.22 + absf(sin(_time * (10.5 if _attract_timer > 0.0 else 5.8) + ph)) * 0.20
 		else:
@@ -656,7 +669,7 @@ func _update_flock(delta: float) -> void:
 			if not marching and _attract_timer > 0.0 and pace < 0.35:
 				peck = ToonFactory.peck_pulse(fposmod(_time + ph, 0.72)) * (1.0 - weight)
 			var stroke := 0.0
-			if marching or pace > 3.0:
+			if marching or p.y>.18:
 				stroke = 0.5 + 0.5 * sin(_time * 24.0 + ph)
 			_mm_custom.multimesh.set_instance_custom_data(i, Color(_cycles[i], weight, peck, stroke))
 			var b_c := Basis(Vector3.UP, _yaw[i])

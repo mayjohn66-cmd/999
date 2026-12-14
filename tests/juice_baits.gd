@@ -1,6 +1,6 @@
 extends Node3D
 
-# godot --headless --fixed-fps 60 --quit-after 1400 tests/juice_baits.tscn
+# godot --headless --fixed-fps 60 --quit-after 1800 tests/juice_baits.tscn
 var results: Array[String] = []
 var started: Array[Dictionary] = []
 var ready_count := 0
@@ -31,6 +31,9 @@ func _ready() -> void:
 		await get_tree().process_frame
 	var balance := GameState.money
 	main._title.toss(.2)
+	var camera: Camera3D = main._camera
+	assert(not camera.is_position_in_frustum(main._title.approach))
+	assert(not main._title.running)
 	var first: Vector3 = main._title.target
 	main._title.toss(-.5)
 	assert(main._title.target==first)
@@ -39,8 +42,30 @@ func _ready() -> void:
 		if tick==100:
 			assert(main._title.bird.visible)
 	assert(not main._title.bird.visible and GameState.money==balance)
+	main._title.toss(-.3)
+	assert(main._title.running and not camera.is_position_in_frustum(main._title.approach))
+	for tick in 266:
+		await get_tree().process_frame
+		if tick==120:
+			assert(camera.is_position_in_frustum(main._title.bird.position))
+	assert(not main._title.bird.visible)
 	GameState.title_transitioning = true
 	GameState.finish_title_transition()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for i in main._swarm._active_count:
+		assert(not camera.is_position_in_frustum(main._swarm._pos[i]))
+	var point := Vector3(0,.19,-2)
+	for i in 3:
+		main._swarm._spawn_visitor_animal("pigeon_base",point+Vector3.LEFT,"",false,0,point)
+		var actor: Dictionary = main._swarm._visitors.back()
+		assert(not camera.is_position_in_frustum(actor.start))
+		assert(actor.node.get_meta("run_in") == (i==2))
+		assert(actor.node.scale == main._title.bird.scale)
+		assert(actor.node.get_child(0).scene_file_path == main._title.bird.get_child(0).scene_file_path)
+	for tick in 222:
+		await get_tree().process_frame
+	assert(main._swarm._visitors.is_empty())
 	assert(started.is_empty() and GameState.get_remaining_baits_count()==9)
 	for i in IncData.BAITS.size():
 		var food: Dictionary = IncData.BAITS[i]

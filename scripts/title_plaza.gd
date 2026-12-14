@@ -17,24 +17,20 @@ var origin := Vector3.ZERO
 var release_basis := Basis.IDENTITY
 var target := Vector3.ZERO
 var approach := Vector3.ZERO
-var side := 1.0
+var side := -1.0
+var running := false
+var _camera: Camera3D
 const Prep = preload("res://scripts/bait_prep.gd")
 var prep: Prep
 var breath := 0.0
 
 func setup(camera: Camera3D, rig: Prep) -> void:
+	_camera = camera
 	prep = rig
-	bird = ToonFactory.build_bird_visual("pigeon")
+	bird = ToonFactory.build_variant_creature_visual("pigeon_base")
 	add_child(bird)
-	bird.scale = Vector3.ONE*.91
 	# Keep the torn face and crust continuous across the hand-off.
 	Bait.apply_part(bread,"bread_salt","Right")
-	for mesh: MeshInstance3D in bird.find_children("*","MeshInstance3D",true,false):
-		for surface in mesh.mesh.get_surface_count():
-			var mat := mesh.get_active_material(surface) as StandardMaterial3D
-			if mat:
-				mat.albedo_color = Color("#a3adbf")
-				mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	add_child(bread)
 	var disc := CylinderMesh.new()
 	disc.height = .004
@@ -76,7 +72,9 @@ func toss(x: float) -> void:
 		return
 	side = -side
 	target = Vector3(clampf(x*4.2,-3.1,3.1),.255,.28)
-	approach = Vector3(side*7.4,3.25,-6.3)
+	running = side<0
+	approach = ToonFactory.outside_view(_camera,side,.16 if running else 3.65,2.85 if running else 1.4)
+	bird.position = approach
 	elapsed = 0
 
 func hands(lower: float) -> void:
@@ -117,6 +115,8 @@ func advance(delta: float) -> void:
 	var prev := elapsed
 	if elapsed >= 0:
 		elapsed += delta
+		if running and prev >= .49 and prev < PECK:
+			elapsed -= .45*delta
 	hands(.16*smoothstep(.34,.75,elapsed)*(1-smoothstep(LIFT,LIFT+.62,elapsed)))
 	var t := elapsed
 	if t < RELEASE:
@@ -138,20 +138,12 @@ func advance(delta: float) -> void:
 	if t<.49:
 		return
 	bird.show()
-	var stop := target+Vector3(side*.82,-.095,-.495)
 	var facing := atan2(side*.48,-.29)
-	var grounded := 1.30
-	if t < grounded:
-		var f := clampf((t-.49)/(grounded-.49),0,1)
-		bird.position = approach.lerp(stop+Vector3(side*.67,0,-.42),1-pow(1-f,1.45))
-		bird.position.y = .16+3.09*(1-smoothstep(0,1,f))
-		bird.rotation.y = facing
-		ToonFactory.sample_rigged_bird(bird,&"FlapFast",fmod(f*1.45,.39))
-	elif t < PECK:
-		var f := (t-grounded)/(PECK-grounded)
-		bird.position = stop+Vector3(side*.67,0,-.42)*(1-f)
-		ToonFactory.pose_bird(bird,.79*f,1)
+	var stop := target+Vector3(sin(facing)*.93,-.095,cos(facing)*.93)
+	if t < PECK:
+		ToonFactory.approach_bird(bird,approach,stop,facing,(t-.49)/(PECK-.49),running)
 	else:
+		bird.rotation.y = facing
 		if prev<PECK:
 			Sfx.play_coo()
 		if t<LIFT:
@@ -161,9 +153,9 @@ func advance(delta: float) -> void:
 			if prev<LIFT:
 				Sfx.play_wingbeats()
 			var fly := (t-LIFT)/(END-LIFT)
-			bird.position = stop+Vector3(-side*15*fly*fly,8*fly,2.4*fly)
+			bird.position = stop+Vector3(-side*15*fly*fly,8*fly*smoothstep(0,.25,fly),2.4*fly)
 			bird.rotation.y = lerp_angle(facing,side*PI*.5,smoothstep(0,.28,fly))
-			ToonFactory.sample_rigged_bird(bird,&"FlapFast",.105+fmod((t-LIFT)*.96,.275))
+			ToonFactory.depart_bird(bird,t-LIFT)
 	shadow.visible = bird.position.y<2.5
 	shadow.position = Vector3(bird.position.x,.174,bird.position.z)
 	shadow.scale = Vector3(1,.7,.62)*(1-smoothstep(.2,2.5,bird.position.y))
