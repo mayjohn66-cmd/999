@@ -423,7 +423,8 @@ func select_bag_bait(idx: int) -> void:
 ## ☀️ 페이즈 1: 공원 벤치 — 노-조준 간편 투척 & 식사 후 효과 정산!
 ## ============================================================================
 func begin_park_throw() -> Dictionary:
-	if phase != Phase.PARK_DAY or throw_input_locked or intro_throw_pending:
+	# ADR-023: 타이틀·오프닝(SMS) 중 심심풀이 빵은 순수 연출 — 실제 가방 투척은 절대 소모되지 않게 차단
+	if phase != Phase.PARK_DAY or throw_input_locked or intro_throw_pending or title_active or title_transitioning:
 		return {}
 	var idx: int = _ensure_valid_selected_idx()
 	if idx < 0:

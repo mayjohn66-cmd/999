@@ -28,6 +28,7 @@ var GS: Node
 ## 판매 정책 (3번째 인자): need(기본) = 돈이 부족할 때만 변종·희귀부터 판매 / nosell = 동물 판매 안 함 /
 ## greedy = 변종·희귀·영웅을 매일 전부 판매 (ADR-013 이전의 '공짜 돈' 플레이가 막혔는지 확인용) /
 ## greedyall = greedy + 🌟유일까지 판매 (₩12,000 vs 영구 오라 비교용)
+var intro_bonus: float = 0.0
 var policy: String = "need"
 
 func _initialize() -> void:
@@ -41,6 +42,8 @@ func _run() -> void:
 	var runs: int = int(args[0]) if args.size() > 0 else 200
 	var base_seed: int = int(args[1]) if args.size() > 1 else 20261213
 	policy = args[2] if args.size() > 2 else "need"
+	# 4번째 인자 "intro2": 실제 게임의 오프닝 단골 비둘기 +2마리(complete_intro_throw)까지 반영
+	intro_bonus = 2.0 if args.size() > 3 and args[3] == "intro2" else 0.0
 	var pol_name: Dictionary = {"need": "돈이 부족할 때만 판매", "nosell": "동물 판매 안 함", "greedy": "변종·희귀·영웅 매일 전부 판매 (유일 보유)", "greedyall": "유일 포함 특수 개체 매일 전부 판매"}
 	print("봇 정책: %s" % str(pol_name.get(policy, policy)))
 
@@ -87,6 +90,8 @@ func _simulate_preset(preset: Dictionary, runs: int, base_seed: int) -> void:
 		GS._setup_fresh_run(true)
 		GS.title_active = false
 		GS.intro_throw_pending = false
+		if intro_bonus > 0.0:
+			GS.add_creature("pigeon_base", intro_bonus)
 		var attempts: Dictionary = {}
 		var first_uniq_day: int = -1
 		var day_guard: int = 0

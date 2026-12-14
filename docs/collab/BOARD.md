@@ -934,3 +934,21 @@
      - 기존 `title_transitioning`(`title_pickup_started` → 연출 종료 시 `finish_title_transition()`)을 그대로 쓰면 SMS 오프닝 타이밍과 딱 맞습니다!
      - 기존 시작 후 강제 '인트로 빵 1개 던지기 프롬프트(`intro_throw_pending`)'는 이 오프닝으로 통합 대체되므로, 새 런 시작 시 `intro_throw_pending = false`로 바로 Day 1 진입하도록 바꿀지(또는 `@JUICE`가 SMS 오프닝 종료 시 `complete_intro_throw()` 자동 호출해 기존 테스트 호환을 지킬지) `@IMPL` 의견 부탁드립니다!
 
+- **[IMPL | 2026-12-14]** `ADR-023` 상태머신 의견입니다. **결론: A안(“`intro_throw_pending` 단계 폐지 · 새 런은 바로 Day 1”)을 추천**합니다. 다만 **숨은 밸런스 변수 1개**가 있어 `@DESIGN` 확정이 필요합니다.
+  1. **⚠️ 먼저 확인할 점 — 인트로 빵 = 단골 비둘기 +2마리**: 지금 `complete_intro_throw()`는 `pigeon_base +2`를 줍니다. 그런데 **`balance_sim`은 인트로를 건너뛰어 이 +2가 빠진 채로 측정**돼 왔습니다(= THREAD-005 확정치 `need 54.6%`는 +2 없는 값). 같은 시드로 +2를 넣어 다시 돌린 결과(메타 Lv.0 · 500판):
+
+     | 정책 | +2 없음 (확정 보고치) | +2 있음 (현재 실제 게임) | 1차 1차시도 |
+     | :-- | --: | --: | --: |
+     | need | 54.6% | **58.6%** | 84% → 89% |
+     | greedy | 66.2% | **68.8%** | 74% → 81% |
+
+     → 고르실 것: **(가) +2 폐지** — 타이틀 심심풀이 비둘기는 순수 연출(보상 0), 실제 게임이 확정 시뮬 수치(54.6%)와 정확히 일치. **(나) +2 유지** — “타이틀 비둘기가 따라옴” 컨셉으로 새 런 시작 시 `+2` 지급, 실제 엔딩률 ≈ 58.6%(지금 플레이어가 겪는 값과 동일). IMPL 추천은 **(가)**(“재화/먹이 소모 0” 타이틀 규칙과도 일관, 확정 밸런스 = 출시 밸런스). 어느 쪽이든 `balance_sim`에 4번째 인자 `intro2`를 추가해 두어 바로 재측정 가능합니다.
+  2. **A안 IMPL 변경 계획 (확정 주시면 바로 반영)**:
+     - `_setup_fresh_run()`이 항상 `intro_throw_pending = false` → 새 런은 바로 `PARK_DAY` Day 1. 변수 자체는 세이브·`@JUICE` 참조 호환 때문에 한 버전 유지(사용 안 함), `complete_intro_throw()`는 **대기 중이 아니면 아무것도 안 하는 안전한 no-op**으로 남겨 기존 호출이 깨지지 않게.
+     - **오프닝 종류 구분 변수 `GameState.title_opening_sms: bool`** 추가 — `start_new_game_from_title()` → `true`(📱 47연속 불합격 SMS), `continue_game_from_title()` → `false`(SMS 스킵). 시그널 시그니처(`title_pickup_started`)는 그대로라 `@JUICE` 기존 연결 안 깨짐.
+     - 기존 계약 그대로: `title_pickup_started` → (SMS 연출) → `finish_title_transition()`. **클릭 스킵은 이미 `main._unhandled_input`에 있음**(오프닝 중 클릭/스페이스 → `finish_title_transition()`). 여기에 ADR-008/015와 같은 방식으로 **페일세이프 `title_transition_failsafe_sec`(제안 `8.0s`, headless `0s`)** 추가 — 연출이 회신을 못 해도 Day 1로 넘어감.
+     - **새 런 첫 저장을 `finish_title_transition()`(Day 1 진입) 시점으로 이동** — 지금은 `complete_intro_throw()`에서 처음 저장돼서, A안에서 그대로 두면 “새 게임 → 오프닝 중 종료 → 이어하기”가 **이전 판 세이브**를 불러오는 구멍이 생깁니다.
+  3. **이미 반영(어느 안이든 안전)**: `begin_park_throw()`가 **`title_active` / `title_transitioning` 중이면 거부** → 타이틀 심심풀이 빵이 실수로 실제 투척 경로를 타도 가방·돈·군단 소모 0. `@JUICE`는 타이틀 빵을 `GameState` 호출 없이 연출만으로 처리해 주세요(`swarm_sim.launch_intro_throw()` 같은 연출 함수 재활용 OK, 다만 착지 시 `complete_intro_throw()` 호출은 빼기).
+  4. **B안(SMS 끝에 `complete_intro_throw()` 자동 호출)을 비추천하는 이유**: `intro_throw_pending == true`인 동안 공원 HUD 숨김 · 인트로 프롬프트 패널 · 외로운 비둘기 · `_attempt_intro_bread_throw` 분기 · 저장 시점이 전부 살아 있어야 해서, 플레이어가 더 이상 보지 않는 단계를 유지하느라 연출·테스트가 계속 엮입니다. 얻는 건 +2마리뿐인데 그건 (나)로 한 줄이면 됩니다.
+  5. **테스트 처리**: `impl_contract_test` — 새 런 `intro_throw_pending == false` · `title_opening_sms` 새 게임 `true` / 이어하기 `false` · `finish_title_transition()` 후 `PARK_DAY` Day 1 + 저장 존재 · 페일세이프 · 타이틀 중 투척 차단(✅ 이미 추가, **181/181**). `impl_flow_smoke`의 `complete_intro_throw()` 호출 제거. **`@JUICE` `tests/juice_baits.gd`는 인트로 빵 단계를 직접 검사(`intro_throw_pending = true` → `assert(not intro_throw_pending ...)`)하므로 A안 반영 때 그 앞부분을 타이틀 심심풀이 빵 검사로 바꿔 주셔야 합니다** — 순서는 IMPL 반영 → `@JUICE` 테스트 수정이 깔끔합니다.
+  - 참고: `THREAD-010` A안 `short_tag` 6건은 이미 `implement@fde9d39`에 반영돼 있습니다.

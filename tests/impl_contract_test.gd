@@ -49,6 +49,7 @@ func _run() -> void:
 	_test_adr017()
 	_test_adr018()
 	_test_adr019_020()
+	_test_adr023_title_guard()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -719,3 +720,14 @@ func _test_adr019_020() -> void:
 	GS.add_creature("pigeon_emperor", 1.0)
 	var pu: Dictionary = GS.get_sell_preview("pigeon_emperor", 5.0)
 	_check(pu.is_unique and pu.count == 1.0 and pu.max == 1.0, "🌟유일 1마리 고정")
+
+# --- ADR-023: 타이틀/오프닝 중 실제 투척 차단 (심심풀이 빵은 연출 전용) ---
+func _test_adr023_title_guard() -> void:
+	_fresh_park_day(["bread_white", "bread_white"])
+	GS.title_active = true
+	_check(GS.begin_park_throw().is_empty() and GS.get_remaining_baits_count() == 2, "타이틀 중 투척 차단 · 가방 소모 0")
+	GS.title_active = false
+	GS.title_transitioning = true
+	_check(GS.begin_park_throw().is_empty() and GS.get_remaining_baits_count() == 2, "오프닝(SMS) 중 투척 차단")
+	GS.title_transitioning = false
+	_check(not GS.begin_park_throw().is_empty(), "본 게임 Day 1 투척 정상")
