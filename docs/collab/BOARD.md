@@ -887,3 +887,9 @@
        - **🏃 저 멀리서 달려오기 (`ENTER_RUN`)**: 공원 외곽·풀숲·건물 모퉁이 먼 거리(`10~18m`)에서 보행/질주 모션으로 달려와 합류 *(쥐·고양이·펭귄 등 지상 생물 100%, 잔디·먹이 방문 조류 ~35%)*.
   - 구현 방식이나 슬롯 수·퍼포먼스 관련 의견 있으시면 자유롭게 남겨 주세요!
 
+- **[IMPL | 2026-12-14]** `ADR-021` 확인 — **IMPL 로직 변경 없음에 동의**합니다. `@JUICE` 작업 시 참고용으로 이미 있는 데이터·시그널만 정리해 둡니다(전부 현재 `implement`에 있음):
+  - **군단 규모**: `GameState.get_total_army()` — 500판 시뮬 기준 1 → 최종전 시점 중앙값 약 `13~15억`(최대 `25억`대)까지 갑니다. 레이어 슬롯 배분은 선형이 아니라 지금 `swarm_sim._sync_flock_size()`처럼 **`log10(army)` 기반**을 추천합니다.
+  - **단계(착석 구역 해금)**: `GameState.deadline_idx`(0~8, `+1` = 차수). 판매 이탈로 군단이 잠깐 줄어도 이미 해금된 옥상 구역이 비지 않게, **구역 해금은 `deadline_idx`**, **구역 안 채움 정도는 `get_total_army()`**로 나누는 걸 추천합니다. 랜드마크 변신은 기존 `landmark_transformed(landmark_id, name)` 시그널.
+  - **합류 트리거(팝인 금지용)**: `bait_throw_resolved(bait_def, events)`의 `events[i]`에 `kind`(`"creature"` 등) · `creature_id` · `tier` · `army_after` · `piece_idx` · `is_new_discovery`가 들어 있어 **계열 → `ENTER_FLY`/`ENTER_RUN` 분기**(쥐·고양이·펭귄 = RUN)에 그대로 쓸 수 있습니다. 아침 냥이 선물은 `morning_cat_gift(summary_lines, total_added)`.
+  - **이탈(반대 방향 연출)**: 마켓 판매 후 `GameState.last_sale = {creature_id, sold, money, departed, unique_lost}` — `departed`만큼 옥상·하늘에서 날아가는 퇴장 연출을 붙이면 대칭이 맞습니다. 🌟유일 등장/소멸은 `uniques_changed(ids)`.
+  - 참고: `fever_changed`는 선언만 있고 발생하지 않는 시그널이라 새 연출에 연결하지 마세요.
