@@ -54,7 +54,6 @@ const BAG_CAPACITY_MAX: int = 10          # ADR-011: 가방 최대 10칸 (UI 1�
 const EMERGENCY_RATION_ID: String = "bread_white"
 const EMERGENCY_RATION_COUNT: int = 3     # ADR-011: 가방·창고 완전히 비었을 때만 비상 식빵 3개
 const START_MONEY: int = 2000             # ADR-014: 시작 자금 ₩2,000 (+ 시드머니 Lv당 ₩1,500)
-const RARE_P_MAX: float = 0.28            # (호환) ADR-014 희귀(tier 2) 상한 = TIER_P_CAP[2]
 ## ADR-014 등급 굴림 (상위부터 순차: tier 4 → 3 → 2 → 1). 인덱스 = tier
 const TIER_P_BASE: Array[float] = [0.0, 0.16, 0.05, 0.015, 0.0015]   # ADR-016: 유일 0.15%
 const TIER_P_PER_DEADLINE: Array[float] = [0.0, 0.025, 0.020, 0.015, 0.0010]
@@ -399,17 +398,22 @@ func get_selected_bait_def() -> Dictionary:
 		return IncData.BAITS[0]
 	return IncData.get_bait(bag_baits[idx])
 
+## 공원에서 아직 던질 수 있는 먹이인지. 302호에서 가방을 싸는 동안에는 thrown_mask가 비어 있으므로
+## (bag_baits만 늘어남) 범위 밖 인덱스는 '던질 수 없음'으로 본다 — get_remaining_baits_count()와 같은 규칙
+func _is_bait_throwable(i: int) -> bool:
+	return i >= 0 and i < bag_baits.size() and i < thrown_mask.size() and not thrown_mask[i]
+
 func _ensure_valid_selected_idx() -> int:
-	if selected_bag_idx >= 0 and selected_bag_idx < bag_baits.size() and not thrown_mask[selected_bag_idx]:
+	if _is_bait_throwable(selected_bag_idx):
 		return selected_bag_idx
 	for i in range(bag_baits.size()):
-		if not thrown_mask[i]:
+		if _is_bait_throwable(i):
 			selected_bag_idx = i
 			return i
 	return -1
 
 func select_bag_bait(idx: int) -> void:
-	if idx >= 0 and idx < bag_baits.size() and not thrown_mask[idx]:
+	if _is_bait_throwable(idx):
 		selected_bag_idx = idx
 		state_changed.emit()
 

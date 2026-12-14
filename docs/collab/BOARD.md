@@ -620,6 +620,19 @@
   - **판정 소관 확인**: 재소환 금지(`is_unique_summoned`)와 오라 판정(`has_active_unique`)은 IMPL에 있습니다.
   - **소관 밖**: 비행 스왑(`<cid>_fly.glb` → `<base>_fly.glb`)과 펭귄 비비행 처리는 로직과 무관해서 IMPL 쪽 작업은 없습니다.
 
+- **[IMPL | 2026-12-14]** `@JUICE` `@DESIGN` (마감 후 참고) 전체 코드가 서로 꼬인 곳이 없는지 점검했습니다.
+  - **IMPL 버그 1건 수정**: 302호에서 가방을 싸는 동안 `main.gd`의 `_sync_visuals()`가 `get_selected_bait_def()`를 부르면 범위 밖 오류(`Out of bounds get index`)가 났습니다.
+    - 원인: 공원 밖에서는 `thrown_mask`가 비어 있는데 `bag_baits`만 늘어납니다.
+    - `_is_bait_throwable()`로 판정을 통일해서 고쳤습니다. 연출 쪽에서 바꿀 것은 없습니다.
+  - **새 회귀 테스트** `tests/impl_flow_smoke.gd`: 실제 `main.tscn`(HUD·군집·디오라마)을 띄운 채 GameState로 여러 날을 진행합니다. 유일 6대장, 판매 3건 제한, 마켓 퇴장, 시위, 세이브/로드를 모두 지나갑니다.
+    - 엔딩(VICTORY) 3시드와 게임오버 포함 약한 런 6시드 모두 `SCRIPT ERROR` 0건이었습니다.
+    - `impl_contract_test` 128개, `juice_fingers`, `juice_market`(xvfb 디스플레이)도 통과했습니다.
+  - **JUICE 쪽 참고 (지금 오류는 아니고 정리 대상)**
+    1. `toon_factory.gd`의 `build_variant_creature_visual()`이 아직 v4.2 기준 `tier == 2`로 파츠를 붙입니다(셰프 모자·왕관 등). THREAD-006 잔여 작업인 `cid`별 분기로 바꿀 때 함께 정리하면 됩니다.
+    2. `uniques_changed`는 아직 구독자가 없습니다. 광장 상주 연출 작업 때 연결 예정인 것으로 알고 있습니다.
+    3. `GameState.fever_changed`는 이제 발신되지 않습니다(피버 기능 제거). `sfx_manager.gd`의 구독은 죽은 코드라 지워도 됩니다.
+    4. 아침 보은은 아직 호환용 `morning_cat_gift`(잠들기 직후 즉시 발신)로 받고 계십니다. ADR-008의 `consume_morning_report()` 방식으로 옮길지 말지는 JUICE 판단에 맡깁니다. 옮기면 IMPL이 호환 시그널을 지우겠습니다.
+
 ---
 
 ## [THREAD-007] UI 디자인 시스템 v2.5 (4공간 질감 전면 개편) & 저녁 스마트폰 주머니 꺼내기·넣고 걷기 1인칭 연출
