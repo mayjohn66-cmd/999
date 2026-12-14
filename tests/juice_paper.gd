@@ -1,0 +1,172 @@
+extends Node
+
+# godot --fixed-fps 60 --quit-after 550 tests/juice_paper.tscn -- --capture
+const UI = preload("res://scripts/ui_skin.gd")
+var main
+var hud: IncHUD
+var capture := false
+var symbols := RegEx.create_from_string(r"[\x{1f000}-\x{1faff}\x{2600}-\x{2660}\x{2662}-\x{27bf}\x{2b00}-\x{2bff}\x{fe0f}\x{200d}]")
+
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+func shot(tag: String) -> void:
+	await frames(4)
+	for node in hud.find_children("*","Control",true,false):
+		if (node is Label or node is Button) and node.is_visible_in_tree():
+			assert(not symbols.search(node.text),tag+" "+node.text)
+	if capture:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://paper-"+tag+".png")
+
+func click(at: Vector2) -> void:
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = at
+		event.pressed = down
+		get_viewport().push_input(event,true)
+
+func _phase(p: int) -> void:
+	GameState.phase = p
+	GameState.phase_changed.emit(p)
+
+func _ready() -> void:
+	capture = OS.get_cmdline_user_args().has("--capture") and DisplayServer.get_name()!="headless"
+	Sfx.muted = true
+	Sfx._bgm_player.stop()
+	GameState.save_enabled = false
+	GameState._setup_fresh_run(true)
+	GameState.has_saved_run = false
+	GameState.title_active = true
+	main = preload("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	hud = main._hud
+	await shot("title")
+	assert(hud._title_continue_btn.disabled)
+	var tickets := hud._title_layer.find_children("*","Button",true,false)
+	assert(tickets.size()==4 and hud._title_layer.hint.mouse_filter==Control.MOUSE_FILTER_IGNORE)
+	for b: Button in tickets:
+		assert(b.get_theme_stylebox("normal") is UI.Paper)
+		assert(b.get_theme_stylebox("normal").paper.corner_radius_top_left<=2)
+		assert(absf(b.rotation_degrees)>.7)
+	click(tickets[2].get_global_rect().get_center())
+	await shot("settings")
+	assert(hud._settings_panel.visible and main._title.elapsed<0)
+	click(tickets[0].get_global_rect().get_center())
+	assert(hud._settings_panel.visible and not GameState.title_transitioning)
+	hud.close_room_popups()
+	click(Vector2(606,524))
+	assert(main._title.elapsed>=0)
+	main._title.cancel()
+	main._title.knees.hide()
+	GameState.title_active = false
+	_phase(GameState.Phase.PARK_DAY)
+	main._swarm.flock.preview(1)
+	await frames(8)
+	await shot("day1")
+	var score := hud._score
+	assert(score.seal.text=="1차\nD-2" and score.gauge.value==0)
+	GameState.base_bag_capacity = 6
+	GameState.bag_baits.assign(["bread_white","snack_chips","bread_baguette"])
+	GameState._reset_day_throw_flags()
+	GameState.selected_bag_idx = 2
+	GameState.money = 1245000
+	GameState.deadline_idx = 3
+	GameState.army_counts.pigeon_base = 7620
+	GameState.police_warnings = 1
+	main._show_food(GameState.get_selected_bait_def())
+	hud._displayed_army = GameState.get_total_army()
+	hud._refresh_all()
+	await shot("hud")
+	assert(hud._bag_hbox.get_child(2).size.x > hud._bag_hbox.get_child(0).size.x*2.9)
+	assert(score.army.text==IncData.fmt_num(7620) and score.seal.text=="4차\nD-2")
+	click(Vector2(1143,62))
+	await shot("gear")
+	assert(hud._equip_popover.visible)
+	click(Vector2(1143,62))
+	GameState.deadline_idx = 8
+	GameState.day_in_cycle = 3
+	GameState.base_bag_capacity = GameState.BAG_CAPACITY_MAX
+	GameState.bag_baits.clear()
+	for i in GameState.BAG_CAPACITY_MAX:
+		GameState.bag_baits.append("feed_kibble")
+	GameState._reset_day_throw_flags()
+	GameState.money = 123456789012
+	GameState.army_counts.pigeon_base = 999999998
+	main._show_food(GameState.get_selected_bait_def())
+	hud._displayed_army = GameState.get_total_army()
+	hud._refresh_all()
+	await shot("limit")
+	assert(score.funds.size.x<=239)
+	assert(score.target.position.x+score.target.size.x<320)
+	assert(score.seal.text=="9차\nD-DAY")
+	assert(hud._bag_hbox.get_child_count()==10)
+	GameState.base_bag_capacity = 5
+	GameState._setup_fresh_run(true)
+	GameState.title_active = false
+	assert(GameState.get_bag_used_slots()<=GameState.get_bag_capacity())
+	GameState.money = 74500
+	GameState.army_counts.pigeon_base = 62
+	GameState.army_counts.sparrow_base = 25
+	GameState.army_counts.crow_base = 14
+	GameState._enter_phone_market()
+	await frames(42)
+	await shot("market")
+	assert(score.get_parent()==hud._market_stats and score.wallet.visible)
+	var app := hud._market_panel
+	app.feed.get_node("gear0/Details").pressed.emit()
+	await frames(14)
+	await shot("detail")
+	app.handle_input(_escape(),hud._phone.screen_transform)
+	app.sell_tab.pressed.emit()
+	await shot("sell-list")
+	app.feed.find_child("pigeon_base",true,false).get_node("Sell").pressed.emit()
+	await frames(18)
+	app.slider.value = 31
+	await shot("sell")
+	assert(app.quantity.text=="31")
+	_phase(GameState.Phase.HOME_PREP)
+	await frames(30)
+	assert(main._focused_target_id == "hall_door")
+	main._trigger_home_interaction()
+	await frames(160)
+	assert(main._home_entered_room and not GameState.home_input_locked)
+	for kind in ["bag","rack","board","parcel"]:
+		hud.open_room_popup(kind)
+		await shot(kind)
+		if kind=="board":
+			for c in IncData.CREATURES:
+				GameState.discovered[c.id] = true
+			GameState.discovered.erase("pigeon_base")
+			hud._board_tab_codex.pressed.emit()
+			await shot("codex")
+			assert(hud._board_codex_grid.get_child_count()==30)
+		hud.close_room_popups()
+	await shot("home")
+	GameState.current_event = {"title":"돌발 이벤트","desc":"오늘은 어느 길로 돌아갈까?","opt_a_label":"골목길","opt_b_label":"큰길"}
+	_phase(GameState.Phase.EVENT)
+	await shot("event")
+	GameState.last_protest_result = {"success":false,"warnings":2,"max_warnings":3,"army":18,"target":19}
+	_phase(GameState.Phase.PROTEST)
+	await shot("warn")
+	assert(hud._verdict.text=="경고")
+	GameState.last_protest_result.merge({"success":true,"army":24,"title":"구트럴파크","quote":"구구단의 승리!"},true)
+	hud._refresh_all()
+	await shot("win")
+	assert(hud._verdict.text=="승인")
+	_phase(GameState.Phase.GAME_OVER)
+	await shot("over")
+	GameState._init_empty_army()
+	GameState.army_counts.pigeon_base = 999999999
+	_phase(GameState.Phase.VICTORY)
+	await shot("ending")
+	print("JUICE_PAPER_OK")
+	get_tree().quit()
+
+func _escape() -> InputEventKey:
+	var key := InputEventKey.new()
+	key.keycode = KEY_ESCAPE
+	key.pressed = true
+	return key

@@ -37,7 +37,9 @@ func _ready() -> void:
 	_generate_all_sounds()
 
 	_bgm_player.stream = _wav_bgm
-	_bgm_player.play()
+	# Headless contract tests exit before the audio mixer can release voices.
+	if DisplayServer.get_name() != "headless":
+		_bgm_player.play()
 	GameState.fever_changed.connect(_on_fever_changed)
 
 func toggle_mute() -> bool:
@@ -49,7 +51,7 @@ func _on_fever_changed(active: bool, _progress: float) -> void:
 	_bgm_player.pitch_scale = 1.13 if active else 1.0
 
 func _play(wav: AudioStreamWAV, vol_db: float = -4.0, pitch: float = 1.0) -> void:
-	if muted or wav == null:
+	if muted or wav == null or DisplayServer.get_name() == "headless":
 		return
 	var p: AudioStreamPlayer = _sfx_pool[_pool_idx]
 	_pool_idx = (_pool_idx + 1) % _sfx_pool.size()

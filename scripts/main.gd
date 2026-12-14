@@ -174,6 +174,10 @@ func _enter_hallway_mode() -> void:
 	_fp_pos = HALLWAY_SPAWN_POS
 	_fp_yaw = 0.285
 	_fp_pitch = -0.018
+	# Set the hallway camera under the market fade. A modal can block
+	# movement (and its camera update) while the curtain is still visible.
+	_camera.position = _fp_pos
+	_camera.rotation = Vector3(_fp_pitch,_fp_yaw,0)
 	_camera.fov = 65.0
 	_home_entered_room = false
 	_home_carrying_parcel = false

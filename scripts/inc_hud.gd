@@ -16,7 +16,8 @@ var _font: Font
 var _root: Control
 
 # === 타이틀 & 시네마틱 오버레이 ===
-var _title_layer: Control
+const TitleMenu = preload("res://scripts/title_menu.gd")
+var _title_layer: TitleMenu
 var _title_continue_btn: Button
 var _cinematic_fade: ColorRect
 var _cinematic_sub_lbl: Label
@@ -25,11 +26,10 @@ var _opening_sms := false
 
 # === ☀️ 공원 낮 (초슬림 미니 알약 + 하단 먹이 블록) ===
 var _park_hud: Control
-var _army_sticker: PanelContainer
-var _army_lbl: Label
-var _army_bar: ProgressBar
-var _day_warn_lbl: Label
-var _money_lbl: Label
+var _score := preload("res://scripts/park_score.gd").new()
+var _army_lbl: Label = _score.army
+var _verdict: Label
+var _docket: Label
 var _bag_hbox: HBoxContainer
 var _equip_popover: PanelContainer
 var _equip_pop_box: VBoxContainer
@@ -85,7 +85,6 @@ var _phase_backdrop: ColorRect
 var _phone := preload("res://scripts/market_phone.gd").new()
 var _market_panel := preload("res://scripts/market_view.gd").new()
 var _market_stats := Control.new()
-var _market_funds: Label
 var _market_gain: Label
 var _gain_motion: Tween
 var _market_balance := 0
@@ -157,7 +156,7 @@ func set_room_state(entered: bool, parcels_in: bool) -> void:
 	_room_entered = entered
 	_room_parcels_in = parcels_in
 	if entered and parcels_in:
-		_show_toast("📦 문 옆에 택배를 내려놓고 문을 닫았다! 택배 뜯고 가방 싸서 침대에서 자자.", 3.2, Color("#ffd166"))
+		_show_toast("문 옆에 택배를 내려놓고 문을 닫았다! 택배 뜯고 가방 싸서 침대에서 자자.", 3.2, Color("#ffd166"))
 	_refresh_room_hud()
 
 func show_room_flavor_line(text: String) -> void:
@@ -169,7 +168,7 @@ func set_room_interact_prompt(text: String) -> void:
 	var show_it: bool = (text != "") and GameState.phase == GameState.Phase.HOME_PREP and not is_modal_blocking()
 	_room_prompt_panel.visible = show_it
 	if show_it:
-		_room_prompt_lbl.text = text
+		_room_prompt_lbl.text = UISkin.plain(text)
 
 func open_room_popup(kind: String) -> void:
 	close_room_popups(false)
@@ -200,11 +199,11 @@ func close_room_popups(emit_sig: bool = true) -> void:
 
 func notify_room_sleep_blocked() -> void:
 	if not GameState.pending_parcels.is_empty() or not GameState.active_rat_choice.is_empty():
-		_show_toast("📦 먼저 문 옆에 내려놓은 택배를 모두 뜯어주세요!", 2.5, Color("#ff8585"))
+		_show_toast("먼저 문 옆에 내려놓은 택배를 모두 뜯어주세요!", 2.5, Color("#ff8585"))
 	elif not GameState.unboxed_equips.is_empty():
-		_show_toast("🎒 뜯은 장비를 「장착 or 버리기」 결정해 주세요!", 2.5, Color("#ff8585"))
+		_show_toast("뜯은 장비를 「장착 or 버리기」 결정해 주세요!", 2.5, Color("#ff8585"))
 	else:
-		_show_toast("🍽️ 먼저 책상에서 내일 먹이 가방을 채워주세요!", 2.5, Color("#ff8585"))
+		_show_toast("먼저 책상에서 내일 먹이 가방을 채워주세요!", 2.5, Color("#ff8585"))
 
 func _input(event: InputEvent) -> void:
 	if market_input_locked():
@@ -244,8 +243,7 @@ func _process(delta: float) -> void:
 			_army_flash_timer = 0.25
 		if _park_hud.visible:
 			var target: float = float(GameState.get_deadline_def()["target"])
-			_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_target(target)]
-			_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
+			_score.update_army(_displayed_army,target)
 	if _army_flash_timer > 0.0:
 		_army_flash_timer = maxf(0.0, _army_flash_timer - delta)
 		_army_lbl.add_theme_color_override("font_color", Color("#087c60") if _army_flash_timer > 0.05 else UISkin.INK)
@@ -260,7 +258,7 @@ func set_cinematic_fade(alpha: float) -> void:
 
 func set_cinematic_subtitle(text: String) -> void:
 	if _cinematic_sub_lbl != null:
-		_cinematic_sub_lbl.text = text
+		_cinematic_sub_lbl.text = UISkin.plain(text)
 		_cinematic_sub_lbl.visible = text != ""
 
 func set_rejection_phone(progress: float) -> void:
@@ -280,7 +278,7 @@ func set_rejection_phone(progress: float) -> void:
 		_pocket(1.0-p)
 
 func _show_toast(msg: String, duration: float = 2.6, col: Color = Color("#ffd166")) -> void:
-	_toast_lbl.text = msg
+	_toast_lbl.text = UISkin.plain(msg)
 	_toast_lbl.add_theme_color_override("font_color", col.darkened(0.55))
 	_toast_panel.visible = true
 	_toast_timer = duration
@@ -328,11 +326,12 @@ func _spawn_cascade_pill(ev: Dictionary) -> void:
 		oldest.queue_free()
 	var tier := int(IncData.get_creature(str(ev.get("creature_id", ""))).get("tier", 0))
 	var bg := Color("#ffb719") if tier == 4 else (UISkin.BUTTER if tier == 3 else (UISkin.PINK if is_dbl else UISkin.CREAM))
-	pill.add_theme_stylebox_override("panel", UISkin.box(bg, 14, 8, 4, Color("#995300") if tier == 4 else UISkin.INK))
+	pill.add_theme_stylebox_override("panel", UISkin.paper(bg, 8, 4, Color("#995300") if tier == 4 else UISkin.INK))
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var headline := _lbl(str(ev.get("headline", "")), 16 if is_dbl else 14, UISkin.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	headline.custom_minimum_size.x = 278
+	headline.custom_minimum_size.x = 158
+	headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pill.add_child(headline)
 	_cascade_box.add_child(pill)
 	pill.scale = Vector2.ONE * 0.65
@@ -345,7 +344,7 @@ func _spawn_cascade_pill(ev: Dictionary) -> void:
 		shake_requested.emit(0.07)
 
 func _on_morning_cat_gift(summary_lines: Array, total_added: float) -> void:
-	_show_toast("🌅 아침 고양이의 보은! (+%s마리) — %s" % [IncData.fmt_num(total_added), " / ".join(summary_lines)], 4.0, Color("#ffbe0b"))
+	_show_toast("아침 고양이의 보은! (+%s마리) — %s" % [IncData.fmt_num(total_added), " / ".join(summary_lines)], 4.0, Color("#ffbe0b"))
 	shake_requested.emit(0.22)
 
 func _on_phase_changed(_p: int) -> void:
@@ -360,18 +359,23 @@ func _on_phase_changed(_p: int) -> void:
 
 
 ## 🎨 가방 칸(1~3칸)을 먹이 이미지 그대로 차지하는 시각 타일 버튼 빌더!
+func _tilt_food_cards(row: HBoxContainer) -> void:
+	for card: Control in row.get_children():
+		if card is Button:
+			var index := card.get_index()
+			UISkin.tilt(card,[-1.37,1.1,-.85,.92,-1.19][index%5])
+
 func _make_food_grid_tile(bait_id: String, show_remove_x: bool, is_used: bool, is_selected: bool, min_h: int = 78) -> Button:
 	var bdef: Dictionary = IncData.get_bait(bait_id)
 	var sz: int = int(bdef["size"])
-	var bg_col: Color = Color(0.12, 0.14, 0.20, 0.50) if is_used else FoodArt.get_bg_color(bait_id)
-	bg_col = bg_col.lerp(UISkin.CREAM, 0.80)
+	var bg_col := Color("#fbf1df")
 
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(0, min_h)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.size_flags_stretch_ratio = float(sz)
 	btn.disabled = is_used
-	UISkin.button(btn, UISkin.BUTTER if is_selected else bg_col, 4)
+	UISkin.button(btn, UISkin.NOTE if is_selected else bg_col,4,UISkin.PEN,UISkin.SEAL if is_selected else UISkin.PEN,3 if is_selected else 2)
 
 	var vb := VBoxContainer.new()
 	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -384,14 +388,20 @@ func _make_food_grid_tile(bait_id: String, show_remove_x: bool, is_used: bool, i
 	tr.texture = FoodArt.get_texture(bait_id)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.custom_minimum_size = Vector2(44 * sz, min_h - 30)
+	tr.custom_minimum_size = Vector2(34 * sz, min_h - 34)
 	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tr.modulate = Color(0.55, 0.58, 0.65, 0.45) if is_used else Color.WHITE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(tr)
 
-	var tag: String = " ✓" if is_used else (" ✕" if show_remove_x else "")
-	var nl := _lbl("%s (%d칸)%s" % [str(bdef["name"]), sz, tag], 12, Color("#8b95a8") if is_used else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var tag: String = "  사용" if is_used else ("  ×" if show_remove_x else "")
+	var compact := not show_remove_x and GameState.get_bag_capacity()>=8
+	var short_name: String = "사료" if bait_id=="feed_kibble" else str(bdef.name)
+	var title := (short_name if not is_used else "사용함") if compact else "%s  %d칸%s"%[str(bdef.name),sz,tag]
+	btn.tooltip_text = "%s  %d칸"%[bdef.name,sz]
+	var nl := _lbl(title,12 if compact else 15,Color("#7f776f") if is_used else Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER)
+	if is_selected:
+		nl.add_theme_color_override("font_color",UISkin.SEAL)
 	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(nl)
 	return btn
@@ -402,7 +412,7 @@ func _make_empty_slot_box(min_h: int = 78) -> PanelContainer:
 	p.custom_minimum_size = Vector2(0, min_h)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.size_flags_stretch_ratio = 1.0
-	p.add_theme_stylebox_override("panel", UISkin.box(UISkin.KRAFT, 9, 4, 0, Color("#a6815b"), 0))
+	p.add_theme_stylebox_override("panel", UISkin.paper(UISkin.KRAFT, 4, 0, Color("#a6815b"), 0))
 	UISkin.decoration(p, "slot")
 	p.add_child(_lbl("빈 칸", 12, Color("#64748b"), HORIZONTAL_ALIGNMENT_CENTER))
 	return p
@@ -427,7 +437,7 @@ func _make_food_pick_btn(bait_id: String, disabled_flag: bool) -> Button:
 	var icon_box := PanelContainer.new()
 	icon_box.custom_minimum_size = Vector2(46, 32)
 	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_box.add_theme_stylebox_override("panel", UISkin.box(bg_col, 6, 2, 0, UISkin.INK, 1))
+	icon_box.add_theme_stylebox_override("panel", UISkin.paper(bg_col, 2, 0, UISkin.INK, 1))
 	var tr := TextureRect.new()
 	tr.texture = FoodArt.get_texture(bait_id)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -443,7 +453,7 @@ func _make_food_pick_btn(bait_id: String, disabled_flag: bool) -> Button:
 
 func _lbl(text: String, size: int = 17, col: Color = Color.WHITE, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
-	l.text = text
+	l.text = UISkin.plain(text)
 	l.horizontal_alignment = align
 	l.add_theme_font_override("font", _font)
 	l.add_theme_font_size_override("font_size", size)
@@ -452,19 +462,22 @@ func _lbl(text: String, size: int = 17, col: Color = Color.WHITE, align: int = H
 
 func _btn(text: String, bg: Color, _text_col: Color = Color.WHITE, fsize: int = 16, min_sz: Vector2 = Vector2(0, 36), in_phone := false) -> Button:
 	var b := Button.new()
-	b.text = text
+	b.text = UISkin.plain(text)
 	b.custom_minimum_size = min_sz
 	b.add_theme_font_override("font", _font)
 	b.add_theme_font_size_override("font_size", fsize)
 	var surface := bg
-	if bg.get_luminance() < 0.45:
-		surface = UISkin.PINK if bg.r > bg.g * 1.3 else (UISkin.MINT if bg.g > bg.b else UISkin.CREAM)
+	if bg==Color("#2a9d8f"):
+		surface = UISkin.YELLOW
+	elif bg.get_luminance()<.45:
+		surface = Color("#f6d5bc") if bg.r>bg.g*1.3 else (UISkin.NOTE if bg.g>bg.b else UISkin.KRAFT)
 	if not in_phone:
 		UISkin.button(b, surface)
 	return b
 
 func _clear_children(node: Node) -> void:
 	for c in node.get_children():
+		node.remove_child(c)
 		c.queue_free()
 
 ## ============================================================================
@@ -476,63 +489,35 @@ func _build_park_hud() -> void:
 	_park_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_park_hud)
 
-	# 좌상단 미니 알약 1개 (군단/목표 + 슬림 게이지 + Day·경찰 점)
-	var left_pill := PanelContainer.new()
-	_army_sticker = left_pill
-	left_pill.offset_left = 18
-	left_pill.offset_top = 16
-	left_pill.custom_minimum_size = Vector2(265, 0)
-	left_pill.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
-	_park_hud.add_child(left_pill)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 4)
-	left_pill.add_child(lv)
-	_army_lbl = _lbl("🕊️ 0 / 30", 20, Color("#ffd166"))
-	lv.add_child(_army_lbl)
-	_army_bar = ProgressBar.new()
-	_army_bar.custom_minimum_size = Vector2(235, 9)
-	_army_bar.show_percentage = false
-	_army_bar.add_theme_stylebox_override("background", UISkin.box(UISkin.INK, 5, 0, 0, UISkin.INK, 1))
-	_army_bar.add_theme_stylebox_override("fill", UISkin.box(UISkin.MINT, 5, 0, 0, UISkin.INK, 1))
-	lv.add_child(_army_bar)
-	_day_warn_lbl = _lbl("1차 Day 1/3  ·  🚨 ○○○", 13, Color("#dce5f2"))
-	lv.add_child(_day_warn_lbl)
-
-	# 우상단 미니 알약 1개 (보유금 + 장비 팝오버 버튼 + 설정 버튼)
-	var right_pill := PanelContainer.new()
-	right_pill.anchor_left = 1.0
-	right_pill.anchor_right = 1.0
-	right_pill.offset_left = -258
-	right_pill.offset_right = -18
-	right_pill.offset_top = 16
-	right_pill.add_theme_stylebox_override("panel", UISkin.box(UISkin.BUTTER, 16, 8))
-	_park_hud.add_child(right_pill)
-	var rh := HBoxContainer.new()
-	rh.add_theme_constant_override("separation", 8)
-	right_pill.add_child(rh)
-	_money_lbl = _lbl("💰 ₩1,500", 19, Color("#80ed99"))
-	_money_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rh.add_child(_money_lbl)
-	var eq_btn := _btn("장비", Color("#2a3a58"), Color.WHITE, 16, Vector2(40, 34))
-	eq_btn.pressed.connect(func():
+	_park_hud.add_child(_score)
+	var gear := _btn("장비",UISkin.KRAFT,UISkin.PEN,21,Vector2(61,61))
+	var menu := _btn("메뉴",UISkin.KRAFT,UISkin.PEN,21,Vector2(61,61))
+	for item: Button in [gear,menu]:
+		_park_hud.add_child(item)
+		item.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		item.offset_right = -102 if item==gear else -28
+		item.offset_left = item.offset_right-61
+		item.offset_top = 32
+		item.offset_bottom = 93
+		UISkin.tilt(item,-1.5 if item==gear else 1.32)
+	gear.pressed.connect(func():
 		_equip_popover.visible = not _equip_popover.visible
 		if _equip_popover.visible:
 			_refresh_equip_popover()
 	)
-	rh.add_child(eq_btn)
-	var set_btn := _btn("설정", Color("#343a4f"), Color.WHITE, 16, Vector2(40, 34))
-	set_btn.pressed.connect(func(): _settings_panel.visible = not _settings_panel.visible)
-	rh.add_child(set_btn)
+	menu.pressed.connect(func():
+		_equip_popover.hide()
+		toggle_settings()
+	)
 
-	# [🎒] 누를 때만 우상단에 쓱 펼쳐지는 장비 팝오버!
 	_equip_popover = PanelContainer.new()
 	_equip_popover.anchor_left = 1.0
 	_equip_popover.anchor_right = 1.0
 	_equip_popover.offset_left = -310
 	_equip_popover.offset_right = -18
-	_equip_popover.offset_top = 74
+	_equip_popover.offset_top = 145
 	_equip_popover.visible = false
-	_equip_popover.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	_equip_popover.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CREAM, 10))
 	_root.add_child(_equip_popover)
 	_equip_pop_box = VBoxContainer.new()
 	_equip_pop_box.add_theme_constant_override("separation", 6)
@@ -542,8 +527,8 @@ func _build_park_hud() -> void:
 	_cascade_box = HBoxContainer.new()
 	_cascade_box.anchor_left = 0.5
 	_cascade_box.anchor_right = 0.5
-	_cascade_box.offset_left = -318
-	_cascade_box.offset_right = 318
+	_cascade_box.offset_left = -205
+	_cascade_box.offset_right = 181
 	_cascade_box.offset_top = 20
 	_cascade_box.offset_bottom = 66
 	_cascade_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -559,12 +544,15 @@ func _build_park_hud() -> void:
 	bag_tray.anchor_bottom = 1.0
 	bag_tray.offset_left = -350
 	bag_tray.offset_right = 350
-	bag_tray.offset_top = -102
-	bag_tray.offset_bottom = -14
-	bag_tray.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	bag_tray.offset_top = -122
+	bag_tray.offset_bottom = -22
+	bag_tray.add_theme_stylebox_override("panel",UISkin.paper(UISkin.TRAY,13,5))
+	UISkin.decoration(bag_tray,"carton")
+	UISkin.tilt(bag_tray,-.82)
 	_park_hud.add_child(bag_tray)
 	_bag_hbox = HBoxContainer.new()
-	_bag_hbox.add_theme_constant_override("separation", 6)
+	_bag_hbox.add_theme_constant_override("separation", 10)
+	_bag_hbox.sort_children.connect(_tilt_food_cards.bind(_bag_hbox))
 	bag_tray.add_child(_bag_hbox)
 
 	# 공용 알림 토스트 (아침 고양이 보은 / 안내)
@@ -573,10 +561,10 @@ func _build_park_hud() -> void:
 	_toast_panel.anchor_right = 0.5
 	_toast_panel.offset_left = -360
 	_toast_panel.offset_right = 360
-	_toast_panel.offset_top = 74
+	_toast_panel.offset_top = 182
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	_toast_panel.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CREAM, 10))
 	_root.add_child(_toast_panel)
 	_toast_lbl = _lbl("", 16, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	_toast_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -595,10 +583,10 @@ func _build_room_hud_and_popups() -> void:
 	# 좌상단 1줄 할 일 체크 알약
 	var task_pill := PanelContainer.new()
 	task_pill.offset_left = 18
-	task_pill.offset_top = 16
-	task_pill.add_theme_stylebox_override("panel", UISkin.box(UISkin.NOTE, 3, 13, 4, Color("#2b2118")))
+	task_pill.offset_top = 23
+	task_pill.add_theme_stylebox_override("panel", UISkin.paper(UISkin.NOTE, 13, 4, Color("#2b2118")))
 	_room_hud.add_child(task_pill)
-	_room_task_lbl = _lbl("🚪 302호 문 앞 택배를 확인하고 들고 들어가자!", 15, Color("#ffd166"))
+	_room_task_lbl = _lbl("302호 문 앞 택배를 확인하고 들고 들어가자!", 15, Color("#ffd166"))
 	task_pill.add_child(_room_task_lbl)
 	task_pill.rotation_degrees = -2
 	UISkin.decoration(task_pill, "pin")
@@ -610,8 +598,10 @@ func _build_room_hud_and_popups() -> void:
 	hint_pill.offset_left = -355
 	hint_pill.offset_right = -18
 	hint_pill.offset_top = 16
-	hint_pill.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	hint_pill.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CREAM, 10))
 	_room_hud.add_child(hint_pill)
+	UISkin.tape(hint_pill,.54,65,4,16)
+	UISkin.tilt(hint_pill,.9)
 	hint_pill.add_child(_lbl("WASD 이동 · 마우스 시점 · [클릭/E] 상호작용 · [ESC] 커서", 13, Color("#cbd5e1"), HORIZONTAL_ALIGNMENT_CENTER))
 
 	# 중앙 미니 점 크로스헤어
@@ -640,29 +630,33 @@ func _build_room_hud_and_popups() -> void:
 	_room_prompt_panel.offset_bottom = 68
 	_room_prompt_panel.visible = false
 	_room_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_room_prompt_panel.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	_room_prompt_panel.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CREAM, 10))
 	_room_hud.add_child(_room_prompt_panel)
 	_room_prompt_lbl = _lbl("", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_room_prompt_panel.add_child(_room_prompt_lbl)
 
 	# --- ① 📦 책상 택배 언박싱 단일 팝업 ---
-	_room_parcel_popup = _make_room_popup_shell(560, 440, Color("#d4a373"))
+	_room_parcel_popup = _make_room_popup_shell(560, 396, Color("#d4a373"))
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 10)
 	_room_parcel_popup.add_child(pv)
-	_room_parcel_popup.add_theme_stylebox_override("panel", UISkin.box(UISkin.CARTON, 8, 18, 5, Color("#2b2118")))
+	_room_parcel_popup.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CARTON, 18, 5, Color("#2b2118")))
 	UISkin.decoration(_room_parcel_popup, "tape")
 	var ph := HBoxContainer.new()
 	pv.add_child(ph)
-	var pt := _lbl("📦 문 옆 택배 언박싱", 20, Color("#ffd166"))
+	var pt := _lbl("302호 도착 택배", 23, UISkin.PEN)
 	pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ph.add_child(pt)
-	_rp_unbox_all_btn = _btn("⚡ 모두 뜯기!", Color("#b07240"), Color.WHITE, 14, Vector2(112, 32))
+	_rp_unbox_all_btn = _btn("모두 뜯기!", Color("#b07240"), Color.WHITE, 14, Vector2(112, 32))
 	_rp_unbox_all_btn.pressed.connect(func(): GameState.unbox_all_parcels())
 	ph.add_child(_rp_unbox_all_btn)
-	var px := _btn("✕ 닫기", Color("#495057"), Color.WHITE, 14, Vector2(76, 32))
+	var px := _btn("닫기", Color("#495057"), Color.WHITE, 14, Vector2(76, 32))
 	px.pressed.connect(func(): close_room_popups())
 	ph.add_child(px)
+	var receiver := _lbl("받는 분   김구구                 한울시 구포구  ·  302호",16,UISkin.NAVY)
+	UISkin.badge(receiver,UISkin.CREAM,UISkin.NAVY)
+	pv.add_child(receiver)
+	UISkin.decoration(_room_parcel_popup,"carton")
 	var p_sc := ScrollContainer.new()
 	p_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pv.add_child(p_sc)
@@ -678,36 +672,38 @@ func _build_room_hud_and_popups() -> void:
 	p_in.add_child(_rp_equip_box)
 
 	# --- ② 🍽️ 책상 내일 먹이 가방 싸기 단일 팝업 (이미지 칸 점유 그리드!) ---
-	_room_bag_popup = _make_room_popup_shell(740, 466, Color("#f4b942"))
+	_room_bag_popup = _make_room_popup_shell(740, 413, Color("#f4b942"))
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 10)
 	_room_bag_popup.add_child(bv)
-	_room_bag_popup.add_theme_stylebox_override("panel", UISkin.box(UISkin.KRAFT, 8, 18, 5, Color("#2b2118")))
+	_room_bag_popup.add_theme_stylebox_override("panel", UISkin.paper(UISkin.KRAFT, 18, 5, Color("#2b2118")))
+	UISkin.tape(_room_bag_popup,.38,78,-4,18)
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", 8)
 	bv.add_child(bh)
-	_rb_cap_lbl = _lbl("🍽️ 내일 먹이 가방 (0 / 5칸)", 19, Color("#ffd166"))
+	_rb_cap_lbl = _lbl("내일 먹이 가방 (0 / 5칸)", 19, Color("#ffd166"))
 	_rb_cap_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bh.add_child(_rb_cap_lbl)
-	var b_y := _btn("🔄 어제 그대로", Color("#3a5a8c"), Color.WHITE, 13, Vector2(126, 32))
+	var b_y := _btn("어제 그대로", Color("#3a5a8c"), Color.WHITE, 13, Vector2(126, 32))
 	b_y.pressed.connect(func(): GameState.refill_yesterday_bag())
 	bh.add_child(b_y)
-	var b_a := _btn("⚡ 자동 채우기", Color("#2a9d8f"), Color.WHITE, 13, Vector2(116, 32))
+	var b_a := _btn("자동 채우기", Color("#2a9d8f"), Color.WHITE, 13, Vector2(116, 32))
 	b_a.pressed.connect(func(): GameState.auto_fill_empty_bag_slots())
 	bh.add_child(b_a)
-	var bx := _btn("✕ 닫기", Color("#495057"), Color.WHITE, 14, Vector2(74, 32))
+	var bx := _btn("닫기", Color("#495057"), Color.WHITE, 14, Vector2(74, 32))
 	bx.pressed.connect(func(): close_room_popups())
 	bh.add_child(bx)
 
 	# 물리적 가방 칸 프레임 (클릭한 먹이 이미지가 1~3칸을 그대로 점유!)
 	var grid_frame := PanelContainer.new()
-	grid_frame.add_theme_stylebox_override("panel", UISkin.box(UISkin.KRAFT, 8, 8, 0, Color("#2b2118")))
+	grid_frame.add_theme_stylebox_override("panel", UISkin.paper(UISkin.KRAFT, 8, 0, Color("#2b2118")))
+	UISkin.decoration(grid_frame,"carton")
 	bv.add_child(grid_frame)
 	_rb_slots_box = VBoxContainer.new()
 	_rb_slots_box.add_theme_constant_override("separation", 6)
 	grid_frame.add_child(_rb_slots_box)
 
-	bv.add_child(_lbl("📦 창고 먹이 (클릭하면 위 가방 칸에 이미지가 쏙 들어갑니다!)", 13, Color("#a8dadc")))
+	bv.add_child(_lbl("창고  ·  먹이를 누르면 가방에 담겨요", 16, Color("#a8dadc")))
 	var pan_sc := ScrollContainer.new()
 	pan_sc.custom_minimum_size = Vector2(0, 56)
 	pan_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -716,22 +712,23 @@ func _build_room_hud_and_popups() -> void:
 	_rb_pantry_box.add_theme_constant_override("separation", 8)
 	pan_sc.add_child(_rb_pantry_box)
 
-	bv.add_child(_lbl("🆘 비상 보급:", 13, Color("#ced4da")))
+	bv.add_child(_lbl("비상 보급", 16, Color("#ced4da")))
 	_rb_basic_box = HBoxContainer.new()
 	_rb_basic_box.add_theme_constant_override("separation", 8)
 	bv.add_child(_rb_basic_box)
 
 	# --- ③ 🧥 옷걸이 착용 장비 4부위 단일 팝업 ---
 	_room_rack_popup = _make_room_popup_shell(460, 340, Color("#4cc9f0"))
+	UISkin.decoration(_room_rack_popup,"pin")
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 8)
 	_room_rack_popup.add_child(rv)
 	var rh2 := HBoxContainer.new()
 	rv.add_child(rh2)
-	var rt := _lbl("🧥 옷걸이 — 현재 착용 장비 4부위", 19, Color("#90e0ef"))
+	var rt := _lbl("옷걸이   ·   착용 장비", 19, Color("#90e0ef"))
 	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rh2.add_child(rt)
-	var rx := _btn("✕ 닫기", Color("#495057"), Color.WHITE, 14, Vector2(74, 32))
+	var rx := _btn("닫기", Color("#495057"), Color.WHITE, 14, Vector2(74, 32))
 	rx.pressed.connect(func(): close_room_popups())
 	rh2.add_child(rx)
 	_rr_box = VBoxContainer.new()
@@ -743,21 +740,23 @@ func _build_room_hud_and_popups() -> void:
 	var bdv := VBoxContainer.new()
 	bdv.add_theme_constant_override("separation", 10)
 	_room_board_popup.add_child(bdv)
-	_room_board_popup.add_theme_stylebox_override("panel", UISkin.box(UISkin.PAPER, 8, 18, 5, UISkin.NAVY))
+	UISkin.tape(_room_board_popup,.24,88,-5,17)
+	UISkin.tape(_room_board_popup,.86,91,4,17)
+	_room_board_popup.add_theme_stylebox_override("panel", UISkin.paper(UISkin.PAPER, 18, 5, UISkin.NAVY))
 	var bdh := HBoxContainer.new()
 	bdh.add_theme_constant_override("separation", 8)
 	bdv.add_child(bdh)
-	_board_tab_meta = _btn("🌳 영구 업그레이드", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(170, 36))
+	_board_tab_meta = _btn("영구 업그레이드", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(170, 36))
 	_board_tab_meta.pressed.connect(func(): _board_mode = "meta"; _refresh_board_popup())
 	bdh.add_child(_board_tab_meta)
-	_board_tab_codex = _btn("📖 30종 생물 도감", Color("#2a3a58"), Color.WHITE, 15, Vector2(170, 36))
+	_board_tab_codex = _btn("30종 생물 도감", Color("#2a3a58"), Color.WHITE, 15, Vector2(170, 36))
 	_board_tab_codex.pressed.connect(func(): _board_mode = "codex"; _refresh_board_popup())
 	bdh.add_child(_board_tab_codex)
-	_board_stamps_lbl = _lbl("🏛️ 민원 도장: 0개", 18, Color("#80ed99"), HORIZONTAL_ALIGNMENT_RIGHT)
+	_board_stamps_lbl = _lbl("민원 도장: 0개", 18, Color("#80ed99"), HORIZONTAL_ALIGNMENT_RIGHT)
 	UISkin.badge(_board_stamps_lbl, UISkin.NAVY, Color.WHITE)
 	_board_stamps_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bdh.add_child(_board_stamps_lbl)
-	var bdx := _btn("✕ 닫기", Color("#495057"), Color.WHITE, 14, Vector2(76, 36))
+	var bdx := _btn("닫기", Color("#495057"), Color.WHITE, 14, Vector2(76, 36))
 	bdx.pressed.connect(func(): close_room_popups())
 	bdh.add_child(bdx)
 
@@ -776,13 +775,13 @@ func _build_room_hud_and_popups() -> void:
 	_board_codex_scroll.visible = false
 	bdv.add_child(_board_codex_scroll)
 	_board_codex_grid = GridContainer.new()
-	_board_codex_grid.columns = 5   # ADR-014: 1줄 = 1계열 (일반·변종·희귀·영웅·🌟유일)
+	_board_codex_grid.columns = 5   # ADR-014: 1줄 = 1계열 (일반·변종·희귀·영웅·유일)
 	_board_codex_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_board_codex_grid.add_theme_constant_override("h_separation", 8)
 	_board_codex_grid.add_theme_constant_override("v_separation", 8)
 	_board_codex_scroll.add_child(_board_codex_grid)
 
-func _make_room_popup_shell(w: int, h: int, border_col: Color) -> PanelContainer:
+func _make_room_popup_shell(w: int, h: int, _border_col: Color) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.anchor_left = 0.5
 	p.anchor_right = 0.5
@@ -793,7 +792,7 @@ func _make_room_popup_shell(w: int, h: int, border_col: Color) -> PanelContainer
 	p.offset_top = -h * 0.5
 	p.offset_bottom = h * 0.5
 	p.visible = false
-	p.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 16))
+	p.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CREAM, 16))
 	_root.add_child(p)
 	return p
 
@@ -816,22 +815,12 @@ func _build_phone_market_and_modals() -> void:
 	_market_stats.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_market_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_market_stats)
-	var funds := PanelContainer.new()
-	funds.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	funds.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	funds.offset_left = -18
-	funds.offset_right = -18
-	funds.offset_top = 16
-	funds.add_theme_stylebox_override("panel", UISkin.box(UISkin.BUTTER,15,12))
-	_market_stats.add_child(funds)
-	_market_funds = _lbl("",22)
-	funds.add_child(_market_funds)
 	_market_gain = _lbl("",16)
 	_market_gain.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_market_gain.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_market_gain.offset_left = -18
 	_market_gain.offset_right = -18
-	_market_gain.offset_top = 78
+	_market_gain.offset_top = 144
 	_market_stats.add_child(_market_gain)
 
 	# --- 🏛️ 구청 시위 결과 모달 ---
@@ -839,30 +828,57 @@ func _build_phone_market_and_modals() -> void:
 	var prv := VBoxContainer.new()
 	prv.add_theme_constant_override("separation", 14)
 	_protest_panel.add_child(prv)
-	_protest_panel.add_theme_stylebox_override("panel", UISkin.box(UISkin.PAPER, 8, 18, 5, UISkin.NAVY))
+	_protest_panel.add_theme_stylebox_override("panel", UISkin.paper(UISkin.PAPER, 18, 5, UISkin.NAVY))
+	UISkin.tape(_protest_panel,.22,83,-6,20)
+	var letterhead := HBoxContainer.new()
+	letterhead.add_theme_constant_override("separation",12)
+	prv.add_child(letterhead)
+	letterhead.add_child(_lbl("한울시 구포구청   /   민원 처리 결과",15,UISkin.NAVY))
+	var rule := ColorRect.new()
+	rule.color = UISkin.NAVY
+	rule.custom_minimum_size.y = 2
+	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	letterhead.add_child(rule)
+	_docket = _lbl("",15,UISkin.NAVY)
+	letterhead.add_child(_docket)
 	_warning = Control.new()
+	_warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_warning)
 	UISkin.decoration(_warning, "warning")
-	_protest_title_lbl = _lbl("🏛️ 구포구청 시위 결과", 26, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	_protest_title_lbl = _lbl("구포구청 시위 결과", 26, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	prv.add_child(_protest_title_lbl)
 	_protest_body_lbl = _lbl("", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_protest_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_protest_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_protest_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	prv.add_child(_protest_body_lbl)
-	_protest_btn = _btn("🏠 자취방 복도로 복귀", Color("#2a9d8f"), Color.WHITE, 18, Vector2(0, 48))
+	var signoff := Control.new()
+	signoff.custom_minimum_size.y = 48
+	signoff.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prv.add_child(signoff)
+	var issuer := _lbl("구 포 구 청 장",17,UISkin.NAVY)
+	issuer.position = Vector2(401,14)
+	signoff.add_child(issuer)
+	_verdict = UISkin.seal(72,"승인",-11.)
+	_verdict.position = Vector2(519,-14)
+	signoff.add_child(_verdict)
+	_protest_btn = _btn("자취방 복도로 복귀", Color("#2a9d8f"), Color.WHITE, 18, Vector2(0, 48))
 	_protest_btn.pressed.connect(func(): GameState.continue_after_protest())
 	prv.add_child(_protest_btn)
 
 	# --- 🎲 귀갓길 이벤트 모달 ---
 	_event_panel = _make_room_popup_shell(600, 330, Color("#80ed99"))
+	UISkin.tape(_event_panel,.28,98,3,22)
 	var evv := VBoxContainer.new()
 	evv.add_theme_constant_override("separation", 12)
 	_event_panel.add_child(evv)
-	_event_title_lbl = _lbl("🎲 귀갓길 이벤트", 23, Color("#80ed99"), HORIZONTAL_ALIGNMENT_CENTER)
+	_event_title_lbl = _lbl("귀갓길 이벤트", 23, Color("#80ed99"), HORIZONTAL_ALIGNMENT_CENTER)
 	evv.add_child(_event_title_lbl)
 	_event_desc_lbl = _lbl("", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_event_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_event_desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_event_desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	evv.add_child(_event_desc_lbl)
 	_event_btn_a = _btn("선택 A", Color("#2a9d8f"), Color.WHITE, 16, Vector2(0, 44))
 	_event_btn_a.pressed.connect(func(): _show_toast(GameState.choose_event_option(true), 3.4, Color("#80ed99")))
@@ -873,6 +889,8 @@ func _build_phone_market_and_modals() -> void:
 
 	# --- 🚓 / 🏆 엔딩 모달 ---
 	_end_panel = _make_room_popup_shell(660, 360, Color("#ff595e"))
+	UISkin.tape(_end_panel,.20,84,-7)
+	UISkin.tape(_end_panel,.80,84,6)
 	var endv := VBoxContainer.new()
 	endv.add_theme_constant_override("separation", 14)
 	_end_panel.add_child(endv)
@@ -881,34 +899,37 @@ func _build_phone_market_and_modals() -> void:
 	_end_body_lbl = _lbl("", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_end_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_end_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_end_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	endv.add_child(_end_body_lbl)
 	var end_h := HBoxContainer.new()
 	end_h.add_theme_constant_override("separation", 10)
 	endv.add_child(end_h)
-	var end_meta := _btn("🌳 민원 도장 영구 업그레이드", Color("#6a2c70"), Color("#ffd166"), 17, Vector2(0, 48))
+	var end_meta := _btn("민원 도장 영구 업그레이드", Color("#6a2c70"), Color("#ffd166"), 17, Vector2(0, 48))
 	end_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	end_meta.pressed.connect(func(): _board_mode = "meta"; open_room_popup("board"))
 	end_h.add_child(end_meta)
-	var end_retry := _btn("🔄 더 강해져서 다시 도전!", Color("#e76f51"), Color.WHITE, 17, Vector2(0, 48))
+	var end_retry := _btn("더 강해져서 다시 도전!", Color("#e76f51"), Color.WHITE, 17, Vector2(0, 48))
 	end_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	end_retry.pressed.connect(func(): GameState.restart_full_run())
 	end_h.add_child(end_retry)
 
 func _build_settings_modal() -> void:
-	_settings_panel = _make_room_popup_shell(378, 320, Color("#90e0ef"))
+	_settings_panel = _make_room_popup_shell(378, 264, UISkin.PEN)
+	UISkin.tape(_settings_panel,.51,85,-4,18)
+	UISkin.tilt(_settings_panel,-.84)
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 10)
 	_settings_panel.add_child(sv)
-	sv.add_child(_lbl("⚙️ 게임 메뉴", 21, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
-	_mute_btn = _btn("🔊 효과음 & BGM: 켜짐", Color("#2a9d8f"), Color.WHITE, 16, Vector2(0, 40))
+	sv.add_child(_lbl("게임 메뉴", 21, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
+	_mute_btn = _btn("효과음과 배경음   ·   꺼짐" if Sfx.muted else "효과음과 배경음   ·   켜짐", Color("#2a9d8f"), Color.WHITE, 16, Vector2(0, 40))
 	_mute_btn.pressed.connect(func():
 		var m: bool = Sfx.toggle_mute()
-		_mute_btn.text = "🔇 효과음 & BGM: 꺼짐" if m else "🔊 효과음 & BGM: 켜짐"
+		_mute_btn.text = "효과음과 배경음   ·   꺼짐" if m else "효과음과 배경음   ·   켜짐"
 	)
 	sv.add_child(_mute_btn)
 	_density_btn = _btn("",UISkin.NOTE,UISkin.INK,16,Vector2(0,42))
 	sv.add_child(_density_btn)
-	var b_meta := _btn("🌳 영구 업그레이드 · 📖 30종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
+	var b_meta := _btn("영구 업그레이드 · 30종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
 	b_meta.pressed.connect(func():
 		_settings_panel.visible = false
 		open_room_popup("board")
@@ -944,7 +965,7 @@ func _build_title_and_intro_overlays() -> void:
 	ph_v.add_child(_lbl("‹    메시지",23,UISkin.NAVY))
 	for old in ["구포물산    ·    이번 전형에서는 아쉽게도…","은빛상사    ·    서류 심사 결과 불합격…"]:
 		var row := _lbl(old,14,UISkin.NAVY)
-		UISkin.badge(row,Color("#f5f8fd"),Color("#53657b"))
+		UISkin.badge(row,Color("#f5f8fd"),Color("#53657b"),true)
 		ph_v.add_child(row)
 	ph_v.add_child(_lbl("오늘  오후 2:02   ·   방금",14,UISkin.NAVY,HORIZONTAL_ALIGNMENT_CENTER))
 	var notification := PanelContainer.new()
@@ -959,7 +980,7 @@ func _build_title_and_intro_overlays() -> void:
 	sms_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.add_child(sms_txt)
 	var count := _lbl("47연속 서류 탈락", 21, UISkin.SEAL, HORIZONTAL_ALIGNMENT_CENTER)
-	UISkin.badge(count, UISkin.PINK, Color("#a72134"))
+	UISkin.badge(count, UISkin.PINK, Color("#a72134"),true)
 	ph_v.add_child(count)
 
 	_cinematic_sub_lbl = _lbl("", 20, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
@@ -975,70 +996,22 @@ func _build_title_and_intro_overlays() -> void:
 	UISkin.badge(_cinematic_sub_lbl, UISkin.INK, UISkin.BUTTER)
 	_root.add_child(_cinematic_sub_lbl)
 
-	_title_layer = Control.new()
-	_title_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_title_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title_layer = TitleMenu.new()
 	_root.add_child(_title_layer)
+	_title_continue_btn = _title_layer.continue_button
+	_title_layer.settings_requested.connect(toggle_settings)
+	var shade := ColorRect.new()
+	shade.color = Color("#281e165c")
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.hide()
+	_root.add_child(shade)
+	for popup in [_settings_panel,_room_board_popup,_room_parcel_popup,_room_bag_popup,_room_rack_popup]:
+		popup.visibility_changed.connect(func():
+			shade.visible = _settings_panel.visible or _room_board_popup.visible or _room_parcel_popup.visible or _room_bag_popup.visible or _room_rack_popup.visible
+		)
+		popup.move_to_front()
+	_settings_panel.move_to_front()
 
-	var logo_box := PanelContainer.new()
-	logo_box.offset_left = 36
-	logo_box.offset_top = 60
-	logo_box.rotation_degrees = -6
-	logo_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_title_layer.add_child(logo_box)
-	var lv := VBoxContainer.new()
-	logo_box.add_child(lv)
-	var logo := _lbl("구구단", 108)
-	logo.add_theme_font_override("font", UISkin.TITLE)
-	logo.add_theme_color_override("font_color", UISkin.BUTTER)
-	logo.add_theme_color_override("font_outline_color", UISkin.INK)
-	logo.add_theme_constant_override("outline_size", 16)
-	logo.add_theme_color_override("font_shadow_color", UISkin.INK)
-	logo.add_theme_constant_override("shadow_offset_y", 9)
-	lv.add_child(logo)
-	var stamp := _lbl(" 999,999,999! ", 26, Color.WHITE)
-	UISkin.badge(stamp, UISkin.SEAL, Color.WHITE)
-	stamp.position = Vector2(138, 96)
-	stamp.rotation_degrees = 10
-	logo.add_child(stamp)
-
-	var menu_box := PanelContainer.new()
-	menu_box.anchor_left = 1.0
-	menu_box.anchor_right = 1.0
-	menu_box.anchor_top = 1.0
-	menu_box.anchor_bottom = 1.0
-	menu_box.offset_left = -280
-	menu_box.offset_right = -36
-	menu_box.offset_top = -256
-	menu_box.offset_bottom = -34
-	menu_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	_title_layer.add_child(menu_box)
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 10)
-	menu_box.add_child(mv)
-
-	var b_start := _btn("▶ 시작하기", Color("#2a9d8f"), Color.WHITE, 19, Vector2(0, 44))
-	b_start.pressed.connect(func(): GameState.start_new_game_from_title())
-	mv.add_child(b_start)
-
-	_title_continue_btn = _btn("이어하기", Color("#457b9d"), Color.WHITE, 18, Vector2(0, 42))
-	_title_continue_btn.pressed.connect(func(): GameState.continue_game_from_title())
-	mv.add_child(_title_continue_btn)
-
-	var b_set := _btn("설정", Color("#3a4258"), Color.WHITE, 17, Vector2(0, 40))
-	b_set.pressed.connect(func(): _settings_panel.visible = true)
-	mv.add_child(b_set)
-
-	var b_quit := _btn("종료", Color("#7f3943"), Color.WHITE, 17, Vector2(0, 40))
-	b_quit.pressed.connect(func(): get_tree().quit())
-	mv.add_child(b_quit)
-	UISkin.button(b_start, UISkin.BUTTER)
-	UISkin.button(_title_continue_btn, UISkin.MINT)
-	UISkin.button(b_quit, UISkin.PINK)
-
-## ============================================================================
-## 🔄 전체 UI 동기화
-## ============================================================================
 func _refresh_all() -> void:
 	if not GameState.title_transitioning:
 		_title_layer.visible = GameState.title_active
@@ -1055,7 +1028,8 @@ func _refresh_all() -> void:
 	_phase_backdrop.material = _phone.focus if _phone.visible else null
 	_market_stats.visible = _market_panel.visible
 	if was_market != _market_panel.visible:
-		_army_sticker.reparent(_market_stats if _market_panel.visible else _park_hud,false)
+		_score.reparent(_market_stats if _market_panel.visible else _park_hud,false)
+		_score.in_market(_market_panel.visible)
 		_market_panel.reset()
 		_market_balance = GameState.money - GameState.last_dividend
 		_market_gain.hide()
@@ -1093,22 +1067,10 @@ func _refresh_all() -> void:
 
 func _refresh_stickers() -> void:
 	var dd: Dictionary = GameState.get_deadline_def()
-	var target: float = float(dd["target"])
 	var army: float = GameState.get_total_army()
 	if _market_panel.visible or absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
 		_displayed_army = army
-	_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_target(target)]
-	_army_bar.max_value = 100.0
-	_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
-
-	var max_w: int = GameState.get_max_police_warnings()
-	var dots: String = ""
-	for i in range(max_w):
-		dots += "🔴" if i < GameState.police_warnings else "○"
-	var d_tag: String = " 🔥D-Day!" if GameState.day_in_cycle >= 3 else ""
-	_day_warn_lbl.text = "%d차 Day %d/3%s  ·  🚨 %s" % [int(dd["num"]), GameState.day_in_cycle, d_tag, dots]
-	_day_warn_lbl.add_theme_color_override("font_color", Color("#c32727") if GameState.day_in_cycle >= 3 else UISkin.INK)
-	_money_lbl.text = "%s" % IncData.fmt_won(GameState.money)
+	_score.refresh(_displayed_army,dd)
 
 func _refresh_park_hud() -> void:
 	_refresh_stickers()
@@ -1133,7 +1095,7 @@ func _refresh_park_hud() -> void:
 
 func _refresh_equip_popover() -> void:
 	_clear_children(_equip_pop_box)
-	_equip_pop_box.add_child(_lbl("🎒 착용 장비 (가방 %d칸 · 도장 %d)" % [GameState.get_bag_capacity(), GameState.stamps], 14, Color("#4cc9f0")))
+	_equip_pop_box.add_child(_lbl("착용 장비 (가방 %d칸 · 도장 %d)" % [GameState.get_bag_capacity(), GameState.stamps], 14, Color("#4cc9f0")))
 	for slot_key in ["hat", "top", "bag", "acc1", "acc2"]:
 		var eid: String = str(GameState.equipped.get(slot_key, ""))
 		var sn: String = str(IncData.SLOT_NAMES["acc" if slot_key.begins_with("acc") else slot_key])
@@ -1141,10 +1103,10 @@ func _refresh_equip_popover() -> void:
 			_equip_pop_box.add_child(_lbl("%s: (비어있음)" % sn, 13, Color("#768096")))
 		else:
 			var edef: Dictionary = IncData.get_equip(eid)
-			var l := _lbl("%s %s — %s" % [str(edef["icon"]), str(edef["name"]), str(edef["desc"])], 12, Color("#ffd166"))
+			var l := _lbl("%s — %s" % [str(edef["name"]), str(edef["desc"])], 12, Color("#ffd166"))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_equip_pop_box.add_child(l)
-	var b_board := _btn("📌 도감 (%d/%d) · 🌳 도장 (%d)" % [GameState.discovered.size(), IncData.CREATURES.size(), GameState.stamps], Color("#6a2c70"), Color("#ffd166"), 13, Vector2(0, 32))
+	var b_board := _btn("도감 (%d/%d) · 도장 (%d)" % [GameState.discovered.size(), IncData.CREATURES.size(), GameState.stamps], Color("#6a2c70"), Color("#ffd166"), 13, Vector2(0, 32))
 	b_board.pressed.connect(func():
 		_equip_popover.visible = false
 		open_room_popup("board")
@@ -1155,38 +1117,38 @@ func _refresh_room_hud() -> void:
 	var p_cnt: int = GameState.get_home_parcel_count()
 	if not _room_entered:
 		if p_cnt > 0:
-			_room_task_lbl.text = "🚪 302호 복도 — 문 앞 택배 %d개를 확인하고 들고 들어가자!" % p_cnt
+			_room_task_lbl.text = "302호 복도 — 문 앞 택배 %d개를 확인하고 들고 들어가자!" % p_cnt
 		else:
-			_room_task_lbl.text = "🚪 302호 복도 — 현관문을 열고 자취방으로 들어가자!"
+			_room_task_lbl.text = "302호 복도 — 현관문을 열고 자취방으로 들어가자!"
 	else:
-		var t_p: String = "📦택배✓" if p_cnt == 0 else "📦택배(%d)" % p_cnt
-		var t_b: String = "🍽️가방✓(%d/%d)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()] if not GameState.bag_baits.is_empty() else "🍽️가방(비어있음)"
-		_room_task_lbl.text = "🌙 자취방 할 일:  %s  →  %s  →  🛏️침대 잠들기" % [t_p, t_b]
+		var t_p: String = "택배 완료" if p_cnt == 0 else "택배(%d)" % p_cnt
+		var t_b: String = "가방 완료(%d/%d)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()] if not GameState.bag_baits.is_empty() else "가방(비어있음)"
+		_room_task_lbl.text = "오늘 할 일   ·   %s  →  %s  →  침대 잠들기" % [t_p, t_b]
 	_room_dot.visible = not is_modal_blocking()
 
 func _refresh_room_parcel_popup() -> void:
 	_rp_unbox_all_btn.visible = GameState.pending_parcels.size() > 0 and GameState.active_rat_choice.is_empty()
 	_clear_children(_rp_parcel_box)
 	if not GameState.active_rat_choice.is_empty():
-		_rp_parcel_box.add_child(_lbl("📦 구구 무료나눔 박스! 쥐가 물어온 먹이 2개 중 택1:", 14, Color("#ffd166")))
+		_rp_parcel_box.add_child(_lbl("구구 무료나눔 박스! 쥐가 물어온 먹이 2개 중 택1:", 14, Color("#ffd166")))
 		var ch_h := HBoxContainer.new()
 		ch_h.add_theme_constant_override("separation", 8)
 		for ci in range(GameState.active_rat_choice.size()):
 			var bdef: Dictionary = IncData.get_bait(GameState.active_rat_choice[ci])
 			var c_cap: int = ci
-			var cb := _btn("%s %s (%d칸)" % [str(bdef["icon"]), str(bdef["name"]), int(bdef["size"])], Color("#2a9d8f"), Color.WHITE, 14, Vector2(0, 38))
+			var cb := _btn("%s (%d칸)" % [str(bdef["name"]), int(bdef["size"])], Color("#2a9d8f"), Color.WHITE, 14, Vector2(0, 38))
 			cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			cb.pressed.connect(func(): GameState.pick_rat_choice(c_cap))
 			ch_h.add_child(cb)
 		_rp_parcel_box.add_child(ch_h)
 	elif GameState.pending_parcels.is_empty():
 		if GameState.unboxed_equips.is_empty():
-			_rp_parcel_box.add_child(_lbl("✅ 모든 택배를 다 뜯었습니다! 이제 책상 가방을 싸고 침대에서 자세요.", 15, Color("#80ed99")))
+			_rp_parcel_box.add_child(_lbl("모든 택배를 다 뜯었습니다! 이제 책상 가방을 싸고 침대에서 자세요.", 15, Color("#80ed99")))
 	else:
 		for i in range(GameState.pending_parcels.size()):
 			var p: Dictionary = GameState.pending_parcels[i]
 			var i_cap: int = i
-			var pb := _btn("📦 [%s] 뜯기! — %s" % [str(p["source"]), str(p["label"])], Color("#b07240"), Color.WHITE, 14, Vector2(0, 40))
+			var pb := _btn("[%s] 뜯기! — %s" % [str(p["source"]), str(p["label"])], Color("#b07240"), Color.WHITE, 14, Vector2(0, 40))
 			pb.pressed.connect(func(): GameState.unbox_parcel(i_cap))
 			_rp_parcel_box.add_child(pb)
 
@@ -1195,11 +1157,11 @@ func _refresh_room_parcel_popup() -> void:
 		var eid: String = GameState.unboxed_equips[i]
 		var edef: Dictionary = IncData.get_equip(eid)
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+		card.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CREAM, 10))
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 6)
 		card.add_child(v)
-		v.add_child(_lbl("%s %s [%s]" % [str(edef["icon"]), str(edef["name"]), str(IncData.SLOT_NAMES[str(edef["slot"])])], 16, Color("#ffd166")))
+		v.add_child(_lbl("%s [%s]" % [str(edef["name"]), str(IncData.SLOT_NAMES[str(edef["slot"])])], 16, Color("#ffd166")))
 		var dl := _lbl(str(edef["desc"]), 14, Color.WHITE)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(dl)
@@ -1210,17 +1172,17 @@ func _refresh_room_parcel_popup() -> void:
 		var cur_txt: String = "현재 착용: (비어있음)"
 		if cur_eid != "":
 			var cur_def: Dictionary = IncData.get_equip(cur_eid)
-			cur_txt = "현재 교체 대상: %s %s" % [str(cur_def["icon"]), str(cur_def["name"])]
+			cur_txt = "교체할 장비   ·   %s" % str(cur_def["name"])
 		v.add_child(_lbl(cur_txt, 12, Color("#94a3b8")))
 		var bh := HBoxContainer.new()
 		bh.add_theme_constant_override("separation", 8)
 		v.add_child(bh)
 		var i_cap: int = i
-		var b_eq := _btn("✅ 장착하기", Color("#2a9d8f"), Color.WHITE, 14, Vector2(0, 38))
+		var b_eq := _btn("장착하기", Color("#2a9d8f"), Color.WHITE, 14, Vector2(0, 38))
 		b_eq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_eq.pressed.connect(func(): GameState.equip_unboxed(i_cap, 1))
 		bh.add_child(b_eq)
-		var b_del := _btn("🗑️ 버리기", Color("#9b2226"), Color.WHITE, 14, Vector2(0, 38))
+		var b_del := _btn("버리기", Color("#9b2226"), Color.WHITE, 14, Vector2(0, 38))
 		b_del.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_del.pressed.connect(func(): GameState.discard_unboxed(i_cap))
 		bh.add_child(b_del)
@@ -1229,7 +1191,7 @@ func _refresh_room_parcel_popup() -> void:
 func _refresh_room_bag_popup() -> void:
 	var used_s: int = GameState.get_bag_used_slots()
 	var cap_s: int = GameState.get_bag_capacity()
-	_rb_cap_lbl.text = "🍽️ 내일 먹이 가방 (%d / %d칸)%s" % [used_s, cap_s, "  ⚠️ 1칸 먹이 불가!" if GameState.is_size1_banned() else ""]
+	_rb_cap_lbl.text = "내일 먹이 가방 (%d / %d칸)%s" % [used_s, cap_s, "  1칸 먹이 불가!" if GameState.is_size1_banned() else ""]
 
 	# 물리적 가방 칸 그리드 (ADR-011): 1줄 5칸 × 최대 2줄. 로직은 1차원 합계라
 	# 줄 끝에 걸친 먹이는 두 조각으로 나눠 이어 그린다 (어느 조각을 눌러도 같은 먹이가 빠짐).
@@ -1270,7 +1232,7 @@ func _refresh_room_bag_popup() -> void:
 
 	_clear_children(_rb_pantry_box)
 	if GameState.pantry_baits.is_empty():
-		_rb_pantry_box.add_child(_lbl("(보유 중인 특화 먹이 없음 — 구구마켓 택배나 쥐가 물어온 먹이가 여기 모입니다)", 13, Color("#768096")))
+		_rb_pantry_box.add_child(_lbl("구구마켓 택배나 쥐가 물어온 먹이가 여기에 모여요.", 14, Color("#768096")))
 	else:
 		for i in range(mini(10, GameState.pantry_baits.size())):
 			var bid: String = GameState.pantry_baits[i]
@@ -1284,11 +1246,11 @@ func _refresh_room_bag_popup() -> void:
 	# ADR-011: 공짜 먹이 무한 보급 삭제 → 가방·창고가 완전히 비었을 때만 비상 식빵 3개
 	_clear_children(_rb_basic_box)
 	if GameState.can_claim_emergency_rations():
-		var em := _btn("🍞 비상 식빵 %d개 받기 (가방·창고가 텅 비었을 때만!)" % GameState.EMERGENCY_RATION_COUNT, Color("#9c6644"), Color.WHITE, 14, Vector2(0, 40))
+		var em := _btn("비상 식빵 %d개 받기 (가방·창고가 텅 비었을 때만!)" % GameState.EMERGENCY_RATION_COUNT, Color("#9c6644"), Color.WHITE, 14, Vector2(0, 40))
 		em.pressed.connect(func(): GameState.claim_emergency_rations())
 		_rb_basic_box.add_child(em)
 	else:
-		_rb_basic_box.add_child(_lbl("먹이는 구구마켓 택배 · 쥐 보따리로만 들어옵니다 (가방·창고가 완전히 비면 비상 식빵 지급)", 12, Color("#768096")))
+		_rb_basic_box.add_child(_lbl("가방과 창고가 모두 비면 비상 식빵을 받을 수 있어요.", 15, Color("#768096")))
 
 func _refresh_room_rack_popup() -> void:
 	_clear_children(_rr_box)
@@ -1299,12 +1261,12 @@ func _refresh_room_rack_popup() -> void:
 			_rr_box.add_child(_lbl("%s: (비어있음)" % sn, 15, Color("#768096")))
 		else:
 			var edef: Dictionary = IncData.get_equip(eid)
-			var l := _lbl("%s  %s %s\n   ↳ %s" % [sn, str(edef["icon"]), str(edef["name"]), str(edef["desc"])], 14, Color("#ffd166"))
+			var l := _lbl("%s   ·   %s\n%s" % [sn, str(edef["name"]), str(edef["desc"])], 14, Color("#ffd166"))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_rr_box.add_child(l)
 
 func _refresh_board_popup() -> void:
-	_board_stamps_lbl.text = "🏛️ 민원 도장: %d개" % GameState.stamps
+	_board_stamps_lbl.text = "민원 도장: %d개" % GameState.stamps
 	var is_meta: bool = (_board_mode == "meta")
 	_board_meta_scroll.visible = is_meta
 	_board_codex_scroll.visible = not is_meta
@@ -1321,16 +1283,16 @@ func _refresh_board_popup() -> void:
 			var maxed: bool = lv >= max_lv
 			var card := PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.add_theme_stylebox_override("panel", UISkin.box(Color.WHITE, 6, 10, 2, UISkin.NAVY, 2))
+			card.add_theme_stylebox_override("panel", UISkin.paper(Color.WHITE, 10, 2, UISkin.NAVY, 2))
 			var v := VBoxContainer.new()
 			v.add_theme_constant_override("separation", 6)
 			card.add_child(v)
-			v.add_child(_lbl("%s %s  (Lv.%d/%d)" % [str(m["icon"]), str(m["name"]), lv, max_lv], 15, Color("#ffd166")))
+			v.add_child(_lbl("%s  (Lv.%d/%d)" % [str(m["name"]), lv, max_lv], 15, Color("#ffd166")))
 			var dl := _lbl(str(m["desc"]), 13, Color("#e4e9f5"))
 			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(dl)
 			var mid_cap: String = mid
-			var ub := _btn("✅ MAX" if maxed else "⬆️ 강화 (도장 %d개)" % cost, Color("#2a9d8f") if not maxed else Color("#2d313d"), Color.WHITE, 13, Vector2(0, 34))
+			var ub := _btn("MAX" if maxed else "강화  ·  도장 %d개" % cost, Color("#2a9d8f") if not maxed else Color("#2d313d"), Color.WHITE, 13, Vector2(0, 34))
 			ub.disabled = maxed or GameState.stamps < cost
 			ub.pressed.connect(_upgrade.bind(mid_cap))
 			v.add_child(ub)
@@ -1344,24 +1306,32 @@ func _refresh_board_popup() -> void:
 			var card := PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var bcol: Color = IncData.TIER_COLORS[tier] if seen else Color("#343a4d")
-			card.add_theme_stylebox_override("panel", UISkin.box(UISkin.BUTTER if tier == 4 and seen else Color.WHITE, 6, 8, 2, bcol, 2))
+			card.add_theme_stylebox_override("panel", UISkin.paper(UISkin.BUTTER if tier == 4 and seen else Color.WHITE, 8, 2, bcol, 2))
 			var v := VBoxContainer.new()
 			card.add_child(v)
-			var fi: String = str(IncData.FAMILY_META[str(c["family"])]["icon"])
+			var fi: String = str(IncData.FAMILY_META[str(c["family"])]["name"])
 			if seen:
-				v.add_child(_lbl("%s %s [%s]" % [str(c["icon"]), str(c["name"]), IncData.TIER_NAMES[tier]], 14, bcol))
-				var dl := _lbl(str(c["desc"]), 12, Color("#dce3ee"))
+				var art := TextureRect.new()
+				art.texture = preload("res://scripts/market_art.gd").texture(c)
+				art.custom_minimum_size.y = 52
+				art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				v.add_child(art)
+				var name_label := _lbl("%s [%s]" % [str(c["name"]), IncData.TIER_NAMES[tier]],14,bcol,HORIZONTAL_ALIGNMENT_CENTER)
+				name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				v.add_child(name_label)
+				var dl := _lbl(str(c["desc"]), 13, Color("#dce3ee"))
 				dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				v.add_child(dl)
 				v.add_child(_lbl("%s · 보유 %s · %s" % [fi, IncData.fmt_num(float(GameState.army_counts.get(cid, 0.0))), IncData.fmt_won(int(c["sell_price"]))], 11, Color("#80ed99")))
 			else:
-				v.add_child(_lbl("❓ ??? [%s]" % IncData.TIER_NAMES[tier], 14, Color("#6c758d")))
-				v.add_child(_lbl("%s 계열 먹이로 발견!" % fi, 12, Color("#565e73")))
+				v.add_child(_lbl("??? [%s]" % IncData.TIER_NAMES[tier], 14, Color("#6c758d")))
+				v.add_child(_lbl("%s 먹이로 발견!" % fi, 12, Color("#565e73")))
 			_board_codex_grid.add_child(card)
 
 func _refresh_market() -> void:
 	_refresh_stickers()
-	_market_funds.text = "💰 %s   보유 자금" % IncData.fmt_won(GameState.money)
 	var gain := GameState.money - _market_balance
 	if gain != 0:
 		var dividend := _market_panel.first_open and GameState.last_dividend > 0
@@ -1380,47 +1350,49 @@ func _refresh_market() -> void:
 func _refresh_protest() -> void:
 	var r: Dictionary = GameState.last_protest_result
 	var success: bool = bool(r.get("success", false))
+	_docket.text = "제 %02d호" % (GameState.deadline_idx+1)
+	_verdict.text = "승인" if success else "경고"
 	var target: float = float(r.get("target", 30.0))
 	var army: float = float(r.get("army", 0.0))
 	var warns: int = int(r.get("warnings", 0))
 	var max_w: int = int(r.get("max_warnings", GameState.get_max_police_warnings()))
 	if success:
-		_protest_title_lbl.text = "🎉 %s 돌파 성공!!" % str(r.get("title", "시위"))
+		_protest_title_lbl.text = "%s 돌파 성공!!" % UISkin.plain(str(r.get("title", "시위")))
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#087c60"))
-		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s 마리 (목표 %s 돌파!)\n💰 성금 +%s  |  🏛️ 민원 도장 +%d개!" % [
-			str(r.get("quote", "")), IncData.fmt_num(army), IncData.fmt_target(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
+		_protest_body_lbl.text = "%s\n\n출격 군단  %s 마리 (목표 %s 돌파!)\n성금 +%s  |  민원 도장 +%d개!" % [
+			UISkin.plain(str(r.get("quote", ""))), IncData.fmt_num(army), IncData.fmt_target(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
 		]
-		_protest_btn.text = "🏠 의기양양하게 302호로 복귀!"
+		_protest_btn.text = "의기양양하게 302호로 복귀!"
 	else:
-		_protest_title_lbl.text = "🚨 시위 실패 — 경찰 신고 경고 (%d / %d)!" % [warns, max_w]
-		_protest_title_lbl.add_theme_color_override("font_color", Color("#ff595e"))
-		var cop_line: String = "👮 \"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
-			"👮 \"또 당신이야?! 마지막 경고입니다! 다음엔 진짜 연행입니다!!\"" if warns == max_w - 1 else
-			"🚓 \"경고 %d회 누적!! 구포경찰서로 동행하시죠!\"" % max_w
+		_protest_title_lbl.text = "시위 실패 — 경찰 신고 경고 (%d / %d)!" % [warns, max_w]
+		_protest_title_lbl.add_theme_color_override("font_color", UISkin.SEAL)
+		var cop_line: String = "\"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
+			"\"또 당신이야?! 마지막 경고입니다! 다음엔 진짜 연행입니다!!\"" if warns == max_w - 1 else
+			"\"경고 %d회 누적!! 구포경찰서로 동행하시죠!\"" % max_w
 		)
-		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s / 목표 %s (부족!)" % [cop_line, IncData.fmt_num(army), IncData.fmt_num(target)]
-		_protest_btn.text = "😮‍💨 302호 복귀해 재도전 준비" if warns < max_w else "🚓 경찰서로 연행되기…"
+		_protest_body_lbl.text = "%s\n\n출격 군단  %s / 목표 %s (부족!)" % [cop_line, IncData.fmt_num(army), IncData.fmt_num(target)]
+		_protest_btn.text = "302호 복귀해 재도전 준비" if warns < max_w else "경찰서로 연행되기…"
 
 func _refresh_event() -> void:
 	var ev: Dictionary = GameState.current_event
-	_event_title_lbl.text = "%s %s" % [str(ev.get("icon", "🎲")), str(ev.get("title", "돌발 이벤트"))]
-	_event_desc_lbl.text = str(ev.get("desc", ""))
-	_event_btn_a.text = str(ev.get("opt_a_label", "선택 A"))
-	_event_btn_b.text = str(ev.get("opt_b_label", "선택 B"))
+	_event_title_lbl.text = UISkin.plain(str(ev.get("title", "돌발 이벤트")))
+	_event_desc_lbl.text = UISkin.plain(str(ev.get("desc", "")))
+	_event_btn_a.text = UISkin.plain(str(ev.get("opt_a_label", "선택 A")))
+	_event_btn_b.text = UISkin.plain(str(ev.get("opt_b_label", "선택 B")))
 	_event_btn_a.disabled = (str(ev.get("id", "")) == "rider_bag" and GameState.money < 2500)
 
 func _refresh_end_screen() -> void:
 	if GameState.phase == GameState.Phase.VICTORY:
-		_end_title_lbl.text = "🏆 999,999,999마리 달성!! 《구구구청(區)》 취임!!"
+		_end_title_lbl.text = "999,999,999마리 달성!! 《구구구청(區)》 취임!!"
 		_end_title_lbl.add_theme_color_override("font_color", UISkin.NAVY)
-		_end_body_lbl.text = "구포구 하늘을 뒤덮은 %s 마리 군단과 함께 구포구청을 점령했습니다!!\n— 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기, 완결 —\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
+		_end_body_lbl.text = "구포구 하늘을 뒤덮은 %s 마리 군단과 함께 구포구청을 점령했습니다!!\n— 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기, 완결 —\n\n소요 기간 %d일  |  도감 %d/30  |  도장 %d개 (+%d)" % [
 			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 	else:
-		_end_title_lbl.text = "🚓 경찰 신고 누적 — 구구단 해산!"
-		_end_title_lbl.add_theme_color_override("font_color", Color("#ff595e"))
-		_end_body_lbl.text = "%s에서 경찰 경고가 누적되어 연행되었습니다…\n\n🕊️ 최종 군단: %s 마리  |  📅 생존: %d일  |  📖 도감: %d/30\n🏛️ 보유 도장: %d개 (+%d · 영구 강화 후 더 강하게 재도전!)" % [
-			str(GameState.get_deadline_def()["title"]), IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
+		_end_title_lbl.text = "경찰 신고 누적 — 구구단 해산!"
+		_end_title_lbl.add_theme_color_override("font_color", UISkin.SEAL)
+		_end_body_lbl.text = "%s에서 경찰 경고가 누적되어 연행되었습니다…\n\n최종 군단 %s 마리  |  생존 %d일  |  도감 %d/30\n보유 도장: %d개 (+%d · 영구 강화 후 더 강하게 재도전!)" % [
+			UISkin.plain(str(GameState.get_deadline_def()["title"])), IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 
 var _warning: Control
@@ -1435,15 +1407,8 @@ func _align_warning() -> void:
 func _upgrade(mid: String) -> void:
 	if not GameState.buy_meta_upgrade(mid):
 		return
-	var stamp := _lbl("승인", 32, UISkin.SEAL, HORIZONTAL_ALIGNMENT_CENTER)
-	stamp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stamp.size = Vector2(106, 106)
-	stamp.pivot_offset = stamp.size / 2
+	var stamp := UISkin.seal(106,"승인",-14)
 	stamp.position = _root.size / 2 - stamp.pivot_offset
-	stamp.rotation_degrees = -14
-	stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stamp.add_theme_color_override("font_color", UISkin.SEAL)
-	stamp.add_theme_stylebox_override("normal", UISkin.box(UISkin.PAPER, 53, 0, 0, UISkin.SEAL, 6))
 	_root.add_child(stamp)
 	stamp.scale = Vector2.ONE * 2.4
 	var slam := stamp.create_tween()

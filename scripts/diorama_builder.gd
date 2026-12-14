@@ -114,16 +114,7 @@ void fragment() {
 const Fingers = preload("res://scripts/finger_rig.gd")
 
 static func _player_arm(side: int) -> Fingers:
-	var rig := Fingers.new(side)
-	var arm := rig.model
-	for mesh: MeshInstance3D in arm.find_children("*", "MeshInstance3D"):
-		var material: StandardMaterial3D = mesh.get_active_material(0).duplicate()
-		material.albedo_color = Color("#9398a5")
-		material.metallic = 0.0
-		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		mesh.material_override = material
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return rig
+	return Fingers.new(side)
 
 static func build_fp_hand_rig(side := 1) -> Dictionary:
 	var rig := Node3D.new()
@@ -145,12 +136,7 @@ static func build_fp_hand_rig(side := 1) -> Dictionary:
 		var extended := ArrayMesh.new()
 		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		extended.surface_set_material(0,sleeve.mesh.surface_get_material(0))
-		var palette: StandardMaterial3D = sleeve.get_active_material(0)
-		var sleeve_paint := ShaderMaterial.new()
-		sleeve_paint.shader = preload("res://scripts/first_person_sleeve.gdshader")
-		sleeve_paint.set_shader_parameter("palette",palette.albedo_texture)
 		sleeve.mesh = extended
-		sleeve.material_override = sleeve_paint
 	arm.basis = Basis(Vector3.BACK, -0.46*side) * Basis(Vector3.UP, -0.82*side)
 	var grip := Vector3(-.25,0,.14) if side == 1 else Vector3(.215,0,.175)
 	arm.position = -(arm.basis * grip)

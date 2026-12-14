@@ -17,6 +17,14 @@ var _rest: Array[Quaternion] = []
 func _init(side: int) -> void:
 	_right = side == 1
 	model = (RIGHT if _right else LEFT).instantiate()
+	# A consistent first-person palette for bread, the phone and parcels.
+	for surface: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		var palette: StandardMaterial3D = surface.get_active_material(0)
+		var fabric := ShaderMaterial.new()
+		fabric.shader = preload("res://scripts/first_person_sleeve.gdshader")
+		fabric.set_shader_parameter("palette",palette.albedo_texture)
+		surface.material_override = fabric
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	_wrist = skeleton.find_bone("Wrist")
 	_wrist_rest = skeleton.get_bone_global_rest(_wrist)

@@ -226,7 +226,7 @@ func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
 func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 	# 어제 먹인 고양이가 아침 벤치 앞에서 비둘기를 물고 인사하는 3D 연출!
 	var pos := Vector3(0.0, 0.16, -2.0)
-	_spawn_visitor_animal("cat_calico", pos, str(summary_lines[0]) if not summary_lines.is_empty() else "🐱 고양이의 보은!", true, 0.0)
+	_spawn_visitor_animal("cat_calico", pos, str(summary_lines[0]) if not summary_lines.is_empty() else "고양이의 보은!", true, 0.0)
 	_attract_point = pos
 	flock.attract(pos,[])
 
@@ -284,7 +284,7 @@ func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_r
 
 func _spawn_popup_label(pos: Vector3, text: String, col: Color, is_big: bool) -> void:
 	var lbl := Label3D.new()
-	lbl.text = text
+	lbl.text = preload("res://scripts/ui_skin.gd").plain(text)
 	lbl.position = pos + Vector3(0, 1.9, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 56 if is_big else 42
