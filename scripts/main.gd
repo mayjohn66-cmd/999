@@ -273,6 +273,7 @@ func _sync_visuals() -> void:
 				dn.visible = _home_parcels_on_desk and (i < p_cnt)
 
 func _on_phase_changed(new_phase: int) -> void:
+	_home_refs.root.visible = new_phase == GameState.Phase.HOME_PREP
 	if new_phase == GameState.Phase.HOME_PREP:
 		_swarm.clear_park_fx()
 		if not GameState.title_active:

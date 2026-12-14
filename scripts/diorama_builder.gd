@@ -467,9 +467,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	room.position = Vector3(0.0, 0.0, 80.0)
 	parent.add_child(room)
 
-	var floor_mat := ToonFactory.make_toon_mat(Color("#c49a6c"), 0.0)
 	var hall_floor := ToonFactory.make_toon_mat(Color("#7c8494"), 0.0)
-	var wall_mat := ToonFactory.make_toon_mat(Color("#efe9dc"), 0.0)
 	var hall_wall := ToonFactory.make_toon_mat(Color("#d3d8e2"), 0.0)
 	var ceil_mat := ToonFactory.make_toon_mat(Color("#e5e2d9"), 0.0)
 	var door_mat := ToonFactory.make_toon_mat(Color("#2f455c"), 0.025)
@@ -479,17 +477,30 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	var cork_mat := ToonFactory.make_toon_mat(Color("#c68b59"), 0.025)
 	var bag_mat := ToonFactory.make_toon_mat(Color("#f4a261"), 0.025)
 	var rack_mat := ToonFactory.make_toon_mat(Color("#5e503f"), 0.025)
-	var win_frame := ToonFactory.make_toon_mat(Color("#3a3d4a"), 0.02)
-	var night_glass := ToonFactory.make_toon_mat(Color("#1d2b4f"), 0.0)
 	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.025)
 	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.01)
 
-	# --- 1) 방 내부 바닥·천장·벽 (X: -4.4..+4.4, Z: -3.8..+3.8) ---
-	_box(room, Vector3(9.0, 0.24, 7.8), floor_mat, Vector3(0, -0.12, 0.0))
-	_box(room, Vector3(9.0, 0.24, 7.8), ceil_mat, Vector3(0, 3.65, 0.0))
-	_box(room, Vector3(9.0, 3.8, 0.28), wall_mat, Vector3(0, 1.85, -3.85))
-	_box(room, Vector3(0.28, 3.8, 7.8), wall_mat, Vector3(-4.45, 1.85, 0.0))
-	_box(room, Vector3(0.28, 3.8, 7.8), wall_mat, Vector3(4.45, 1.85, 0.0))
+	# Interior only. The door, corridor and gameplay props remain independent.
+	var shell := preload("res://assets/models/room_302.glb").instantiate()
+	shell.name = "Room302"
+	room.add_child(shell)
+	# glTF stores linear COLOR_0. Compatibility expects sRGB for unlit output.
+	var wall_shader := Shader.new()
+	wall_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+void vertex() {
+	if (OUTPUT_IS_SRGB) COLOR.rgb = pow(COLOR.rgb, vec3(1.0/2.2));
+}
+void fragment() { ALBEDO = COLOR.rgb; }
+"""
+	var surface := ShaderMaterial.new()
+	surface.shader = wall_shader
+	for child in shell.get_children():
+		if child is MeshInstance3D and child.name != "Glass":
+			child.material_override = surface
+
+	var wall_mat := ToonFactory.make_toon_mat(Color("#efe9dc"), 0.0)
 	# 문틀 좌·우·상단 벽 (출입구 개방: X -0.70..+0.70, Y 0..2.35)
 	_box(room, Vector3(3.75, 3.8, 0.28), wall_mat, Vector3(-2.58, 1.85, 3.8))
 	_box(room, Vector3(3.75, 3.8, 0.28), wall_mat, Vector3(2.58, 1.85, 3.8))
@@ -547,10 +558,6 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	lamp.position = Vector3(-0.4, 2.85, -0.8)
 	room.add_child(lamp)
 
-	# 오른쪽 벽 밤 창문
-	_box(room, Vector3(0.18, 1.7, 2.4), win_frame, Vector3(4.30, 2.2, -1.6))
-	_box(room, Vector3(0.22, 1.45, 2.15), night_glass, Vector3(4.28, 2.2, -1.6))
-
 	# ① 정면 책상 (컵라면 + 낡은 노트북 + 내일 먹이 가방!)
 	_box(room, Vector3(3.6, 0.14, 1.35), desk_mat, Vector3(0.0, 0.96, -2.95))
 	for lx in [-1.65, 1.65]:
@@ -579,7 +586,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	bag_prop.position = Vector3(1.12, 1.03, -2.85)
 	_box(bag_prop, Vector3(0.62, 0.52, 0.42), bag_mat, Vector3(0, 0.26, 0))
 	_box(bag_prop, Vector3(0.46, 0.18, 0.34), ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.02), Vector3(0, 0.56, 0))
-	_add_sign(bag_prop, "🍽️ 먹이 가방", Vector3(0, 1.05, 0), Color("#ffd166"), 36)
+	_add_sign(bag_prop, "🍽️ 먹이 가방", Vector3(0, 1.05, 0), Color("#ffd166"), 36).pixel_size = 0.0028
 	room.add_child(bag_prop)
 
 	# 😂 의미 없는 개그 상호작용 오브젝트 4종 (쉬었음 청년 원룸 감성!)
@@ -602,7 +609,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 
 	# 3) 책상 위 벽면: 월세 마감 빨간 동그라미 달력
 	var cal_prop := Node3D.new()
-	cal_prop.position = Vector3(0.0, 2.22, -3.68)
+	cal_prop.position = Vector3(1.94, 2.55, -3.68)
 	_box(cal_prop, Vector3(0.76, 0.92, 0.04), ToonFactory.make_toon_mat(Color("#f8f9fa"), 0.015), Vector3.ZERO)
 	_box(cal_prop, Vector3(0.76, 0.22, 0.05), ToonFactory.make_toon_mat(Color("#e63946"), 0.01), Vector3(0, 0.35, 0.01))
 	_box(cal_prop, Vector3(0.18, 0.18, 0.06), ToonFactory.make_toon_mat(Color("#ff595e"), 0.01), Vector3(0.12, -0.08, 0.02))
@@ -629,7 +636,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	_cyl(rack_node, 0.38, 0.42, 0.08, rack_mat, Vector3(0, 0.04, 0))
 	_box(rack_node, Vector3(0.85, 0.08, 0.08), rack_mat, Vector3(0, 1.82, 0))
 	_box(rack_node, Vector3(0.52, 0.72, 0.22), ToonFactory.make_toon_mat(Color("#5c6b73"), 0.02), Vector3(0, 1.38, 0))
-	_add_sign(rack_node, "🧥 옷걸이 (착용 장비)", Vector3(0, 2.28, 0), Color("#4cc9f0"), 36)
+	_add_sign(rack_node, "🧥 옷걸이 (착용 장비)", Vector3(0, 2.28, 0), Color("#4cc9f0"), 36).pixel_size = 0.0028
 	room.add_child(rack_node)
 
 	# ④ 방 왼쪽: 이불 덮인 침대 (잠들기!)
@@ -637,7 +644,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	bed_node.position = Vector3(-3.05, 0.0, -0.95)
 	_box(bed_node, Vector3(1.95, 0.52, 3.15), bed_mat, Vector3(0, 0.26, 0))
 	_box(bed_node, Vector3(1.15, 0.20, 0.62), pillow_mat, Vector3(0, 0.60, -1.10))
-	_add_sign(bed_node, "🛏️ 침대 (잠들기)", Vector3(0, 1.25, 0), Color("#80ed99"), 38)
+	_add_sign(bed_node, "🛏️ 침대 (잠들기)", Vector3(0, 1.25, 0), Color("#80ed99"), 38).pixel_size = 0.0028
 	room.add_child(bed_node)
 
 	return {
@@ -653,7 +660,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 			"room_bed": Vector3(-3.05, 0.70, 79.05),
 			"prop_ramen": Vector3(-1.05, 1.20, 77.18),
 			"prop_laptop": Vector3(-0.08, 1.24, 77.05),
-			"prop_calendar": Vector3(0.0, 2.22, 76.35),
+			"prop_calendar": room.position + cal_prop.position,
 			"prop_trash": Vector3(-2.15, 0.40, 77.15),
 		},
 	}
