@@ -1038,8 +1038,7 @@ func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
 	var departed: float = preview_sell_departure(cid, sell_n)
 	army_counts[cid] = cur - sell_n
 	army_counts[base_id] = maxf(0.0, float(army_counts.get(base_id, 0.0)) - departed)
-	var unit_p: int = get_creature_sell_unit_price(cid)
-	var gain: int = int(minf(999999.0, sell_n * float(unit_p)))
+	var gain: int = _sell_gain(cid, sell_n)
 	money += gain
 	market_sales_today += 1
 	last_sale = {"creature_id": cid, "sold": sell_n, "money": gain, "departed": departed, "unique_lost": tier == UNIQUE_TIER}
@@ -1049,6 +1048,42 @@ func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
 	save_game()
 	state_changed.emit()
 	return true
+
+func _sell_gain(cid: String, sell_n: float) -> int:
+	return int(minf(999999.0, sell_n * float(get_creature_sell_unit_price(cid))))
+
+## ADR-020 판매 수량 바텀시트용 미리보기 (슬라이더/직접입력 값 그대로 넣으면 됨 · 실제 판매와 같은 계산)
+## 반환: count(클램핑된 판매 수) · max(보유수) · half · unit_price · money · departed · army_now · army_after
+##       target · is_unique · can_sell · reason("" / "exit_pending" / "no_sales_left" / "none_owned" / "zero")
+func get_sell_preview(cid: String, count_to_sell: float) -> Dictionary:
+	var owned: float = floor(float(army_counts.get(cid, 0.0)))
+	var n: float = clampf(floor(count_to_sell), 0.0, owned)
+	var cdef: Dictionary = IncData.get_creature(cid)
+	var departed: float = preview_sell_departure(cid, n)
+	var army_now: float = get_total_army()
+	var reason: String = ""
+	if market_exit_pending:
+		reason = "exit_pending"
+	elif get_market_sales_left() <= 0:
+		reason = "no_sales_left"
+	elif owned < 1.0:
+		reason = "none_owned"
+	elif n < 1.0:
+		reason = "zero"
+	return {
+		"count": n,
+		"max": owned,
+		"half": maxf(1.0, floor(owned / 2.0)) if owned >= 1.0 else 0.0,
+		"unit_price": get_creature_sell_unit_price(cid),
+		"money": _sell_gain(cid, n),
+		"departed": departed,
+		"army_now": army_now,
+		"army_after": maxf(0.0, army_now - n - departed),
+		"target": float(get_deadline_def()["target"]),
+		"is_unique": int(cdef["tier"]) == UNIQUE_TIER and str(cdef["id"]) == cid,
+		"can_sell": reason == "",
+		"reason": reason,
+	}
 
 ## 1마리 판매당 이탈 수: floor(기본 군단 × 등급 이탈률), 최소 하한(희귀 2×입소문 · 영웅 4×입소문 · 변종 1), 보유량 이내
 func _sell_departure_once(tier: int, base_n: float) -> float:
@@ -1066,7 +1101,9 @@ func preview_sell_departure(cid: String, count_to_sell: float) -> float:
 		return 0.0
 	var base_n: float = float(army_counts.get(str(cdef["base"]) + "_base", 0.0))
 	var departed: float = 0.0
-	for _i in range(int(minf(floor(count_to_sell), 100000.0))):
+	# ADR-020: 직접입력으로 보유수보다 큰 값이 와도 실제 판매처럼 보유수로 클램핑
+	var n: float = minf(floor(count_to_sell), float(army_counts.get(cid, 0.0)))
+	for _i in range(int(clampf(n, 0.0, 100000.0))):
 		var leave: float = _sell_departure_once(tier, base_n)
 		if leave <= 0.0:
 			break
