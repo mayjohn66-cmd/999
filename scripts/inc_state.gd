@@ -2,7 +2,7 @@ extends Node
 
 ## ============================================================================
 ## 🕊️ 구구단 v4.3 게임 상태 엔진 (Autoload: GameState) — ADR-014 5등급 30종 · 🌟유일 6대장
-## - 단일 구역(마포구) 10차 연속 시위 마감 (ADR-017: 19 → 999,999,999마리 · 한 달 30일 · 군단 누적!)
+## - 단일 구역(구포구) 총 9차 연속 시위 마감 (ADR-017: 19 → 999,999,999마리 · 기본 27일 · 군단 누적!)
 ## - 하루 3페이즈: ☀️ 공원 먹이 투척(자동 종료) → 📱 폰 중고마켓(판매·택배주문) → 🏠 자취방(택배 언박싱·정비)
 ## - 마감날(3일차): 집에 안 가고 바로 🏛️ 구청 시위! 실패 시 🚨 경찰 신고 경고(3회 패배), 성공/실패 후 집 복귀
 ## ============================================================================
@@ -110,7 +110,7 @@ var has_saved_run: bool = false
 
 # === 현재 런 핵심 상태 ===
 var phase: int = Phase.PARK_DAY
-var deadline_idx: int = 0        # 0..9 (1차 ~ 10차 최종 999,999,999마리)
+var deadline_idx: int = 0        # 0..8 (1차 ~ 9차 최종 999,999,999마리)
 var day_in_cycle: int = 1        # 1..3 (3일차 = 마감날!)
 var total_day: int = 1
 var police_warnings: int = 0     # 0..3 (3회 누적 시 연행 패배!)
@@ -147,7 +147,7 @@ var market_baits: Array[String] = []
 var market_rerolls_today: int = 0
 var pending_parcels: Array[Dictionary] = []  # {kind, id, label, source, choices?}
 var unboxed_equips: Array[String] = []       # 언박싱 완료 → 장착 or 버리기 대기
-var active_rat_choice: Array[String] = []    # 당근 무료나눔 박스 2택1 대기
+var active_rat_choice: Array[String] = []    # 구구 무료나눔 박스 2택1 대기
 
 # === 고양이 다음 날 보은 & 보온 도시락 잔향 ===
 var pending_cat_gifts: Array[Dictionary] = [] # {tier: 0|1|2, name: String, icon: String}
@@ -747,7 +747,7 @@ func _species_tier_to_id(base_species: String, tier: int) -> String:
 			return str(c["id"])
 	return "pigeon_base"
 
-## 📢 마포구 입소문 (ADR-013): 현재 차수의 추가분 기본 단위. 돈·시작 단골 비둘기에는 미적용
+## 📢 구포구 입소문 (ADR-013): 현재 차수의 추가분 기본 단위. 돈·시작 단골 비둘기에는 미적용
 func get_hype_mult() -> float:
 	return float(get_deadline_def().get("hype", 1))
 
@@ -1120,7 +1120,7 @@ func order_market_bait(slot_idx: int) -> bool:
 	state_changed.emit()
 	return true
 
-## 마켓 다음 단계: 3일차 마감날에는 집에 안 가고 바로 마포구청 시위, 그 외에는 302호 복도
+## 마켓 다음 단계: 3일차 마감날에는 집에 안 가고 바로 구포구청 시위, 그 외에는 302호 복도
 func get_market_next_phase() -> int:
 	return Phase.PROTEST if day_in_cycle >= 3 else Phase.HOME_PREP
 
@@ -1156,7 +1156,7 @@ func _do_market_exit() -> void:
 		_enter_home_prep()
 
 ## ============================================================================
-## 🏛️ 마감날(3일차) 마포구청 시위 & 경찰 신고 3경고 시스템!
+## 🏛️ 마감날(3일차) 구포구청 시위 & 경찰 신고 3경고 시스템!
 ## ============================================================================
 func _start_protest_showdown() -> void:
 	phase = Phase.PROTEST
@@ -1341,7 +1341,7 @@ func equip_unboxed(idx: int, acc_slot_num: int = 1) -> void:
 	else:
 		equipped[slot] = eid
 	unboxed_equips.remove_at(idx)
-	# 만약 코스트코 장바구니를 장착했으면 가방 안의 1칸 먹이는 창고로 되돌림
+	# 만약 창고마트 장바구니를 장착했으면 가방 안의 1칸 먹이는 창고로 되돌림
 	if is_size1_banned():
 		for i in range(bag_baits.size() - 1, -1, -1):
 			if int(IncData.get_bait(bag_baits[i])["size"]) == 1:

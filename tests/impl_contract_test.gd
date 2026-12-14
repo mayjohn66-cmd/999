@@ -47,6 +47,7 @@ func _run() -> void:
 	_test_protest_reload()
 	_test_adr013()
 	_test_adr017()
+	_test_adr018()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -138,7 +139,7 @@ func _test_home_parcels() -> void:
 	_check(GS.get_home_parcel_count() == 0, "택배 0개")
 	GS.home_entry_started.disconnect(on_entry)
 
-# --- ADR-011: 가방 10칸 상한 / 코스트코 / 비상 식빵 / 가방 시그널 ---
+# --- ADR-011: 가방 10칸 상한 / 창고마트 / 비상 식빵 / 가방 시그널 ---
 func _test_bag_rules() -> void:
 	GS._setup_fresh_run(true)
 	GS.phase = GS.Phase.HOME_PREP
@@ -148,11 +149,11 @@ func _test_bag_rules() -> void:
 	GS.equipped["bag"] = "bag_costco"
 	_check(GS.get_bag_capacity() == GS.BAG_CAPACITY_MAX, "가방 용량 최대 10칸 상한 (got %d)" % GS.get_bag_capacity())
 
-	# 코스트코: 창고·가방에 2~3칸 먹이가 없으면 1칸 금지 해제
+	# 창고마트: 창고·가방에 2~3칸 먹이가 없으면 1칸 금지 해제
 	GS.pantry_baits.append("bread_white")
-	_check(not GS.is_size1_banned(), "코스트코 + 큰 먹이 0개 → 1칸 금지 해제")
+	_check(not GS.is_size1_banned(), "창고마트 + 큰 먹이 0개 → 1칸 금지 해제")
 	GS.pantry_baits.append("bread_salt")
-	_check(GS.is_size1_banned(), "코스트코 + 큰 먹이 있음 → 1칸 금지")
+	_check(GS.is_size1_banned(), "창고마트 + 큰 먹이 있음 → 1칸 금지")
 
 	var rejected: Array = []
 	var added: Array = []
@@ -584,56 +585,80 @@ func _test_adr016() -> void:
 	GS._enter_phone_market()
 	_check(GS.get_market_sales_left() == 3, "다음 날 저녁 판매 횟수 리셋")
 
-# --- ADR-017: 한 달(30일) 10차 시위 · 최종 999,999,999마리 · 표기 버림 ---
+# --- ADR-017(개정): 총 9차 시위 · 최종 999,999,999마리 · 표기 버림 ---
 func _test_adr017() -> void:
 	var D: Array[Dictionary] = IncData.DEADLINES
-	_check(D.size() == 10, "시위 10차 (got %d)" % D.size())
-	var tg: Array = [19, 99, 999, 9999, 99999, 999999, 9999999, 99999999, 399999999, 999999999]
-	var hy: Array = [1, 3, 20, 150, 1200, 8000, 60000, 450000, 1600000, 3600000]
-	var rw: Array = [3000, 5000, 7500, 9500, 14000, 20000, 30000, 45000, 65000, 999999]
+	_check(D.size() == 9, "시위 총 9차 (got %d)" % D.size())
+	var tg: Array = [19, 99, 999, 9999, 99999, 999999, 9999999, 99999999, 999999999]
+	var hy: Array = [1, 3, 20, 150, 1200, 8000, 60000, 450000, 3200000]
+	var rw: Array = [3000, 5000, 7500, 9500, 14000, 20000, 30000, 45000, 999999]
+	var st: Array = [1, 1, 2, 2, 3, 3, 4, 4, 5]
 	var ok_t := true
 	var ok_h := true
 	var ok_r := true
 	var ok_s := true
-	var st: Array = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]
-	for i in range(mini(D.size(), 10)):
+	for i in range(mini(D.size(), 9)):
 		ok_t = ok_t and int(D[i]["target"]) == tg[i]
 		ok_h = ok_h and int(D[i]["hype"]) == hy[i]
 		ok_r = ok_r and int(D[i]["reward"]) == rw[i]
 		ok_s = ok_s and (1 + int(i / 2)) == st[i]
 		_check(int(D[i]["num"]) == i + 1, "%d차 num" % (i + 1))
-	_check(ok_t, "목표 19 → 999,999,999")
-	_check(ok_h, "입소문 ×1 → ×3,600,000")
+	_check(ok_t, "목표 19 → 999,999,999 (9가 9개)")
+	_check(ok_h, "입소문 ×1 → ×3,200,000")
 	_check(ok_r, "성금 ₩3,000 → ₩999,999")
-	_check(ok_s, "도장 1,1,2,2,3,3,4,4,5,5 (+10 엔딩)")
-	_check(str(D[9]["landmark"]) == "mapo_office" and str(D[7]["landmark"]) == "", "마포구청 랜드마크는 10차")
+	_check(ok_s, "도장 1,1,2,2,3,3,4,4,5 (+10 엔딩)")
+	_check(str(D[8]["landmark"]) == "mapo_office" and str(D[7]["landmark"]) == "", "구청 랜드마크는 9차(최종)")
 	_check(IncData.fmt_num(999999999.0) == "9.99억", "999,999,999 → 9.99억 (got %s)" % IncData.fmt_num(999999999.0))
-	_check(IncData.fmt_num(399999999.0) == "3.99억", "399,999,999 → 3.99억")
+	_check(IncData.fmt_num(99999999.0) == "9999만", "99,999,999 → 9999만")
 	_check(IncData.fmt_num(99999.0) == "9.9만", "99,999 → 9.9만")
 	_check(IncData.fmt_num(999999.0) == "99.9만", "999,999 → 99.9만")
 	_check(IncData.fmt_num(9999999.0) == "999만", "9,999,999 → 999만")
 	_check(IncData.fmt_num(999.0) == "999" and IncData.fmt_num(19.0) == "19", "1만 미만 그대로")
 	_check(IncData.fmt_target(999999999.0) == "999,999,999", "목표 콤마 전체 표기")
-	# 10차 돌파 → 엔딩 (+5 +10 도장)
+	# 9차(최종) 돌파 → 엔딩 (+5 +10 도장)
 	GS._setup_fresh_run(true)
 	GS._init_empty_army()
-	GS.deadline_idx = 9
+	GS.deadline_idx = 8
 	GS.add_creature("pigeon_base", 1000000000.0)
 	var s0: int = GS.stamps
 	GS.day_in_cycle = 3
 	GS.phase = GS.Phase.PHONE_MARKET
 	GS.finish_phone_market()
-	_check(GS.phase == GS.Phase.PROTEST and bool(GS.last_protest_result.get("success", false)), "10차 돌파 성공")
+	_check(GS.phase == GS.Phase.PROTEST and bool(GS.last_protest_result.get("success", false)), "9차 돌파 성공")
 	GS.continue_after_protest()
-	_check(GS.phase == GS.Phase.VICTORY, "10차 돌파 → 엔딩")
-	_check(GS.stamps - s0 == 15, "10차 도장 +15 (got %d)" % (GS.stamps - s0))
-	# 9차 돌파는 엔딩 아님
+	_check(GS.phase == GS.Phase.VICTORY, "9차 돌파 → 엔딩")
+	_check(GS.stamps - s0 == 15, "9차 도장 +15 (got %d)" % (GS.stamps - s0))
+	# 8차 돌파는 엔딩 아님
 	GS._setup_fresh_run(true)
 	GS._init_empty_army()
-	GS.deadline_idx = 8
-	GS.add_creature("pigeon_base", 400000000.0)
+	GS.deadline_idx = 7
+	GS.add_creature("pigeon_base", 100000000.0)
 	GS.day_in_cycle = 3
 	GS.phase = GS.Phase.PHONE_MARKET
 	GS.finish_phone_market()
 	GS.continue_after_protest()
-	_check(GS.phase != GS.Phase.VICTORY and GS.deadline_idx == 9, "9차 돌파 → 10차 진행")
+	_check(GS.phase != GS.Phase.VICTORY and GS.deadline_idx == 8, "8차 돌파 → 9차 최종전 진행")
+	# 최종전 실패 → 경찰 경고 재도전 유지 (ADR-017 개정)
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.deadline_idx = 8
+	GS.add_creature("pigeon_base", 1000.0)
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	GS.continue_after_protest()
+	_check(GS.phase == GS.Phase.HOME_PREP and GS.deadline_idx == 8 and GS.police_warnings == 1, "최종전 실패 → 경고 1회 · 같은 차수 재도전")
+
+# --- ADR-018: 한울시 구포구 가상 지명·상표 (IMPL 표시 문자열에 실존 지명 없음, 내부 ID 유지) ---
+func _test_adr018() -> void:
+	var banned: Array = ["서울", "마포", "연트럴", "연남", "홍대", "망원", "한강", "여의도", "코스트코", "당근"]
+	for path in ["res://scripts/inc_data.gd", "res://scripts/inc_state.gd", "res://scripts/inc_hud.gd"]:
+		var src: String = FileAccess.get_file_as_string(path)
+		var hits: Array = []
+		for w in banned:
+			if src.contains(w):
+				hits.append(w)
+		_check(hits.is_empty(), "%s 실존 지명·상표 없음 %s" % [path.get_file(), str(hits)])
+	_check(IncData.get_creature("pigeon_emperor")["name"] == "구포 구구황제", "유일 이름 치환 · ID 유지")
+	_check(IncData.get_creature("cat_lucky")["name"] == "구포구 황금 복고양이", "복고양이 이름 치환 · ID 유지")
+	_check(GS.has_method("is_size1_banned"), "창고마트 장바구니 규칙 유지")

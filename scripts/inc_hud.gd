@@ -885,7 +885,7 @@ func _build_phone_market_and_modals() -> void:
 	_warning = Control.new()
 	_root.add_child(_warning)
 	UISkin.decoration(_warning, "warning")
-	_protest_title_lbl = _lbl("🏛️ 마포구청 시위 결과", 26, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	_protest_title_lbl = _lbl("🏛️ 구포구청 시위 결과", 26, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	prv.add_child(_protest_title_lbl)
 	_protest_body_lbl = _lbl("", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_protest_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1212,7 +1212,7 @@ func _refresh_room_parcel_popup() -> void:
 	_rp_unbox_all_btn.visible = GameState.pending_parcels.size() > 0 and GameState.active_rat_choice.is_empty()
 	_clear_children(_rp_parcel_box)
 	if not GameState.active_rat_choice.is_empty():
-		_rp_parcel_box.add_child(_lbl("📦 당근 무료나눔 박스! 쥐가 물어온 먹이 2개 중 택1:", 14, Color("#ffd166")))
+		_rp_parcel_box.add_child(_lbl("📦 구구 무료나눔 박스! 쥐가 물어온 먹이 2개 중 택1:", 14, Color("#ffd166")))
 		var ch_h := HBoxContainer.new()
 		ch_h.add_theme_constant_override("separation", 8)
 		for ci in range(GameState.active_rat_choice.size()):
@@ -1575,7 +1575,7 @@ func _refresh_protest() -> void:
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#ff595e"))
 		var cop_line: String = "👮 \"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
 			"👮 \"또 당신이야?! 마지막 경고입니다! 다음엔 진짜 연행입니다!!\"" if warns == max_w - 1 else
-			"🚓 \"경고 %d회 누적!! 마포경찰서로 동행하시죠!\"" % max_w
+			"🚓 \"경고 %d회 누적!! 구포경찰서로 동행하시죠!\"" % max_w
 		)
 		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s / 목표 %s (부족!)" % [cop_line, IncData.fmt_num(army), IncData.fmt_num(target)]
 		_protest_btn.text = "😮‍💨 302호 복귀해 재도전 준비" if warns < max_w else "🚓 경찰서로 연행되기…"
@@ -1592,7 +1592,7 @@ func _refresh_end_screen() -> void:
 	if GameState.phase == GameState.Phase.VICTORY:
 		_end_title_lbl.text = "🏆 999,999,999마리 달성!! 《구구구청(區)》 취임!!"
 		_end_title_lbl.add_theme_color_override("font_color", UISkin.NAVY)
-		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 군단과 함께 마포구청을 점령했습니다!!\n— 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기, 완결 —\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
+		_end_body_lbl.text = "구포구 하늘을 뒤덮은 %s 마리 군단과 함께 구포구청을 점령했습니다!!\n— 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기, 완결 —\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
 			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 	else:
