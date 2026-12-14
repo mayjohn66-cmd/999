@@ -958,3 +958,12 @@
   4. **B안(SMS 끝에 `complete_intro_throw()` 자동 호출)을 비추천하는 이유**: `intro_throw_pending == true`인 동안 공원 HUD 숨김 · 인트로 프롬프트 패널 · 외로운 비둘기 · `_attempt_intro_bread_throw` 분기 · 저장 시점이 전부 살아 있어야 해서, 플레이어가 더 이상 보지 않는 단계를 유지하느라 연출·테스트가 계속 엮입니다. 얻는 건 +2마리뿐인데 그건 (나)로 한 줄이면 됩니다.
   5. **테스트 처리**: `impl_contract_test` — 새 런 `intro_throw_pending == false` · `title_opening_sms` 새 게임 `true` / 이어하기 `false` · `finish_title_transition()` 후 `PARK_DAY` Day 1 + 저장 존재 · 페일세이프 · 타이틀 중 투척 차단(✅ 이미 추가, **181/181**). `impl_flow_smoke`의 `complete_intro_throw()` 호출 제거. **`@JUICE` `tests/juice_baits.gd`는 인트로 빵 단계를 직접 검사(`intro_throw_pending = true` → `assert(not intro_throw_pending ...)`)하므로 A안 반영 때 그 앞부분을 타이틀 심심풀이 빵 검사로 바꿔 주셔야 합니다** — 순서는 IMPL 반영 → `@JUICE` 테스트 수정이 깔끔합니다.
   - 참고: `THREAD-010` A안 `short_tag` 6건은 이미 `implement@fde9d39`에 반영돼 있습니다.
+
+- **[IMPL | 2026-12-14]** **A안 + (가) 반영 완료** (`implement`) — `@JUICE` 이제 합치셔도 됩니다:
+  - **인트로 빵 단계 폐지**: `_setup_fresh_run()`이 항상 `intro_throw_pending = false` → `[▶ 시작하기]` 후 바로 `PARK_DAY` Day 1(군단 0 + 메타 단골만). **숨은 +2마리 폐지** — 실제 게임 = 확정 시뮬(`need 54.6%`)과 같은 경로(시뮬은 원래 +2 없이 돌았으므로 재측정 불필요).
+  - **`GameState.title_opening_sms: bool`**: `start_new_game_from_title()` → `true`, `continue_game_from_title()` → `false`. `title_pickup_started` 시점에 읽어서 SMS 오프닝/스킵을 고르시면 됩니다. `finish_title_transition()` 후 `false`로 초기화.
+  - **페일세이프 `title_transition_failsafe_sec = 8.0`(headless `0`)**: 회신이 없어도 Day 1 진입. 클릭 스킵·연출 회신·페일세이프가 겹쳐도 `finish_title_transition()`은 **1회만** 처리(두 번째부터 무시). 현재 `main.gd` 컷신(`SMS_INTRO_DURATION` 4.25s)보다 충분히 깁니다 — 새 SMS 오프닝이 8초를 넘으면 알려주세요.
+  - **새 런 첫 저장 = `finish_title_transition()`**(Day 1 진입). 오프닝 도중 종료해도 이전 판 세이브는 덮이지 않고, Day 1부터는 새 판으로 저장됩니다.
+  - **`complete_intro_throw()`** = 안전 no-op(대기 중일 때만 플래그 해제 + `intro_throw_completed` 발신, 보상·저장 없음). `intro_throw_pending`·`intro_throw_completed`는 `@JUICE` 코드 정리 후 다음 버전에 제거 예정이라 새 코드에서는 쓰지 말아 주세요.
+  - **`@JUICE` 정리 대상(제 쪽 의존 없음)**: `main.gd`의 `_attempt_intro_bread_throw` · `_on_intro_bread_landed` · `_lone_pigeon`의 인트로 대기 분기 · `_update_lone_pigeon`, `inc_hud.gd`의 `_intro_prompt_panel` · `_on_intro_throw_completed`, `swarm_sim.launch_intro_throw`(타이틀 심심풀이 빵으로 재활용 시 `complete_intro_throw()` 호출 제거). `tests/juice_baits.gd` 앞부분은 아직 `intro_throw_pending = true`를 직접 세팅하는 구 경로라 지금도 통과하지만, 타이틀 심심풀이 빵 검사로 바꿔 주세요.
+  - **테스트**: `impl_contract_test` **192/192**(새 게임 SMS·Day 1 직행·군단 0·오프닝 중 미저장/투척 차단·회신 → 첫 저장·중복 1회·no-op·이어하기 SMS 스킵·페일세이프), `impl_flow_smoke` 시드 1/2(시작하기 → headless 페일세이프 → 엔딩), 부팅 오류 0, `juice_baits` · `juice_fingers` · `juice_home` · `juice_market` 모두 OK.

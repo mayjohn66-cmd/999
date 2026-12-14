@@ -50,6 +50,7 @@ func _run() -> void:
 	_test_adr018()
 	_test_adr019_020()
 	_test_adr023_title_guard()
+	await _test_adr023_opening()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -731,3 +732,44 @@ func _test_adr023_title_guard() -> void:
 	_check(GS.begin_park_throw().is_empty() and GS.get_remaining_baits_count() == 2, "오프닝(SMS) 중 투척 차단")
 	GS.title_transitioning = false
 	_check(not GS.begin_park_throw().is_empty(), "본 게임 Day 1 투척 정상")
+
+# --- ADR-023 확정(A안 + 가): 인트로 빵 단계·+2마리 폐지, SMS 오프닝 구분, 페일세이프, 첫 저장 ---
+func _test_adr023_opening() -> void:
+	var saved_sec: float = GS.title_transition_failsafe_sec
+	GS.meta_levels = {}
+	GS.title_active = true
+	GS.title_transitioning = false
+	var pickups: Array = [0]
+	var dismissed: Array = [0]
+	var c1 := func(): pickups[0] += 1
+	var c2 := func(): dismissed[0] += 1
+	GS.title_pickup_started.connect(c1)
+	GS.title_dismissed.connect(c2)
+	GS.title_transition_failsafe_sec = 0.5   # 연출이 회신하는 경로 먼저
+	if FileAccess.file_exists(GS.SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SAVE_PATH))
+	GS.start_new_game_from_title()
+	_check(pickups[0] == 1 and GS.title_transitioning and GS.title_opening_sms, "시작하기 → title_pickup_started · SMS 오프닝")
+	_check(not GS.intro_throw_pending and GS.phase == GS.Phase.PARK_DAY and GS.day_in_cycle == 1 and GS.total_day == 1, "인트로 빵 단계 없음 · 바로 Day 1")
+	_check(GS.get_total_army() == 0.0, "숨은 +2마리 폐지 (메타 Lv.0 군단 0)")
+	_check(not FileAccess.file_exists(GS.SAVE_PATH), "오프닝 중엔 아직 저장 안 함")
+	_check(GS.begin_park_throw().is_empty(), "오프닝 중 투척 차단")
+	GS.finish_title_transition()
+	_check(not GS.title_active and not GS.title_transitioning and not GS.title_opening_sms and dismissed[0] == 1, "회신 → Day 1 진입")
+	_check(FileAccess.file_exists(GS.SAVE_PATH), "Day 1 진입 시 첫 저장")
+	GS.finish_title_transition()
+	await _frames(40)   # 0.5s 페일세이프가 늦게 와도 중복 처리 없음
+	_check(dismissed[0] == 1, "회신 + 페일세이프 중복 1회만")
+	var army0: float = GS.get_total_army()
+	GS.complete_intro_throw()
+	_check(GS.get_total_army() == army0, "complete_intro_throw = 안전 no-op (+2 없음)")
+	# 이어하기 → SMS 스킵 · 회신 없으면 페일세이프로 진입
+	GS.title_active = true
+	GS.title_transition_failsafe_sec = 0.0
+	GS.continue_game_from_title()
+	_check(GS.title_transitioning and not GS.title_opening_sms and pickups[0] == 2, "이어하기 → SMS 스킵")
+	await _frames(3)
+	_check(not GS.title_active and not GS.title_transitioning and dismissed[0] == 2, "회신 없음 → 페일세이프로 Day 1")
+	GS.title_pickup_started.disconnect(c1)
+	GS.title_dismissed.disconnect(c2)
+	GS.title_transition_failsafe_sec = saved_sec
