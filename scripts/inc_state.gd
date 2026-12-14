@@ -82,6 +82,7 @@ const START_ARMY_TABLE: Array[float] = [0.0, 3.0, 6.0, 10.0, 14.0, 18.0]  # ADR-
 var resolve_failsafe_sec: float = 3.0
 var day_finish_failsafe_sec: float = 4.0
 var market_exit_failsafe_sec: float = 2.5
+var title_transition_failsafe_sec: float = 8.0   # (ADR-023) SMS 오프닝 회신이 없어도 Day 1 진입
 var market_exit_pending: bool = false         # (ADR-015) 퇴장 연출 중 → 마켓 입력 잠금
 var _market_exit_serial: int = 0
 var _throw_serial: int = 0
@@ -105,7 +106,9 @@ var save_enabled: bool = true                  # 밸런스 시뮬레이션(tools
 # === 타이틀 / 오프닝 흐름 ===
 var title_active: bool = true
 var title_transitioning: bool = false
-var intro_throw_pending: bool = true
+var intro_throw_pending: bool = false   # (ADR-023) 폐지됨 — 세이브·JUICE 참조 호환용으로만 유지, 항상 false
+var title_opening_sms: bool = false     # (ADR-023) true = 시작하기(📱 47연속 불합격 SMS) / false = 이어하기(SMS 스킵)
+var _title_serial: int = 0
 var has_saved_run: bool = false
 
 # === 현재 런 핵심 상태 ===
@@ -167,6 +170,7 @@ func _ready() -> void:
 		resolve_failsafe_sec = 0.0
 		day_finish_failsafe_sec = 0.0
 		market_exit_failsafe_sec = 0.0
+		title_transition_failsafe_sec = 0.0
 	_init_empty_army()
 	has_saved_run = FileAccess.file_exists(SAVE_PATH)
 	if has_saved_run:
@@ -217,7 +221,7 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 		bag_baits.append("bread_white")
 	last_bag_template = bag_baits.duplicate()
 	_reset_day_throw_flags()
-	intro_throw_pending = not clear_intro
+	intro_throw_pending = false   # ADR-023: 인트로 빵 단계 폐지 → 새 런은 바로 Day 1 (clear_intro 인자는 호환용)
 	total_runs += 1
 	state_changed.emit()
 
@@ -236,25 +240,41 @@ func _reset_day_throw_flags() -> void:
 ## 🎬 타이틀 & 오프닝 제어
 ## ============================================================================
 func start_new_game_from_title() -> void:
-	_setup_fresh_run(false)
-	title_transitioning = true
-	title_pickup_started.emit()
-	state_changed.emit()
+	_setup_fresh_run(true)
+	_begin_title_transition(true)
 
 func continue_game_from_title() -> void:
 	if FileAccess.file_exists(SAVE_PATH) and load_game():
 		intro_throw_pending = false
-		title_transitioning = true
-		title_pickup_started.emit()
-		state_changed.emit()
+		_begin_title_transition(false)
 	else:
 		start_new_game_from_title()
 
+## ADR-023: title_pickup_started → (JUICE: 새 게임이면 SMS 오프닝, 이어하기면 바로) → finish_title_transition()
+## 회신이 없어도 title_transition_failsafe_sec(8.0s · headless 0s) 뒤 Day 1로 진입
+func _begin_title_transition(sms: bool) -> void:
+	title_opening_sms = sms
+	title_transitioning = true
+	_title_serial += 1
+	title_pickup_started.emit()
+	state_changed.emit()
+	_arm_failsafe(title_transition_failsafe_sec, _on_title_transition_failsafe.bind(_title_serial))
+
+func _on_title_transition_failsafe(serial: int) -> void:
+	if serial == _title_serial and title_transitioning:
+		finish_title_transition()
+
 func finish_title_transition() -> void:
+	# 클릭 스킵 · 연출 회신 · 페일세이프가 겹쳐도 1회만 처리
+	if not title_active and not title_transitioning:
+		return
 	title_transitioning = false
 	title_active = false
+	title_opening_sms = false
 	title_dismissed.emit()
 	phase_changed.emit(phase)
+	# ADR-023: 새 런 첫 저장 = Day 1 진입 시점 (오프닝 도중 종료 → 이어하기가 이전 판을 불러오는 구멍 방지)
+	save_game()
 	state_changed.emit()
 
 func _sfx(fn: String, args: Array = []) -> void:
@@ -264,12 +284,12 @@ func _sfx(fn: String, args: Array = []) -> void:
 	if sfx != null and sfx.has_method(fn):
 		sfx.callv(fn, args)
 
+## ADR-023: 인트로 빵 단계 폐지 — 호환용 안전 no-op (보상 +2마리 폐지 · 대기 중일 때만 플래그 해제 & 연출 종료 시그널)
 func complete_intro_throw() -> void:
+	if not intro_throw_pending:
+		return
 	intro_throw_pending = false
-	add_creature("pigeon_base", 2.0)
-	_sfx("play_absorb", [2])
 	intro_throw_completed.emit()
-	save_game()
 	state_changed.emit()
 
 func restart_full_run() -> void:
@@ -423,7 +443,8 @@ func select_bag_bait(idx: int) -> void:
 ## ☀️ 페이즈 1: 공원 벤치 — 노-조준 간편 투척 & 식사 후 효과 정산!
 ## ============================================================================
 func begin_park_throw() -> Dictionary:
-	if phase != Phase.PARK_DAY or throw_input_locked or intro_throw_pending:
+	# ADR-023: 타이틀·오프닝(SMS) 중 심심풀이 빵은 순수 연출 — 실제 가방 투척은 절대 소모되지 않게 차단
+	if phase != Phase.PARK_DAY or throw_input_locked or intro_throw_pending or title_active or title_transitioning:
 		return {}
 	var idx: int = _ensure_valid_selected_idx()
 	if idx < 0:

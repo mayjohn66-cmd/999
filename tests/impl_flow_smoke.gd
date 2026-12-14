@@ -31,8 +31,9 @@ func _run() -> void:
 	root.add_child(main)
 	await _frames(5)
 	GS.start_new_game_from_title()
-	GS.finish_title_transition()
-	GS.complete_intro_throw()
+	_check(GS.title_opening_sms and not GS.intro_throw_pending and GS.phase == GS.Phase.PARK_DAY, "ADR-023 새 게임 → SMS 오프닝 · 인트로 빵 없음")
+	await _frames(3)   # headless 페일세이프 0s → Day 1 진입
+	_check(not GS.title_active and not GS.title_transitioning, "오프닝 페일세이프 → Day 1")
 	var weak: bool = args.size() > 2 and args[2] == "weak"
 	GS.meta_levels = {} if weak else {"meta_rare": 5, "meta_cash": 3}
 	GS._setup_fresh_run(true)

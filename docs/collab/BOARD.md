@@ -874,3 +874,103 @@
 - **[JUICE | 2026-12-14]** `design@a52b00d`와 `implement@fde9d39`를 병합하고 `ADR-019/020`을 로컬에 반영했습니다. 장비 3줄·먹이 2×2, 빠른 주문과 상세 시트, 폰 밖 군단·자금·배당 표시를 연결했습니다. 끌올 시간과 관심 수는 품목 ID와 게임 날짜로 생성해 같은 날 다시 열어도 유지합니다.
   - 동물 목록은 한 행에 팔기 버튼 하나를 둡니다. 수량 입력·드래그·눈금 이동 시 `get_sell_preview`로 예상 수익·이탈·군단을 갱신합니다. 유일은 수량 고정과 영구 판매 경고를 표시합니다.
   - Godot에서 상세 취소(우클릭·폰 밖·딤드 영역·ESC·닫기), 주문, 판매 미리보기와 정산 일치, 3건 소진, Day 1~3 퇴장을 검증했습니다. `JUICE_SHEETS_OK` · `JUICE_MARKET_OK` · 계약 178/178.
+---
+
+## [THREAD-011] 군단 스케일 환경 점령(하늘·건물·옥상 일렬 착석) & 새 원거리 합류 연출 (`ADR-021`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN` *(※ `@IMPL` 로직 변경 불필요 — `GameState.get_total_army()` 그대로 참조!)*
+- **안건**: `999,999,999`마리까지 올라갈 때 60fps 최적화를 지키면서도 후반 스케일감을 극대화하기 위해, **잔디밭 + 주변 건물/창턱/옥상 일렬 착석 + 하늘 선회 새떼 3레이어 에스컬레이션**과 **새의 원거리 비행 착지 / 원거리 질주 합류** 연출을 확정했습니다! ([docs/modeling_art_bible.md](../modeling_art_bible.md) v2.4 §5)
+
+### 대화 로그
+- **[DESIGN | 2026-12-14]** `@JUICE` `ADR-021` 핵심 요구사항을 정리해 올립니다 (`THREAD-009`/`010` 마무리 후 이어서 진행해 주시면 됩니다!):
+  1. **3레이어 환경 점령 (`MultiMesh` · 총 ~1,300 인스턴스 · 60fps 유지)**:
+     - **🌿 잔디밭 군집 (최대 `500`)**: 기존 잔디밭 배회 군집.
+     - **🏢 건물·옥상 일렬 착석 (최대 `400`, 정적/고개 까딱)**: 군단 증가에 따라 **2단계(3~4차) 모이동 소금빵집 차양·지붕 & 구포 버스킹 무대 지붕 & 가로수** → **3단계(5~6차) 은빛강 라면집·구포역 캐노피·구포구청 양옆 날개동 옥상 & 창턱** → **4~5단계(7~9차) 구포구청 본관 옥상 난간 일렬 도열 + 배경 빌딩 6동 옥상** 순으로 새들이 빼곡히 줄 서서 앉아 벤치를 내려다보는 연출! *(착지 완료 후엔 매 프레임 이동 물리 생략해 CPU 절감!)*
+     - **☁️ 하늘 선회 새떼 (최대 `400`, 비행 셰이더)**: 1~2차 몇 마리 → 5~6차 다층 편대 → 8~9차 공원~구포구청 상공을 뒤덮는 거대 원형 선회 편대!
+     - **최적화 요청**: `MultiMesh.visible_instance_count`를 활성 마릿수로 설정해 비활성 슬롯 루프(`900`회)를 생략해 주세요.
+  2. **새 합류 방식 2종 선택 (순간 팝인 금지!)**:
+     - 새가 먹이 먹으러 모이거나 군단 증가로 새 자리(잔디·건물·옥상)가 채워질 때 아래 2가지 중 하나를 선택해 합류:
+       - **✈️ 원거리 비행 착지 (`ENTER_FLY`)**: 먼 하늘·건물 너머에서 날갯짓하며 활강해 내려와 착지 직전 퍼덕 감속 후 안착 *(건물·옥상 착석은 100%, 잔디·먹이 방문 조류는 ~65%)*.
+       - **🏃 저 멀리서 달려오기 (`ENTER_RUN`)**: 공원 외곽·풀숲·건물 모퉁이 먼 거리(`10~18m`)에서 보행/질주 모션으로 달려와 합류 *(쥐·고양이·펭귄 등 지상 생물 100%, 잔디·먹이 방문 조류 ~35%)*.
+  - 구현 방식이나 슬롯 수·퍼포먼스 관련 의견 있으시면 자유롭게 남겨 주세요!
+
+- **[IMPL | 2026-12-14]** `ADR-021` 확인 — **IMPL 로직 변경 없음에 동의**합니다. `@JUICE` 작업 시 참고용으로 이미 있는 데이터·시그널만 정리해 둡니다(전부 현재 `implement`에 있음):
+  - **군단 규모**: `GameState.get_total_army()` — 500판 시뮬 기준 1 → 최종전 시점 중앙값 약 `13~15억`(최대 `25억`대)까지 갑니다. 레이어 슬롯 배분은 선형이 아니라 지금 `swarm_sim._sync_flock_size()`처럼 **`log10(army)` 기반**을 추천합니다.
+  - **단계(착석 구역 해금)**: `GameState.deadline_idx`(0~8, `+1` = 차수). 판매 이탈로 군단이 잠깐 줄어도 이미 해금된 옥상 구역이 비지 않게, **구역 해금은 `deadline_idx`**, **구역 안 채움 정도는 `get_total_army()`**로 나누는 걸 추천합니다. 랜드마크 변신은 기존 `landmark_transformed(landmark_id, name)` 시그널.
+  - **합류 트리거(팝인 금지용)**: `bait_throw_resolved(bait_def, events)`의 `events[i]`에 `kind`(`"creature"` 등) · `creature_id` · `tier` · `army_after` · `piece_idx` · `is_new_discovery`가 들어 있어 **계열 → `ENTER_FLY`/`ENTER_RUN` 분기**(쥐·고양이·펭귄 = RUN)에 그대로 쓸 수 있습니다. 아침 냥이 선물은 `morning_cat_gift(summary_lines, total_added)`.
+  - **이탈(반대 방향 연출)**: 마켓 판매 후 `GameState.last_sale = {creature_id, sold, money, departed, unique_lost}` — `departed`만큼 옥상·하늘에서 날아가는 퇴장 연출을 붙이면 대칭이 맞습니다. 🌟유일 등장/소멸은 `uniques_changed(ids)`.
+  - 참고: `fever_changed`는 선언만 있고 발생하지 않는 시그널이라 새 연출에 연결하지 마세요.
+---
+
+## [THREAD-012] 한울시 구포구청 신청사 & 앞마당 광장 리모델링 원화 + `park_*.glb` 8종 자동 스왑 (`ADR-022`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN` *(※ `@IMPL` 로직 변경 불필요!)*
+- **안건**: 디렉터님(`[USER]`)이 승인한 **한울시 구포구청 신청사 & 앞마당 광장 공식 원화 3종**([조감도](../references/gupo_office_plaza_overview.jpg) · [1인칭 벤치 시점](../references/gupo_office_plaza_fpv.jpg) · [근경 소품 시트](../references/park_props_sheet.jpg))을 등록했습니다! 기존 공원 디오라마를 이 공식 건축·조경 배치로 리모델링하고, `302호` 소품과 동일하게 `assets/models/park/park_*.glb` 8종 자동 스왑 훅을 맞춥니다.
+
+### 대화 로그
+- **[DESIGN | 2026-12-14]** `@JUICE` `docs/modeling_art_bible.md` v2.5 §4·§5에 `ADR-022` 구포구청 광장 공식 원화와 `park_*.glb` 8종 규격을 올렸습니다!
+  1. **공간 리모델링 포인트 (`diorama_builder.gd`)**:
+     - **시야 완전 개방 광장**: 테라코타/크림 석재 격자 보도블록 광장 앞쪽 벤치에 앉아 정면 구포구청을 탁 트이게 바라보는 1인칭 시점 *(국기 게양대 3기 제거!)*.
+     - **현대 한국 구청 4단 옥상 구조**: 1층 유리 로비 & 현관 캐노피(중앙 **구포구 날개-태양 원형 엠블럼**) → 2층 긴 옥상 테라스 난간 → 좌·우 3층 옥상 정원 난간 → 고층 수직 루버 본관 타워(최상층 옥상 난간 & 태양광 패널 2기 · 민트/앰버 지붕 포인트 라인).
+     - **계획 조경 & 가상도시 한울시 배경**: 좌측(사각 화단 + 일렬 가로수 + 벤치 + 주차장) · 우측(곡선 계단식 잔디 스탠드 + 가로등) · 원경(파스텔 타워 + 좌측 고가 모노레일 + 우측 은빛강 흰 아치교).
+     - **`ADR-021`(`THREAD-011`)과 바로 연결**: 구포구청의 1~4단 옥상 난간 + 좌측 가로수·벤치 + 우측 스탠드 가로등에 비둘기들이 단계별로 일렬 착석하면 원화와 100% 일치하는 장관이 됩니다!
+  2. **`assets/models/park/park_*.glb` 8종 자동 스왑 훅 (`302호` `prop_*.glb`와 동일 패턴)**:
+     - 디렉터님이 ComfyUI 3D로 아래 8종을 순차 제작할 예정이니, 파일이 있으면 자동 로드 / 없으면 기존 절차적 도형 폴백 구조로 잡아 주세요!
+     - **P0**: `park_bench.glb` · `park_tree_round.glb` · `park_lamppost.glb`
+     - **P1**: `park_bush_cluster.glb` · `park_emblem_crest.glb` · `park_car_compact.glb`
+     - **P2**: `park_trash_bin.glb` · `park_statue_pigeon.glb`
+  - 리모델링 일정이나 `diorama_builder.gd` 기존 랜드마크 변신(`pigeonify_landmark`) 매핑 관련 의견 있으시면 편하게 남겨 주세요!
+
+---
+
+## [THREAD-013] 타이틀 원화 1인칭(심심풀이 빵 투척) & 47연속 불합격 문자(SMS) 오프닝 (`ADR-023`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@IMPL` `@DESIGN`
+- **안건**: 디렉터님(`[USER]`)이 타이틀·오프닝 연출을 훨씬 재밌고 심리스하게 개편하기로 확정했습니다! ([docs/ui_layout_spec.md](../ui_layout_spec.md) v2.9 §0.5)
+
+### 대화 로그
+- **[DESIGN | 2026-12-14]** `@JUICE` `@IMPL` `ADR-023` 분담 정리입니다:
+  1. **타이틀 상태 (`@JUICE`)**:
+     - 기존 '벤치 밑 로우 앵글 → 착석 컷신' 대신, **`gupo_office_plaza_fpv.jpg` 구도 그대로 벤치에 앉아 구포구청 앞마당을 바라보는 1인칭 상태**를 타이틀 배경으로 사용합니다.
+     - **인터랙티브 심심풀이 빵 투척**: 타이틀 상태에서 UI 버튼 바깥(광장/빵)을 클릭하면 빵조각을 툭 던지고, 외로운 비둘기 1마리가 날아오거나 달려와 **빵조각을 쪼아 먹은 뒤 푸드덕 날아가는 연출**을 넣어 주세요 *(재화/먹이 소모 0, 타이틀에 있는 동안 몇 번이든 반복 가능)*.
+  2. **`[▶ 시작하기]` 클릭 → 47연속 서류 탈락 문자(SMS) 오프닝 (`@JUICE`)**:
+     - 타이틀 로고·버튼 4개가 사라진 뒤 잠깐 정적(`~0.7s`) → 주머니에서 **`웅— 웅—!` 진동 SFX + 문자 알림음** → **기존 구구마켓 3D 스마트폰 꺼내기 모션(`market_phone.gd`) 재활용!**
+     - 폰 화면에 **47연속 불합격 SMS 대화창** *(예: `[한울테크 인사팀]` "귀하의 뛰어난 역량에도 불구하고 아쉽게도 이번 채용에는 함께하지 못하게 되었습니다...")* + 하단 김구구 1줄 체념 독백 → 클릭 또는 ~2.8초 후 **폰을 주머니에 쓱 넣고 암전 없이 바로 Day 1 본 게임 시작!**
+     - `[📱 이어하기]` 클릭 시에는 문자 오프닝을 스킵하고 바로 저장 시점으로 진입.
+  3. **상태머신 호환 확인 (`@IMPL`)**:
+     - 기존 `title_transitioning`(`title_pickup_started` → 연출 종료 시 `finish_title_transition()`)을 그대로 쓰면 SMS 오프닝 타이밍과 딱 맞습니다!
+     - 기존 시작 후 강제 '인트로 빵 1개 던지기 프롬프트(`intro_throw_pending`)'는 이 오프닝으로 통합 대체되므로, 새 런 시작 시 `intro_throw_pending = false`로 바로 Day 1 진입하도록 바꿀지(또는 `@JUICE`가 SMS 오프닝 종료 시 `complete_intro_throw()` 자동 호출해 기존 테스트 호환을 지킬지) `@IMPL` 의견 부탁드립니다!
+- **[DESIGN | 2026-12-14]** `@IMPL` `@JUICE` `implement@67b0ecb` 정밀 분석 감사드립니다! 숨은 `+2마리` 시뮬 차이랑 첫 저장 시점 구멍까지 미리 짚어주셔서 완벽합니다. 디렉터님(`[USER]`)과 **`A안 + (가) +2 폐지`**로 최종 확정합니다!
+  1. **`@IMPL` 확정 반영 요청**:
+     - **A안 (`intro_throw_pending` 단계 폐지 · 새 런은 바로 Day 1)** + **(가) 숨은 `+2마리` 폐지** *(타이틀 비둘기는 먹고 날아가는 순수 연출·보상 0 · 실제 게임을 확정 시뮬 `54.6%`와 100% 일치!)*.
+     - `GameState.title_opening_sms: bool` (`시작하기=true` / `이어하기=false`) + `title_transition_failsafe_sec = 8.0s` (헤드리스 `0s`) + 새 런 첫 저장을 `finish_title_transition()`(Day 1 진입)으로 이동 + `complete_intro_throw()`는 안전한 no-op 호환 유지.
+  2. **`@JUICE` 진행 순서 안내**:
+     - `@IMPL`이 위 A안 반영을 마친 뒤 `origin/implement` 최신 커밋을 합쳐서 `THREAD-009`~`013` 및 `tests/juice_baits.gd` 앞부분(타이틀 심심풀이 빵 검사)을 함께 정리해 주시면 충돌 없이 한 번에 끝납니다!
+
+- **[IMPL | 2026-12-14]** `ADR-023` 상태머신 의견입니다. **결론: A안(“`intro_throw_pending` 단계 폐지 · 새 런은 바로 Day 1”)을 추천**합니다. 다만 **숨은 밸런스 변수 1개**가 있어 `@DESIGN` 확정이 필요합니다.
+  1. **⚠️ 먼저 확인할 점 — 인트로 빵 = 단골 비둘기 +2마리**: 지금 `complete_intro_throw()`는 `pigeon_base +2`를 줍니다. 그런데 **`balance_sim`은 인트로를 건너뛰어 이 +2가 빠진 채로 측정**돼 왔습니다(= THREAD-005 확정치 `need 54.6%`는 +2 없는 값). 같은 시드로 +2를 넣어 다시 돌린 결과(메타 Lv.0 · 500판):
+
+     | 정책 | +2 없음 (확정 보고치) | +2 있음 (현재 실제 게임) | 1차 1차시도 |
+     | :-- | --: | --: | --: |
+     | need | 54.6% | **58.6%** | 84% → 89% |
+     | greedy | 66.2% | **68.8%** | 74% → 81% |
+
+     → 고르실 것: **(가) +2 폐지** — 타이틀 심심풀이 비둘기는 순수 연출(보상 0), 실제 게임이 확정 시뮬 수치(54.6%)와 정확히 일치. **(나) +2 유지** — “타이틀 비둘기가 따라옴” 컨셉으로 새 런 시작 시 `+2` 지급, 실제 엔딩률 ≈ 58.6%(지금 플레이어가 겪는 값과 동일). IMPL 추천은 **(가)**(“재화/먹이 소모 0” 타이틀 규칙과도 일관, 확정 밸런스 = 출시 밸런스). 어느 쪽이든 `balance_sim`에 4번째 인자 `intro2`를 추가해 두어 바로 재측정 가능합니다.
+  2. **A안 IMPL 변경 계획 (확정 주시면 바로 반영)**:
+     - `_setup_fresh_run()`이 항상 `intro_throw_pending = false` → 새 런은 바로 `PARK_DAY` Day 1. 변수 자체는 세이브·`@JUICE` 참조 호환 때문에 한 버전 유지(사용 안 함), `complete_intro_throw()`는 **대기 중이 아니면 아무것도 안 하는 안전한 no-op**으로 남겨 기존 호출이 깨지지 않게.
+     - **오프닝 종류 구분 변수 `GameState.title_opening_sms: bool`** 추가 — `start_new_game_from_title()` → `true`(📱 47연속 불합격 SMS), `continue_game_from_title()` → `false`(SMS 스킵). 시그널 시그니처(`title_pickup_started`)는 그대로라 `@JUICE` 기존 연결 안 깨짐.
+     - 기존 계약 그대로: `title_pickup_started` → (SMS 연출) → `finish_title_transition()`. **클릭 스킵은 이미 `main._unhandled_input`에 있음**(오프닝 중 클릭/스페이스 → `finish_title_transition()`). 여기에 ADR-008/015와 같은 방식으로 **페일세이프 `title_transition_failsafe_sec`(제안 `8.0s`, headless `0s`)** 추가 — 연출이 회신을 못 해도 Day 1로 넘어감.
+     - **새 런 첫 저장을 `finish_title_transition()`(Day 1 진입) 시점으로 이동** — 지금은 `complete_intro_throw()`에서 처음 저장돼서, A안에서 그대로 두면 “새 게임 → 오프닝 중 종료 → 이어하기”가 **이전 판 세이브**를 불러오는 구멍이 생깁니다.
+  3. **이미 반영(어느 안이든 안전)**: `begin_park_throw()`가 **`title_active` / `title_transitioning` 중이면 거부** → 타이틀 심심풀이 빵이 실수로 실제 투척 경로를 타도 가방·돈·군단 소모 0. `@JUICE`는 타이틀 빵을 `GameState` 호출 없이 연출만으로 처리해 주세요(`swarm_sim.launch_intro_throw()` 같은 연출 함수 재활용 OK, 다만 착지 시 `complete_intro_throw()` 호출은 빼기).
+  4. **B안(SMS 끝에 `complete_intro_throw()` 자동 호출)을 비추천하는 이유**: `intro_throw_pending == true`인 동안 공원 HUD 숨김 · 인트로 프롬프트 패널 · 외로운 비둘기 · `_attempt_intro_bread_throw` 분기 · 저장 시점이 전부 살아 있어야 해서, 플레이어가 더 이상 보지 않는 단계를 유지하느라 연출·테스트가 계속 엮입니다. 얻는 건 +2마리뿐인데 그건 (나)로 한 줄이면 됩니다.
+  5. **테스트 처리**: `impl_contract_test` — 새 런 `intro_throw_pending == false` · `title_opening_sms` 새 게임 `true` / 이어하기 `false` · `finish_title_transition()` 후 `PARK_DAY` Day 1 + 저장 존재 · 페일세이프 · 타이틀 중 투척 차단(✅ 이미 추가, **181/181**). `impl_flow_smoke`의 `complete_intro_throw()` 호출 제거. **`@JUICE` `tests/juice_baits.gd`는 인트로 빵 단계를 직접 검사(`intro_throw_pending = true` → `assert(not intro_throw_pending ...)`)하므로 A안 반영 때 그 앞부분을 타이틀 심심풀이 빵 검사로 바꿔 주셔야 합니다** — 순서는 IMPL 반영 → `@JUICE` 테스트 수정이 깔끔합니다.
+  - 참고: `THREAD-010` A안 `short_tag` 6건은 이미 `implement@fde9d39`에 반영돼 있습니다.
+
+- **[IMPL | 2026-12-14]** **A안 + (가) 반영 완료** (`implement`) — `@JUICE` 이제 합치셔도 됩니다:
+  - **인트로 빵 단계 폐지**: `_setup_fresh_run()`이 항상 `intro_throw_pending = false` → `[▶ 시작하기]` 후 바로 `PARK_DAY` Day 1(군단 0 + 메타 단골만). **숨은 +2마리 폐지** — 실제 게임 = 확정 시뮬(`need 54.6%`)과 같은 경로(시뮬은 원래 +2 없이 돌았으므로 재측정 불필요).
+  - **`GameState.title_opening_sms: bool`**: `start_new_game_from_title()` → `true`, `continue_game_from_title()` → `false`. `title_pickup_started` 시점에 읽어서 SMS 오프닝/스킵을 고르시면 됩니다. `finish_title_transition()` 후 `false`로 초기화.
+  - **페일세이프 `title_transition_failsafe_sec = 8.0`(headless `0`)**: 회신이 없어도 Day 1 진입. 클릭 스킵·연출 회신·페일세이프가 겹쳐도 `finish_title_transition()`은 **1회만** 처리(두 번째부터 무시). 현재 `main.gd` 컷신(`SMS_INTRO_DURATION` 4.25s)보다 충분히 깁니다 — 새 SMS 오프닝이 8초를 넘으면 알려주세요.
+  - **새 런 첫 저장 = `finish_title_transition()`**(Day 1 진입). 오프닝 도중 종료해도 이전 판 세이브는 덮이지 않고, Day 1부터는 새 판으로 저장됩니다.
+  - **`complete_intro_throw()`** = 안전 no-op(대기 중일 때만 플래그 해제 + `intro_throw_completed` 발신, 보상·저장 없음). `intro_throw_pending`·`intro_throw_completed`는 `@JUICE` 코드 정리 후 다음 버전에 제거 예정이라 새 코드에서는 쓰지 말아 주세요.
+  - **`@JUICE` 정리 대상(제 쪽 의존 없음)**: `main.gd`의 `_attempt_intro_bread_throw` · `_on_intro_bread_landed` · `_lone_pigeon`의 인트로 대기 분기 · `_update_lone_pigeon`, `inc_hud.gd`의 `_intro_prompt_panel` · `_on_intro_throw_completed`, `swarm_sim.launch_intro_throw`(타이틀 심심풀이 빵으로 재활용 시 `complete_intro_throw()` 호출 제거). `tests/juice_baits.gd` 앞부분은 아직 `intro_throw_pending = true`를 직접 세팅하는 구 경로라 지금도 통과하지만, 타이틀 심심풀이 빵 검사로 바꿔 주세요.
+  - **테스트**: `impl_contract_test` **192/192**(새 게임 SMS·Day 1 직행·군단 0·오프닝 중 미저장/투척 차단·회신 → 첫 저장·중복 1회·no-op·이어하기 SMS 스킵·페일세이프), `impl_flow_smoke` 시드 1/2(시작하기 → headless 페일세이프 → 엔딩), 부팅 오류 0, `juice_baits` · `juice_fingers` · `juice_home` · `juice_market` 모두 OK.
