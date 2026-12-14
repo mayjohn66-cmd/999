@@ -2,7 +2,7 @@ extends Node
 
 ## ============================================================================
 ## 🕊️ 구구단 v4.3 게임 상태 엔진 (Autoload: GameState) — ADR-014 5등급 30종 · 🌟유일 6대장
-## - 단일 구역(마포구) 8차 연속 시위 마감 (30 → 1억 마리 · 군단 누적!)
+## - 단일 구역(구포구) 총 9차 연속 시위 마감 (ADR-017: 19 → 999,999,999마리 · 기본 27일 · 군단 누적!)
 ## - 하루 3페이즈: ☀️ 공원 먹이 투척(자동 종료) → 📱 폰 중고마켓(판매·택배주문) → 🏠 자취방(택배 언박싱·정비)
 ## - 마감날(3일차): 집에 안 가고 바로 🏛️ 구청 시위! 실패 시 🚨 경찰 신고 경고(3회 패배), 성공/실패 후 집 복귀
 ## ============================================================================
@@ -54,15 +54,14 @@ const BAG_CAPACITY_MAX: int = 10          # ADR-011: 가방 최대 10칸 (UI 1�
 const EMERGENCY_RATION_ID: String = "bread_white"
 const EMERGENCY_RATION_COUNT: int = 3     # ADR-011: 가방·창고 완전히 비었을 때만 비상 식빵 3개
 const START_MONEY: int = 2000             # ADR-014: 시작 자금 ₩2,000 (+ 시드머니 Lv당 ₩1,500)
-const RARE_P_MAX: float = 0.28            # (호환) ADR-014 희귀(tier 2) 상한 = TIER_P_CAP[2]
 ## ADR-014 등급 굴림 (상위부터 순차: tier 4 → 3 → 2 → 1). 인덱스 = tier
-const TIER_P_BASE: Array[float] = [0.0, 0.16, 0.05, 0.015, 0.004]
-const TIER_P_PER_DEADLINE: Array[float] = [0.0, 0.025, 0.020, 0.015, 0.0025]
-const TIER_P_PER_META: Array[float] = [0.0, 0.0, 0.015, 0.025, 0.003]
-const TIER_P_BAIT2: Array[float] = [0.0, 0.10, 0.06, 0.03, 0.004]
-const TIER_P_BAIT3: Array[float] = [0.0, 0.18, 0.14, 0.10, 0.012]
-const TIER_P_HAT: Array[float] = [0.0, 0.0, 0.04, 0.06, 0.005]
-const TIER_P_CAP: Array[float] = [1.0, 0.38, 0.28, 0.20, 0.035]
+const TIER_P_BASE: Array[float] = [0.0, 0.16, 0.05, 0.015, 0.0015]   # ADR-016: 유일 0.15%
+const TIER_P_PER_DEADLINE: Array[float] = [0.0, 0.025, 0.020, 0.015, 0.0010]
+const TIER_P_PER_META: Array[float] = [0.0, 0.0, 0.015, 0.025, 0.0012]
+const TIER_P_BAIT2: Array[float] = [0.0, 0.10, 0.06, 0.03, 0.0015]
+const TIER_P_BAIT3: Array[float] = [0.0, 0.18, 0.14, 0.10, 0.0045]
+const TIER_P_HAT: Array[float] = [0.0, 0.0, 0.04, 0.06, 0.0020]
+const TIER_P_CAP: Array[float] = [1.0, 0.38, 0.28, 0.20, 0.012]      # ADR-016: 유일 상한 1.2%
 ## ADR-014 판매 이탈: 1마리 판매당 같은 계열 기본 군단 이탈률 / 최소 이탈(×입소문 여부)
 const SELL_DEPART_RATE: Array[float] = [0.0, 0.05, 0.10, 0.15, 0.20]
 const SELL_DEPART_MIN: Array[float] = [0.0, 1.0, 2.0, 4.0, 0.0]
@@ -70,6 +69,7 @@ const SELL_DEPART_MIN_HYPE: Array[bool] = [false, false, true, true, false]
 ## ADR-014 투척 끝 증폭: tier 2 희귀 +100%, tier 3 영웅 +200% (합연산)
 const TIER_BOOST_PCT: Dictionary = {2: 100, 3: 200}
 const UNIQUE_TIER: int = 4
+const MARKET_SALES_PER_DAY: int = 3      # ADR-016: 구구마켓 1일 동물 판매 최대 3건 (1마리·절반 모두 거래 1건)
 const EMPEROR_AURA_PCT: int = 50          # 👑 구구황제: 비둘기계 추가분 +50%
 const OWL_AURA_PER_THROW: float = 3.0     # 🦉 소쩍새: 참새계 투척마다 +3×입소문
 const EAGLE_ARRIVAL_WON: int = 12000      # 🦅 독수리: 즉시 ₩12,000
@@ -94,6 +94,8 @@ var _throw_boosts: Dictionary = {}           # 이번 투척 증폭 예약: base
 var _throw_boost_src: Dictionary = {}        # base_species -> 폭발을 일으킨 마지막 희귀·영웅 creature_id
 var summoned_uniques: Dictionary = {}        # (ADR-014) 이번 런에 소환한 유일: base_species -> creature_id (판매해도 유지 = 재등장 금지)
 var last_dividend: int = 0                   # 🦅 오늘 저녁 받은 배당금 (마켓 HUD 표시용)
+var last_unique_day: int = -1                # (ADR-016) 마지막 유일 소환일(total_day) → 시위 1주기(3일)당 최대 1마리
+var market_sales_today: int = 0              # (ADR-016) 오늘 저녁 동물 판매 거래 수
 var park_gain_today: float = 0.0             # 오늘 공원 투척으로 늘어난 총 머릿수
 var yesterday_gain: float = 0.0              # 삼색냥 아침 보은 기준 (어제 공원 증가분)
 var last_sale: Dictionary = {}               # {creature_id, sold, money, departed} — 판매 피드백용
@@ -108,7 +110,7 @@ var has_saved_run: bool = false
 
 # === 현재 런 핵심 상태 ===
 var phase: int = Phase.PARK_DAY
-var deadline_idx: int = 0        # 0..7 (1차 ~ 8차 최종 1억 마리)
+var deadline_idx: int = 0        # 0..8 (1차 ~ 9차 최종 999,999,999마리)
 var day_in_cycle: int = 1        # 1..3 (3일차 = 마감날!)
 var total_day: int = 1
 var police_warnings: int = 0     # 0..3 (3회 누적 시 연행 패배!)
@@ -145,7 +147,7 @@ var market_baits: Array[String] = []
 var market_rerolls_today: int = 0
 var pending_parcels: Array[Dictionary] = []  # {kind, id, label, source, choices?}
 var unboxed_equips: Array[String] = []       # 언박싱 완료 → 장착 or 버리기 대기
-var active_rat_choice: Array[String] = []    # 당근 무료나눔 박스 2택1 대기
+var active_rat_choice: Array[String] = []    # 구구 무료나눔 박스 2택1 대기
 
 # === 고양이 다음 날 보은 & 보온 도시락 잔향 ===
 var pending_cat_gifts: Array[Dictionary] = [] # {tier: 0|1|2, name: String, icon: String}
@@ -202,6 +204,8 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	yesterday_gain = 0.0
 	last_sale = {}
 	last_dividend = 0
+	last_unique_day = -1
+	market_sales_today = 0
 	market_exit_pending = false
 	summoned_uniques.clear()
 	current_event = {}
@@ -396,17 +400,22 @@ func get_selected_bait_def() -> Dictionary:
 		return IncData.BAITS[0]
 	return IncData.get_bait(bag_baits[idx])
 
+## 공원에서 아직 던질 수 있는 먹이인지. 302호에서 가방을 싸는 동안에는 thrown_mask가 비어 있으므로
+## (bag_baits만 늘어남) 범위 밖 인덱스는 '던질 수 없음'으로 본다 — get_remaining_baits_count()와 같은 규칙
+func _is_bait_throwable(i: int) -> bool:
+	return i >= 0 and i < bag_baits.size() and i < thrown_mask.size() and not thrown_mask[i]
+
 func _ensure_valid_selected_idx() -> int:
-	if selected_bag_idx >= 0 and selected_bag_idx < bag_baits.size() and not thrown_mask[selected_bag_idx]:
+	if _is_bait_throwable(selected_bag_idx):
 		return selected_bag_idx
 	for i in range(bag_baits.size()):
-		if not thrown_mask[i]:
+		if _is_bait_throwable(i):
 			selected_bag_idx = i
 			return i
 	return -1
 
 func select_bag_bait(idx: int) -> void:
-	if idx >= 0 and idx < bag_baits.size() and not thrown_mask[idx]:
+	if _is_bait_throwable(idx):
 		selected_bag_idx = idx
 		state_changed.emit()
 
@@ -614,6 +623,14 @@ func get_active_unique_ids() -> Array[String]:
 			out.append(str(c["id"]))
 	return out
 
+## 현재 시위 주기(Day 1~3)의 첫날 total_day. 재도전 주기도 Day 1부터 새 주기
+func get_cycle_start_day() -> int:
+	return total_day - day_in_cycle + 1
+
+## ADR-016: 이번 주기에 아직 유일이 나오지 않았으면 true
+func is_unique_cycle_open() -> bool:
+	return last_unique_day < get_cycle_start_day()
+
 func is_unique_summoned(base_species: String) -> bool:
 	return summoned_uniques.has(base_species)
 
@@ -691,8 +708,8 @@ func _roll_creature_for_bait(bait_def: Dictionary) -> String:
 
 	# 2) 등급 판정 (ADR-014): 상위부터 순차 굴림 tier 4 → 3 → 2 → 1, 모두 빗나가면 tier 0
 	var tier: int = roll_tier_for(base_species, size)
-	if tier == UNIQUE_TIER and is_unique_summoned(base_species):
-		tier = 3  # 이번 런에 이미 소환한 계열 유일(보유·판매 무관) → 영웅으로 치환
+	if tier == UNIQUE_TIER and (is_unique_summoned(base_species) or not is_unique_cycle_open()):
+		tier = 3  # 이번 런에 이미 소환한 계열 유일(보유·판매 무관) 또는 이번 3일 주기에 유일이 이미 나옴 → 영웅으로 치환
 	return _species_tier_to_id(base_species, tier)
 
 ## 계열 전용 모자 (+고등급 확률). 까마귀(선글라스)·쥐는 해당 없음
@@ -730,7 +747,7 @@ func _species_tier_to_id(base_species: String, tier: int) -> String:
 			return str(c["id"])
 	return "pigeon_base"
 
-## 📢 마포구 입소문 (ADR-013): 현재 차수의 추가분 기본 단위. 돈·시작 단골 비둘기에는 미적용
+## 📢 구포구 입소문 (ADR-013): 현재 차수의 추가분 기본 단위. 돈·시작 단골 비둘기에는 미적용
 func get_hype_mult() -> float:
 	return float(get_deadline_def().get("hype", 1))
 
@@ -746,6 +763,7 @@ func _add_boost(base_species: String, pct: int, src_cid: String) -> void:
 ## 🌟 유일 도착 처리: 런 소환 기록 + 판매용 1마리 (나머지 추가분은 기본 군단으로)
 func _arrive_unique(cid: String, base_species: String, total_add: float) -> void:
 	summoned_uniques[base_species] = cid
+	last_unique_day = total_day
 	_add_special_and_base(cid, base_species + "_base", maxf(1.0, total_add))
 	uniques_changed.emit(get_active_unique_ids())
 
@@ -945,6 +963,7 @@ func _enter_phone_market() -> void:
 	phase = Phase.PHONE_MARKET
 	market_exit_pending = false
 	market_rerolls_today = 0
+	market_sales_today = 0
 	# 🦅 월가 독수리 (ADR-014): 보유 중이면 매일 저녁 배당금 자동 상납
 	last_dividend = EAGLE_DIVIDEND_WON if has_active_unique("crow") else 0
 	money += last_dividend
@@ -1002,8 +1021,11 @@ func get_creature_sell_unit_price(cid: String) -> int:
 	base_p *= (1.0 + float(get_meta_lv("meta_gold")) * 0.20)
 	return int(round(base_p))
 
+func get_market_sales_left() -> int:
+	return maxi(0, MARKET_SALES_PER_DAY - market_sales_today)
+
 func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
-	if market_exit_pending:
+	if market_exit_pending or get_market_sales_left() <= 0:
 		return false
 	var cur: float = float(army_counts.get(cid, 0.0))
 	var sell_n: float = minf(cur, floor(count_to_sell))
@@ -1016,9 +1038,9 @@ func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
 	var departed: float = preview_sell_departure(cid, sell_n)
 	army_counts[cid] = cur - sell_n
 	army_counts[base_id] = maxf(0.0, float(army_counts.get(base_id, 0.0)) - departed)
-	var unit_p: int = get_creature_sell_unit_price(cid)
-	var gain: int = int(minf(999999.0, sell_n * float(unit_p)))
+	var gain: int = _sell_gain(cid, sell_n)
 	money += gain
+	market_sales_today += 1
 	last_sale = {"creature_id": cid, "sold": sell_n, "money": gain, "departed": departed, "unique_lost": tier == UNIQUE_TIER}
 	if tier == UNIQUE_TIER:
 		uniques_changed.emit(get_active_unique_ids())  # 영구 오라 즉시 소멸 (summoned_uniques는 유지 → 재등장 금지)
@@ -1026,6 +1048,42 @@ func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
 	save_game()
 	state_changed.emit()
 	return true
+
+func _sell_gain(cid: String, sell_n: float) -> int:
+	return int(minf(999999.0, sell_n * float(get_creature_sell_unit_price(cid))))
+
+## ADR-020 판매 수량 바텀시트용 미리보기 (슬라이더/직접입력 값 그대로 넣으면 됨 · 실제 판매와 같은 계산)
+## 반환: count(클램핑된 판매 수) · max(보유수) · half · unit_price · money · departed · army_now · army_after
+##       target · is_unique · can_sell · reason("" / "exit_pending" / "no_sales_left" / "none_owned" / "zero")
+func get_sell_preview(cid: String, count_to_sell: float) -> Dictionary:
+	var owned: float = floor(float(army_counts.get(cid, 0.0)))
+	var n: float = clampf(floor(count_to_sell), 0.0, owned)
+	var cdef: Dictionary = IncData.get_creature(cid)
+	var departed: float = preview_sell_departure(cid, n)
+	var army_now: float = get_total_army()
+	var reason: String = ""
+	if market_exit_pending:
+		reason = "exit_pending"
+	elif get_market_sales_left() <= 0:
+		reason = "no_sales_left"
+	elif owned < 1.0:
+		reason = "none_owned"
+	elif n < 1.0:
+		reason = "zero"
+	return {
+		"count": n,
+		"max": owned,
+		"half": maxf(1.0, floor(owned / 2.0)) if owned >= 1.0 else 0.0,
+		"unit_price": get_creature_sell_unit_price(cid),
+		"money": _sell_gain(cid, n),
+		"departed": departed,
+		"army_now": army_now,
+		"army_after": maxf(0.0, army_now - n - departed),
+		"target": float(get_deadline_def()["target"]),
+		"is_unique": int(cdef["tier"]) == UNIQUE_TIER and str(cdef["id"]) == cid,
+		"can_sell": reason == "",
+		"reason": reason,
+	}
 
 ## 1마리 판매당 이탈 수: floor(기본 군단 × 등급 이탈률), 최소 하한(희귀 2×입소문 · 영웅 4×입소문 · 변종 1), 보유량 이내
 func _sell_departure_once(tier: int, base_n: float) -> float:
@@ -1043,7 +1101,9 @@ func preview_sell_departure(cid: String, count_to_sell: float) -> float:
 		return 0.0
 	var base_n: float = float(army_counts.get(str(cdef["base"]) + "_base", 0.0))
 	var departed: float = 0.0
-	for _i in range(int(minf(floor(count_to_sell), 100000.0))):
+	# ADR-020: 직접입력으로 보유수보다 큰 값이 와도 실제 판매처럼 보유수로 클램핑
+	var n: float = minf(floor(count_to_sell), float(army_counts.get(cid, 0.0)))
+	for _i in range(int(clampf(n, 0.0, 100000.0))):
 		var leave: float = _sell_departure_once(tier, base_n)
 		if leave <= 0.0:
 			break
@@ -1097,7 +1157,7 @@ func order_market_bait(slot_idx: int) -> bool:
 	state_changed.emit()
 	return true
 
-## 마켓 다음 단계: 3일차 마감날에는 집에 안 가고 바로 마포구청 시위, 그 외에는 302호 복도
+## 마켓 다음 단계: 3일차 마감날에는 집에 안 가고 바로 구포구청 시위, 그 외에는 302호 복도
 func get_market_next_phase() -> int:
 	return Phase.PROTEST if day_in_cycle >= 3 else Phase.HOME_PREP
 
@@ -1133,7 +1193,7 @@ func _do_market_exit() -> void:
 		_enter_home_prep()
 
 ## ============================================================================
-## 🏛️ 마감날(3일차) 마포구청 시위 & 경찰 신고 3경고 시스템!
+## 🏛️ 마감날(3일차) 구포구청 시위 & 경찰 신고 3경고 시스템!
 ## ============================================================================
 func _start_protest_showdown() -> void:
 	phase = Phase.PROTEST
@@ -1318,7 +1378,7 @@ func equip_unboxed(idx: int, acc_slot_num: int = 1) -> void:
 	else:
 		equipped[slot] = eid
 	unboxed_equips.remove_at(idx)
-	# 만약 코스트코 장바구니를 장착했으면 가방 안의 1칸 먹이는 창고로 되돌림
+	# 만약 창고마트 장바구니를 장착했으면 가방 안의 1칸 먹이는 창고로 되돌림
 	if is_size1_banned():
 		for i in range(bag_baits.size() - 1, -1, -1):
 			if int(IncData.get_bait(bag_baits[i])["size"]) == 1:
@@ -1609,6 +1669,8 @@ func save_game() -> void:
 		"yesterday_gain": yesterday_gain,
 		"summoned_uniques": summoned_uniques,
 		"last_dividend": last_dividend,
+		"last_unique_day": last_unique_day,
+		"market_sales_today": market_sales_today,
 		"data_version": 43,
 		"stamps": stamps,
 		"meta_levels": meta_levels,
@@ -1733,6 +1795,8 @@ func load_game() -> bool:
 		for sk in su.keys():
 			summoned_uniques[str(sk)] = str(su[sk])
 	last_dividend = int(d.get("last_dividend", 0))
+	last_unique_day = int(d.get("last_unique_day", -1))
+	market_sales_today = int(d.get("market_sales_today", 0))
 	if legacy:
 		# v4.2 세이브: 등급이 한 칸 올라간 삼색냥 아침 보은 예약을 새 등급으로 보정
 		for cg in pending_cat_gifts:

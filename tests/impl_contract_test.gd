@@ -40,11 +40,15 @@ func _run() -> void:
 	_test_home_parcels()
 	_test_adr014()
 	await _test_market_exit()
+	_test_adr016()
 	_test_bag_rules()
 	_test_calico_cap()
 	_test_save_load()
 	_test_protest_reload()
 	_test_adr013()
+	_test_adr017()
+	_test_adr018()
+	_test_adr019_020()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -136,7 +140,7 @@ func _test_home_parcels() -> void:
 	_check(GS.get_home_parcel_count() == 0, "택배 0개")
 	GS.home_entry_started.disconnect(on_entry)
 
-# --- ADR-011: 가방 10칸 상한 / 코스트코 / 비상 식빵 / 가방 시그널 ---
+# --- ADR-011: 가방 10칸 상한 / 창고마트 / 비상 식빵 / 가방 시그널 ---
 func _test_bag_rules() -> void:
 	GS._setup_fresh_run(true)
 	GS.phase = GS.Phase.HOME_PREP
@@ -146,11 +150,11 @@ func _test_bag_rules() -> void:
 	GS.equipped["bag"] = "bag_costco"
 	_check(GS.get_bag_capacity() == GS.BAG_CAPACITY_MAX, "가방 용량 최대 10칸 상한 (got %d)" % GS.get_bag_capacity())
 
-	# 코스트코: 창고·가방에 2~3칸 먹이가 없으면 1칸 금지 해제
+	# 창고마트: 창고·가방에 2~3칸 먹이가 없으면 1칸 금지 해제
 	GS.pantry_baits.append("bread_white")
-	_check(not GS.is_size1_banned(), "코스트코 + 큰 먹이 0개 → 1칸 금지 해제")
+	_check(not GS.is_size1_banned(), "창고마트 + 큰 먹이 0개 → 1칸 금지 해제")
 	GS.pantry_baits.append("bread_salt")
-	_check(GS.is_size1_banned(), "코스트코 + 큰 먹이 있음 → 1칸 금지")
+	_check(GS.is_size1_banned(), "창고마트 + 큰 먹이 있음 → 1칸 금지")
 
 	var rejected: Array = []
 	var added: Array = []
@@ -297,7 +301,7 @@ func _test_adr013() -> void:
 	_check(is_equal_approx(GS.preview_sell_departure("pigeon_mecha", 1.0), 150.0), "영웅 1마리 이탈 미리보기 150")
 	GS.sell_creature_on_market("pigeon_mecha", 1.0)
 	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 850.0), "영웅 판매 → 기본 군단 15%% 이탈 (got %s)" % GS.army_counts["pigeon_base"])
-	_check(GS.money - m0 == 3800, "메카비둘기 판매가 ₩3,800 (got %d)" % (GS.money - m0))
+	_check(GS.money - m0 == 2600, "메카비둘기 판매가 ₩2,600 (got %d)" % (GS.money - m0))
 	GS.sell_creature_on_market("pigeon_chicken", 1.0)
 	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 808.0), "변종 판매 → 5%% 이탈 floor (850→808, got %s)" % GS.army_counts["pigeon_base"])
 	GS.sell_creature_on_market("pigeon_base", 100.0)
@@ -348,18 +352,18 @@ func _test_adr014() -> void:
 
 	# 등급 확률 (기본값 · 상한)
 	GS.deadline_idx = 0
-	_check(is_equal_approx(GS.get_tier_probability(4, "pigeon", 1), 0.004), "유일 기본 0.4%%")
-	_check(is_equal_approx(GS.get_tier_probability(3, "pigeon", 1), 0.015), "영웅 기본 1.5%%")
-	_check(is_equal_approx(GS.get_tier_probability(2, "pigeon", 1), 0.05), "희귀 기본 5%%")
-	_check(is_equal_approx(GS.get_tier_probability(1, "pigeon", 1), 0.16), "변종 기본 16%%")
-	_check(is_equal_approx(GS.get_tier_probability(3, "pigeon", 3), 0.115), "영웅 3칸 +10%% = 11.5%%")
+	_check(is_equal_approx(GS.get_tier_probability(4, "pigeon", 1), 0.0015), "유일 기본 0.15%")
+	_check(is_equal_approx(GS.get_tier_probability(3, "pigeon", 1), 0.015), "영웅 기본 1.5%")
+	_check(is_equal_approx(GS.get_tier_probability(2, "pigeon", 1), 0.05), "희귀 기본 5%")
+	_check(is_equal_approx(GS.get_tier_probability(1, "pigeon", 1), 0.16), "변종 기본 16%")
+	_check(is_equal_approx(GS.get_tier_probability(3, "pigeon", 3), 0.115), "영웅 3칸 +10% = 11.5%")
 	GS.deadline_idx = 7
 	GS.meta_levels = {"meta_rare": 5}
 	GS.equipped["hat"] = "hat_baker"
-	_check(is_equal_approx(GS.get_tier_probability(4, "pigeon", 3), 0.035), "유일 상한 3.5%%")
-	_check(is_equal_approx(GS.get_tier_probability(3, "pigeon", 3), 0.20), "영웅 상한 20%%")
-	_check(is_equal_approx(GS.get_tier_probability(2, "pigeon", 3), 0.28), "희귀 상한 28%%")
-	_check(is_equal_approx(GS.get_tier_probability(1, "pigeon", 3), 0.38), "변종 상한 38%%")
+	_check(is_equal_approx(GS.get_tier_probability(4, "pigeon", 3), 0.012), "유일 상한 1.2%")
+	_check(is_equal_approx(GS.get_tier_probability(3, "pigeon", 3), 0.20), "영웅 상한 20%")
+	_check(is_equal_approx(GS.get_tier_probability(2, "pigeon", 3), 0.28), "희귀 상한 28%")
+	_check(is_equal_approx(GS.get_tier_probability(1, "pigeon", 3), 0.38), "변종 상한 38%")
 	_check(GS.get_tier_probability(4, "crow", 3) < GS.get_tier_probability(4, "pigeon", 3) + 0.0001, "모자 보너스는 계열 전용")
 	# 중복 소환 금지: 이미 소환한 계열 유일은 영웅으로 치환
 	GS.summoned_uniques = {"pigeon": "pigeon_emperor", "sparrow": "sparrow_owl"}
@@ -439,7 +443,7 @@ func _test_adr014() -> void:
 	GS.deadline_idx = 2   # ×20
 	GS.add_creature("pigeon_base", 100.0)
 	GS.add_creature("pigeon_hen", 1.0)
-	_check(is_equal_approx(GS.preview_sell_departure("pigeon_hen", 1.0), 40.0), "희귀 판매 최소 2×입소문=40 (10%%=10보다 큼)")
+	_check(is_equal_approx(GS.preview_sell_departure("pigeon_hen", 1.0), 40.0), "희귀 판매 최소 2×입소문=40 (10%=10보다 큼)")
 	GS.sell_creature_on_market("pigeon_hen", 1.0)
 	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 60.0), "희귀 판매 후 60")
 	GS.add_creature("pigeon_mecha", 1.0)
@@ -447,7 +451,7 @@ func _test_adr014() -> void:
 	GS._init_empty_army()
 	GS.add_creature("pigeon_base", 10.0)
 	GS.add_creature("pigeon_chicken", 1.0)
-	_check(is_equal_approx(GS.preview_sell_departure("pigeon_chicken", 1.0), 1.0), "변종 최소 1마리 (5%%=0.5)")
+	_check(is_equal_approx(GS.preview_sell_departure("pigeon_chicken", 1.0), 1.0), "변종 최소 1마리 (5%=0.5)")
 	GS._init_empty_army()
 	GS.deadline_idx = 0
 	GS.add_creature("pigeon_base", 1000.0)
@@ -456,7 +460,7 @@ func _test_adr014() -> void:
 	m0 = GS.money
 	GS.sell_creature_on_market("pigeon_emperor", 1.0)
 	_check(GS.money - m0 == 12000, "유일 판매가 ₩12,000")
-	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 800.0), "유일 판매 20%% 이탈")
+	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 800.0), "유일 판매 20% 이탈")
 	_check(GS.get_active_unique_ids().is_empty() and GS.is_unique_summoned("pigeon"), "유일 판매 → 오라 소멸 · 재등장 금지 유지")
 	_check(bool(GS.last_sale.get("unique_lost", false)), "last_sale.unique_lost")
 
@@ -520,3 +524,198 @@ func _test_market_exit() -> void:
 	await _frames(2)
 	_check(GS.phase == GS.Phase.HOME_PREP, "회신 없으면 페일세이프로 전환")
 	GS.market_exit_started.disconnect(on_exit)
+
+# --- ADR-016: 유일 확률 하향 · 3일 주기당 1마리 · 1일 판매 3건 · 판매가 하향 ---
+func _test_adr016() -> void:
+	GS.meta_levels = {}
+	GS._setup_fresh_run(true)
+	GS.deadline_idx = 3
+	_check(is_equal_approx(GS.get_tier_probability(4, "crow", 2), 0.0015 + 0.003 + 0.0015), "유일 0.15% + 차수×0.10% + 2칸 0.15%")
+	GS.meta_levels = {"meta_rare": 2}
+	GS.equipped["hat"] = "hat_catband"
+	_check(is_equal_approx(GS.get_tier_probability(4, "cat", 3), 0.012), "유일 상한 1.2% (0.15+0.3+0.24+0.45+0.2)")
+	GS.equipped["hat"] = ""
+	GS.meta_levels = {}
+	_check(int(IncData.get_creature("cat_calico")["sell_price"]) == 3200 and int(IncData.get_creature("sparrow_chick")["sell_price"]) == 600 and int(IncData.get_creature("crow_kestrel")["sell_price"]) == 1600, "판매가 하향 (삼색냥 3,200 · 병아리 600 · 황조롱이 1,600)")
+	_check(int(IncData.get_creature("pigeon_emperor")["sell_price"]) == 12000 and int(IncData.get_creature("pigeon_base")["sell_price"]) == 400, "유일·일반 판매가 유지")
+
+	# 주기 상한: Day 2에 유일 → 같은 주기 Day 3까지 닫힘, 다음 주기 Day 1에 열림
+	GS._setup_fresh_run(true)
+	GS.total_day = 5
+	GS.day_in_cycle = 2
+	_check(GS.is_unique_cycle_open(), "주기 시작 시 유일 가능")
+	GS._apply_creature_effect("pigeon_emperor", "bread_white")
+	_check(not GS.is_unique_cycle_open(), "같은 날 유일 이후 주기 닫힘")
+	GS.total_day = 6
+	GS.day_in_cycle = 3
+	_check(not GS.is_unique_cycle_open(), "같은 주기 Day 3도 닫힘")
+	var bait3: Dictionary = IncData.get_bait("feed_tuna")
+	GS.deadline_idx = 7
+	GS.meta_levels = {"meta_rare": 5}
+	var leaked: int = 0
+	for _i in range(4000):
+		if int(IncData.get_creature(GS._roll_creature_for_bait(bait3))["tier"]) == 4:
+			leaked += 1
+	_check(leaked == 0, "주기 닫힘 → 다른 계열 유일도 영웅으로 치환 (got %d)" % leaked)
+	GS.total_day = 7
+	GS.day_in_cycle = 1
+	_check(GS.is_unique_cycle_open(), "다음 주기(재도전 포함) Day 1에 다시 열림")
+	var opened: int = 0
+	for _i in range(4000):
+		if int(IncData.get_creature(GS._roll_creature_for_bait(bait3))["tier"]) == 4:
+			opened += 1
+	_check(opened > 0, "주기 열림 → 유일 등장 가능 (got %d)" % opened)
+	GS.meta_levels = {}
+	GS.phase = GS.Phase.HOME_PREP
+	GS.save_game()
+	GS.last_unique_day = -1
+	_check(GS.load_game() and GS.last_unique_day == 5, "주기 기록 세이브/로드")
+
+	# 1일 판매 3건
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.add_creature("pigeon_base", 100.0)
+	GS._enter_phone_market()
+	_check(GS.get_market_sales_left() == 3, "마켓 진입 시 판매 3건")
+	var ok_n: int = 0
+	for _i in range(4):
+		if GS.sell_creature_on_market("pigeon_base", 10.0):
+			ok_n += 1
+	_check(ok_n == 3 and GS.get_market_sales_left() == 0, "4번째 판매 거부 (성공 %d)" % ok_n)
+	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 70.0), "절반·여러 마리 판매도 거래 1건")
+	GS._enter_phone_market()
+	_check(GS.get_market_sales_left() == 3, "다음 날 저녁 판매 횟수 리셋")
+
+# --- ADR-017(개정): 총 9차 시위 · 최종 999,999,999마리 · 표기 버림 ---
+func _test_adr017() -> void:
+	var D: Array[Dictionary] = IncData.DEADLINES
+	_check(D.size() == 9, "시위 총 9차 (got %d)" % D.size())
+	var tg: Array = [19, 99, 999, 9999, 99999, 999999, 9999999, 99999999, 999999999]
+	var hy: Array = [1, 3, 20, 150, 1200, 8000, 60000, 450000, 3200000]
+	var rw: Array = [3000, 5000, 7500, 9500, 14000, 20000, 30000, 45000, 999999]
+	var st: Array = [1, 1, 2, 2, 3, 3, 4, 4, 5]
+	var ok_t := true
+	var ok_h := true
+	var ok_r := true
+	var ok_s := true
+	for i in range(mini(D.size(), 9)):
+		ok_t = ok_t and int(D[i]["target"]) == tg[i]
+		ok_h = ok_h and int(D[i]["hype"]) == hy[i]
+		ok_r = ok_r and int(D[i]["reward"]) == rw[i]
+		ok_s = ok_s and (1 + int(i / 2)) == st[i]
+		_check(int(D[i]["num"]) == i + 1, "%d차 num" % (i + 1))
+	_check(ok_t, "목표 19 → 999,999,999 (9가 9개)")
+	_check(ok_h, "입소문 ×1 → ×3,200,000")
+	_check(ok_r, "성금 ₩3,000 → ₩999,999")
+	_check(ok_s, "도장 1,1,2,2,3,3,4,4,5 (+10 엔딩)")
+	_check(str(D[8]["landmark"]) == "mapo_office" and str(D[7]["landmark"]) == "", "구청 랜드마크는 9차(최종)")
+	_check(IncData.fmt_num(999999999.0) == "9.99억", "999,999,999 → 9.99억 (got %s)" % IncData.fmt_num(999999999.0))
+	_check(IncData.fmt_num(99999999.0) == "9999만", "99,999,999 → 9999만")
+	_check(IncData.fmt_num(99999.0) == "9.9만", "99,999 → 9.9만")
+	_check(IncData.fmt_num(999999.0) == "99.9만", "999,999 → 99.9만")
+	_check(IncData.fmt_num(9999999.0) == "999만", "9,999,999 → 999만")
+	_check(IncData.fmt_num(999.0) == "999" and IncData.fmt_num(19.0) == "19", "1만 미만 그대로")
+	_check(IncData.fmt_target(999999999.0) == "999,999,999", "목표 콤마 전체 표기")
+	# 9차(최종) 돌파 → 엔딩 (+5 +10 도장)
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.deadline_idx = 8
+	GS.add_creature("pigeon_base", 1000000000.0)
+	var s0: int = GS.stamps
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	_check(GS.phase == GS.Phase.PROTEST and bool(GS.last_protest_result.get("success", false)), "9차 돌파 성공")
+	GS.continue_after_protest()
+	_check(GS.phase == GS.Phase.VICTORY, "9차 돌파 → 엔딩")
+	_check(GS.stamps - s0 == 15, "9차 도장 +15 (got %d)" % (GS.stamps - s0))
+	# 8차 돌파는 엔딩 아님
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.deadline_idx = 7
+	GS.add_creature("pigeon_base", 100000000.0)
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	GS.continue_after_protest()
+	_check(GS.phase != GS.Phase.VICTORY and GS.deadline_idx == 8, "8차 돌파 → 9차 최종전 진행")
+	# 최종전 실패 → 경찰 경고 재도전 유지 (ADR-017 개정)
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.deadline_idx = 8
+	GS.add_creature("pigeon_base", 1000.0)
+	GS.day_in_cycle = 3
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.finish_phone_market()
+	GS.continue_after_protest()
+	_check(GS.phase == GS.Phase.HOME_PREP and GS.deadline_idx == 8 and GS.police_warnings == 1, "최종전 실패 → 경고 1회 · 같은 차수 재도전")
+
+# --- ADR-018: 한울시 구포구 가상 지명·상표 (IMPL 표시 문자열에 실존 지명 없음, 내부 ID 유지) ---
+func _test_adr018() -> void:
+	var banned: Array = ["서울", "마포", "연트럴", "연남", "홍대", "망원", "한강", "여의도", "코스트코", "당근"]
+	for path in ["res://scripts/inc_data.gd", "res://scripts/inc_state.gd", "res://scripts/inc_hud.gd"]:
+		var src: String = FileAccess.get_file_as_string(path)
+		var hits: Array = []
+		for w in banned:
+			if src.contains(w):
+				hits.append(w)
+		_check(hits.is_empty(), "%s 실존 지명·상표 없음 %s" % [path.get_file(), str(hits)])
+	_check(IncData.get_creature("pigeon_emperor")["name"] == "구포 구구황제", "유일 이름 치환 · ID 유지")
+	_check(IncData.get_creature("cat_lucky")["name"] == "구포구 황금 복고양이", "복고양이 이름 치환 · ID 유지")
+	_check(GS.has_method("is_size1_banned"), "창고마트 장바구니 규칙 유지")
+
+# --- ADR-019: 마켓 데이터 키 · ADR-020: 판매 수량 바텀시트 미리보기 ---
+func _test_adr019_020() -> void:
+	var miss: Array = []
+	for list in [IncData.BAITS, IncData.EQUIPMENTS]:
+		for d in list:
+			for k in ["short_tag", "seller", "manner_temp", "market_flavor"]:
+				if not d.has(k):
+					miss.append("%s.%s" % [d["id"], k])
+			if d.has("short_tag") and str(d["short_tag"]).length() > 10:
+				miss.append("%s 칩 너무 김" % d["id"])
+	_check(miss.is_empty(), "먹이 9 + 장비 20 마켓 키 4종 %s" % str(miss))
+	_check(IncData.BAITS.size() == 9 and IncData.EQUIPMENTS.size() == 20, "먹이 9 · 장비 20")
+	_check(str(IncData.get_equip("acc_phone")["short_tag"]) == "동물 판매 +50%", "중고 구구폰 칩")
+	# THREAD-010 A안 축약 6건
+	var a_plan: Dictionary = {"top_vest": "과자 +₩1.5k", "snack_popcorn": "갈매기 연쇄↑", "feed_cheese": "쥐 대형먹이↑", "feed_tuna": "고양이 고등급↑"}
+	var a_ok := true
+	for k in a_plan:
+		var d: Dictionary = IncData.get_equip(k) if k == "top_vest" else IncData.get_bait(k)
+		a_ok = a_ok and str(d.get("short_tag", "")) == a_plan[k]
+	for e in IncData.EQUIPMENTS:
+		if e.name == "구구 무료나눔 박스":
+			a_ok = a_ok and e.short_tag == "가방+1·쥐선택"
+		if e.name == "행운의 500원 동전":
+			a_ok = a_ok and e.short_tag == "첫 갱신 무료"
+	_check(a_ok, "THREAD-010 A안 short_tag 6건 축약")
+	_check(is_equal_approx(float(IncData.get_equip("hat_baker")["manner_temp"]), 38.2), "매너온도 숫자")
+	# 판매 미리보기
+	GS._setup_fresh_run(true)
+	GS._init_empty_army()
+	GS.deadline_idx = 0
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.add_creature("pigeon_base", 100.0)
+	GS.add_creature("pigeon_chicken", 10.0)
+	var pv: Dictionary = GS.get_sell_preview("pigeon_chicken", 999.0)
+	_check(pv.count == 10.0 and pv.max == 10.0 and pv.half == 5.0, "직접입력 999 → 보유 10으로 클램핑")
+	_check(is_equal_approx(GS.preview_sell_departure("pigeon_chicken", 999.0), GS.preview_sell_departure("pigeon_chicken", 10.0)), "이탈 미리보기도 보유수 클램핑")
+	_check(pv.can_sell and pv.reason == "", "판매 가능")
+	var money0: int = GS.money
+	var army0: float = GS.get_total_army()
+	var pv3: Dictionary = GS.get_sell_preview("pigeon_chicken", 3.7)
+	_check(pv3.count == 3.0, "소수 입력 버림 (3.7 → 3)")
+	GS.sell_creature_on_market("pigeon_chicken", 3.7)
+	_check(GS.money - money0 == int(pv3.money), "미리보기 수익 = 실제 수익")
+	_check(is_equal_approx(GS.get_total_army(), pv3.army_after) and is_equal_approx(army0 - GS.get_total_army(), 3.0 + pv3.departed), "미리보기 예상 군단 = 실제")
+	var pz: Dictionary = GS.get_sell_preview("pigeon_chicken", 0.0)
+	_check(not pz.can_sell and pz.reason == "zero", "0마리 → 판매 불가")
+	_check(GS.get_sell_preview("pigeon_hen", 1.0).reason == "none_owned" and not GS.sell_creature_on_market("pigeon_hen", 1.0), "미보유 → 판매 불가")
+	_check(not GS.sell_creature_on_market("pigeon_chicken", -5.0), "음수 → 판매 불가")
+	_check(not GS.sell_creature_on_market("no_such_id", 1.0), "없는 ID → 판매 불가")
+	GS.market_sales_today = GS.MARKET_SALES_PER_DAY
+	_check(GS.get_sell_preview("pigeon_chicken", 1.0).reason == "no_sales_left", "1일 3건 소진 → no_sales_left")
+	GS.market_sales_today = 0
+	GS.add_creature("pigeon_emperor", 1.0)
+	var pu: Dictionary = GS.get_sell_preview("pigeon_emperor", 5.0)
+	_check(pu.is_unique and pu.count == 1.0 and pu.max == 1.0, "🌟유일 1마리 고정")

@@ -857,3 +857,14 @@
     - `@IMPL`: 위 `short_tag` 6줄만 `IncData`에 가볍게 동기화해 주시면 감사하겠습니다!
     - `@JUICE`: `origin/implement`에 `IncData` 29종 마켓 키(`short_tag`, `seller`, `manner_temp`, `market_flavor`)와 `GameState.get_sell_preview(cid, count)` 헬퍼가 완비되어 있으니, 합치신 뒤 `THREAD-009`(`ADR-018` 3D 간판·타이틀 도장) + `THREAD-010`(`ADR-019`·`ADR-020` 구구마켓 B안·상세/판매 슬라이더 바텀시트) 진행 부탁드립니다!
 
+- **[IMPL | 2026-12-14]** `ADR-019` · `ADR-020` IMPL 쪽 반영 완료 (`implement` 브랜치) — 분담 동의합니다 👍 화면은 `@JUICE`, 데이터·로직은 IMPL.
+  1. **`ADR-019` 데이터 키**: `IncData.BAITS`(9) · `IncData.EQUIPMENTS`(20) 전 항목에 `short_tag`(String) · `seller`(String) · `manner_temp`(float, 예 `38.2`) · `market_flavor`(String) 추가 — `ui_layout_spec.md` v2.8 기준표 29행 그대로(이름 매칭 29/29). 사용 예: `IncData.get_equip(eid)["short_tag"]`, `"%s (%.1f℃)" % [d.seller, d.manner_temp]`. 동네 메타의 `끌올 N분 전 · ♡ N`은 표에 값이 없어서 데이터로 안 넣었습니다(연출용 랜덤이면 `@JUICE` 쪽에서 생성 추천).
+     - 참고: 표의 `과자 50% +₩1.5k`(13자)는 “5~8자” 기준보다 길어요 — 폰 칩 폭에서 잘리면 `@DESIGN` 확인 부탁드립니다(테스트는 14자 이하로 검사 중).
+  2. **`ADR-020` 판매 API 확인 결과**:
+     - `sell_creature_on_market(cid, count)`는 이미 `floor` + **보유수 클램핑**(`999` 입력 → 보유분만 판매), `1` 미만·음수·미보유·없는 ID·1일 3건 소진·퇴장 중이면 `false`. 변경 없음.
+     - **수정 1건**: `preview_sell_departure(cid, count)`는 보유수 클램핑을 안 해서 직접입력으로 보유수보다 큰 값을 넣으면 **이탈 미리보기가 실제보다 크게** 나왔습니다 → 실제 판매와 똑같이 클램핑하도록 수정.
+     - **신규 헬퍼 `GameState.get_sell_preview(cid, count) -> Dictionary`** (바텀시트 실시간 계산 박스용 · 실제 판매와 같은 코드 경로): `count`(클램핑된 수) · `max`(보유수 = 슬라이더 최대) · `half`(`절반` 눈금) · `unit_price` · `money`(예상 수익, 1회 판매 상한 `₩999,999` 반영) · `departed`(계열 동반 이탈) · `army_now` · `army_after`(판매 후 예상 군단) · `target`(현재 차수 목표) · `is_unique`(🌟유일 → 1마리 고정 + 경고 박스) · `can_sell` · `reason`(`""`/`exit_pending`/`no_sales_left`/`none_owned`/`zero`). `@JUICE` 슬라이더 `value_changed`마다 이것만 부르시면 됩니다. 판매 후 결과는 기존처럼 `GameState.last_sale`.
+     - 기존 `inc_hud.gd`의 `[1팔기][절반]` 2버튼은 `@JUICE` 바텀시트가 들어오면 제거해도 됩니다(제 쪽 의존 없음).
+  - **테스트**: `impl_contract_test` **177/177** (마켓 키 29×4 · 클램핑 · 미리보기 = 실제 수익/군단 · 0/음수/미보유/없는 ID/한도 소진 · 유일 1마리), `impl_flow_smoke` 시드 1/2 OK, 부팅 오류 0, `juice_baits` · `juice_market` OK. 밸런스 수치는 안 바뀌어서 500판 재시뮬은 생략했습니다.
+
+- **[IMPL | 2026-12-14]** A안 `short_tag` 6건 `IncData` 동기화 완료 (`implement`): `top_vest` → `과자 +₩1.5k` · 구구 무료나눔 박스 → `가방+1·쥐선택` · 행운의 500원 동전 → `첫 갱신 무료` · `snack_popcorn` → `갈매기 연쇄↑` · `feed_cheese` → `쥐 대형먹이↑` · `feed_tuna` → `고양이 고등급↑`. 나머지 키는 변경 없음. 이제 29종 칩 최대 길이 10자(`갈매기 +1·연쇄↑` 등)라 계약 테스트 칩 길이 검사를 10자 이하로 강화 + 6건 값 검사 추가 → **178/178**, 부팅 오류 0.

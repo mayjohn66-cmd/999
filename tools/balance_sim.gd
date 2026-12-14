@@ -3,11 +3,11 @@ extends SceneTree
 ## ============================================================================
 ## 📊 [IMPL] 헤드리스 밸런스 시뮬레이션 — 실제 GameState 규칙 그대로 자동 플레이
 ## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy]
-## 출력: 메타 프리셋별 1~8차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
+## 출력: 메타 프리셋별 1~10차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
 ##
 ## 봇 정책 ("평균적인 플레이어" 가정 · 의도적으로 단순하게):
 ##  - 공원: 가방 먹이를 순서대로 전부 투척
-##  - 마켓(need): 시위 당일이 아니고 돈이 ₩6,000 미만이면 변종 → 희귀 → 영웅 → 기본종 순으로 판매하되,
+##  - 마켓(need): 시위 당일이 아니고 돈이 ₩6,000 미만이면 변종 → 희귀 → 영웅 → 기본종 순으로 (하루 3건, 거래당 부족분만큼) 판매하되,
 ##          판매 후 군단이 이번 목표의 1.3배 아래로 내려가면 멈춤
 ##          먹이는 큰 것부터 살 수 있는 만큼 구매, 장비는 우선순위표로 빈 슬롯/상위 교체만 구매,
 ##          ₩15,000 이상이면 새로고침 1회 후 다시 구매
@@ -144,7 +144,7 @@ func _simulate_preset(preset: Dictionary, runs: int, base_seed: int) -> void:
 
 	print("")
 	print("==== %s · %d판 ====" % [str(preset["name"]), runs])
-	print("엔딩(1억) 달성: %d/%d (%.1f%%)%s" % [victories, runs, 100.0 * victories / runs,
+	print("엔딩(999,999,999) 달성: %d/%d (%.1f%%)%s" % [victories, runs, 100.0 * victories / runs,
 		("  · 평균 %.1f일" % _mean_i(victory_days)) if not victory_days.is_empty() else ""])
 	print("비상 식빵을 받은 밤: %.1f%% · 평균 가방 채움률: %.0f%%" % [100.0 * emergency_days / maxf(1.0, total_days), 100.0 * bag_fill_sum / maxf(1.0, total_days)])
 	print("🌟 유일 평균 소환: %.2f마리/판 · 분포 0마리 %.0f%% / 1마리 %.0f%% / 2마리 %.0f%% / 3마리+ %.0f%% · 첫 소환 평균 %s일차" % [
@@ -184,14 +184,22 @@ func _play_park() -> void:
 func _play_market() -> void:
 	var target: float = float(GS.get_deadline_def()["target"])
 	if policy == "greedy" or policy == "greedyall":
+		# ADR-016: 하루 판매 3건 → 총액이 큰 묶음부터 3건 (각 종을 전부 한 번에)
 		var max_tier: int = 4 if policy == "greedyall" else 3
+		var cands: Array = []
 		for c in IncData.CREATURES:
 			if int(c["tier"]) >= 1 and int(c["tier"]) <= max_tier:
 				var cid: String = str(c["id"])
 				var n: float = float(GS.army_counts.get(cid, 0.0))
 				if n >= 1.0:
-					GS.sell_creature_on_market(cid, n)
+					cands.append([n * float(GS.get_creature_sell_unit_price(cid)), cid, n])
+		cands.sort_custom(func(a, b): return float(a[0]) > float(b[0]))
+		for cd in cands:
+			if GS.get_market_sales_left() <= 0:
+				break
+			GS.sell_creature_on_market(str(cd[1]), float(cd[2]))
 	elif policy == "need" and GS.day_in_cycle < 3:
+		# 돈이 ₩6,000 미만이면 변종 → 희귀 → 영웅 → 기본종 순으로, 부족분만큼 한 거래로 묶어 판매 (하루 3건)
 		var floor_army: float = target * 1.3
 		var order: Array = []
 		for t in [1, 2, 3, 0]:
@@ -199,19 +207,18 @@ func _play_market() -> void:
 				if int(c["tier"]) == t:
 					order.append(str(c["id"]))
 		for cid in order:
-			while GS.money < 6000 and float(GS.army_counts.get(cid, 0.0)) >= 1.0:
-				var unit: int = GS.get_creature_sell_unit_price(cid)
-				var n_sell: float = 1.0
-				if int(IncData.get_creature(cid)["tier"]) == 0:
-					n_sell = ceil(float(6000 - GS.money) / float(maxi(1, unit)))
-					n_sell = minf(n_sell, float(GS.army_counts.get(cid, 0.0)))
-				var loss: float = n_sell + GS.preview_sell_departure(cid, n_sell)
-				if GS.get_total_army() - loss < floor_army:
-					break
-				if not GS.sell_creature_on_market(cid, n_sell):
-					break
-			if GS.money >= 6000:
+			if GS.money >= 6000 or GS.get_market_sales_left() <= 0:
 				break
+			var have: float = float(GS.army_counts.get(cid, 0.0))
+			if have < 1.0:
+				continue
+			var unit: int = GS.get_creature_sell_unit_price(cid)
+			var n_sell: float = minf(have, ceil(float(6000 - GS.money) / float(maxi(1, unit))))
+			# 군단 하한을 지키는 선까지 줄임
+			while n_sell >= 1.0 and GS.get_total_army() - (n_sell + GS.preview_sell_departure(cid, n_sell)) < floor_army:
+				n_sell = floor(n_sell * 0.5)
+			if n_sell >= 1.0:
+				GS.sell_creature_on_market(cid, n_sell)
 	_buy_market_items()
 	if GS.money >= 15000 and GS.reroll_market():
 		_buy_market_items()
