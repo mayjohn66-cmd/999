@@ -27,6 +27,6 @@
 ### 📚 주요 문서 (Single Source of Truth)
 - **마스터 기획서 (v4.6)**: [docs/gugudan_gdd.md](docs/gugudan_gdd.md)
 - **UI 디자인 시스템 & 302호 동선 기획서 (v2.8)**: [docs/ui_layout_spec.md](docs/ui_layout_spec.md) · [도형 보드](docs/ui_layout_board.html)
-- **3D 로우폴리 아트 바이블 (v2.3)**: [docs/modeling_art_bible.md](docs/modeling_art_bible.md)
+- **3D 로우폴리 아트 바이블 (v2.4)**: [docs/modeling_art_bible.md](docs/modeling_art_bible.md)
 - **🍞 1인칭 먹이 뿌리기 애니메이션 기획서 (v1.1)**: [docs/bait_throw_anim_spec.md](docs/bait_throw_anim_spec.md)
 - **🤝 멀티-AI 협업 작업실 (`DESIGN` · `IMPL` · `JUICE`)**: [docs/collab/README.md](docs/collab/README.md) · [의견 게시판](docs/collab/BOARD.md) · [확정 로그](docs/collab/DECISIONS.md)
