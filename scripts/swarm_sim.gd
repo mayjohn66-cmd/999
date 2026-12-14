@@ -139,41 +139,100 @@ func _sync_flock_size() -> void:
 ## ============================================================================
 ## 🍞 인트로 첫 빵 투척 (외로운 비둘기에게!)
 ## ============================================================================
+const Bait = preload("res://scripts/bait_visual.gd")
+var _landing_points: Array[Vector3] = []
+
 func launch_intro_throw(start_pos: Vector3) -> void:
-	var dst := Vector3(0.0, 0.22, -2.2)
-	var mi := _make_bait_chunk_mesh(Color("#f3dfb5"), 0.44)
-	mi.position = start_pos
-	_fx_parent.add_child(mi)
-	_flying_baits.append({
-		"node": mi, "start": start_pos, "end": dst, "t": 0.0, "dur": 0.38,
-		"arc_h": 3.0, "is_intro": true, "is_primary": true, "ctx": {},
-	})
+	launch_bait_throw({"bait_def":IncData.BAITS[0],"pieces":1,"intro":true},start_pos)
 
-## ============================================================================
-## 🍽️ v4.0 노-조준 먹이 투척 (크기 1~3칸 = 조각 1~4개 투척!)
-## ============================================================================
-func launch_bait_throw(throw_ctx: Dictionary, start_pos: Vector3) -> void:
-	var bait_def: Dictionary = throw_ctx["bait_def"]
-	var pieces: int = int(throw_ctx["pieces"])
-	var col: Color = bait_def["color"]
-	var sz: int = int(bait_def["size"])
-	var chunk_s: float = 0.38 + float(sz) * 0.09
-
-	var center := Vector3(randf_range(-2.6, 2.6), 0.22, randf_range(-3.6, -1.2))
-	for i in range(pieces):
-		var spread := Vector3.ZERO if i == 0 else Vector3(randf_range(-2.4, 2.4), 0.0, randf_range(-1.6, 1.6))
-		var dst := center + spread
-		dst.x = clampf(dst.x, -7.5, 7.5)
-		dst.z = clampf(dst.z, -6.5, 1.5)
-
-		var mi := _make_bait_chunk_mesh(col, chunk_s)
-		mi.position = start_pos
-		_fx_parent.add_child(mi)
+func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
+	var food: Dictionary = ctx.bait_def
+	var family: String = food.family
+	var k := int(food.size)-1
+	var intro := bool(ctx.get("intro",false))
+	var spread: float = Bait.SPREAD[k]
+	var center := Vector3(randf_range(-1.3,1.3),.205,randf_range(-2.8,-1.2))
+	if intro:
+		center = Vector3(0,.205,-2.2)
+	elif family == "snack":
+		spread *= 1.25
+		center.z += 1.2
+	elif family == "feed":
+		# Bench front is z=8.41. Keep food on the path beyond the seat.
+		center = Vector3(randf_range(-.38,.38),.205,5.14)
+	var points: Array[Vector3] = []
+	var count: int = ctx.pieces
+	for i in count:
+		var fan := (float(i)/(count-1)-.5)*2 if count>1 else 0.0
+		var end := center + Vector3(fan*spread,0,absf(fan)*.45)
+		if family == "feed":
+			end.x *= .73
+			end.z += randf_range(0,.36)
+		points.append(end)
+		var node := MeshInstance3D.new()
+		Bait.apply(node,food.id,true)
+		node.position = start_pos
+		node.visible = i == 0
+		_fx_parent.add_child(node)
+		var delay := i*.05
+		if ctx.get("clip",false) and i==count-1:
+			delay = (i-1)*.05+.12
 		_flying_baits.append({
-			"node": mi, "start": start_pos, "end": dst, "t": 0.0,
-			"dur": 0.34 + float(i) * 0.06, "arc_h": 3.1 + randf_range(0.1, 0.7),
-			"is_intro": false, "is_primary": (i == 0), "ctx": throw_ctx,
+			"node":node,"start":start_pos,"end":end,"t":-delay,
+			"dur":Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
+			"index":i,"ctx":ctx,"points":points,"landed":false,"trail":0.0,
+			"gold":i==3 and ctx.get("tank",false),
 		})
+
+func _advance_bait(fb: Dictionary, delta: float) -> bool:
+	var node: MeshInstance3D = fb.node
+	var ctx: Dictionary = fb.ctx
+	var food: Dictionary = ctx.bait_def
+	var k := int(food.size)-1
+	var feed: bool = food.family=="feed"
+	fb.t += delta
+	var age: float = fb.t
+	if age < 0:
+		return false
+	node.visible = true
+	var u := minf(1,age/fb.dur)
+	var dst: Vector3 = fb.end
+	var start: Vector3 = fb.start
+	var scale_end := 1.95 if feed else 3.65
+	node.scale = Vector3.ONE*lerpf(1.0,scale_end,smoothstep(0,.7,u))
+	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
+	if u < 1:
+		node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)
+		if (fb.gold or food.family=="bread") and age>=fb.trail:
+			fb.trail = age+.035
+			_spawn_impact_burst(node.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)
+		return false
+	if not fb.landed:
+		fb.landed = true
+		_spawn_impact_burst(dst,Color("#ffd144") if fb.gold else food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
+		Sfx.play_bait_land(food.family,k)
+		if fb.index == 0:
+			_attract_point = dst
+			_attract_timer = 0.0 if feed else 2.6
+			if ctx.get("intro",false):
+				intro_bread_landed.emit()
+			else:
+				_landing_points = fb.points
+				GameState.resolve_park_throw(ctx)
+				_landing_points = []
+	var ground: float = age-fb.dur
+	var bounces := 2 if food.family=="snack" or k==1 else 1
+	var beat := ground/.112
+	node.position = dst
+	if beat < bounces:
+		node.position.y += absf(sin(beat*PI))*(.09 if feed else .21)/(1+floorf(beat))
+	node.scale *= 1-smoothstep(.31,.43,ground)
+	if ground >= .43:
+		node.queue_free()
+		return true
+	return false
+
+
 
 func _make_bait_chunk_mesh(col: Color, sz: float) -> MeshInstance3D:
 	var bm := BoxMesh.new()
@@ -184,28 +243,23 @@ func _make_bait_chunk_mesh(col: Color, sz: float) -> MeshInstance3D:
 	return mi
 
 func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
-	var has_double: bool = false
+	# The HUD ribbon owns reward text. Place visitors at their own piece.
 	for i in range(events.size()):
 		var ev: Dictionary = events[i]
 		var cid: String = str(ev["creature_id"])
-		var headline: String = str(ev["headline"])
 		var is_dbl: bool = bool(ev.get("is_double", false))
-		if is_dbl:
-			has_double = true
 		var angle: float = (float(i) / maxf(1.0, float(events.size()))) * TAU + randf_range(-0.3, 0.3)
-		var eat_pos := _attract_point + Vector3(cos(angle) * 1.45, 0.16, sin(angle) * 1.25)
-		eat_pos.x = clampf(eat_pos.x, -7.8, 7.8)
-		eat_pos.z = clampf(eat_pos.z, -6.8, 2.2)
-		_spawn_visitor_animal(cid, eat_pos, headline, is_dbl, float(i) * 0.12)
+		var idx := int(ev.get("piece_idx",-1))
+		var target := _landing_points[idx] if idx >= 0 and idx < _landing_points.size() else _attract_point
+		var offset := Vector3(cos(angle),0,sin(angle))
+		var eat_pos := target + offset*.41
+		eat_pos.y = .16
+		_spawn_visitor_animal(cid,eat_pos,"",is_dbl,i*.2,target,ev.get("source_id","")=="acc_cheese")
 
-	if has_double:
-		Sfx.play_jackpot()
-	else:
-		Sfx.play_absorb(mini(6, events.size() + 1))
 
 	# 마지막 먹이였다면 식사 & 효과 팝업을 충분히 보여준 뒤 자동으로 스마트폰 중고마켓 전환!
-	if GameState.get_remaining_baits_count() == 0:
-		_pending_auto_finish_timer = 1.45
+	if not GameState.throw_in_flight and GameState.get_remaining_baits_count() == 0:
+		_pending_auto_finish_timer = minf(3.85,2.0+maxi(0,events.size()-1)*.2)
 
 func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 	# 어제 먹인 고양이가 아침 벤치 앞에서 비둘기를 물고 인사하는 3D 연출!
@@ -214,23 +268,30 @@ func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 	_attract_point = pos
 	_attract_timer = 3.0
 
-func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_rare_pop: bool, delay: float) -> void:
+func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_rare_pop: bool, delay: float, target := Vector3.INF, rat_bonus := false) -> void:
 	var visual: Node3D = ToonFactory.build_variant_creature_visual(cid)
 	var side_x: float = -12.5 if randf() < 0.5 else 12.5
 	var start_pos := Vector3(side_x, 0.16, eat_pos.z + randf_range(-2.5, 2.5))
+	if target == Vector3.INF:
+		target = _attract_point
+	if target.z > 4.0:
+		visual.scale *= .49
+		start_pos.z = minf(6.3,start_pos.z)
+	if rat_bonus:
+		start_pos = Vector3(1.1,.15,8.0)
 	if visual.has_meta("gait"):
 		var gait: Vector4 = visual.get_meta("gait")
 		visual.set_meta("stride_scale", visual.scale.x)
-		var outward := (eat_pos - _attract_point).slide(Vector3.UP).normalized()
+		var outward := (eat_pos - target).slide(Vector3.UP).normalized()
 		if outward.is_zero_approx():
 			outward = Vector3.RIGHT
 		var reach := float(ToonFactory.ACTIONS[visual.get_meta("species")][1]) * 1.30
-		eat_pos = Vector3(_attract_point.x, 0.15, _attract_point.z) + outward * reach * visual.scale.x
+		eat_pos = Vector3(target.x, 0.15, target.z) + outward * reach * visual.scale.x
 		start_pos = eat_pos + outward * gait.x * 1.30 * visual.scale.x * 1.5
 		var morsel := _make_bait_chunk_mesh(Color("#ffc35a"), 0.106)
 		visual.add_child(morsel)
 		morsel.top_level = true
-		morsel.position = Vector3(_attract_point.x, 0.19, _attract_point.z)
+		morsel.position = Vector3(target.x, 0.19, target.z)
 		morsel.visible = false
 		visual.set_meta("morsel", morsel)
 	visual.position = start_pos
@@ -255,21 +316,23 @@ func _spawn_popup_label(pos: Vector3, text: String, col: Color, is_big: bool) ->
 	_fx_parent.add_child(lbl)
 	_popups.append({"node": lbl, "life": 1.65 if is_big else 1.25})
 
-func _spawn_impact_burst(pos: Vector3, col: Color, count: int) -> void:
+func _spawn_impact_burst(pos: Vector3, col: Color, count: int, trail := false) -> void:
 	var mat := ToonFactory.make_toon_mat(col, 0.01)
 	var sm := SphereMesh.new()
-	sm.radius = 0.11
-	sm.height = 0.22
+	sm.radius = .052 if trail else .06
+	sm.height = sm.radius*2
+	sm.radial_segments = 6
+	sm.rings = 3
 	for _i in range(count):
 		var mi := MeshInstance3D.new()
 		mi.mesh = sm
 		mi.material_override = mat
-		mi.position = pos + Vector3(0, 0.3, 0)
+		mi.position = pos
 		_fx_parent.add_child(mi)
 		_crumbs.append({
 			"node": mi,
-			"vel": Vector3(randf_range(-4.0, 4.0), randf_range(2.8, 6.2), randf_range(-4.0, 4.0)),
-			"life": 0.60,
+			"vel": Vector3.ZERO if trail else Vector3(randf_range(-4.0, 4.0), randf_range(2.8, 6.2), randf_range(-4.0, 4.0)),
+			"life": .22 if trail else .55,
 		})
 
 func play_protest_march() -> void:
@@ -279,6 +342,10 @@ func play_protest_march() -> void:
 	Sfx.play_charge()
 
 func clear_park_fx() -> void:
+	for list in [_flying_baits,_crumbs]:
+		for fx in list:
+			fx.node.queue_free()
+		list.clear()
 	for v in _visitors:
 		var n: Node3D = v["node"]
 		if is_instance_valid(n):
@@ -299,24 +366,8 @@ func _process(delta: float) -> void:
 
 	# 1. 비행 중인 먹이
 	for i in range(_flying_baits.size() - 1, -1, -1):
-		var fb: Dictionary = _flying_baits[i]
-		var t: float = float(fb["t"]) + delta / float(fb["dur"])
-		fb["t"] = t
-		var node: MeshInstance3D = fb["node"]
-		var s: Vector3 = fb["start"]
-		var e: Vector3 = fb["end"]
-		var arc_h: float = float(fb["arc_h"])
-		if t >= 1.0:
-			if is_instance_valid(node):
-				node.queue_free()
+		if _advance_bait(_flying_baits[i],delta):
 			_flying_baits.remove_at(i)
-			_on_bait_chunk_landed(e, bool(fb["is_intro"]), bool(fb["is_primary"]), fb["ctx"])
-		else:
-			var p: Vector3 = s.lerp(e, t)
-			p.y += sin(t * PI) * arc_h
-			if is_instance_valid(node):
-				node.position = p
-				node.rotation_degrees += Vector3(380.0 * delta, 240.0 * delta, 160.0 * delta)
 
 	# 2. 부스러기 파편
 	for i in range(_crumbs.size() - 1, -1, -1):
@@ -333,7 +384,7 @@ func _process(delta: float) -> void:
 			v.y -= 13.0 * delta
 			c["vel"] = v
 			node.position += v * delta
-			node.scale = Vector3.ONE * clampf(life * 1.6, 0.05, 1.0)
+			node.scale = Vector3.ONE * clampf(life * 2.5, 0.05, 1.0)
 
 	# 3. 먹이 먹으러 달려오는 3D 도심 생물들! (달려옴 0~0.42s → 콕콕 식사 & 효과 발동 0.42~1.35s → 퇴장 1.35~1.95s)
 	for i in range(_visitors.size() - 1, -1, -1):
@@ -377,7 +428,8 @@ func _process(delta: float) -> void:
 			# 콕콕 쪼아 먹는 모션 + 효과 팝업 발동!
 			if not bool(v["popped"]) and (not bird or t >= 0.795):
 				v["popped"] = true
-				_spawn_popup_label(eat_p, str(v["headline"]), v["color"], bool(v["is_rare"]))
+				if not str(v.headline).is_empty():
+					_spawn_popup_label(eat_p, str(v["headline"]), v["color"], bool(v["is_rare"]))
 				var hit: Vector3 = node.get_meta("morsel").position if bird else eat_p
 				_spawn_impact_burst(hit, v["color"], 12 if bool(v["is_rare"]) else 6)
 				Sfx.play_coo()
@@ -433,7 +485,7 @@ func _process(delta: float) -> void:
 			lbl.modulate.a = clampf(life * 1.4, 0.0, 1.0)
 
 	# 5. 마지막 먹이 자동 종료 타이머
-	if _pending_auto_finish_timer > 0.0:
+	if _pending_auto_finish_timer > 0.0 and GameState.day_finish_pending:
 		_pending_auto_finish_timer -= delta
 		if _pending_auto_finish_timer <= 0.0:
 			_pending_auto_finish_timer = -1.0
@@ -447,18 +499,6 @@ func _process(delta: float) -> void:
 	if _protest_march_timer > 0.0:
 		_protest_march_timer = maxf(0.0, _protest_march_timer - delta)
 	_update_flock(delta)
-
-func _on_bait_chunk_landed(pos: Vector3, is_intro: bool, is_primary: bool, ctx: Dictionary) -> void:
-	Sfx.play_bread_pop()
-	_spawn_impact_burst(pos, Color("#ffd166"), 10 if is_primary else 5)
-	if not is_primary:
-		return
-	_attract_point = pos
-	_attract_timer = 2.6
-	if is_intro:
-		intro_bread_landed.emit()
-		return
-	GameState.resolve_park_throw(ctx)
 
 func _update_flock(delta: float) -> void:
 	var show_flock: bool = (

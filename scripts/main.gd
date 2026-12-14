@@ -27,12 +27,17 @@ var _hud: IncHUD
 # 1인칭 오른손 먹이 투척 & 양손 택배 상자 리깅
 var _hand_rig: Node3D
 var _fingers: DioramaBuilder.Fingers
-var _held_bread: MeshInstance3D
-var _slice := DioramaBuilder.bread_slice()
-var _other_bait: Mesh
+var _held_bait: MeshInstance3D
+const Bait = preload("res://scripts/bait_visual.gd")
+var _throw: Dictionary = {}
+var _elapsed := 0.0
+var _released := false
+var _unlocked := false
+var _reloaded := false
+var _feed_follow := 0.0
+var _hand_lag := Vector2.ZERO
 var _parcel_rig: Node3D
-var _hand_swing: float = 0.0
-var _hand_base_pos: Vector3 = Vector3(0.56, -0.28, -1.05)
+var _hand_base_pos: Vector3 = Vector3(0.56, -0.255, -1.05)
 
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
 var _lone_pigeon: Node3D = null
@@ -151,8 +156,8 @@ func _setup_camera_and_hand() -> void:
 	var rig_dict: Dictionary = DioramaBuilder.build_fp_hand_rig()
 	_hand_rig = rig_dict["root"]
 	_fingers = rig_dict["fingers"]
-	_held_bread = rig_dict["bread"]
-	_other_bait = _held_bread.mesh
+	_held_bait = rig_dict["bait"]
+	GameState.bait_throw_started.connect(_start_swing)
 	_camera.add_child(_hand_rig)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
@@ -235,24 +240,19 @@ func _on_room_popup_closed() -> void:
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_sync_visuals()
 
+func _show_food(food: Dictionary) -> void:
+	Bait.apply(_held_bait,food.id)
+	var flat: bool = food.id in ["bread_white","snack_chips","snack_shrimp","feed_cheese"]
+	_held_bait.rotation_degrees = Vector3(27 if flat else 10,-15,-6)
+	_held_bait.position = Vector3(0,.045 if flat else .07,.01)
+	_held_bait.scale = Vector3.ONE * 1.12
+
 func _sync_visuals() -> void:
-	if _held_bread != null:
-		var bait_def: Dictionary = GameState.get_selected_bait_def()
-		var col: Color = bait_def["color"]
-		var sz: int = int(bait_def["size"])
-		var slice := GameState.intro_throw_pending or str(bait_def["id"]) == "bread_white"
-		_held_bread.mesh = _slice if slice else _other_bait
-		_held_bread.rotation_degrees = Vector3(27, -15, -6) if slice else Vector3(8, 22, -6)
-		_held_bread.material_override = null if slice else ToonFactory.make_toon_mat(col.darkened(0.28), 0.006)
-		_held_bread.scale = Vector3(0.85 + float(sz) * 0.25, 0.85 + float(sz) * 0.12, 0.85 + float(sz) * 0.25)
-		var show_hand: bool = (
-			not GameState.title_active
-			and not GameState.title_transitioning
-			and GameState.phase == GameState.Phase.PARK_DAY
-			and not _hud.is_modal_blocking()
-		)
-		_hand_rig.visible = show_hand
-		_held_bread.visible = show_hand and not (_intro_throw_in_flight or GameState.throw_in_flight) and (GameState.intro_throw_pending or GameState.get_remaining_baits_count() > 0)
+	if _held_bait != null:
+		if _throw.is_empty():
+			_show_food(IncData.BAITS[0] if GameState.intro_throw_pending else GameState.get_selected_bait_def())
+			_held_bait.visible = not _intro_throw_in_flight and (GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
+		_hand_rig.visible = GameState.phase == GameState.Phase.PARK_DAY and not GameState.title_active and not _hud.is_modal_blocking()
 
 	if _parcel_rig != null:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
@@ -274,6 +274,8 @@ func _sync_visuals() -> void:
 				dn.visible = _home_parcels_on_desk and (i < p_cnt)
 
 func _on_phase_changed(new_phase: int) -> void:
+	_throw = {}
+	_feed_follow = 0.0
 	_camera.fov = 60.0
 	_home_refs.root.visible = new_phase == GameState.Phase.HOME_PREP
 	if new_phase == GameState.Phase.HOME_PREP:
@@ -450,20 +452,122 @@ func _attempt_intro_bread_throw() -> void:
 	if _intro_throw_in_flight:
 		return
 	_intro_throw_in_flight = true
-	_held_bread.visible = false
-	_hand_swing = 1.0
-	_swarm.launch_intro_throw(_hand_rig.global_position)
+	_start_swing({"bait_def": IncData.BAITS[0], "is_last": false, "intro": true})
 
 func _attempt_park_throw() -> void:
 	if GameState.intro_throw_pending:
 		_attempt_intro_bread_throw()
 		return
-	var ctx: Dictionary = GameState.begin_park_throw()
-	if ctx.is_empty():
-		return
-	_hand_swing = 1.0
-	_sync_visuals()
-	_swarm.launch_bait_throw(ctx, _hand_rig.global_position)
+	GameState.begin_park_throw()
+
+func _start_swing(ctx: Dictionary) -> void:
+	_throw = ctx
+	_elapsed = 0.0
+	_released = false
+	_unlocked = false
+	_reloaded = false
+	_show_food(ctx.bait_def)
+	_held_bait.visible = true
+
+func _animate_throw(delta: float) -> void:
+	var active := not _throw.is_empty()
+	var food: Dictionary = _throw.bait_def if active else GameState.get_selected_bait_def()
+	var family: String = food.family
+	var k := int(food.size) - 1
+	var wind: float = Bait.WIND[k]
+	var swing: float = Bait.SWING[k]
+	var size_pitch := -8.0 if k == 2 else 0.0
+	var bob := sin(_time*(1.6 if k == 2 else 2.2))*.01
+	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
+	var offset := _look_offset - _hand_lag
+	var base := _hand_base_pos + Vector3(-offset.x*.08,bob-k*.02+offset.y*.07,0)
+	var rot := Vector3(size_pitch,0,-_look_offset.x*4)
+	var opened := 0.0
+	var release_now := false
+	if active:
+		_elapsed += delta
+		var pull := 1.0-pow(1.0-minf(1.0,_elapsed/wind),2)
+		var u := clampf((_elapsed-wind)/swing,0,1)
+		var sweep := smoothstep(0,1,u)
+		var end := wind+swing
+		var reload_t := clampf((_elapsed-end)/.22,0,1)
+		var last := bool(_throw.is_last)
+		var heavy := bool(_throw.get("tank",false))
+		var snap := smoothstep(.28,.82,u)
+		var reach := Vector3(-.20,.16,-.38)
+		if family == "snack":
+			reach = Vector3(-.33,.20,-.32)
+		elif family == "feed":
+			reach = Vector3(-.13,.065,-.24)
+		var motion := Vector3(.07,-.09,.11)*pull*(1-sweep) + reach*sweep
+		motion.y -= sin(PI*u)*.048
+		var angle := Vector3(-22-5*k-(5 if heavy else 0),0,-10)*pull*(1-snap)
+		angle += Vector3(36+6*k,16,-8)*snap
+		if family == "snack":
+			angle.z += 32*snap
+		elif family == "feed":
+			angle.x -= 22*snap
+		if food.id == "bread_baguette":
+			angle.z += sin(PI*4*pull)*6*(1.0-sweep)
+		if _throw.get("clip",false):
+			angle.z += 17*sin(PI*clampf((_elapsed-end+.035)/.12,0,1))
+		opened = smoothstep(.30,.67,u)
+		if reload_t > 0:
+			var dip := smoothstep(.05,.52,reload_t)
+			var back := clampf((reload_t-.5)*2,0,1)
+			var return_t := 1.0+2.7*pow(back-1,3)+1.7*pow(back-1,2)
+			motion *= (1.0+.08*sin(PI*minf(1,reload_t*5)))*(1-dip)
+			angle *= 1-dip
+			if last:
+				angle.z += 12*sin(reload_t*TAU)
+				motion.y -= .65*dip
+			else:
+				motion.y -= .27*dip*(1-return_t)
+				opened *= 1-smoothstep(.35,.68,reload_t)
+		base += motion
+		rot += angle
+		var since := _elapsed-wind-.55*swing
+		if not _released and since >= 0:
+			release_now = true
+			_released = true
+			Sfx.play_scatter(family,k)
+			if family == "feed":
+				_feed_follow = maxf(_feed_follow,.74) if _feed_follow>0.42 else 1.0
+		var kick := clampf(since/.18,0,1)
+		_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(1.2*pull*(1-sweep)-Bait.PUNCH[k]*sin(PI*kick)*(1-kick)*1.7))
+		_camera.rotate_object_local(Vector3.BACK,deg_to_rad(.8*pull*(1-sweep)))
+		if not _unlocked and _elapsed >= Bait.LOCK[k]:
+			_unlocked = true
+			if _throw.has("throw_id"):
+				GameState.unlock_park_throw(_throw.throw_id)
+		if reload_t >= 1 and not release_now:
+			_throw = {}
+			_sync_visuals()
+	if _feed_follow > 0:
+		_feed_follow = maxf(0,_feed_follow-delta)
+		var follow := smoothstep(0,.26,1-_feed_follow)*smoothstep(0,.42,_feed_follow)
+		_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(-12*follow))
+	_hand_rig.position = base
+	_hand_rig.rotation_degrees = rot
+	_hand_rig.visible = not _hud.is_modal_blocking() and (not _throw.is_empty() or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
+	var pouring: bool = food.id in ["snack_popcorn","feed_kibble","feed_tuna"]
+	_fingers.hold_food(opened*(.23 if pouring else 1.0),k)
+	if not _throw.is_empty():
+		if pouring and not _reloaded:
+			_held_bait.rotation_degrees.x = 10-106*smoothstep(wind,wind+swing,_elapsed)
+		if release_now:
+			var origin := _held_bait.to_global(Vector3(0,.065,-.035))
+			if _throw.get("intro",false):
+				_swarm.launch_intro_throw(origin)
+			else:
+				_swarm.launch_bait_throw(_throw,origin)
+		if _released:
+			if _elapsed < wind+swing+.105:
+				_held_bait.visible = pouring and _elapsed < wind+swing+.08
+			elif not _reloaded:
+				_reloaded = true
+				_show_food(GameState.get_selected_bait_def())
+				_held_bait.visible = not _throw.is_last and GameState.get_remaining_baits_count()>0
 
 func _process(delta: float) -> void:
 	_time += delta
@@ -521,15 +625,10 @@ func _process(delta: float) -> void:
 	_camera.position = cam_pos
 	_camera.look_at(cam_look, Vector3.UP)
 
-	# 1인칭 오른손 호흡 & 투척 스윙
-	if _hand_swing > 0.0:
-		_hand_swing = maxf(0.0, _hand_swing - delta * 3.8)
-	var swing_arc: float = sin(_hand_swing * PI)
-	_fingers.hold_food(swing_arc if _held_bread.visible else maxf(0.55, swing_arc))
-	var idle_bob: float = sin(_time * 2.6) * 0.012
-	_hand_rig.position = _hand_base_pos + Vector3(-swing_arc * 0.12, idle_bob + swing_arc * 0.13, -swing_arc * 0.18)
-	_hand_rig.rotation_degrees = Vector3(swing_arc * 10.0, swing_arc * 12.0, -swing_arc * 18.0 - _look_offset.x * 4.0)
-	_hand_rig.visible = (GameState.phase == GameState.Phase.PARK_DAY) and not _hud.is_modal_blocking()
+	if GameState.phase == GameState.Phase.PARK_DAY:
+		_animate_throw(delta)
+	else:
+		_hand_rig.visible = false
 
 func _hall_eye_height(z: float) -> float:
 	return 1.68 - maxf(0.0, z - 86.24) * (0.095 / 0.36)
@@ -898,7 +997,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_camera.position = CAM_BASE_POS + Vector3(0.0, lerpf(-0.08, 0.0, p), 0.0)
 		_camera.look_at(CAM_BASE_LOOK + Vector3(0.0, lerpf(-2.4, 0.0, p), 0.0), Vector3.UP)
 		_hand_rig.visible = reach > 0.0
-		_held_bread.visible = true
+		_held_bait.visible = true
 		_hand_rig.position = _hand_base_pos + Vector3(0.0, lerpf(-0.52, 0.0, reach), lerpf(0.18, 0.0, reach))
 		_hand_rig.rotation_degrees = Vector3(lerpf(22.0, 0.0, reach), 0.0, 0.0)
 

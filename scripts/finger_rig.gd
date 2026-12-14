@@ -52,11 +52,11 @@ func hold_phone(release: float, press: float, sway: float) -> void:
 	pose(Finger.RING, ring - Vector3(12, 16, 10)*release)
 	pose(Finger.LITTLE, little - Vector3(12, 15, 9)*release)
 
-func hold_food(open: float) -> void:
-	pose(Finger.THUMB, Vector3(2, 5, 3) - Vector3(12, 14, 12)*open)
+func hold_food(open: float, size_index := 0) -> void:
+	pose(Finger.THUMB, Vector3(2, 5, 3) - Vector3(2, 3, 2)*size_index - Vector3(12, 14, 12)*open)
 	for i in range(1, 5):
 		var amount := smoothstep(0.04*(i-1), 0.84+0.04*(i-1), open)
-		pose(i as Finger, Vector3(3, 5, 3) - Vector3(15, 22, 15)*amount, (i-2.5)*3*amount)
+		pose(i as Finger, Vector3(3, 5, 3) - Vector3(1, 2, 2)*size_index - Vector3(15, 22, 15)*amount, (i-2.5)*3*amount)
 
 func hold_box() -> void:
 	pose(Finger.THUMB, Vector3(-6, 4, 4))

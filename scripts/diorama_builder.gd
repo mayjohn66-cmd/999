@@ -177,40 +177,6 @@ static func _player_arm(side: int) -> Fingers:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return rig
 
-# Ring sections form the crust, the bevel and the lighter cut surface.
-static func bread_slice() -> ArrayMesh:
-	var contour := [
-		Vector2(-68, -34), Vector2(-76, -46), Vector2(-75, -58), Vector2(-63, -72),
-		Vector2(-39, -81), Vector2(0, -85), Vector2(39, -81), Vector2(63, -72),
-		Vector2(75, -58), Vector2(76, -46), Vector2(68, -34), Vector2(68, 55),
-		Vector2(64, 66), Vector2(53, 70), Vector2(-53, 70), Vector2(-64, 66), Vector2(-68, 55)]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := [Vector2(0.94,-26), Vector2(1,-20), Vector2(1,20), Vector2(0.94,26), Vector2(0.81,26), Vector2(0.80,27)]
-	var tones := ["#793715","#a7561e","#c77c31","#db9249","#a95719","#ffebc4"]
-	var n := contour.size()
-	for r in rings.size():
-		for k in n:
-			var point: Vector2 = contour[k]*rings[r].x
-			st.set_color(Color(tones[r]))
-			st.add_vertex(Vector3(point.x,rings[r].y,point.y)*0.001)
-			if r > 0:
-				var a := (r-1)*n+k
-				var b := (r-1)*n+(k+1)%n
-				for index in [a,b,b+n,a,b+n,a+n]:
-					st.add_index(index)
-	var top := (rings.size()-1)*n
-	for k in range(1,n-1):
-		for index in [0,k+1,k,top,top+k,top+k+1]:
-			st.add_index(index)
-	st.generate_normals()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	return st.commit()
-
 static func build_fp_hand_rig() -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
@@ -218,23 +184,29 @@ static func build_fp_hand_rig() -> Dictionary:
 
 	var fingers := _player_arm(1)
 	var arm := fingers.model
+	# Extend only the proximal sleeve in the throwing instance. The imported
+	# hand, wrist weights, phone and parcel rigs stay untouched.
+	for sleeve: MeshInstance3D in arm.find_children("*", "MeshInstance3D", true, false):
+		var arrays := sleeve.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var v := vertices[i]
+			var amount := smoothstep(.29,.54,v.x-v.z)
+			vertices[i] += Vector3(.67,-.11,-.18)*amount
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		var extended := ArrayMesh.new()
+		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		extended.surface_set_material(0,sleeve.mesh.surface_get_material(0))
+		sleeve.mesh = extended
 	arm.basis = Basis(Vector3.BACK, -0.46) * Basis(Vector3.UP, -0.82)
 	arm.position = -(arm.basis * Vector3(-0.25, 0, 0.14))
 	rig.add_child(arm)
 
-	# 손에 들고 있는 빵 (등급에 따라 색과 크기 동적 변경!)
-	var bread_mesh := BoxMesh.new()
-	bread_mesh.size = Vector3(0.16, 0.095, 0.16)
-	var bread_mi := MeshInstance3D.new()
-	bread_mi.name = "HeldBread"
-	bread_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bread_mi.mesh = bread_mesh
-	bread_mi.material_override = ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.015)
-	bread_mi.position = Vector3(0, 0.045, 0.01)
-	bread_mi.rotation_degrees = Vector3(8, 22, -6)
-	rig.add_child(bread_mi)
+	var bait_mi := MeshInstance3D.new()
+	bait_mi.name = "HeldBait"
+	rig.add_child(bait_mi)
 
-	return {"root": rig, "bread": bread_mi, "fingers": fingers}
+	return {"root": rig, "bait": bait_mi, "fingers": fingers}
 
 ## 🩴 벤치 밑 오프닝 연출용: 김구구의 츄리닝 양다리 + 흰 양말 + 주황 삼선 슬리퍼 (좌/우 독립 보행 관절!)
 static func build_hero_legs_rig() -> Dictionary:
