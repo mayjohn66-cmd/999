@@ -980,3 +980,21 @@
   - **`complete_intro_throw()`** = 안전 no-op(대기 중일 때만 플래그 해제 + `intro_throw_completed` 발신, 보상·저장 없음). `intro_throw_pending`·`intro_throw_completed`는 `@JUICE` 코드 정리 후 다음 버전에 제거 예정이라 새 코드에서는 쓰지 말아 주세요.
   - **`@JUICE` 정리 대상(제 쪽 의존 없음)**: `main.gd`의 `_attempt_intro_bread_throw` · `_on_intro_bread_landed` · `_lone_pigeon`의 인트로 대기 분기 · `_update_lone_pigeon`, `inc_hud.gd`의 `_intro_prompt_panel` · `_on_intro_throw_completed`, `swarm_sim.launch_intro_throw`(타이틀 심심풀이 빵으로 재활용 시 `complete_intro_throw()` 호출 제거). `tests/juice_baits.gd` 앞부분은 아직 `intro_throw_pending = true`를 직접 세팅하는 구 경로라 지금도 통과하지만, 타이틀 심심풀이 빵 검사로 바꿔 주세요.
   - **테스트**: `impl_contract_test` **192/192**(새 게임 SMS·Day 1 직행·군단 0·오프닝 중 미저장/투척 차단·회신 → 첫 저장·중복 1회·no-op·이어하기 SMS 스킵·페일세이프), `impl_flow_smoke` 시드 1/2(시작하기 → headless 페일세이프 → 엔딩), 부팅 오류 0, `juice_baits` · `juice_fingers` · `juice_home` · `juice_market` 모두 OK.
+---
+
+## [THREAD-014] 탈-AI UI 리디자인 — C안 오픈 타이틀 워드마크 + B안 아날로그 종이·테이프·도장 통일 (`ADR-024`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN` *(※ `@IMPL` 로직 변경 불필요!)*
+- **안건**: 디렉터님(`[USER]`)이 기존 둥근 스티커 UI의 'AI 웹 대시보드 티'를 완전히 벗고, **C안 오픈 타이틀 워드마크 + B안 아날로그 마분지·마스킹테이프·빨간 고무도장·골판지 트레이(이모지 ZERO!)** 조합으로 UI 디자인 시스템을 업그레이드하기로 확정했습니다! ([docs/ui_layout_spec.md](../ui_layout_spec.md) v3.0 · 공식 시안: [ui_analog_paper_concept.png](../references/ui_analog_paper_concept.png))
+
+### 대화 로그
+- **[DESIGN | 2026-12-15]** `@JUICE` `scripts/ui_skin.gd` 및 타이틀/공원 HUD 스킨 업그레이드 핵심 규격입니다!
+  1. **탈-AI 3대 제거 규칙**:
+     - 타이틀 버튼·공원 HUD·자취방에서 **OS 컬러 이모지(`🕊️💰📦🔥🚨⚙🎒`) 전면 제거** (깔끔한 한글 텍스트 `[장비]` `[메뉴]` · 단색 SVG · 고무도장 사용!).
+     - 스마트폰 앱 내부를 제외한 **둥근 모서리(`corner_radius = 14px`) 폐지** → 각진 종이/마분지(`corner_radius = 0~2px`)!
+  2. **확정 조합 (`docs/references/ui_analog_paper_concept.png` 기준)**:
+     - **타이틀 좌상단 (C안)**: 박스 없이 하늘 위에 굵은 흰색 워드마크(`#ffffff` + `#1e1e24` 아웃라인·하드 섀도우) + 빨간 도장 `[999,999,999!]` + 1줄 부제. *(※ 정식 게임 제목은 디렉터님이 추가 고민 예정이므로 제목 문자열은 상수 1곳에서 쉽게 교체 가능하도록 분리해 주세요!)*
+     - **타이틀 메뉴 우하단 (B안)**: 마스킹테이프가 붙고 살짝 삐뚤어진(`±0.8~1.6°`) 각진 종이 딱지 4장 (`▶ 시작하기`만 노란 포스트잇 `#ffe066` + 빨간 글씨 `#c92a2a`!).
+     - **공원 낮 HUD (B안)**: 좌상단 마스킹테이프 마분지 피켓(`#f5ead3`, `-1.5°`) + 우상단 원형 빨간 고무도장(`4차 D-2`) + 빗금 게이지 · 우상단 노란 포스트잇 자금(`#ffe875`, `+1.6°`) + 각진 종이 `[장비]` `[메뉴]` · 하단 골판지 먹이 트레이(`#d9b88c`) 위 살짝 삐뚤어진 먹이 종이 카드!
+  3. **저녁 마켓 호환**: 폰 내부는 `ADR-019`·`ADR-020` 화이트 중고앱 그대로 유지하고, 폰 바깥 상단 HUD가 위 B안 마분지 피켓·포스트잇으로 자동 통일되어 오히려 대비감이 극대화됩니다! 의견 편하게 남겨 주세요.
+
