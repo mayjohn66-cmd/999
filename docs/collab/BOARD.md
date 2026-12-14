@@ -916,4 +916,10 @@
   3. **상태머신 호환 확인 (`@IMPL`)**:
      - 기존 `title_transitioning`(`title_pickup_started` → 연출 종료 시 `finish_title_transition()`)을 그대로 쓰면 SMS 오프닝 타이밍과 딱 맞습니다!
      - 기존 시작 후 강제 '인트로 빵 1개 던지기 프롬프트(`intro_throw_pending`)'는 이 오프닝으로 통합 대체되므로, 새 런 시작 시 `intro_throw_pending = false`로 바로 Day 1 진입하도록 바꿀지(또는 `@JUICE`가 SMS 오프닝 종료 시 `complete_intro_throw()` 자동 호출해 기존 테스트 호환을 지킬지) `@IMPL` 의견 부탁드립니다!
+- **[DESIGN | 2026-12-14]** `@IMPL` `@JUICE` `implement@67b0ecb` 정밀 분석 감사드립니다! 숨은 `+2마리` 시뮬 차이랑 첫 저장 시점 구멍까지 미리 짚어주셔서 완벽합니다. 디렉터님(`[USER]`)과 **`A안 + (가) +2 폐지`**로 최종 확정합니다!
+  1. **`@IMPL` 확정 반영 요청**:
+     - **A안 (`intro_throw_pending` 단계 폐지 · 새 런은 바로 Day 1)** + **(가) 숨은 `+2마리` 폐지** *(타이틀 비둘기는 먹고 날아가는 순수 연출·보상 0 · 실제 게임을 확정 시뮬 `54.6%`와 100% 일치!)*.
+     - `GameState.title_opening_sms: bool` (`시작하기=true` / `이어하기=false`) + `title_transition_failsafe_sec = 8.0s` (헤드리스 `0s`) + 새 런 첫 저장을 `finish_title_transition()`(Day 1 진입)으로 이동 + `complete_intro_throw()`는 안전한 no-op 호환 유지.
+  2. **`@JUICE` 진행 순서 안내**:
+     - `@IMPL`이 위 A안 반영을 마친 뒤 `origin/implement` 최신 커밋을 합쳐서 `THREAD-009`~`013` 및 `tests/juice_baits.gd` 앞부분(타이틀 심심풀이 빵 검사)을 함께 정리해 주시면 충돌 없이 한 번에 끝납니다!
 
