@@ -673,12 +673,18 @@ func _update_home_first_person(delta: float) -> void:
 			_fp_pos.x = minf(_fp_pos.x, 0.63)
 		# Smooth the eye path over 36 cm treads with 9.5 cm risers.
 		_fp_pos.y = _hall_eye_height(_fp_pos.z)
+		# Keep the camera outside the cart and the room furniture.
+		if _fp_pos.z > 85.24:
+			_fp_pos.x = maxf(-1.36,_fp_pos.x)
 	else:
 		_fp_pos.x = clampf(_fp_pos.x, -3.55, 3.55)
 		_fp_pos.z = clampf(_fp_pos.z, 78.25, 83.10)
-		# 침대(왼쪽) 영역 살짝 회피
-		if _fp_pos.x < -1.85 and _fp_pos.z < 80.75:
-			_fp_pos.x = maxf(_fp_pos.x, -1.85)
+		if _fp_pos.z < 81.48:
+			_fp_pos.x = minf(_fp_pos.x,2.48)
+		if _fp_pos.z < 79.05 and _fp_pos.x > .69:
+			_fp_pos.z = 79.05
+		if _fp_pos.x < -1.69 and _fp_pos.z < 80.75:
+			_fp_pos.x = maxf(_fp_pos.x, -1.69)
 
 	var bob_y: float = absf(sin(_fp_bob_t)) * 0.045 if in_vec.length_squared() > 0.01 else 0.0
 	_camera.position = _fp_pos + Vector3.UP * bob_y
@@ -711,12 +717,14 @@ func _update_home_focus_target() -> void:
 		var to_t: Vector3 = tp - cam_p
 		var dist: float = to_t.length()
 		var max_d: float = 5.2 if cid == "hall_door" else 4.2
+		if cid == "prop_calendar":
+			max_d = 4.8
 		if dist > max_d:
 			continue
 		var dot_v: float = cam_fwd.dot(to_t.normalized())
 		if dot_v < 0.72:
 			continue
-		var score: float = dot_v * 2.0 - dist * 0.12
+		var score: float = dot_v * 2.0 - dist * 0.012
 		if score > best_score:
 			best_score = score
 			best_id = cid
