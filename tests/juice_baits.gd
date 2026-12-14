@@ -53,8 +53,8 @@ func _ready() -> void:
 	GameState.finish_title_transition()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	for i in main._swarm._active_count:
-		assert(not camera.is_position_in_frustum(main._swarm._pos[i]))
+	for i in main._swarm.flock.count.x:
+		assert(not camera.is_position_in_frustum(main._swarm.flock.positions[i]))
 	var point := Vector3(0,.19,-2)
 	for i in 3:
 		main._swarm._spawn_visitor_animal("pigeon_base",point+Vector3.LEFT,"",false,0,point)

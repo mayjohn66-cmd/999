@@ -81,6 +81,11 @@ func _ready() -> void:
 	_hud = IncHUD.new()
 	_hud.name = "IncHUD"
 	add_child(_hud)
+	_hud.density_label(_swarm.flock.density)
+	_hud._density_btn.pressed.connect(func():
+		_swarm.flock.set_density((_swarm.flock.density+1)%3)
+		_hud.density_label(_swarm.flock.density)
+	)
 	_hud.throw_requested.connect(_attempt_park_throw)
 	_hud.shake_requested.connect(_add_camera_shake)
 	_hud.room_popup_closed.connect(_on_room_popup_closed)
@@ -274,7 +279,8 @@ func _on_landmark_transformed(landmark_id: String, _landmark_name: String) -> vo
 	_add_camera_shake(0.35)
 
 func _on_protest_resolved(_success: bool, _warnings: int, _target: float, _army: float) -> void:
-	_protest_zoom = 1.0
+	_hud.march_playing = true
+	_protest_zoom = 0.0
 	_add_camera_shake(0.30)
 	_swarm.play_protest_march()
 
@@ -282,6 +288,13 @@ func _add_camera_shake(amount: float) -> void:
 	_cam_shake = maxf(_cam_shake, amount)
 
 func _input(event: InputEvent) -> void:
+	if _hud and _hud.march_playing:
+		var click: bool = event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+		var skip: bool = event is InputEventKey and event.pressed and event.keycode in [KEY_SPACE,KEY_ESCAPE]
+		if click or skip:
+			get_viewport().set_input_as_handled()
+			_finish_march()
+		return
 	if GameState.title_transitioning:
 		var click: bool = event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
 		var skip: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SPACE
@@ -302,6 +315,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not _hud.is_modal_blocking():
 			_title.toss(2.0*event.position.x/get_viewport().get_visible_rect().size.x-1.0)
 		return
+
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and GameState.phase==GameState.Phase.PARK_DAY and not _hud.is_modal_blocking():
+		if event.keycode>=KEY_F1 and event.keycode<=KEY_F5:
+			_swarm.flock.preview(event.keycode-KEY_F1+1)
+			return
+		if event.keycode==KEY_F6:
+			_swarm.play_protest_march()
+			return
+		if event.keycode==KEY_F7:
+			_swarm.flock.preview(0)
+			return
 
 	# === 🏠 복도 & 3D 자취방 1인칭 시점 회전 + [클릭 / E] 상호작용! ===
 	if GameState.phase == GameState.Phase.HOME_PREP:
@@ -586,7 +610,15 @@ func _animate_throw(delta: float) -> void:
 			elif not _reloaded:
 				_reload_bait()
 
+func _finish_march() -> void:
+	_hud.march_playing = false
+	_hud._refresh_all()
+
 func _process(delta: float) -> void:
+	if _hud.march_playing and (GameState.phase!=GameState.Phase.PROTEST or _swarm.flock.march>=_swarm.flock.MARCH_LENGTH):
+		_finish_march()
+	if _swarm.flock.march>=0:
+		_protest_zoom = smoothstep(.0,1.95,_swarm.flock.march)
 	_time += delta
 
 	if GameState.title_active:
@@ -615,7 +647,7 @@ func _process(delta: float) -> void:
 		var ny: float = clampf((m_pos.y / vp_size.y) * 2.0 - 1.0, -1.0, 1.0)
 		_look_offset = _look_offset.lerp(Vector2(nx, ny), clampf(delta * 5.0, 0.0, 1.0))
 
-	if _protest_zoom > 0.0 and GameState.phase != GameState.Phase.PROTEST:
+	if _protest_zoom > 0.0 and _swarm.flock.march<0:
 		_protest_zoom = maxf(0.0, _protest_zoom - delta * 0.45)
 
 	var zoom_t: float = smoothstep(0.0, 1.0, _protest_zoom)

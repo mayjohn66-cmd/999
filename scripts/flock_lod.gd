@@ -1,0 +1,85 @@
+extends RefCounted
+
+# A single vertex-coloured surface for distant pigeons. Silhouette, teal collar,
+# slate flights and two wing bars follow the close-up pigeon2 rig. UV.x stores
+# the feather extension weight, so folded wings can stretch during flight.
+static var _cache: ArrayMesh
+static var _sky: ArrayMesh
+
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color, weight := Vector3.ZERO) -> void:
+	var normal := (b-a).cross(c-a).normalized()
+	st.set_normal(normal)
+	st.set_color(color)
+	st.set_uv(Vector2(weight.x,0))
+	st.add_vertex(a)
+	st.set_uv(Vector2(weight.y,0))
+	st.add_vertex(b)
+	st.set_uv(Vector2(weight.z,0))
+	st.add_vertex(c)
+
+static func _shape(st: SurfaceTool, rings: Array, colors: Array, n: int) -> void:
+	for j in rings.size()-1:
+		var bottom: Vector4 = rings[j]
+		var top: Vector4 = rings[j+1]
+		for k in n:
+			var x := TAU*k/n
+			var y := TAU*(k+1)/n
+			var a := Vector3(bottom.z*cos(x),bottom.y,bottom.x+bottom.w*sin(x))
+			var b := Vector3(bottom.z*cos(y),bottom.y,bottom.x+bottom.w*sin(y))
+			var c := Vector3(top.z*cos(y),top.y,top.x+top.w*sin(y))
+			var d := Vector3(top.z*cos(x),top.y,top.x+top.w*sin(x))
+			var col: Color = colors[j]
+			if a!=b:
+				_tri(st,a,c,b,col)
+			if c!=d:
+				_tri(st,a,d,c,col)
+
+static func ground() -> ArrayMesh:
+	if _cache:
+		return _cache
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Rings are (z, y, half width, half length).
+	_shape(st,[Vector4(.05,.12,0,0),Vector4(.035,.22,.205,.30),
+		Vector4(.045,.43,.269,.40),Vector4(-.06,.58,.206,.295),
+		Vector4(-.16,.63,.18,.177),Vector4(-.17,.708,.17,.16),
+		Vector4(-.19,.875,.155,.15),Vector4(-.18,.959,.095,.10),Vector4(-.18,.991,0,0)],
+		[Color("#546484"),Color("#90a7c4"),Color("#a8bed6"),Color("#687f9b"),Color("#62c8b2"),Color("#637fa6"),Color("#7994b1"),Color("#90a8c6")],8)
+	_tri(st,Vector3(-.07,.772,-.32),Vector3(.07,.772,-.32),Vector3(0,.744,-.471),Color("#fa9a26"))
+	for s in [-1,1]:
+		var eye := Vector3(.124*s,.831,-.277)
+		var front := Vector3(.042*s,0,.05)
+		var up := Vector3(0,.057,0)
+		var black := Vector3(.004*s,0,-.006)
+		_tri(st,eye-up,eye+front,eye+up,Color.WHITE)
+		_tri(st,eye-up,eye-front,eye+up,Color.WHITE)
+		_tri(st,eye+black-up*.53,eye+black+front*.55,eye+black+up*.53,Color("#202432"))
+		_tri(st,eye+black-up*.53,eye+black-front*.55,eye+black+up*.53,Color("#202432"))
+		_tri(st,Vector3(.015*s,.8,-.30),Vector3(0,.74,-.47),Vector3(.067*s,.747,-.309),Color("#ef9838"))
+		var ankle := Vector3(.108*s,0,-.02)
+		_tri(st,ankle,ankle+Vector3(.04,.22,0),ankle+Vector3(-.04,.22,0),Color("#c55a4c"))
+		_tri(st,ankle+Vector3(0,.04,.03),ankle+Vector3(.063,0,-.104),ankle+Vector3(-.063,0,-.104),Color("#e17564"))
+		_tri(st,Vector3(.17*s,.38,.19),Vector3(.145*s,.352,.534),Vector3(-.08*s,.39,.39),Color("#435774"))
+		var a := Vector3(.154*s,.562,-.145)
+		var b := Vector3(.247*s,.322,-.11)
+		var c := Vector3(.289*s,.428,.17)
+		var d := Vector3(.225*s,.543,.153)
+		var e := Vector3(.164*s,.361,.442)
+		_tri(st,a,b,c,Color("#819abc"),Vector3(0,.25,.36))
+		_tri(st,a,c,d,Color("#9fbad2"),Vector3(0,.36,.23))
+		_tri(st,b,c,e,Color("#3b4e6c"),Vector3(.25,.36,1))
+		_tri(st,d,c,e,Color("#526986"),Vector3(.23,.36,1))
+		_tri(st,d,a,e,Color("#718bad"),Vector3(.23,0,1))
+	_cache = st.commit()
+	return _cache
+
+static func sky() -> ArrayMesh:
+	if _sky:
+		return _sky
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in [-1,1]:
+		_tri(st,Vector3(0,0,-.29),Vector3(.84*s,.04,.12),Vector3(0,-.14,.20),Color("#253952"),Vector3(0,1,0))
+	_tri(st,Vector3(-.14,-.06,.37),Vector3(0,0,-.40),Vector3(.14,-.06,.37),Color("#364b61"))
+	_sky = st.commit()
+	return _sky

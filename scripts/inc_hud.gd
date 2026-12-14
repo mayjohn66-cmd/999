@@ -108,6 +108,12 @@ var _end_body_lbl: Label
 
 var _settings_panel: PanelContainer
 var _mute_btn: Button
+var _density_btn: Button
+var march_playing := false
+
+func density_label(index: int) -> void:
+	_density_btn.text = "군집 밀도   ·   "+["낮음  50%","보통  75%","높음  100%"][index]
+
 
 func _ready() -> void:
 	layer = 10
@@ -889,7 +895,7 @@ func _build_phone_market_and_modals() -> void:
 	end_h.add_child(end_retry)
 
 func _build_settings_modal() -> void:
-	_settings_panel = _make_room_popup_shell(360, 275, Color("#90e0ef"))
+	_settings_panel = _make_room_popup_shell(378, 320, Color("#90e0ef"))
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 10)
 	_settings_panel.add_child(sv)
@@ -900,6 +906,8 @@ func _build_settings_modal() -> void:
 		_mute_btn.text = "🔇 효과음 & BGM: 꺼짐" if m else "🔊 효과음 & BGM: 켜짐"
 	)
 	sv.add_child(_mute_btn)
+	_density_btn = _btn("",UISkin.NOTE,UISkin.INK,16,Vector2(0,42))
+	sv.add_child(_density_btn)
 	var b_meta := _btn("🌳 영구 업그레이드 · 📖 30종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
 	b_meta.pressed.connect(func():
 		_settings_panel.visible = false
@@ -1052,7 +1060,7 @@ func _refresh_all() -> void:
 		_market_balance = GameState.money - GameState.last_dividend
 		_market_gain.hide()
 		_market_visibility_changed()
-	_protest_panel.visible = in_game and p == GameState.Phase.PROTEST
+	_protest_panel.visible = in_game and p == GameState.Phase.PROTEST and not march_playing
 	_warning.visible = _protest_panel.visible and not GameState.last_protest_result.get("success", false)
 	if _warning.visible:
 		_align_warning.call_deferred()

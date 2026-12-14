@@ -1,0 +1,108 @@
+extends Node
+
+# Godot --fixed-fps 60 --quit-after 1150 tests/juice_flock.tscn
+# Pass -- --capture for optional visual checks in the isolated user:// directory.
+var flock
+var capture := false
+var main
+var start: int
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+func _shot(label: String) -> void:
+	if capture:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://flock-"+label+".png")
+
+func _distance(points: PackedVector3Array, n: int, gap: float) -> int:
+	var overlaps := 0
+	for i in n:
+		for j in range(i):
+			if points[i].distance_squared_to(points[j])<gap*gap:
+				overlaps += 1
+	return overlaps
+
+func _check_counts(expected: Vector3i) -> void:
+	assert(flock.count==expected)
+	assert(flock.ground.multimesh.visible_instance_count==expected.x)
+	assert(flock.roof.multimesh.visible_instance_count==expected.y)
+	assert(flock.sky.multimesh.visible_instance_count==expected.z)
+
+func _ready() -> void:
+	capture = OS.get_cmdline_user_args().has("--capture") and DisplayServer.get_name()!="headless"
+	Sfx.muted = true
+	Sfx._bgm_player.stop()
+	GameState.save_enabled = false
+	GameState._setup_fresh_run(true)
+	GameState.title_active = false
+	main = preload("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	flock = main._swarm.flock
+	flock.set_density(2,false)
+	await _frames(5)
+	_check_counts(Vector3i(10,0,0))
+	assert(_distance(flock._seats,600,.349)==0)
+	var flyers := 0
+	for i in 10:
+		if flock._arrival[i]==flock.FLY:
+			flyers += 1
+		assert(not main._camera.is_position_in_frustum(flock.positions[i]))
+	assert(flyers>=6 and flyers<=7)
+	for i in 5:
+		assert(flock.population(mini(i*2+1,8),IncData.DEADLINES[mini(i*2+1,8)].target)==flock.SIZES[i])
+		flock.preview(i+1)
+		_check_counts(flock.SIZES[i])
+		await _frames(8)
+		await _shot("stage%d"%(i+1))
+	assert(GameState.get_total_army()==0 and GameState.deadline_idx==0)
+	var total := 0
+	start = Time.get_ticks_usec()
+	for frame in 120:
+		await get_tree().process_frame
+		total += flock._spacing.last_usec
+	print("Idle frame µs: ",(Time.get_ticks_usec()-start)/120," spacing µs: ",total/120)
+	print("Idle pairs <0.35: ",_distance(flock.positions,1200,.35))
+	await _shot("idle")
+	flock.attract(Vector3(.3,.16,-2.1),[])
+	for delay in flock._delay:
+		assert(delay>=.0499 and delay<=.3501)
+	await _frames(70)
+	await _shot("wave")
+	var pairs := _distance(flock.positions,1200,.35)
+	print("Feeding pairs <0.35: ",pairs)
+	assert(pairs<25)
+	await _frames(50)
+	print("Settled pairs <0.35: ",_distance(flock.positions,1200,.35))
+	for quality in 3:
+		flock.set_density(quality,false)
+		flock.preview(5)
+		_check_counts(Vector3i(600,300,400)+Vector3i(300,150,200)*quality)
+	flock.preview(0)
+	_check_counts(Vector3i(10,0,0))
+	GameState.deadline_idx = 8
+	GameState.army_counts.pigeon_base = 999999999.
+	GameState.state_changed.emit()
+	await _frames(2)
+	_check_counts(Vector3i(1200,600,800))
+	await _frames(105)
+	await _shot("arrive")
+	await _frames(220)
+	await _shot("arrived")
+	var landed := _distance(flock.positions,1200,.35)
+	print("After entry pairs <0.35: ",landed)
+	assert(landed<25)
+	GameState._start_protest_showdown()
+	await _frames(30)
+	assert(main._hud.march_playing and not main._hud._protest_panel.visible)
+	await _shot("lift")
+	await _frames(45)
+	await _shot("charge")
+	await _frames(76)
+	await _shot("surround")
+	await _frames(78)
+	assert(main._hud._protest_panel.visible and not main._hud.march_playing)
+	await _shot("result")
+	print("JUICE_FLOCK_OK")
+	get_tree().quit()
