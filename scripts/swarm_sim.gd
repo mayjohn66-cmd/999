@@ -174,9 +174,17 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 		node.position = start_pos
 		node.visible = i == 0
 		_fx_parent.add_child(node)
-		var delay := i*.05
+		# Visual crumbs share the parent lifetime and never resolve extra rewards.
+		var scatter := Bait.handful(food.id)
+		if scatter:
+			for j in (5 if family=="feed" else 3):
+				var bit := MeshInstance3D.new()
+				Bait.apply(bit,food.id,true)
+				node.add_child(bit)
+				bit.top_level = true
+		var delay := 0.0 if scatter else i*.05
 		if ctx.get("clip",false) and i==count-1:
-			delay = (i-1)*.05+.12
+			delay = .12 if scatter else (i-1)*.05+.12
 		_flying_baits.append({
 			"node":node,"start":start_pos,"end":end,"t":-delay,
 			"dur":Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
@@ -201,8 +209,17 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	var scale_end := 1.95 if feed else 3.65
 	node.scale = Vector3.ONE*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
+	node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)
+	if node.get_child_count() > 0:
+		node.scale *= .48 if feed else .65
+		for bit: MeshInstance3D in node.get_children():
+			var j := bit.get_index()
+			var a: float = 2.4*j + fb.index*1.7
+			var radius := (.32 if feed else .57) * (.6+.18*j)
+			bit.global_position = node.global_position + Vector3(cos(a),sin(a*3)*.5*(1-u),sin(a))*radius*u
+			bit.rotation = Vector3(a,u*TAU*(1+j*.23),a+u*4)
+			bit.scale = node.scale*(.68+.08*j)*(1-smoothstep(.26,.41,age-fb.dur))
 	if u < 1:
-		node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)
 		if (fb.gold or food.family=="bread") and age>=fb.trail:
 			fb.trail = age+.035
 			_spawn_impact_burst(node.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)

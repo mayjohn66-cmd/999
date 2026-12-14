@@ -23,6 +23,19 @@ static var _mesh := {}
 static var _mat: ShaderMaterial
 
 static func apply(node: MeshInstance3D, id: String, piece := false) -> void:
+	apply_part(node,id,"Bite" if piece else "Held")
+
+static func handful(id: String) -> bool:
+	return id.begins_with("bread_") or id == "feed_kibble"
+
+static func prep_duration(id: String) -> float:
+	if id == "feed_kibble":
+		return 1.24
+	if id == "feed_tuna":
+		return .72
+	return .84 if id.begins_with("bread_") else 0.0
+
+static func apply_part(node: MeshInstance3D, id: String, part: String) -> void:
 	if not _mat:
 		_mat = ShaderMaterial.new()
 		var shader := Shader.new()
@@ -37,8 +50,11 @@ void fragment() { ALBEDO = COLOR.rgb; }
 		_mat.shader = shader
 	if not _mesh.has(id):
 		var model: Node3D = MODELS[id].instantiate()
-		_mesh[id] = [model.get_node("Held").mesh,model.get_node("Bite").mesh]
+		_mesh[id] = {}
+		for child in model.get_children():
+			if child is MeshInstance3D:
+				_mesh[id][child.name] = child.mesh
 		model.free()
-	node.mesh = _mesh[id][int(piece)]
+	node.mesh = _mesh[id][part]
 	node.material_override = _mat
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

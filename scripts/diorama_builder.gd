@@ -177,12 +177,12 @@ static func _player_arm(side: int) -> Fingers:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return rig
 
-static func build_fp_hand_rig() -> Dictionary:
+static func build_fp_hand_rig(side := 1) -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
 	rig.position = Vector3(0.68, -0.52, -1.05)
 
-	var fingers := _player_arm(1)
+	var fingers := _player_arm(side)
 	var arm := fingers.model
 	# Extend only the proximal sleeve in the throwing instance. The imported
 	# hand, wrist weights, phone and parcel rigs stay untouched.
@@ -191,15 +191,16 @@ static func build_fp_hand_rig() -> Dictionary:
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for i in vertices.size():
 			var v := vertices[i]
-			var amount := smoothstep(.29,.54,v.x-v.z)
-			vertices[i] += Vector3(.67,-.11,-.18)*amount
+			var amount := smoothstep(.29,.54,side*v.x-v.z)
+			vertices[i] += Vector3(side*.67,-.11,-.18)*amount
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		var extended := ArrayMesh.new()
 		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		extended.surface_set_material(0,sleeve.mesh.surface_get_material(0))
 		sleeve.mesh = extended
-	arm.basis = Basis(Vector3.BACK, -0.46) * Basis(Vector3.UP, -0.82)
-	arm.position = -(arm.basis * Vector3(-0.25, 0, 0.14))
+	arm.basis = Basis(Vector3.BACK, -0.46*side) * Basis(Vector3.UP, -0.82*side)
+	var grip := Vector3(-.25,0,.14) if side == 1 else Vector3(.215,0,.175)
+	arm.position = -(arm.basis * grip)
 	rig.add_child(arm)
 
 	var bait_mi := MeshInstance3D.new()

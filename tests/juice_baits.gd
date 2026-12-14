@@ -1,6 +1,6 @@
 extends Node3D
 
-# godot --headless --fixed-fps 60 --quit-after 600 tests/juice_baits.tscn
+# godot --headless --fixed-fps 60 --quit-after 1200 tests/juice_baits.tscn
 var results: Array[String] = []
 var started: Array[Dictionary] = []
 var ready_count := 0
@@ -31,7 +31,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	main._attempt_park_throw()
 	main._attempt_park_throw()
-	for tick in 34:
+	for tick in 92:
 		await get_tree().process_frame
 	assert(not GameState.intro_throw_pending and not main._intro_throw_in_flight)
 	assert(started.is_empty() and GameState.get_remaining_baits_count()==9)
@@ -43,16 +43,25 @@ func _ready() -> void:
 		var ctx: Dictionary = started[i]
 		assert(ctx.pieces==int(food.size)+int(ctx.tank)+int(ctx.clip))
 		assert(main._held_bait.visible)
+		var prep: float = main.Bait.prep_duration(food.id)
 		var ticks := 0
 		while GameState.throw_input_locked:
 			await get_tree().process_frame
 			ticks += 1
-			assert(ticks < 26)
-		assert(absf(ticks/60.0 - [.24,.30,.36][int(food.size)-1])<.035)
+			assert(ticks < 110)
+			if ticks == 15 and prep > 0:
+				assert(not main._released and main._prep.stage.visible)
+			if ticks == int(prep*60)-1 and main.Bait.handful(food.id):
+				assert(main._prep.bits.visible and not main._held_bait.visible)
+		assert(absf(ticks/60.0 - prep - [.24,.30,.36][int(food.size)-1])<.035)
 		assert(GameState.throw_in_flight)
 		assert(GameState._settled_mask().count(true)==results.size())
 		var pieces: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
 		assert(pieces.size()==ctx.pieces)
+		assert(not main._prep.stage.visible and not main._prep.bits.visible)
+		if main.Bait.handful(food.id):
+			for j in int(food.size):
+				assert(pieces[j].t == pieces[0].t and pieces[j].node.get_child_count()>0)
 		if ctx.tank:
 			assert(pieces[3].gold)
 		if ctx.clip:

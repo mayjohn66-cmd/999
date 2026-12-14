@@ -1,0 +1,146 @@
+extends RefCounted
+
+const Bait = preload("res://scripts/bait_visual.gd")
+const REST := Vector3(-.78,-.86,-.85)
+var stage := Node3D.new()
+var bits := Node3D.new()
+var left: Node3D
+var right: Node3D
+var held: MeshInstance3D
+var off_grip: DioramaBuilder.Fingers
+var grip: DioramaBuilder.Fingers
+var half := MeshInstance3D.new()
+var other := MeshInstance3D.new()
+var sounded := false
+
+func setup(camera: Camera3D, rig: Dictionary) -> void:
+	right = rig.root
+	held = rig.bait
+	grip = rig.fingers
+	var spare := DioramaBuilder.build_fp_hand_rig(-1)
+	left = spare.root
+	off_grip = spare.fingers
+	camera.add_child(stage)
+	stage.add_child(left)
+	stage.add_child(half)
+	stage.add_child(other)
+	right.add_child(bits)
+	bits.position = Vector3(-.015,.055,.02)
+	for j in 10:
+		var piece := MeshInstance3D.new()
+		var r := .018*sqrt(j)
+		piece.position = Vector3(r*cos(j*2.4),.026-r*.4,r*sin(j*2.4))
+		piece.rotation = Vector3(j*.7,j*1.3,j*.33)
+		bits.add_child(piece)
+	clear()
+
+func clear() -> void:
+	stage.hide()
+	bits.hide()
+	sounded = false
+
+func animate(food: Dictionary, base: Vector3, rot: Vector3, t: float) -> void:
+	var id: String = food.id
+	stage.visible = right.visible and t < 1
+	var k := int(food.size)-1
+	var reach := smoothstep(0,.29,t)
+	var away := smoothstep(.74,1,t)
+	right.rotation_degrees = rot*(1-reach+away)
+	left.rotation_degrees = Vector3.ZERO
+	grip.hold_food(0,k)
+	off_grip.hold_food(.5*(1-reach+away),k)
+	half.hide()
+	other.hide()
+	if not sounded and t >= .36:
+		sounded = true
+		if id == "feed_tuna":
+			Sfx.play_ui_click()
+		elif id == "feed_kibble":
+			Sfx.play_pocket()
+		else:
+			Sfx.play_bread_pop()
+	if id == "feed_tuna":
+		_tin(base,t,reach,away)
+		return
+	held.hide()
+	var gather := smoothstep(.65,.78,t)
+	bits.visible = gather > 0
+	if bits.visible:
+		for piece: MeshInstance3D in bits.get_children():
+			Bait.apply(piece,id,true)
+			var size := .32 if id=="feed_kibble" else .49
+			piece.scale = Vector3.ONE*size*gather*(.8+.18*(piece.get_index()%3))
+	if id == "feed_kibble":
+		_pack(base,t,reach,away)
+	else:
+		_bread(id,base,t,reach,away,gather)
+
+func _bread(id: String, base: Vector3, t: float, reach: float, away: float, gather: float) -> void:
+	var long := id=="bread_baguette"
+	var split := smoothstep(.35,.5,t)
+	var gap := split*(1-smoothstep(.54,.73,t))
+	var center := Vector3(.015,-.105,-.86)
+	var distance := .109 if long else .083
+	var elbow := distance+.115*gap
+	right.position = base.lerp(center+Vector3(elbow,-.049-.035*gap,0),reach-away)
+	left.position = REST.lerp(center+Vector3(-elbow,-.055+.077*gap,.01),reach-away)
+	left.rotation_degrees.z = -22*gap
+	right.rotation_degrees.z += 15*gap
+	grip.hold_food(gather*.28)
+	var pivot := Vector3(0,.052,0) if long else Vector3.ZERO
+	var initial := Transform3D(right.basis,base)*held.transform
+	for item in [half,other]:
+		var sign_x := -1 if item==half else 1
+		Bait.apply_part(item,id,"Left" if item==half else "Right")
+		item.visible = gather < 1
+		var tilt := Vector3(45 if id=="bread_white" else 15,0,-90 if long else 0)
+		item.rotation_degrees = held.rotation_degrees.lerp(tilt,reach)+Vector3(0,-sign_x*23,sign_x*15)*gap
+		item.scale = held.scale*(1-.94*gather)
+		item.position = (initial*pivot).lerp(center,reach)-item.basis*pivot
+		item.position += Vector3(sign_x*.115,-sign_x*.055,0)*gap + Vector3(.063,-.015,0)*gather
+
+func _pack(base: Vector3, t: float, reach: float, away: float) -> void:
+	var tear := smoothstep(.35,.49,t)
+	var dip := smoothstep(.49,.64,t)
+	var lift := smoothstep(.66,.82,t)
+	var center := Vector3(-.115,-.153,-.88)
+	var top := center+Vector3(.138,.13,.039)
+	left.position = REST.lerp(center+Vector3(-.093,-.056,0),reach-away)
+	# Transfer the weight to the left hand before reaching up to the seal.
+	var pouch_pos := (base+held.position).lerp(center,smoothstep(0,.22,t))
+	right.position = (pouch_pos-held.position).lerp(top,smoothstep(.17,.32,t))
+	right.position += Vector3(.22,.106,0)*tear
+	right.position = right.position.lerp(center+Vector3(.036,.137,.008),dip)
+	right.position = right.position.lerp(Vector3(.114,-.035,-.867),lift).lerp(base,away)
+	right.rotation_degrees.z += 48*dip*(1-lift)
+	right.rotation_degrees.x += 17*lift*(1-away)
+	grip.hold_food(.46*dip*(1-lift))
+	Bait.apply_part(half,"feed_kibble","Open" if t>=.35 else "Held")
+	half.show()
+	half.rotation_degrees = held.rotation_degrees.lerp(Vector3(15,0,0),reach)
+	half.scale = held.scale
+	half.position = pouch_pos
+	half.position += (REST-center-Vector3(-.093,-.056,0))*away
+	if t >= .35 and t < .56:
+		Bait.apply_part(other,"feed_kibble","Strip")
+		other.show()
+		other.transform = half.transform
+		other.position += Vector3(.253,.069,0)*tear
+		var drop := smoothstep(.48,.56,t)
+		other.position += Vector3(.19,-.8,.06)*drop
+		other.rotation_degrees.z += 17*tear-90*drop
+
+func _tin(base: Vector3, t: float, reach: float, away: float) -> void:
+	right.position = base.lerp(Vector3(.073,-.208,-.9),reach-away)
+	var lift := smoothstep(.35,.68,t)
+	var lid := right.transform*held.transform
+	var tab := Vector3(-.025,.075,0)
+	var anchor := lid*tab + Vector3(-.20,.128,.015)*lift
+	left.position = REST.lerp(anchor+Vector3(-.092,-.025,0),reach-away)
+	if t >= .35:
+		Bait.apply_part(held,"feed_tuna","Open")
+		Bait.apply_part(other,"feed_tuna","Lid")
+		other.show()
+		other.transform = lid
+		other.rotation_degrees.z -= 55*lift
+		other.position = left.position+Vector3(.092,.025,0)-other.basis*tab

@@ -29,6 +29,7 @@ var _hand_rig: Node3D
 var _fingers: DioramaBuilder.Fingers
 var _held_bait: MeshInstance3D
 const Bait = preload("res://scripts/bait_visual.gd")
+var _prep := preload("res://scripts/bait_prep.gd").new()
 var _throw: Dictionary = {}
 var _elapsed := 0.0
 var _released := false
@@ -159,6 +160,7 @@ func _setup_camera_and_hand() -> void:
 	_held_bait = rig_dict["bait"]
 	GameState.bait_throw_started.connect(_start_swing)
 	_camera.add_child(_hand_rig)
+	_prep.setup(_camera,rig_dict)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
 	_camera.add_child(_parcel_rig)
@@ -274,6 +276,7 @@ func _sync_visuals() -> void:
 				dn.visible = _home_parcels_on_desk and (i < p_cnt)
 
 func _on_phase_changed(new_phase: int) -> void:
+	_prep.clear()
 	_throw = {}
 	_feed_follow = 0.0
 	_camera.fov = 60.0
@@ -462,7 +465,8 @@ func _attempt_park_throw() -> void:
 
 func _start_swing(ctx: Dictionary) -> void:
 	_throw = ctx
-	_elapsed = 0.0
+	_prep.clear()
+	_elapsed = -Bait.prep_duration(ctx.bait_def.id)
 	_released = false
 	_unlocked = false
 	_reloaded = false
@@ -485,7 +489,14 @@ func _animate_throw(delta: float) -> void:
 	var opened := 0.0
 	var release_now := false
 	if active:
+		var previous := _elapsed
 		_elapsed += delta
+		if previous < 0:
+			_hand_rig.visible = not _hud.is_modal_blocking()
+			_prep.animate(food,base,rot,minf(1,1+_elapsed/Bait.prep_duration(food.id)))
+			if _elapsed < 0:
+				_feed_follow = maxf(0,_feed_follow-delta)
+				return
 		var pull := 1.0-pow(1.0-minf(1.0,_elapsed/wind),2)
 		var u := clampf((_elapsed-wind)/swing,0,1)
 		var sweep := smoothstep(0,1,u)
@@ -499,6 +510,9 @@ func _animate_throw(delta: float) -> void:
 			reach = Vector3(-.33,.20,-.32)
 		elif family == "feed":
 			reach = Vector3(-.13,.065,-.24)
+		if Bait.handful(food.id):
+			reach = Vector3(-.44,.165,-.34) if family=="bread" else Vector3(-.36,.13,-.26)
+			sweep = smoothstep(.10,.91,u)
 		var motion := Vector3(.07,-.09,.11)*pull*(1-sweep) + reach*sweep
 		motion.y -= sin(PI*u)*.048
 		var angle := Vector3(-22-5*k-(5 if heavy else 0),0,-10)*pull*(1-snap)
@@ -507,6 +521,8 @@ func _animate_throw(delta: float) -> void:
 			angle.z += 32*snap
 		elif family == "feed":
 			angle.x -= 22*snap
+		if Bait.handful(food.id):
+			angle.z += 35*snap
 		if food.id == "bread_baguette":
 			angle.z += sin(PI*4*pull)*6*(1.0-sweep)
 		if _throw.get("clip",false):
@@ -550,13 +566,16 @@ func _animate_throw(delta: float) -> void:
 	_hand_rig.position = base
 	_hand_rig.rotation_degrees = rot
 	_hand_rig.visible = not _hud.is_modal_blocking() and (not _throw.is_empty() or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
-	var pouring: bool = food.id in ["snack_popcorn","feed_kibble","feed_tuna"]
+	var pouring: bool = food.id in ["snack_popcorn","feed_tuna"]
 	_fingers.hold_food(opened*(.23 if pouring else 1.0),k)
 	if not _throw.is_empty():
 		if pouring and not _reloaded:
 			_held_bait.rotation_degrees.x = 10-106*smoothstep(wind,wind+swing,_elapsed)
 		if release_now:
 			var origin := _held_bait.to_global(Vector3(0,.065,-.035))
+			if Bait.handful(food.id):
+				origin = _prep.bits.global_position
+			_prep.clear()
 			if _throw.get("intro",false):
 				_swarm.launch_intro_throw(origin)
 			else:
@@ -577,6 +596,7 @@ func _process(delta: float) -> void:
 
 	# === A. 타이틀 & 삼선 슬리퍼 착석 → 탈락 문자 인트로 ===
 	if GameState.title_active:
+		_prep.clear()
 		if GameState.title_transitioning:
 			_update_sms_punch_intro(delta)
 		else:
