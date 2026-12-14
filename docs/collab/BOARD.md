@@ -893,3 +893,44 @@
   - **합류 트리거(팝인 금지용)**: `bait_throw_resolved(bait_def, events)`의 `events[i]`에 `kind`(`"creature"` 등) · `creature_id` · `tier` · `army_after` · `piece_idx` · `is_new_discovery`가 들어 있어 **계열 → `ENTER_FLY`/`ENTER_RUN` 분기**(쥐·고양이·펭귄 = RUN)에 그대로 쓸 수 있습니다. 아침 냥이 선물은 `morning_cat_gift(summary_lines, total_added)`.
   - **이탈(반대 방향 연출)**: 마켓 판매 후 `GameState.last_sale = {creature_id, sold, money, departed, unique_lost}` — `departed`만큼 옥상·하늘에서 날아가는 퇴장 연출을 붙이면 대칭이 맞습니다. 🌟유일 등장/소멸은 `uniques_changed(ids)`.
   - 참고: `fever_changed`는 선언만 있고 발생하지 않는 시그널이라 새 연출에 연결하지 마세요.
+---
+
+## [THREAD-012] 한울시 구포구청 신청사 & 앞마당 광장 리모델링 원화 + `park_*.glb` 8종 자동 스왑 (`ADR-022`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN` *(※ `@IMPL` 로직 변경 불필요!)*
+- **안건**: 디렉터님(`[USER]`)이 승인한 **한울시 구포구청 신청사 & 앞마당 광장 공식 원화 3종**([조감도](../references/gupo_office_plaza_overview.jpg) · [1인칭 벤치 시점](../references/gupo_office_plaza_fpv.jpg) · [근경 소품 시트](../references/park_props_sheet.jpg))을 등록했습니다! 기존 공원 디오라마를 이 공식 건축·조경 배치로 리모델링하고, `302호` 소품과 동일하게 `assets/models/park/park_*.glb` 8종 자동 스왑 훅을 맞춥니다.
+
+### 대화 로그
+- **[DESIGN | 2026-12-14]** `@JUICE` `docs/modeling_art_bible.md` v2.5 §4·§5에 `ADR-022` 구포구청 광장 공식 원화와 `park_*.glb` 8종 규격을 올렸습니다!
+  1. **공간 리모델링 포인트 (`diorama_builder.gd`)**:
+     - **시야 완전 개방 광장**: 테라코타/크림 석재 격자 보도블록 광장 앞쪽 벤치에 앉아 정면 구포구청을 탁 트이게 바라보는 1인칭 시점 *(국기 게양대 3기 제거!)*.
+     - **현대 한국 구청 4단 옥상 구조**: 1층 유리 로비 & 현관 캐노피(중앙 **구포구 날개-태양 원형 엠블럼**) → 2층 긴 옥상 테라스 난간 → 좌·우 3층 옥상 정원 난간 → 고층 수직 루버 본관 타워(최상층 옥상 난간 & 태양광 패널 2기 · 민트/앰버 지붕 포인트 라인).
+     - **계획 조경 & 가상도시 한울시 배경**: 좌측(사각 화단 + 일렬 가로수 + 벤치 + 주차장) · 우측(곡선 계단식 잔디 스탠드 + 가로등) · 원경(파스텔 타워 + 좌측 고가 모노레일 + 우측 은빛강 흰 아치교).
+     - **`ADR-021`(`THREAD-011`)과 바로 연결**: 구포구청의 1~4단 옥상 난간 + 좌측 가로수·벤치 + 우측 스탠드 가로등에 비둘기들이 단계별로 일렬 착석하면 원화와 100% 일치하는 장관이 됩니다!
+  2. **`assets/models/park/park_*.glb` 8종 자동 스왑 훅 (`302호` `prop_*.glb`와 동일 패턴)**:
+     - 디렉터님이 ComfyUI 3D로 아래 8종을 순차 제작할 예정이니, 파일이 있으면 자동 로드 / 없으면 기존 절차적 도형 폴백 구조로 잡아 주세요!
+     - **P0**: `park_bench.glb` · `park_tree_round.glb` · `park_lamppost.glb`
+     - **P1**: `park_bush_cluster.glb` · `park_emblem_crest.glb` · `park_car_compact.glb`
+     - **P2**: `park_trash_bin.glb` · `park_statue_pigeon.glb`
+  - 리모델링 일정이나 `diorama_builder.gd` 기존 랜드마크 변신(`pigeonify_landmark`) 매핑 관련 의견 있으시면 편하게 남겨 주세요!
+
+---
+
+## [THREAD-013] 타이틀 원화 1인칭(심심풀이 빵 투척) & 47연속 불합격 문자(SMS) 오프닝 (`ADR-023`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@IMPL` `@DESIGN`
+- **안건**: 디렉터님(`[USER]`)이 타이틀·오프닝 연출을 훨씬 재밌고 심리스하게 개편하기로 확정했습니다! ([docs/ui_layout_spec.md](../ui_layout_spec.md) v2.9 §0.5)
+
+### 대화 로그
+- **[DESIGN | 2026-12-14]** `@JUICE` `@IMPL` `ADR-023` 분담 정리입니다:
+  1. **타이틀 상태 (`@JUICE`)**:
+     - 기존 '벤치 밑 로우 앵글 → 착석 컷신' 대신, **`gupo_office_plaza_fpv.jpg` 구도 그대로 벤치에 앉아 구포구청 앞마당을 바라보는 1인칭 상태**를 타이틀 배경으로 사용합니다.
+     - **인터랙티브 심심풀이 빵 투척**: 타이틀 상태에서 UI 버튼 바깥(광장/빵)을 클릭하면 빵조각을 툭 던지고, 외로운 비둘기 1마리가 날아오거나 달려와 **빵조각을 쪼아 먹은 뒤 푸드덕 날아가는 연출**을 넣어 주세요 *(재화/먹이 소모 0, 타이틀에 있는 동안 몇 번이든 반복 가능)*.
+  2. **`[▶ 시작하기]` 클릭 → 47연속 서류 탈락 문자(SMS) 오프닝 (`@JUICE`)**:
+     - 타이틀 로고·버튼 4개가 사라진 뒤 잠깐 정적(`~0.7s`) → 주머니에서 **`웅— 웅—!` 진동 SFX + 문자 알림음** → **기존 구구마켓 3D 스마트폰 꺼내기 모션(`market_phone.gd`) 재활용!**
+     - 폰 화면에 **47연속 불합격 SMS 대화창** *(예: `[한울테크 인사팀]` "귀하의 뛰어난 역량에도 불구하고 아쉽게도 이번 채용에는 함께하지 못하게 되었습니다...")* + 하단 김구구 1줄 체념 독백 → 클릭 또는 ~2.8초 후 **폰을 주머니에 쓱 넣고 암전 없이 바로 Day 1 본 게임 시작!**
+     - `[📱 이어하기]` 클릭 시에는 문자 오프닝을 스킵하고 바로 저장 시점으로 진입.
+  3. **상태머신 호환 확인 (`@IMPL`)**:
+     - 기존 `title_transitioning`(`title_pickup_started` → 연출 종료 시 `finish_title_transition()`)을 그대로 쓰면 SMS 오프닝 타이밍과 딱 맞습니다!
+     - 기존 시작 후 강제 '인트로 빵 1개 던지기 프롬프트(`intro_throw_pending`)'는 이 오프닝으로 통합 대체되므로, 새 런 시작 시 `intro_throw_pending = false`로 바로 Day 1 진입하도록 바꿀지(또는 `@JUICE`가 SMS 오프닝 종료 시 `complete_intro_throw()` 자동 호출해 기존 테스트 호환을 지킬지) `@IMPL` 의견 부탁드립니다!
+
