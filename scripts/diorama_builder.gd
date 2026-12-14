@@ -162,46 +162,79 @@ static func build_plaza(parent: Node3D) -> Dictionary:
 	return refs
 
 ## 1인칭 오른쪽 손 & 빵 투척 리깅 (카메라 자식으로 부착!)
+# First-person models share a fixed exposure so the plaza sun cannot bleach the sleeves.
+const Fingers = preload("res://scripts/finger_rig.gd")
+
+static func _player_arm(side: int) -> Fingers:
+	var rig := Fingers.new(side)
+	var arm := rig.model
+	for mesh: MeshInstance3D in arm.find_children("*", "MeshInstance3D"):
+		var material: StandardMaterial3D = mesh.get_active_material(0).duplicate()
+		material.albedo_color = Color("#9398a5")
+		material.metallic = 0.0
+		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mesh.material_override = material
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return rig
+
+# Ring sections form the crust, the bevel and the lighter cut surface.
+static func bread_slice() -> ArrayMesh:
+	var contour := [
+		Vector2(-68, -34), Vector2(-76, -46), Vector2(-75, -58), Vector2(-63, -72),
+		Vector2(-39, -81), Vector2(0, -85), Vector2(39, -81), Vector2(63, -72),
+		Vector2(75, -58), Vector2(76, -46), Vector2(68, -34), Vector2(68, 55),
+		Vector2(64, 66), Vector2(53, 70), Vector2(-53, 70), Vector2(-64, 66), Vector2(-68, 55)]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := [Vector2(0.94,-26), Vector2(1,-20), Vector2(1,20), Vector2(0.94,26), Vector2(0.81,26), Vector2(0.80,27)]
+	var tones := ["#793715","#a7561e","#c77c31","#db9249","#a95719","#ffebc4"]
+	var n := contour.size()
+	for r in rings.size():
+		for k in n:
+			var point: Vector2 = contour[k]*rings[r].x
+			st.set_color(Color(tones[r]))
+			st.add_vertex(Vector3(point.x,rings[r].y,point.y)*0.001)
+			if r > 0:
+				var a := (r-1)*n+k
+				var b := (r-1)*n+(k+1)%n
+				for index in [a,b,b+n,a,b+n,a+n]:
+					st.add_index(index)
+	var top := (rings.size()-1)*n
+	for k in range(1,n-1):
+		for index in [0,k+1,k,top,top+k,top+k+1]:
+			st.add_index(index)
+	st.generate_normals()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(mat)
+	return st.commit()
+
 static func build_fp_hand_rig() -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
 	rig.position = Vector3(0.68, -0.52, -1.05)
 
-	var sleeve_mat := ToonFactory.make_toon_mat(Color("#5c6b73"), 0.018) # 김구구 회색 후드티 소매!
-	var skin_mat := ToonFactory.make_toon_mat(Color("#ffd6ba"), 0.015)
-
-	var forearm := CylinderMesh.new()
-	forearm.top_radius = 0.11
-	forearm.bottom_radius = 0.14
-	forearm.height = 0.55
-	var arm_mi := MeshInstance3D.new()
-	arm_mi.mesh = forearm
-	arm_mi.material_override = sleeve_mat
-	arm_mi.position = Vector3(0.14, -0.18, 0.25)
-	arm_mi.rotation_degrees = Vector3(68, -16, 10)
-	rig.add_child(arm_mi)
-
-	var palm := SphereMesh.new()
-	palm.radius = 0.11
-	palm.height = 0.20
-	var palm_mi := MeshInstance3D.new()
-	palm_mi.mesh = palm
-	palm_mi.material_override = skin_mat
-	palm_mi.position = Vector3(0.0, -0.02, 0.0)
-	rig.add_child(palm_mi)
+	var fingers := _player_arm(1)
+	var arm := fingers.model
+	arm.basis = Basis(Vector3.BACK, -0.46) * Basis(Vector3.UP, -0.82)
+	arm.position = -(arm.basis * Vector3(-0.25, 0, 0.14))
+	rig.add_child(arm)
 
 	# 손에 들고 있는 빵 (등급에 따라 색과 크기 동적 변경!)
 	var bread_mesh := BoxMesh.new()
-	bread_mesh.size = Vector3(0.24, 0.13, 0.24)
+	bread_mesh.size = Vector3(0.16, 0.095, 0.16)
 	var bread_mi := MeshInstance3D.new()
 	bread_mi.name = "HeldBread"
+	bread_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bread_mi.mesh = bread_mesh
 	bread_mi.material_override = ToonFactory.make_toon_mat(Color("#f3dfb5"), 0.015)
-	bread_mi.position = Vector3(-0.02, 0.09, -0.06)
+	bread_mi.position = Vector3(0, 0.045, 0.01)
 	bread_mi.rotation_degrees = Vector3(8, 22, -6)
 	rig.add_child(bread_mi)
 
-	return {"root": rig, "bread": bread_mi}
+	return {"root": rig, "bread": bread_mi, "fingers": fingers}
 
 ## 🩴 벤치 밑 오프닝 연출용: 김구구의 츄리닝 양다리 + 흰 양말 + 주황 삼선 슬리퍼 (좌/우 독립 보행 관절!)
 static func build_hero_legs_rig() -> Dictionary:
@@ -209,30 +242,15 @@ static func build_hero_legs_rig() -> Dictionary:
 	root.name = "HeroSlipperLegsRig"
 
 	var pants_mat := ToonFactory.make_toon_mat(Color("#2b2d42"), 0.025)
-	var cuff_mat := ToonFactory.make_toon_mat(Color("#1f2233"), 0.02)
-	var sock_mat := ToonFactory.make_toon_mat(Color("#f8f9fa"), 0.02)
-	var slide_mat := ToonFactory.make_toon_mat(Color("#ff8811"), 0.022)
-	var stripe_mat := ToonFactory.make_toon_mat(Color("#ffffff"), 0.01)
-
 	var legs: Array[Node3D] = []
 	for side_x in [-0.21, 0.21]:
-		# 발목/무릎 피벗 (Y=0이 바닥면)
 		var leg := Node3D.new()
-		leg.position = Vector3(side_x, 0.0, 0.0)
+		leg.position.x = side_x
 		root.add_child(leg)
-
-		# 츄리닝 종아리 + 시보리
-		_cyl(leg, 0.135, 0.125, 0.56, pants_mat, Vector3(0.0, 0.52, 0.0))
-		_cyl(leg, 0.11, 0.105, 0.09, cuff_mat, Vector3(0.0, 0.22, 0.0))
-		# 흰 양말 발목
-		_cyl(leg, 0.088, 0.088, 0.14, sock_mat, Vector3(0.0, 0.12, 0.0))
-		# 주황 삼선 슬리퍼 밑창 & 발등 밴드 + 흰 삼선 3줄! (앞 방향: -Z)
-		_box(leg, Vector3(0.22, 0.075, 0.44), slide_mat, Vector3(0.0, 0.038, -0.06))
-		_box(leg, Vector3(0.23, 0.11, 0.19), slide_mat, Vector3(0.0, 0.095, -0.10))
-		for sz in [-0.04, -0.10, -0.16]:
-			_box(leg, Vector3(0.24, 0.02, 0.028), stripe_mat, Vector3(0.0, 0.152, sz))
-		# 발끝 흰 양말 살짝 보임
-		_box(leg, Vector3(0.16, 0.07, 0.10), sock_mat, Vector3(0.0, 0.085, -0.22))
+		var model: Node3D = preload("res://assets/models/first_person/leg_clean.glb").instantiate()
+		model.basis = (Basis(Vector3.RIGHT, 0.086) * Basis(Vector3.UP, deg_to_rad(132))).scaled(Vector3(0.86 * signf(side_x),0.86,0.86))
+		model.position = Vector3(0.034 * signf(side_x), 0.347, -0.13)
+		leg.add_child(model)
 		legs.append(leg)
 
 	# 엉덩이/허벅지 실루엣 (벤치에 털썩 앉을 때 위쪽만 자연스럽게 보임)
@@ -501,7 +519,7 @@ static func build_home_room(parent: Node3D) -> Dictionary:
 	_box(door_hinge, Vector3(1.36, 2.32, 0.12), door_mat, Vector3(0.68, 1.16, 0.0))
 	# 디지털 도어락 & 문손잡이
 	_box(door_hinge, Vector3(0.14, 0.34, 0.18), ToonFactory.make_toon_mat(Color("#11131a"), 0.01), Vector3(1.16, 1.12, 0.02))
-	_add_sign(door_hinge, "🚪 302호 (김구구)", Vector3(0.68, 1.75, 0.14), Color("#ffd166"), 44)
+	_add_sign(door_hinge, "302호  김구구", Vector3(0.68, 1.75, 0.14), Color("#ffd166"), 44).pixel_size = 0.0035
 
 	# 복도 문 앞 3D 택배 더미 (최대 5개)
 	var hall_parcels: Array[Node3D] = []
@@ -647,10 +665,15 @@ static func build_fp_parcel_rig() -> Node3D:
 	rig.position = Vector3(0.0, -0.44, -0.82)
 	var box_mat := ToonFactory.make_toon_mat(Color("#d4a373"), 0.015)
 	var tape_mat := ToonFactory.make_toon_mat(Color("#e9c46a"), 0.008)
-	var skin_mat := ToonFactory.make_toon_mat(Color("#ffd6ba"), 0.012)
 	_box(rig, Vector3(0.44, 0.32, 0.36), box_mat, Vector3.ZERO)
 	_box(rig, Vector3(0.46, 0.05, 0.09), tape_mat, Vector3(0, 0.145, 0))
-	_box(rig, Vector3(0.09, 0.12, 0.18), skin_mat, Vector3(-0.26, -0.02, 0.04))
-	_box(rig, Vector3(0.09, 0.12, 0.18), skin_mat, Vector3(0.26, -0.02, 0.04))
+	for side in [-1, 1]:
+		var fingers := _player_arm(side)
+		fingers.hold_box()
+		var arm := fingers.model
+		var anchor := Vector3(-0.24, 0, 0.145) if side == 1 else Vector3(0.215, 0, 0.175)
+		arm.basis = Basis(Vector3.BACK, -side*0.42) * Basis(Vector3.UP, -side*0.93)
+		arm.position = Vector3(0.26*side, 0.055, 0.15) - arm.basis * anchor
+		rig.add_child(arm)
 	rig.visible = false
 	return rig

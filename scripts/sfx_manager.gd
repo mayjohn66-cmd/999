@@ -259,3 +259,31 @@ func _generate_all_sounds() -> void:
 			val += sin(TAU * bf * st) * benv * 0.26
 		s_bgm[i] = clampf(val, -0.95, 0.95)
 	_wav_bgm = _make_wav(s_bgm, true)
+
+var _rustle: AudioStreamWAV
+var _foot: AudioStreamWAV
+
+func play_pocket() -> void:
+	if not _rustle:
+		_rustle = _cloth_or_step(true)
+	_play(_rustle, -6.0)
+	play_ui_click()
+
+func play_step(pitch := 1.0) -> void:
+	if not _foot:
+		_foot = _cloth_or_step(false)
+	_play(_foot, -4.0, pitch)
+
+func _cloth_or_step(cloth: bool) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(SAMPLE_RATE * (0.32 if cloth else 0.16)))
+	var noise := 0.0
+	var rng := RandomNumberGenerator.new()
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		noise = lerpf(noise, rng.randf_range(-1, 1), 0.36 if cloth else 0.15)
+		if cloth:
+			samples[i] = noise * sin(PI * i / samples.size()) * 0.52
+		else:
+			samples[i] = (noise + 0.48 * sin(TAU * t * (112 - 185 * t))) * exp(-32 * t)
+	return _make_wav(samples)

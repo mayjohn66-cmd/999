@@ -150,7 +150,7 @@ static func _rigged_bird(species: String, golden: bool) -> Node3D:
 		var mat := mesh.get_active_material(surface).duplicate() as StandardMaterial3D
 		if golden:
 			mat.albedo_color = Color("#ffce60")
-		if surface == 1 and species == "pigeon":
+		if mesh.mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_COLOR:
 			mat.vertex_color_use_as_albedo = true
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED

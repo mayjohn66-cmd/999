@@ -26,10 +26,13 @@ var _hud: IncHUD
 
 # 1인칭 오른손 먹이 투척 & 양손 택배 상자 리깅
 var _hand_rig: Node3D
+var _fingers: DioramaBuilder.Fingers
 var _held_bread: MeshInstance3D
+var _slice := DioramaBuilder.bread_slice()
+var _other_bait: Mesh
 var _parcel_rig: Node3D
 var _hand_swing: float = 0.0
-var _hand_base_pos: Vector3 = Vector3(0.68, -0.52, -1.05)
+var _hand_base_pos: Vector3 = Vector3(0.56, -0.28, -1.05)
 
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
 var _lone_pigeon: Node3D = null
@@ -147,7 +150,9 @@ func _setup_camera_and_hand() -> void:
 
 	var rig_dict: Dictionary = DioramaBuilder.build_fp_hand_rig()
 	_hand_rig = rig_dict["root"]
+	_fingers = rig_dict["fingers"]
 	_held_bread = rig_dict["bread"]
+	_other_bait = _held_bread.mesh
 	_camera.add_child(_hand_rig)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
@@ -234,7 +239,10 @@ func _sync_visuals() -> void:
 		var bait_def: Dictionary = GameState.get_selected_bait_def()
 		var col: Color = bait_def["color"]
 		var sz: int = int(bait_def["size"])
-		_held_bread.material_override = ToonFactory.make_toon_mat(col, 0.015)
+		var slice := GameState.intro_throw_pending or str(bait_def["id"]) == "bread_white"
+		_held_bread.mesh = _slice if slice else _other_bait
+		_held_bread.rotation_degrees = Vector3(27, -15, -6) if slice else Vector3(8, 22, -6)
+		_held_bread.material_override = null if slice else ToonFactory.make_toon_mat(col.darkened(0.28), 0.006)
 		_held_bread.scale = Vector3(0.85 + float(sz) * 0.25, 0.85 + float(sz) * 0.12, 0.85 + float(sz) * 0.25)
 		var show_hand: bool = (
 			not GameState.title_active
@@ -243,7 +251,7 @@ func _sync_visuals() -> void:
 			and not _hud.is_modal_blocking()
 		)
 		_hand_rig.visible = show_hand
-		_held_bread.visible = show_hand and (GameState.intro_throw_pending or GameState.get_remaining_baits_count() > 0)
+		_held_bread.visible = show_hand and not (_intro_throw_in_flight or GameState.throw_in_flight) and (GameState.intro_throw_pending or GameState.get_remaining_baits_count() > 0)
 
 	if _parcel_rig != null:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
@@ -312,6 +320,8 @@ func _add_camera_shake(amount: float) -> void:
 	_cam_shake = maxf(_cam_shake, amount)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _hud and _hud.market_input_locked():
+		return
 	if GameState.title_transitioning:
 		if (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) or (event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_SPACE):
 			GameState.finish_title_transition()
@@ -437,6 +447,7 @@ func _attempt_intro_bread_throw() -> void:
 	if _intro_throw_in_flight:
 		return
 	_intro_throw_in_flight = true
+	_held_bread.visible = false
 	_hand_swing = 1.0
 	_swarm.launch_intro_throw(_hand_rig.global_position)
 
@@ -490,7 +501,12 @@ func _process(delta: float) -> void:
 	var cam_pos: Vector3 = CAM_BASE_POS.lerp(Vector3(0.0, 4.4, 1.8), zoom_t * 0.65)
 	var cam_look: Vector3 = CAM_BASE_LOOK.lerp(Vector3(0.0, 5.5, -25.0), zoom_t)
 	if GameState.phase == GameState.Phase.PHONE_MARKET:
-		cam_look.y -= 1.6
+		var t := _hud.market_walk
+		var rise := smoothstep(0.0, 0.35, t)
+		var stride := clampf((t - 0.2) / 0.8, 0, 1)
+		var bob := sin(stride * TAU * 2.0) * 0.055
+		cam_pos += Vector3(sin(stride * TAU) * 0.052, rise * 0.52 + bob, -stride * 1.35)
+		cam_look.y += -1.6 + rise * 1.9 + bob
 	else:
 		cam_look.x += _look_offset.x * 1.8 * (1.0 - zoom_t)
 		cam_look.y -= _look_offset.y * 0.8 * (1.0 - zoom_t)
@@ -506,9 +522,10 @@ func _process(delta: float) -> void:
 	if _hand_swing > 0.0:
 		_hand_swing = maxf(0.0, _hand_swing - delta * 3.8)
 	var swing_arc: float = sin(_hand_swing * PI)
-	var idle_bob: float = sin(_time * 2.6) * 0.025
-	_hand_rig.position = _hand_base_pos + Vector3(-swing_arc * 0.22, idle_bob + swing_arc * 0.26, -swing_arc * 0.42)
-	_hand_rig.rotation_degrees = Vector3(-swing_arc * 48.0, swing_arc * 18.0, -_look_offset.x * 4.0)
+	_fingers.hold_food(swing_arc if _held_bread.visible else maxf(0.55, swing_arc))
+	var idle_bob: float = sin(_time * 2.6) * 0.012
+	_hand_rig.position = _hand_base_pos + Vector3(-swing_arc * 0.12, idle_bob + swing_arc * 0.13, -swing_arc * 0.18)
+	_hand_rig.rotation_degrees = Vector3(swing_arc * 10.0, swing_arc * 12.0, -swing_arc * 18.0 - _look_offset.x * 4.0)
 	_hand_rig.visible = (GameState.phase == GameState.Phase.PARK_DAY) and not _hud.is_modal_blocking()
 
 func _update_home_first_person(delta: float) -> void:
@@ -753,20 +770,28 @@ func _update_sms_punch_intro(delta: float) -> void:
 
 	if t < 1.30:
 		var walk_t: float = clampf((t - 0.18) / 1.12, 0.0, 1.0)
-		var p: float = smoothstep(0.0, 1.0, walk_t)
+		var p: float = walk_t
 		_legs_root.visible = (t >= 0.15)
-		_legs_root.position = Vector3(lerpf(2.85, 0.15, p), 0.10, lerpf(7.55, 7.85, p))
+		_legs_root.position = Vector3(lerpf(2.85, 0.15, p), 0.088, lerpf(7.55, 7.85, p))
 		_legs_root.rotation_degrees = Vector3(0.0, 90.0, 0.0)
-		var phase_w: float = walk_t * 3.5 * PI
-		var step_i: int = int(floor(walk_t * 4.0))
-		if t >= 0.20 and step_i != _intro_walk_step and step_i < 4:
-			_intro_walk_step = step_i
-			Sfx.play_ui_click()
-		_leg_l.position = Vector3(-0.21, maxf(0.0, sin(phase_w)) * 0.11, cos(phase_w) * 0.16)
-		_leg_r.position = Vector3(0.21, maxf(0.0, -sin(phase_w)) * 0.11, -cos(phase_w) * 0.16)
-		_leg_l.rotation_degrees = Vector3(sin(phase_w) * 12.0, 0.0, 0.0)
-		_leg_r.rotation_degrees = Vector3(-sin(phase_w) * 12.0, 0.0, 0.0)
-		_legs_hip.position = Vector3(0.0, 0.82 + absf(sin(phase_w)) * 0.04, 0.04)
+		# Five alternating landings. Keep the supporting sole fixed in world space.
+		var cycle := minf(walk_t * 5.0, 4.99999)
+		var step := floori(cycle)
+		var u := cycle - step
+		var arc := sin(PI * u)
+		for foot in 2:
+			var leg := _leg_l if foot == 0 else _leg_r
+			var moving := step % 2 == foot
+			var start := clampf((step - 1.5) / 4.0, 0, 1)
+			var end := clampf((step + 0.5) / 4.0, 0, 1)
+			var progress := lerpf(start, end, smoothstep(0, 1, u)) if moving else clampf((step - 0.5) / 4.0, 0, 1)
+			var lift := arc if moving else 0.0
+			leg.position = Vector3((foot*2-1)*0.20 + (p-progress)*0.30, lift*0.095, (p-progress)*2.70)
+			leg.rotation.x = -sin(TAU*u)*0.14 if moving else 0.0
+		if step != _intro_walk_step and u >= 0.88:
+			_intro_walk_step = step
+			Sfx.play_step(0.94 if step % 2 else 1.0)
+		_legs_hip.position = Vector3(0.0, 0.82 + arc*0.035, 0.04)
 		_camera.position = UNDER_BENCH_CAM_POS
 		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), p * 0.45), Vector3.UP)
 		_hud.set_cinematic_fade(0.0)
@@ -779,11 +804,11 @@ func _update_sms_punch_intro(delta: float) -> void:
 		var sit_p: float = smoothstep(0.0, 1.0, clampf((t - 1.55) / 0.45, 0.0, 1.0))
 		_legs_root.visible = true
 		_legs_root.rotation_degrees = Vector3(0.0, lerpf(90.0, 0.0, turn_p), 0.0)
-		_legs_root.position = Vector3(0.15, 0.10, lerpf(7.85, 8.22, sit_p))
+		_legs_root.position = Vector3(0.15, 0.088, lerpf(7.85, 8.22, sit_p))
 		_leg_l.position = Vector3(-0.21, 0.0, lerpf(0.0, -0.06, sit_p))
 		_leg_r.position = Vector3(0.21, 0.0, lerpf(0.0, 0.04, sit_p))
-		_leg_l.rotation_degrees = Vector3(lerpf(0.0, -14.0, sit_p), lerpf(0.0, 8.0, sit_p), 0.0)
-		_leg_r.rotation_degrees = Vector3(lerpf(0.0, -8.0, sit_p), lerpf(0.0, -10.0, sit_p), 0.0)
+		_leg_l.rotation_degrees = Vector3(lerpf(0.0, -1.0, sit_p), lerpf(0.0, 8.0, sit_p), 0.0)
+		_leg_r.rotation_degrees = Vector3(lerpf(0.0, -0.5, sit_p), lerpf(0.0, -10.0, sit_p), 0.0)
 		_legs_hip.position = Vector3(0.0, lerpf(0.82, 0.66, sit_p), lerpf(0.04, 0.42, sit_p))
 		if sit_p > 0.55 and not _intro_sit_sfx:
 			_intro_sit_sfx = true
@@ -838,14 +863,15 @@ func _update_sms_punch_intro(delta: float) -> void:
 			_intro_drop_sfx = true
 			Sfx.play_bread_pop()
 		var p: float = smoothstep(0.0, 1.0, (t - 3.80) / (SMS_INTRO_DURATION - 3.80))
-		_hud.set_rejection_phone(1.0 - p)
+		_hud.set_rejection_phone(1.0 - smoothstep(0.0, 0.60, p))
+		var reach := smoothstep(0.54, 1.0, p)
 		_hud.set_cinematic_subtitle("")
 		_camera.position = CAM_BASE_POS + Vector3(0.0, lerpf(-0.08, 0.0, p), 0.0)
 		_camera.look_at(CAM_BASE_LOOK + Vector3(0.0, lerpf(-2.4, 0.0, p), 0.0), Vector3.UP)
-		_hand_rig.visible = true
+		_hand_rig.visible = reach > 0.0
 		_held_bread.visible = true
-		_hand_rig.position = _hand_base_pos + Vector3(0.0, lerpf(-0.42, 0.0, p), lerpf(0.18, 0.0, p))
-		_hand_rig.rotation_degrees = Vector3(lerpf(22.0, 0.0, p), 0.0, 0.0)
+		_hand_rig.position = _hand_base_pos + Vector3(0.0, lerpf(-0.52, 0.0, reach), lerpf(0.18, 0.0, reach))
+		_hand_rig.rotation_degrees = Vector3(lerpf(22.0, 0.0, reach), 0.0, 0.0)
 
 	else:
 		_hud.set_cinematic_fade(0.0)
