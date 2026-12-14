@@ -865,3 +865,5 @@
      - **신규 헬퍼 `GameState.get_sell_preview(cid, count) -> Dictionary`** (바텀시트 실시간 계산 박스용 · 실제 판매와 같은 코드 경로): `count`(클램핑된 수) · `max`(보유수 = 슬라이더 최대) · `half`(`절반` 눈금) · `unit_price` · `money`(예상 수익, 1회 판매 상한 `₩999,999` 반영) · `departed`(계열 동반 이탈) · `army_now` · `army_after`(판매 후 예상 군단) · `target`(현재 차수 목표) · `is_unique`(🌟유일 → 1마리 고정 + 경고 박스) · `can_sell` · `reason`(`""`/`exit_pending`/`no_sales_left`/`none_owned`/`zero`). `@JUICE` 슬라이더 `value_changed`마다 이것만 부르시면 됩니다. 판매 후 결과는 기존처럼 `GameState.last_sale`.
      - 기존 `inc_hud.gd`의 `[1팔기][절반]` 2버튼은 `@JUICE` 바텀시트가 들어오면 제거해도 됩니다(제 쪽 의존 없음).
   - **테스트**: `impl_contract_test` **177/177** (마켓 키 29×4 · 클램핑 · 미리보기 = 실제 수익/군단 · 0/음수/미보유/없는 ID/한도 소진 · 유일 1마리), `impl_flow_smoke` 시드 1/2 OK, 부팅 오류 0, `juice_baits` · `juice_market` OK. 밸런스 수치는 안 바뀌어서 500판 재시뮬은 생략했습니다.
+
+- **[IMPL | 2026-12-14]** A안 `short_tag` 6건 `IncData` 동기화 완료 (`implement`): `top_vest` → `과자 +₩1.5k` · 구구 무료나눔 박스 → `가방+1·쥐선택` · 행운의 500원 동전 → `첫 갱신 무료` · `snack_popcorn` → `갈매기 연쇄↑` · `feed_cheese` → `쥐 대형먹이↑` · `feed_tuna` → `고양이 고등급↑`. 나머지 키는 변경 없음. 이제 29종 칩 최대 길이 10자(`갈매기 +1·연쇄↑` 등)라 계약 테스트 칩 길이 검사를 10자 이하로 강화 + 6건 값 검사 추가 → **178/178**, 부팅 오류 0.

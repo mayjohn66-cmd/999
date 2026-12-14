@@ -65,7 +65,7 @@ const BAITS: Array[Dictionary] = [
 	{
 		"id": "snack_popcorn", "family": "snack", "size": 3, "price": 6200,
 		"icon": "🍿", "name": "대용량 팝콘통", "color": Color("#fff3b0"),
-		"short_tag": "갈매기 연쇄·고등급↑", "seller": "구포역 영화관", "manner_temp": 39.0,
+		"short_tag": "갈매기 연쇄↑", "seller": "구포역 영화관", "manner_temp": 39.0,
 		"market_flavor": "3조각 폭격! 편대장 갈매기·탈출 펭귄 저격용.",
 		"desc": "3칸(3개치) · 갈매기가 몰려오고 추가 호출·편대 갈매기 확률 UP!",
 	},
@@ -80,14 +80,14 @@ const BAITS: Array[Dictionary] = [
 	{
 		"id": "feed_cheese", "family": "feed", "size": 2, "price": 2800,
 		"icon": "🧀", "name": "치즈 덩어리", "color": Color("#ffd166"),
-		"short_tag": "쥐 2~3칸 먹이↑", "seller": "모이동 마트", "manner_temp": 38.3,
+		"short_tag": "쥐 대형먹이↑", "seller": "모이동 마트", "manner_temp": 38.3,
 		"market_flavor": "쥐·햄스터·땃쥐가 공짜 대형 먹이를 물어옵니다!",
 		"desc": "2칸(2개치) · 쥐가 몰려오고 더 큰 먹이(2~3칸)를 물어온다!",
 	},
 	{
 		"id": "feed_tuna", "family": "feed", "size": 3, "price": 6500,
 		"icon": "🐟", "name": "대용량 참치캔", "color": Color("#4ea8de"),
-		"short_tag": "고양이 고등급 UP", "seller": "은빛동 수산시장", "manner_temp": 41.0,
+		"short_tag": "고양이 고등급↑", "seller": "은빛동 수산시장", "manner_temp": 41.0,
 		"market_flavor": "뚜껑 따면 너구리·삼색냥·황금 복고양이까지 총출동!",
 		"desc": "3칸(3개치) · 고양이가 몰려오고 치즈태비·삼색냥 출현율 UP!",
 	},
@@ -323,7 +323,7 @@ const EQUIPMENTS: Array[Dictionary] = [
 	{
 		"id": "top_vest", "slot": "top", "price": 4400, "bag_bonus": 0, "no_size1": false,
 		"icon": "🧥", "name": "편의점 알바 조끼",
-		"short_tag": "과자 50% +₩1.5k", "seller": "구포역 야간알바", "manner_temp": 37.1,
+		"short_tag": "과자 +₩1.5k", "seller": "구포역 야간알바", "manner_temp": 37.1,
 		"market_flavor": "동전 굴러다니는 주머니 맛집. 쿨거래 시 500원 깎음.",
 		"desc": "과자 계열을 던지면 50% 확률로 ₩1,500 동전을 줍는다!",
 	},
@@ -366,7 +366,7 @@ const EQUIPMENTS: Array[Dictionary] = [
 	{
 		"id": "bag_carrot", "slot": "bag", "price": 5600, "bag_bonus": 1, "no_size1": false,
 		"icon": "📦", "name": "구구 무료나눔 박스",
-		"short_tag": "가방 +1·쥐 2택1", "seller": "구포동 나눔천사", "manner_temp": 43.1,
+		"short_tag": "가방+1·쥐선택", "seller": "구포동 나눔천사", "manner_temp": 43.1,
 		"market_flavor": "쥐들이 먹이 물어올 때 골라 담기 좋은 명품 박스.",
 		"desc": "먹이 가방 +1칸 + 쥐가 물어오는 먹이를 2개 중 골라 챙긴다!",
 	},
@@ -388,7 +388,7 @@ const EQUIPMENTS: Array[Dictionary] = [
 	{
 		"id": "acc_coin", "slot": "acc", "price": 3600, "bag_bonus": 0, "no_size1": false,
 		"icon": "🪙", "name": "행운의 500원 동전",
-		"short_tag": "매일 첫 갱신 무료", "seller": "구포역 앞", "manner_temp": 36.9,
+		"short_tag": "첫 갱신 무료", "seller": "구포역 앞", "manner_temp": 36.9,
 		"market_flavor": "자판기 밑에서 주운 행운의 동전. 시세 보기 좋음.",
 		"desc": "스마트폰 중고마켓 첫 번째 새로고침이 매일 무료!",
 	},

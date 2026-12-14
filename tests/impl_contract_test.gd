@@ -672,11 +672,23 @@ func _test_adr019_020() -> void:
 			for k in ["short_tag", "seller", "manner_temp", "market_flavor"]:
 				if not d.has(k):
 					miss.append("%s.%s" % [d["id"], k])
-			if d.has("short_tag") and str(d["short_tag"]).length() > 14:
+			if d.has("short_tag") and str(d["short_tag"]).length() > 10:
 				miss.append("%s 칩 너무 김" % d["id"])
 	_check(miss.is_empty(), "먹이 9 + 장비 20 마켓 키 4종 %s" % str(miss))
 	_check(IncData.BAITS.size() == 9 and IncData.EQUIPMENTS.size() == 20, "먹이 9 · 장비 20")
 	_check(str(IncData.get_equip("acc_phone")["short_tag"]) == "동물 판매 +50%", "중고 구구폰 칩")
+	# THREAD-010 A안 축약 6건
+	var a_plan: Dictionary = {"top_vest": "과자 +₩1.5k", "snack_popcorn": "갈매기 연쇄↑", "feed_cheese": "쥐 대형먹이↑", "feed_tuna": "고양이 고등급↑"}
+	var a_ok := true
+	for k in a_plan:
+		var d: Dictionary = IncData.get_equip(k) if k == "top_vest" else IncData.get_bait(k)
+		a_ok = a_ok and str(d.get("short_tag", "")) == a_plan[k]
+	for e in IncData.EQUIPMENTS:
+		if e.name == "구구 무료나눔 박스":
+			a_ok = a_ok and e.short_tag == "가방+1·쥐선택"
+		if e.name == "행운의 500원 동전":
+			a_ok = a_ok and e.short_tag == "첫 갱신 무료"
+	_check(a_ok, "THREAD-010 A안 short_tag 6건 축약")
 	_check(is_equal_approx(float(IncData.get_equip("hat_baker")["manner_temp"]), 38.2), "매너온도 숫자")
 	# 판매 미리보기
 	GS._setup_fresh_run(true)
