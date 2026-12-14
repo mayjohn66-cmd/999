@@ -29,6 +29,8 @@ static func handful(id: String) -> bool:
 	return id.begins_with("bread_") or id == "feed_kibble"
 
 static func prep_duration(id: String) -> float:
+	if id == "bread_white":
+		return 1.85
 	if id == "feed_kibble":
 		return 1.24
 	if id == "feed_tuna":

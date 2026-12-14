@@ -1,4 +1,4 @@
-"""Generate temporary palm-sized food and matching bite meshes in metres."""
+"""Build placeholders except white bread, which uses build_white_bread.py."""
 from math import sin, cos, tau
 from pathlib import Path
 from random import Random
@@ -37,21 +37,6 @@ def lathe(p, rings, colors, aspect=1, n=12, stripe=None):
 def puff(p,r,c,aspect=1,h=1):
     lathe(p,[(r*.48,-r*h*.85),(r,0),(r*.69,r*h*.67),(r*.38,r*h*.82)],
           [c]*3,aspect,8)
-
-
-def toast():
-    edge=[(-71,-37),(-80,-53),(-74,-72),(-45,-83),(0,-88),(45,-83),(74,-72),(80,-53),(71,-37),(71,66),(61,73),(-61,73),(-71,66)]
-    for k,y,c in [(1,-22,'9e4a20'),(1,15,'c57630'),(.94,22,'e0a055'),(.81,23,'ae5821'),(.8,24,'ffebbf')]:
-        q=[(x*k,y,z*k) for x,z in edge]
-        if y>-22:
-            for i in range(len(q)):
-                face([last[i-1],q[i-1],q[i],last[i]],c)
-        if y in [-22,24]:
-            for i in range(len(q)):
-                face([(0,y,0),q[i-1],q[i]],c)
-        last=q
-    for x,z in [(25,14),(-32,-40),(42,-29),(-19,41)]:
-        puff((x,24,z),3,'ebc28a',1,.25)
 
 
 def corn(p,r):
@@ -121,8 +106,6 @@ def make(key):
     global part
     glb.parts.clear()
     part='Held'
-    if key=='bread_white':
-        toast()
     if key=='bread_salt':
         for i in range(-2,3):
             r=51-abs(i)*10
@@ -202,5 +185,5 @@ def make(key):
 
 if __name__=='__main__':
     OUT.mkdir(exist_ok=True)
-    for key in 'bread_white bread_salt bread_baguette snack_shrimp snack_chips snack_popcorn feed_kibble feed_cheese feed_tuna'.split():
+    for key in 'bread_salt bread_baguette snack_shrimp snack_chips snack_popcorn feed_kibble feed_cheese feed_tuna'.split():
         make(key)

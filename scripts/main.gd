@@ -481,7 +481,7 @@ func _animate_throw(delta: float) -> void:
 	var family: String = food.family
 	var k := int(food.size) - 1
 	var wind: float = Bait.WIND[k]
-	var swing: float = Bait.SWING[k]
+	var swing: float = .17 if food.id == "bread_white" else Bait.SWING[k]
 	var size_pitch := -8.0 if k == 2 else 0.0
 	var bob := sin(_time*(1.6 if k == 2 else 2.2))*.01
 	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
@@ -515,6 +515,8 @@ func _animate_throw(delta: float) -> void:
 		if Bait.handful(food.id):
 			reach = Vector3(-.44,.165,-.34) if family=="bread" else Vector3(-.36,.13,-.26)
 			sweep = smoothstep(.10,.91,u)
+		if food.id == "bread_white":
+			reach = Vector3(-.53,.10,-.22)
 		var motion := Vector3(.07,-.09,.11)*pull*(1-sweep) + reach*sweep
 		motion.y -= sin(PI*u)*.048
 		var angle := Vector3(-22-5*k-(5 if heavy else 0),0,-10)*pull*(1-snap)
@@ -525,6 +527,8 @@ func _animate_throw(delta: float) -> void:
 			angle.x -= 22*snap
 		if Bait.handful(food.id):
 			angle.z += 35*snap
+		if food.id == "bread_white":
+			angle.z -= 14*snap
 		if food.id == "bread_baguette":
 			angle.z += sin(PI*4*pull)*6*(1.0-sweep)
 		if _throw.get("clip",false):

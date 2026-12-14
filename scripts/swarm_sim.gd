@@ -177,7 +177,10 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 		# Visual crumbs share the parent lifetime and never resolve extra rewards.
 		var scatter := Bait.handful(food.id)
 		if scatter:
-			for j in (5 if family=="feed" else 3):
+			var extra := 5 if family=="feed" else 3
+			if food.id == "bread_white" and i == 0:
+				extra = 8
+			for j in extra:
 				var bit := MeshInstance3D.new()
 				Bait.apply(bit,food.id,true)
 				node.add_child(bit)
@@ -187,7 +190,7 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 			delay = .12 if scatter else (i-1)*.05+.12
 		_flying_baits.append({
 			"node":node,"start":start_pos,"end":end,"t":-delay,
-			"dur":Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
+			"dur":.42 if food.id=="bread_white" else Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
 			"index":i,"ctx":ctx,"points":points,"landed":false,"trail":0.0,
 			"gold":i==3 and ctx.get("tank",false),
 		})
@@ -207,6 +210,8 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	var dst: Vector3 = fb.end
 	var start: Vector3 = fb.start
 	var scale_end := 1.95 if feed else 3.65
+	if food.id=="bread_white":
+		scale_end = 4.6
 	node.scale = Vector3.ONE*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
 	node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)
@@ -216,9 +221,18 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 			var j := bit.get_index()
 			var a: float = 2.4*j + fb.index*1.7
 			var radius := (.32 if feed else .57) * (.6+.18*j)
-			bit.global_position = node.global_position + Vector3(cos(a),sin(a*3)*.5*(1-u),sin(a))*radius*u
+			var offset := Vector3(cos(a),sin(a*3)*.5*(1-u),sin(a))*radius
+			if food.id == "bread_white" and fb.index == 0:
+				var lane := (j/7.0-.5)*2
+				offset = Vector3(lane*3.8,(sin(a)*.83+.36)*(1-u),cos(a)*1.22+lane*lane)
+			bit.global_position = node.global_position+offset*u
+			if food.id=="bread_white" and u>=1:
+				var bounce := clampf((age-fb.dur)/(.10+.016*(j%4)),0,1)
+				bit.global_position.y += sin(PI*bounce)*(.09+.021*(j%4))
+				if not fb.landed:
+					_spawn_impact_burst(bit.global_position,food.color,2)
 			bit.rotation = Vector3(a,u*TAU*(1+j*.23),a+u*4)
-			bit.scale = node.scale*(.68+.08*j)*(1-smoothstep(.26,.41,age-fb.dur))
+			bit.scale = node.scale*(.68+.08*(j%5))*(1-smoothstep(.26,.41,age-fb.dur))
 	if u < 1:
 		if (fb.gold or food.family=="bread") and age>=fb.trail:
 			fb.trail = age+.035

@@ -31,7 +31,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	main._attempt_park_throw()
 	main._attempt_park_throw()
-	for tick in 92:
+	for tick in 158:
 		await get_tree().process_frame
 	assert(not GameState.intro_throw_pending and not main._intro_throw_in_flight)
 	assert(started.is_empty() and GameState.get_remaining_baits_count()==9)
@@ -48,10 +48,18 @@ func _ready() -> void:
 		while GameState.throw_input_locked:
 			await get_tree().process_frame
 			ticks += 1
-			assert(ticks < 110)
+			assert(ticks < 140)
 			if ticks == 15 and prep > 0:
 				assert(not main._released and main._prep.stage.visible)
-			if food.family == "bread":
+			if food.id == "bread_white":
+				if ticks in [40,63,86]:
+					var n := [40,63,86].find(ticks)+1
+					assert(main._prep.torn_count == n and not main._released)
+					var visible := 0
+					for bit in main._prep.bits.get_children():
+						visible += int(bit.visible)
+					assert(visible == 3*n)
+			elif food.family == "bread":
 				if ticks == 16:
 					assert(absf(main._prep.left.position.y - main._hand_rig.position.y) < .02)
 					assert(main._prep.left.position.x < main._hand_rig.position.x)
@@ -71,6 +79,10 @@ func _ready() -> void:
 		if main.Bait.handful(food.id):
 			for j in int(food.size):
 				assert(pieces[j].t == pieces[0].t and pieces[j].node.get_child_count()>0)
+		if food.id == "bread_white":
+			var node: MeshInstance3D = pieces[0].node
+			assert(node.get_child_count()==8)
+			assert(node.get_child(7).global_position.x > node.get_child(0).global_position.x)
 		if ctx.tank:
 			assert(pieces[3].gold)
 		if ctx.clip:
