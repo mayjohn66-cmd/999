@@ -1,6 +1,7 @@
 extends RefCounted
 
 const MODELS := {
+	"ramen_cup": preload("res://assets/models/props/prop_ramen_cup.glb"),
 	"trash_bin": preload("res://assets/models/props/prop_trash_bin.glb"),
 	"water_ramen_pack": preload("res://assets/models/props/prop_water_ramen_pack.glb"),
 	"bed": preload("res://assets/models/props/prop_bed.glb"),

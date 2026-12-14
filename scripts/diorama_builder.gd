@@ -535,15 +535,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	for side in [-1,1]:
 		Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,-78+side*8,Vector2(.37,.78))
 
-	var ramen_prop := Node3D.new()
-	ramen_prop.position = Vector3(.32,1.03,-2.71)
-	_cyl(ramen_prop,.154,.112,.272,ToonFactory.make_toon_mat(Color("#b23b2b"),.007),Vector3(0,.136,0))
-	_cyl(ramen_prop,.162,.162,.022,ToonFactory.make_toon_mat(Color("#ffdd86"),.004),Vector3(0,.28,0))
-	_cyl(ramen_prop,.145,.138,.049,ToonFactory.make_toon_mat(Color("#f5c879"),0),Vector3(0,.16,0))
-	for side in [-1,1]:
-		_box(ramen_prop,Vector3(.37,.014,.014),ToonFactory.make_toon_mat(Color("#ba844a"),.002),Vector3(.025,.294,side*.021),Vector3(0,22,0))
-	room.add_child(ramen_prop)
-	Props.shadow(ramen_prop,Vector3.ZERO,Vector2(.45,.42))
+	var ramen_prop := Props.place(room,"ramen_cup",Vector3(.252,1.03,-2.71),.485,-9,Vector2(.43,.41))
 
 	# 3) 책상 위 벽면: 월세 마감 빨간 동그라미 달력
 	var cal_prop := Node3D.new()
@@ -585,7 +577,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 			"room_bag": (room.position + bag.position) + Vector3.UP*.49,
 			"room_rack": (room.position + rack.position) + Vector3.UP*1.37,
 			"room_bed": (room.position + bed.position) + Vector3.UP*.75,
-			"prop_ramen": (room.position + ramen_prop.position) + Vector3.UP*.15,
+			"prop_ramen": (room.position + ramen_prop.position) + Vector3.UP*.125,
 			"prop_laptop": (room.position + laptop.position) + Vector3.UP*.28,
 			"prop_calendar": room.position + cal_prop.position,
 			"prop_trash": (room.position + bin.position) + Vector3.UP*.44,

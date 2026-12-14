@@ -51,6 +51,12 @@ func _ready() -> void:
 			assert(ticks < 110)
 			if ticks == 15 and prep > 0:
 				assert(not main._released and main._prep.stage.visible)
+			if food.family == "bread":
+				if ticks == 16:
+					assert(main._prep.left.position.y > main._hand_rig.position.y)
+					assert(main._prep.half.transform.is_equal_approx(main._prep.other.transform))
+				if ticks == 27:
+					assert(main._prep.half.position.x < main._prep.other.position.x - .1)
 			if ticks == int(prep*60)-1 and main.Bait.handful(food.id):
 				assert(main._prep.bits.visible and not main._held_bait.visible)
 		assert(absf(ticks/60.0 - prep - [.24,.30,.36][int(food.size)-1])<.035)

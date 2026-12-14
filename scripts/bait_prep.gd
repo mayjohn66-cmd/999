@@ -75,29 +75,46 @@ func animate(food: Dictionary, base: Vector3, rot: Vector3, t: float) -> void:
 	else:
 		_bread(id,base,t,reach,away,gather)
 
+# Stand the loaf upright and keep both meshes joined at the cut.
+# the lower piece follows the palm, the upper piece follows the pinch.
+func _seam(id: String) -> Vector3:
+	return Vector3(0,.052,0) if id=="bread_baguette" else Vector3(.003,0,0)
+
+func loaf_pose(id: String) -> Transform3D:
+	var long := id == "bread_baguette"
+	var turn := Basis(Vector3.BACK,deg_to_rad(9 if long else -81))
+	var face := Basis(Vector3.RIGHT,deg_to_rad(74 if id=="bread_white" else 0))
+	var size := 1.16 if long else 1.19
+	var axes := (turn*face).scaled(Vector3.ONE*size)
+	var seam := _seam(id)
+	var center := Vector3(-.064,.096 if long else .057,.012)
+	return Transform3D(axes,center-axes*seam)
+
 func _bread(id: String, base: Vector3, t: float, reach: float, away: float, gather: float) -> void:
 	var long := id=="bread_baguette"
-	var split := smoothstep(.35,.5,t)
-	var gap := split*(1-smoothstep(.54,.73,t))
-	var center := Vector3(.015,-.105,-.86)
-	var distance := .109 if long else .083
-	var elbow := distance+.115*gap
-	right.position = base.lerp(center+Vector3(elbow,-.049-.035*gap,0),reach-away)
-	left.position = REST.lerp(center+Vector3(-elbow,-.055+.077*gap,.01),reach-away)
-	left.rotation_degrees.z = -22*gap
-	right.rotation_degrees.z += 15*gap
-	grip.hold_food(gather*.28)
-	var pivot := Vector3(0,.052,0) if long else Vector3.ZERO
-	var initial := Transform3D(right.basis,base)*held.transform
+	var seam := _seam(id)
+	var gap := smoothstep(.36,.52,t)*(1-smoothstep(.55,.73,t))
+	var clamp_t := smoothstep(.20,.32,t)*(1-smoothstep(.63,.78,t))
+	var center := Vector3(.066,-.145,-.765)
+	right.position = base.lerp(center,reach-away)+Vector3(.046,-.036,0)*gap
+	right.rotation_degrees += Vector3(6,-6,-9)*(reach-away)
+	grip.hold_bread((.68+.32*clamp_t)*(1-gather))
+	var bottom := right.transform*held.transform
+	var cut := bottom*seam
+	var pull := Vector3(-.196,.108,.024)*gap
+	var twist := Basis(Vector3.BACK,.54*gap)*Basis(Vector3.RIGHT,.36*gap)
+	var top := Transform3D(twist*bottom.basis,cut+pull-twist*bottom.basis*seam)
+	var pinch := Vector3(-.119,.103 if long else .080,-.009)
+	left.position = REST.lerp(cut+pull+twist*pinch,reach-away)
+	left.rotation_degrees = Vector3(-176,0,2-gap*26)
+	off_grip.pinch_bread(clamp_t)
 	for item in [half,other]:
-		var sign_x := -1 if item==half else 1
-		Bait.apply_part(item,id,"Left" if item==half else "Right")
+		var upper: bool = item == half
+		Bait.apply_part(item,id,"Right" if upper==long else "Left")
 		item.visible = gather < 1
-		var tilt := Vector3(45 if id=="bread_white" else 15,0,-90 if long else 0)
-		item.rotation_degrees = held.rotation_degrees.lerp(tilt,reach)+Vector3(0,-sign_x*23,sign_x*15)*gap
-		item.scale = held.scale*(1-.94*gather)
-		item.position = (initial*pivot).lerp(center,reach)-item.basis*pivot
-		item.position += Vector3(sign_x*.115,-sign_x*.055,0)*gap + Vector3(.063,-.015,0)*gather
+		var pose := top if upper else bottom
+		item.basis = pose.basis.scaled(Vector3.ONE*(1-.95*gather))
+		item.position = (pose*seam).lerp(right.transform*bits.position,gather)-item.basis*seam
 
 func _pack(base: Vector3, t: float, reach: float, away: float) -> void:
 	var tear := smoothstep(.35,.49,t)

@@ -248,6 +248,8 @@ func _show_food(food: Dictionary) -> void:
 	_held_bait.rotation_degrees = Vector3(27 if flat else 10,-15,-6)
 	_held_bait.position = Vector3(0,.045 if flat else .07,.01)
 	_held_bait.scale = Vector3.ONE * 1.12
+	if food.family == "bread":
+		_held_bait.transform = _prep.loaf_pose(food.id)
 
 func _sync_visuals() -> void:
 	if _held_bait != null:
@@ -440,7 +442,7 @@ func _trigger_home_interaction() -> void:
 				_hud.notify_room_sleep_blocked()
 		"prop_ramen":
 			Sfx.play_ui_click()
-			_hud.show_room_flavor_line("🍜 어제 먹다 남긴 컵라면 용기... 국물 한 방울까지 완벽히 비웠다.")
+			_hud.show_room_flavor_line("🍜 어제 먹은 컵라면... 젓가락까지 그대로네.")
 		"prop_laptop":
 			Sfx.play_ui_click()
 			_hud.show_room_flavor_line("💻 [채용포털] 서류 불합격 47건… 오늘은 새로고침 안 하는 게 정신건강에 좋다.")
@@ -567,7 +569,10 @@ func _animate_throw(delta: float) -> void:
 	_hand_rig.rotation_degrees = rot
 	_hand_rig.visible = not _hud.is_modal_blocking() and (not _throw.is_empty() or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
 	var pouring: bool = food.id in ["snack_popcorn","feed_tuna"]
-	_fingers.hold_food(opened*(.23 if pouring else 1.0),k)
+	if not active and family == "bread":
+		_fingers.hold_bread(.68)
+	else:
+		_fingers.hold_food(opened*(.23 if pouring else 1.0),k)
 	if not _throw.is_empty():
 		if pouring and not _reloaded:
 			_held_bait.rotation_degrees.x = 10-106*smoothstep(wind,wind+swing,_elapsed)
