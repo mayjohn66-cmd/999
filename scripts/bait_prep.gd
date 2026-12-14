@@ -75,6 +75,9 @@ func animate(food: Dictionary, base: Vector3, rot: Vector3, t: float) -> void:
 	else:
 		_bread(id,base,t,reach,away,gather)
 
+# Slice mesh lies in XZ. Preserve the thin crust along local Y while turning it.
+const SLICE_SCALE := Vector3(2.22,1.0,2.22)
+
 # Both halves pivot about the same cut until the hands separate.
 func _seam(id: String) -> Vector3:
 	return Vector3(0,.052,0) if id=="bread_baguette" else Vector3(.003,0,0)
@@ -82,11 +85,13 @@ func _seam(id: String) -> Vector3:
 func loaf_pose(id: String) -> Transform3D:
 	var long := id == "bread_baguette"
 	var turn := Basis(Vector3.BACK,deg_to_rad(9 if long else -81))
-	var face := Basis(Vector3.RIGHT,deg_to_rad(74 if id=="bread_white" else 0))
 	var size := 1.16 if long else 1.19
-	var axes := (turn*face).scaled(Vector3.ONE*size)
+	var axes := turn.scaled(Vector3.ONE*size)
 	var seam := _seam(id)
 	var center := Vector3(-.064,.096 if long else .057,.012)
+	if id == "bread_white":
+		axes = Basis(Vector3.BACK,.14)*Basis(Vector3.RIGHT,1.28)*Basis.from_scale(SLICE_SCALE)
+		center = Vector3(-.166,.047,-.012)
 	return Transform3D(axes,center-axes*seam)
 
 func _bread(id: String, base: Vector3, t: float, reach: float, away: float, gather: float) -> void:
@@ -99,8 +104,10 @@ func _bread(id: String, base: Vector3, t: float, reach: float, away: float, gath
 	var idle := Transform3D(right.basis,base)*held.transform
 	var flat := Basis(Vector3.BACK,-PI/2 if long else 0.0)
 	if id == "bread_white":
-		flat = Basis(Vector3.RIGHT,.73)
-	var axes := idle.basis.orthonormalized().slerp(flat,reach).scaled(held.scale)
+		flat = Basis(Vector3.BACK,.09)*Basis(Vector3.RIGHT,1.26)
+		center = Vector3(0,-.109,-.607)
+		width = .155
+	var axes := idle.basis.orthonormalized().slerp(flat,reach)*Basis.from_scale(held.scale)
 	var cut := (idle*seam).lerp(center,reach)
 	var close := reach-away
 	# Update the receiving palm first so both halves converge on the same point.
@@ -110,6 +117,10 @@ func _bread(id: String, base: Vector3, t: float, reach: float, away: float, gath
 		var twist := Basis(Vector3.UP,side*.47*gap)*Basis(Vector3.BACK,-side*.18*gap)
 		var split := Vector3(side*.104,.016*side,.01)*gap
 		var offset := Vector3(side*width,.002,.008 if side<0 else .019)
+		if id == "bread_white":
+			offset.y = -.027
+			offset.z = -.017 if side<0 else .003
+			split.x *= .62
 		hand.position = (REST if side<0 else base).lerp(center+twist*offset+split,close)
 		var wrist := Vector3(-38,18,-5) if side<0 else Vector3(-22,12,-5)
 		hand.rotation_degrees = hand.rotation_degrees.lerp(wrist,close)
