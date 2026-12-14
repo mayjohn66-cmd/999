@@ -45,7 +45,7 @@ const BAITS: Array[Dictionary] = [
 	{
 		"id": "snack_shrimp", "family": "snack", "size": 1, "price": 900,
 		"icon": "🦐", "name": "새우깡", "color": Color("#f7a072"),
-		"desc": "1칸 · 한강 국룰 과자. 까마귀·갈매기가 고르게 찾아온다.",
+		"desc": "1칸 · 은빛강 국룰 과자. 까마귀·갈매기가 고르게 찾아온다.",
 	},
 	{
 		"id": "snack_chips", "family": "snack", "size": 2, "price": 2800,
@@ -103,7 +103,7 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "pigeon_emperor", "base": "pigeon", "family": "bread", "tier": 4,
-		"icon": "👑", "name": "마포 구구황제", "sell_price": 12000, "scale": 1.45,
+		"icon": "👑", "name": "구포 구구황제", "sell_price": 12000, "scale": 1.45,
 		"color": Color("#ffd60a"), "desc": "🌟유일! 즉시 +10×입소문 + 보유 시 모든 비둘기계 추가분 상시 +50%!",
 	},
 	# --- 🐦 참새계 ---
@@ -140,12 +140,12 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "crow_magpie", "base": "crow", "family": "snack", "tier": 1,
-		"icon": "🐦", "name": "연남동 까치", "sell_price": 800, "scale": 1.10,
+		"icon": "🐦", "name": "모이동 까치", "sell_price": 800, "scale": 1.10,
 		"color": Color("#e5e5e5"), "desc": "길조! 은화(₩3,600)를 물어다 준다!",
 	},
 	{
 		"id": "crow_kestrel", "base": "crow", "family": "snack", "tier": 2,
-		"icon": "🦅", "name": "한강 황조롱이", "sell_price": 1600, "scale": 1.12,
+		"icon": "🦅", "name": "은빛강 황조롱이", "sell_price": 1600, "scale": 1.12,
 		"color": Color("#bc6c25"), "desc": "반짝이 보물(₩6,500)을 물어다 준다!",
 	},
 	{
@@ -155,18 +155,18 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "crow_eagle", "base": "crow", "family": "snack", "tier": 4,
-		"icon": "🦅", "name": "여의도 월가 독수리", "sell_price": 12000, "scale": 1.45,
+		"icon": "🦅", "name": "금융섬 월가 독수리", "sell_price": 12000, "scale": 1.45,
 		"color": Color("#ffd60a"), "desc": "🌟유일! 즉시 ₩12,000 + 보유 시 매일 저녁 배당금 +₩3,000 자동 상납!",
 	},
 	# --- 🌊 갈매기계 ---
 	{
 		"id": "seagull_base", "base": "seagull", "family": "snack", "tier": 0,
-		"icon": "🌊", "name": "한강 갈매기", "sell_price": 450, "scale": 1.12,
+		"icon": "🌊", "name": "은빛강 갈매기", "sell_price": 450, "scale": 1.12,
 		"color": Color("#f1f5f9"), "desc": "28% 확률로 갈매기 +2마리를 부른다. (×입소문)",
 	},
 	{
 		"id": "seagull_duck", "base": "seagull", "family": "snack", "tier": 1,
-		"icon": "🦆", "name": "한강 청둥오리", "sell_price": 750, "scale": 1.15,
+		"icon": "🦆", "name": "은빛강 청둥오리", "sell_price": 750, "scale": 1.15,
 		"color": Color("#2d6a4f"), "desc": "50% 확률로 갈매기계 +4마리를 부른다! (×입소문)",
 	},
 	{
@@ -223,7 +223,7 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "cat_raccoon", "base": "cat", "family": "feed", "tier": 2,
-		"icon": "🦝", "name": "한강 야생 너구리", "sell_price": 1800, "scale": 1.20,
+		"icon": "🦝", "name": "은빛강 야생 너구리", "sell_price": 1800, "scale": 1.20,
 		"color": Color("#6b705c"), "desc": "다음 날 아침 비둘기 +14×입소문을 몰고 온다!",
 	},
 	{
@@ -233,7 +233,7 @@ const CREATURES: Array[Dictionary] = [
 	},
 	{
 		"id": "cat_lucky", "base": "cat", "family": "feed", "tier": 4,
-		"icon": "⛩️", "name": "마포구 황금 복고양이", "sell_price": 12000, "scale": 1.45,
+		"icon": "⛩️", "name": "구포구 황금 복고양이", "sell_price": 12000, "scale": 1.45,
 		"color": Color("#ffd60a"), "desc": "🌟유일! 즉시 +10×입소문 + 보유 시 매일 아침 어제 증가분 +50% 상시 보은!",
 	},
 ]
@@ -269,7 +269,7 @@ const EQUIPMENTS: Array[Dictionary] = [
 	},
 	{
 		"id": "hat_captain", "slot": "hat", "price": 4800, "bag_bonus": 0, "no_size1": false,
-		"icon": "⚓", "name": "한강 선장 모자",
+		"icon": "⚓", "name": "은빛강 선장 모자",
 		"desc": "갈매기계 호출 성공 시 +1마리 추가 & 편대 연쇄 확률 UP! (+갈매기계 고등급 확률↑)",
 	},
 	{
@@ -316,12 +316,12 @@ const EQUIPMENTS: Array[Dictionary] = [
 	},
 	{
 		"id": "bag_costco", "slot": "bag", "price": 8500, "bag_bonus": 3, "no_size1": true,
-		"icon": "🛒", "name": "코스트코 장바구니",
+		"icon": "🛒", "name": "창고마트 장바구니",
 		"desc": "먹이 가방 +3칸!! 대신 1칸 소형 먹이는 넣을 수 없다!",
 	},
 	{
 		"id": "bag_carrot", "slot": "bag", "price": 5600, "bag_bonus": 1, "no_size1": false,
-		"icon": "📦", "name": "당근 무료나눔 박스",
+		"icon": "📦", "name": "구구 무료나눔 박스",
 		"desc": "먹이 가방 +1칸 + 쥐가 물어오는 먹이를 2개 중 골라 챙긴다!",
 	},
 	{
@@ -347,7 +347,7 @@ const EQUIPMENTS: Array[Dictionary] = [
 	},
 	{
 		"id": "acc_phone", "slot": "acc", "price": 4500, "bag_bonus": 0, "no_size1": false,
-		"icon": "📱", "name": "중고 당근폰",
+		"icon": "📱", "name": "중고 구구폰",
 		"desc": "중고마켓에 동물을 팔 때 판매 금액 +50% 추가!",
 	},
 	{
@@ -358,47 +358,52 @@ const EQUIPMENTS: Array[Dictionary] = [
 ]
 
 ## ============================================================================
-## 4. 🏛️ 단일 구역(마포구) 8차 연속 마감 목표 (3일마다 구청 시위 · 군단 누적!)
+## 4. 🏛️ 단일 구역(구포구) 총 9차 연속 마감 목표 (ADR-017 개정 · 3일마다 구청 시위 · 기본 27일 + 재도전 · 군단 누적!)
 ## ============================================================================
 const DEADLINES: Array[Dictionary] = [
 	{
-		"num": 1, "target": 20.0, "reward": 3000, "hype": 1, "landmark": "plaza_statue",
-		"title": "1차 마포구청 시위", "quote": "구청 직원: \"저기... 비둘기 20마리랑 뭐 하시는 거예요?\"",
+		"num": 1, "target": 19.0, "reward": 3000, "hype": 1, "landmark": "plaza_statue",
+		"title": "1차 구포구청 시위", "quote": "구청 직원: \"저기... 비둘기 19마리랑 뭐 하시는 거예요?\"",
 		"sky_top": Color("#48a9e6"), "sky_hor": Color("#d8f3ff"),
 	},
 	{
-		"num": 2, "target": 120.0, "reward": 5000, "hype": 3, "landmark": "yeonnam_bakery",
-		"title": "2차 마포구청 시위", "quote": "경비실: \"어제보다 늘었네? 정문 바리케이드 쳐!!\"",
+		"num": 2, "target": 99.0, "reward": 5000, "hype": 3, "landmark": "yeonnam_bakery",
+		"title": "2차 구포구청 시위", "quote": "경비실: \"어제보다 늘었네? 정문 바리케이드 쳐!!\"",
 		"sky_top": Color("#4399dd"), "sky_hor": Color("#cbeeff"),
 	},
 	{
-		"num": 3, "target": 1000.0, "reward": 7500, "hype": 20, "landmark": "hongdae_stage",
-		"title": "3차 마포구청 시위", "quote": "민원실장: \"민원 창구가 새 소리로 안 들립니다!!\"",
+		"num": 3, "target": 999.0, "reward": 7500, "hype": 20, "landmark": "hongdae_stage",
+		"title": "3차 구포구청 시위", "quote": "민원실장: \"민원 창구가 새 소리로 안 들립니다!!\"",
 		"sky_top": Color("#3b8ad4"), "sky_hor": Color("#c4e4ff"),
 	},
 	{
-		"num": 4, "target": 10000.0, "reward": 9500, "hype": 150, "landmark": "hanriver_ramen",
-		"title": "4차 마포구청 시위", "quote": "뉴스 속보: \"마포구 하늘이 까맣습니다! 1만 마리 집결!\"",
+		"num": 4, "target": 9999.0, "reward": 9500, "hype": 150, "landmark": "hanriver_ramen",
+		"title": "4차 구포구청 시위", "quote": "뉴스 속보: \"구포구 하늘이 까맣습니다! 9,999마리 집결!\"",
 		"sky_top": Color("#5578c7"), "sky_hor": Color("#f5d7b3"),
 	},
 	{
-		"num": 5, "target": 100000.0, "reward": 14000, "hype": 1200, "landmark": "hongdae_exit",
-		"title": "5차 마포구청 시위", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 10만 마리?!\"",
+		"num": 5, "target": 99999.0, "reward": 14000, "hype": 1200, "landmark": "hongdae_exit",
+		"title": "5차 구포구청 시위 (보름)", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 99,999마리?!\"",
 		"sky_top": Color("#5d6ab8"), "sky_hor": Color("#f4c29f"),
 	},
 	{
-		"num": 6, "target": 1000000.0, "reward": 20000, "hype": 8000, "landmark": "",
-		"title": "6차 마포구청 시위", "quote": "재난문자: \"[서울시] 마포구 일대 100만 마리 조류 집회 주의\"",
+		"num": 6, "target": 999999.0, "reward": 20000, "hype": 8000, "landmark": "",
+		"title": "6차 구포구청 시위", "quote": "재난문자: \"[한울시] 구포구 일대 999,999마리 조류 집회 주의\"",
 		"sky_top": Color("#635aa8"), "sky_hor": Color("#ffaa85"),
 	},
 	{
-		"num": 7, "target": 10000000.0, "reward": 30000, "hype": 60000, "landmark": "",
-		"title": "7차 마포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 지원 조례 써드릴게!!\"",
+		"num": 7, "target": 9999999.0, "reward": 30000, "hype": 60000, "landmark": "",
+		"title": "7차 구포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 조례 써드릴게!!\"",
 		"sky_top": Color("#564592"), "sky_hor": Color("#ff8c6b"),
 	},
 	{
-		"num": 8, "target": 100000000.0, "reward": 99999, "hype": 450000, "landmark": "mapo_office",
-		"title": "8차 최종 결전 — 1억 마리!", "quote": "🏆 마포구청 완전 점령!! 초대 《구구구청장》 김구구 취임!!",
+		"num": 8, "target": 99999999.0, "reward": 45000, "hype": 450000, "landmark": "",
+		"title": "8차 구포구청 시위 — 결전 전야", "quote": "한울시청: \"한울시 전체가 비둘기 날갯짓 소리로 진동합니다!\"",
+		"sky_top": Color("#4d3c88"), "sky_hor": Color("#ff9a6a"),
+	},
+	{
+		"num": 9, "target": 999999999.0, "reward": 999999, "hype": 3200000, "landmark": "mapo_office",
+		"title": "9차 최종 결전 — 999,999,999마리!", "quote": "🏆 초대 《구구구청장》 김구구 취임!! (월세 면제 조례 제정!)",
 		"sky_top": Color("#3c2f74"), "sky_hor": Color("#ffd166"),
 	},
 ]
@@ -485,14 +490,19 @@ static func get_equip(eid: String) -> Dictionary:
 	return {}
 
 static func fmt_num(v: float) -> String:
+	# ADR-017: 반올림 금지(버림) — 999,999,999가 "10.00억", 99,999가 "10.0만"으로 보이지 않게
 	var n: float = maxf(0.0, floor(v + 0.0001))
 	if n >= 100000000.0:
 		var eok: float = n / 100000000.0
-		return "%.2f억" % eok if eok < 10.0 else "%.1f억" % eok
+		return "%.2f억" % (floor(eok * 100.0) / 100.0) if eok < 10.0 else "%.1f억" % (floor(eok * 10.0) / 10.0)
 	if n >= 10000.0:
 		var man: float = n / 10000.0
-		return "%.1f만" % man if man < 100.0 else "%d만" % int(round(man))
-	return _add_commas(int(round(n)))
+		return "%.1f만" % (floor(man * 10.0) / 10.0) if man < 100.0 else "%d만" % int(floor(man))
+	return _add_commas(int(n))
+
+## ADR-017: 시위 목표 머릿수는 "9가 줄줄이" 보이도록 축약 없이 콤마 전체 표기 (999,999,999)
+static func fmt_target(v: float) -> String:
+	return _add_commas(int(maxf(0.0, floor(v + 0.0001))))
 
 static func fmt_won(amount: int) -> String:
 	return "₩%s" % _add_commas(maxi(0, amount))

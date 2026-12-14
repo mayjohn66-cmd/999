@@ -242,7 +242,7 @@ func _process(delta: float) -> void:
 			_army_flash_timer = 0.25
 		if _park_hud.visible:
 			var target: float = float(GameState.get_deadline_def()["target"])
-			_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_num(target)]
+			_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_target(target)]
 			_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
 	if _army_flash_timer > 0.0:
 		_army_flash_timer = maxf(0.0, _army_flash_timer - delta)
@@ -885,7 +885,7 @@ func _build_phone_market_and_modals() -> void:
 	_warning = Control.new()
 	_root.add_child(_warning)
 	UISkin.decoration(_warning, "warning")
-	_protest_title_lbl = _lbl("🏛️ 마포구청 시위 결과", 26, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
+	_protest_title_lbl = _lbl("🏛️ 구포구청 시위 결과", 26, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
 	prv.add_child(_protest_title_lbl)
 	_protest_body_lbl = _lbl("", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_protest_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1143,7 +1143,7 @@ func _refresh_park_hud() -> void:
 	var army: float = GameState.get_total_army()
 	if absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
 		_displayed_army = army
-	_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_num(target)]
+	_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_target(target)]
 	_army_bar.max_value = 100.0
 	_army_bar.value = clampf((_displayed_army / maxf(1.0, target)) * 100.0, 0.0, 100.0)
 
@@ -1212,7 +1212,7 @@ func _refresh_room_parcel_popup() -> void:
 	_rp_unbox_all_btn.visible = GameState.pending_parcels.size() > 0 and GameState.active_rat_choice.is_empty()
 	_clear_children(_rp_parcel_box)
 	if not GameState.active_rat_choice.is_empty():
-		_rp_parcel_box.add_child(_lbl("📦 당근 무료나눔 박스! 쥐가 물어온 먹이 2개 중 택1:", 14, Color("#ffd166")))
+		_rp_parcel_box.add_child(_lbl("📦 구구 무료나눔 박스! 쥐가 물어온 먹이 2개 중 택1:", 14, Color("#ffd166")))
 		var ch_h := HBoxContainer.new()
 		ch_h.add_theme_constant_override("separation", 8)
 		for ci in range(GameState.active_rat_choice.size()):
@@ -1449,7 +1449,7 @@ func _refresh_market() -> void:
 		_market_done_btn.text = "바로 %s 출격!! (%s/%s)" % [
 			str(GameState.get_deadline_def()["title"]),
 			IncData.fmt_num(GameState.get_total_army()),
-			IncData.fmt_num(float(GameState.get_deadline_def()["target"])),
+			IncData.fmt_target(float(GameState.get_deadline_def()["target"])),
 		]
 		_app_button(_market_done_btn, "deadline")
 	else:
@@ -1567,7 +1567,7 @@ func _refresh_protest() -> void:
 		_protest_title_lbl.text = "🎉 %s 돌파 성공!!" % str(r.get("title", "시위"))
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#087c60"))
 		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s 마리 (목표 %s 돌파!)\n💰 성금 +%s  |  🏛️ 민원 도장 +%d개!" % [
-			str(r.get("quote", "")), IncData.fmt_num(army), IncData.fmt_num(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
+			str(r.get("quote", "")), IncData.fmt_num(army), IncData.fmt_target(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
 		]
 		_protest_btn.text = "🏠 의기양양하게 302호로 복귀!"
 	else:
@@ -1575,7 +1575,7 @@ func _refresh_protest() -> void:
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#ff595e"))
 		var cop_line: String = "👮 \"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
 			"👮 \"또 당신이야?! 마지막 경고입니다! 다음엔 진짜 연행입니다!!\"" if warns == max_w - 1 else
-			"🚓 \"경고 %d회 누적!! 마포경찰서로 동행하시죠!\"" % max_w
+			"🚓 \"경고 %d회 누적!! 구포경찰서로 동행하시죠!\"" % max_w
 		)
 		_protest_body_lbl.text = "%s\n\n🕊️ 출격 군단: %s / 목표 %s (부족!)" % [cop_line, IncData.fmt_num(army), IncData.fmt_num(target)]
 		_protest_btn.text = "😮‍💨 302호 복귀해 재도전 준비" if warns < max_w else "🚓 경찰서로 연행되기…"
@@ -1590,9 +1590,9 @@ func _refresh_event() -> void:
 
 func _refresh_end_screen() -> void:
 	if GameState.phase == GameState.Phase.VICTORY:
-		_end_title_lbl.text = "🏆 1억 마리 달성!! 《구구구청(區)》 취임!!"
+		_end_title_lbl.text = "🏆 999,999,999마리 달성!! 《구구구청(區)》 취임!!"
 		_end_title_lbl.add_theme_color_override("font_color", UISkin.NAVY)
-		_end_body_lbl.text = "마포구 하늘을 뒤덮은 %s 마리 군단과 함께 마포구청을 점령했습니다!!\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
+		_end_body_lbl.text = "구포구 하늘을 뒤덮은 %s 마리 군단과 함께 구포구청을 점령했습니다!!\n— 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기, 완결 —\n\n📅 소요일: %d일  |  📖 도감: %d/30  |  🏛️ 도장: %d개 (+%d)" % [
 			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 	else:

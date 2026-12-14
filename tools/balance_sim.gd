@@ -3,7 +3,7 @@ extends SceneTree
 ## ============================================================================
 ## 📊 [IMPL] 헤드리스 밸런스 시뮬레이션 — 실제 GameState 규칙 그대로 자동 플레이
 ## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy]
-## 출력: 메타 프리셋별 1~8차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
+## 출력: 메타 프리셋별 1~10차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
 ##
 ## 봇 정책 ("평균적인 플레이어" 가정 · 의도적으로 단순하게):
 ##  - 공원: 가방 먹이를 순서대로 전부 투척
@@ -144,7 +144,7 @@ func _simulate_preset(preset: Dictionary, runs: int, base_seed: int) -> void:
 
 	print("")
 	print("==== %s · %d판 ====" % [str(preset["name"]), runs])
-	print("엔딩(1억) 달성: %d/%d (%.1f%%)%s" % [victories, runs, 100.0 * victories / runs,
+	print("엔딩(999,999,999) 달성: %d/%d (%.1f%%)%s" % [victories, runs, 100.0 * victories / runs,
 		("  · 평균 %.1f일" % _mean_i(victory_days)) if not victory_days.is_empty() else ""])
 	print("비상 식빵을 받은 밤: %.1f%% · 평균 가방 채움률: %.0f%%" % [100.0 * emergency_days / maxf(1.0, total_days), 100.0 * bag_fill_sum / maxf(1.0, total_days)])
 	print("🌟 유일 평균 소환: %.2f마리/판 · 분포 0마리 %.0f%% / 1마리 %.0f%% / 2마리 %.0f%% / 3마리+ %.0f%% · 첫 소환 평균 %s일차" % [
