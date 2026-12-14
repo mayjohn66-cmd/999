@@ -450,7 +450,7 @@ func _trigger_home_interaction() -> void:
 			_hud.show_room_flavor_line("💻 [채용포털] 서류 불합격 47건… 오늘은 새로고침 안 하는 게 정신건강에 좋다.")
 		"prop_calendar":
 			Sfx.play_ui_click()
-			_hud.show_room_flavor_line("📅 월세 마감 D-5… 빨리 비둘기 1억 마리 모아서 마포구청 점령해야 하는데…")
+			_hud.show_room_flavor_line("📅 월세 마감 D-5… 빨리 비둘기 999,999,999마리 모아서 구포구청 점령해야 하는데…")
 		"prop_trash":
 			Sfx.play_ui_click()
 			_hud.show_room_flavor_line("🗑️ 구겨진 자기소개서가 수북하다. '귀사의 무궁한 발전을 기원합니다…'")
@@ -661,7 +661,7 @@ func _process(delta: float) -> void:
 		_update_home_first_person(delta)
 		return
 
-	# === C. 공원 벤치 / 세로 스마트폰 마켓 / 마포구청 시위 1인칭 시점 ===
+	# === C. 공원 벤치 / 세로 스마트폰 마켓 / 구포구청 시위 1인칭 시점 ===
 	var vp: Viewport = get_viewport()
 	var vp_size: Vector2 = vp.get_visible_rect().size
 	var m_pos: Vector2 = vp.get_mouse_position()

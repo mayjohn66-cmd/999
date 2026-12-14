@@ -4,7 +4,7 @@ class_name IncHUD
 ## ============================================================================
 ## 📱 구구단 v4.2 초슬림 UI 컨트롤러
 ## - ☀️ 공원 낮: 미니 알약 2개 + 연쇄 리본 + 하단 먹이 블록만 (3D 시야 85% 개방!)
-## - 📱 저녁 마켓: 진짜 세로 스마트폰 1대 (택배 주문 / 동물 팔기 2탭)
+## - 📱 저녁 마켓: 진짜 세로 스마트폰 1대 (동네 장터 / 동물 팔기 2탭)
 ## - 🚪 복도 & 🏠 3D 자취방: UI 밀도 0% (1줄 할 일 + 중앙 점 + 오브젝트별 초미니 팝업!)
 ## ============================================================================
 
@@ -25,6 +25,7 @@ var _intro_prompt_panel: PanelContainer
 
 # === ☀️ 공원 낮 (초슬림 미니 알약 + 하단 먹이 블록) ===
 var _park_hud: Control
+var _army_sticker: PanelContainer
 var _army_lbl: Label
 var _army_bar: ProgressBar
 var _day_warn_lbl: Label
@@ -82,19 +83,12 @@ var _board_mode: String = "meta"
 # === 📱 세로 스마트폰 구구마켓 (450×630) ===
 var _phase_backdrop: ColorRect
 var _phone := preload("res://scripts/market_phone.gd").new()
-var _market_panel: PanelContainer
-var _market_money_lbl: Label
-var _market_parcel_lbl: Label
-var _market_reroll_btn: Button
-var _market_tab_buy: Button
-var _market_tab_sell: Button
-var _market_buy_scroll: ScrollContainer
-var _market_sell_scroll: ScrollContainer
-var _market_equip_box: VBoxContainer
-var _market_bait_box: VBoxContainer
-var _market_sell_box: VBoxContainer
-var _market_done_btn: Button
-var _market_tab: String = "buy"
+var _market_panel := preload("res://scripts/market_view.gd").new()
+var _market_stats := Control.new()
+var _market_funds: Label
+var _market_gain: Label
+var _gain_motion: Tween
+var _market_balance := 0
 
 # === 🏛️ 시위 / 🎲 이벤트 / 🚓·🏆 엔딩 / 설정 ===
 var _protest_panel: PanelContainer
@@ -207,8 +201,11 @@ func notify_room_sleep_blocked() -> void:
 	else:
 		_show_toast("🍽️ 먼저 책상에서 내일 먹이 가방을 채워주세요!", 2.5, Color("#ff8585"))
 
-func _input(_event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if market_input_locked():
+		get_viewport().set_input_as_handled()
+		return
+	if _market_panel.visible and _market_panel.handle_input(event,_phone.screen_transform):
 		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
@@ -457,6 +454,7 @@ func _build_park_hud() -> void:
 
 	# 좌상단 미니 알약 1개 (군단/목표 + 슬림 게이지 + Day·경찰 점)
 	var left_pill := PanelContainer.new()
+	_army_sticker = left_pill
 	left_pill.offset_left = 18
 	left_pill.offset_top = 16
 	left_pill.custom_minimum_size = Vector2(265, 0)
@@ -787,94 +785,30 @@ func _build_phone_market_and_modals() -> void:
 
 	_phone.hide()
 	_root.add_child(_phone)
-	_market_panel = PanelContainer.new()
-	_market_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_market_panel.hide()
-	var display := UISkin.box(Color.WHITE, 0, 14, 0, UISkin.INK, 0)
-	display.content_margin_top = 13
-	display.content_margin_bottom = 29
-	_market_panel.add_theme_stylebox_override("panel", display)
 	_phone.app.add_child(_market_panel)
-
-	var mv := VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 8)
-	_market_panel.add_child(mv)
-
-	# 스마트폰 상단 상태바 (실제 폰 감성!)
-	var st_h := HBoxContainer.new()
-	mv.add_child(st_h)
-	var st_l := _lbl("     19:42", 15, Color("#94a3b8"))
-	st_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	st_h.add_child(st_l)
-	st_h.custom_minimum_size.y = 20
-	st_h.draw.connect(_phone.draw_status.bind(st_h))
-
-	var m_top := HBoxContainer.new()
-	m_top.add_theme_constant_override("separation", 6)
-	mv.add_child(m_top)
-	var m_t := _lbl("구구마켓", 22, UISkin.INK)
-	m_t.custom_minimum_size.x = 96
-	m_top.add_child(m_t)
-	_market_money_lbl = _lbl("💰 ₩0", 14, Color("#80ed99"))
-	UISkin.badge(_market_money_lbl, Color("#fff4e6"))
-	_market_money_lbl.clip_text = true
-	_market_money_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_market_money_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	m_top.add_child(_market_money_lbl)
-	_market_parcel_lbl = _lbl("📦 0", 15, Color("#ffd166"))
-	m_top.add_child(_market_parcel_lbl)
-
-	# 2탭 전환 바 ([택배 주문] / [동물 팔기] + 새로고침)
-	var tab_h := HBoxContainer.new()
-	tab_h.add_theme_constant_override("separation", 6)
-	mv.add_child(tab_h)
-	_market_tab_buy = _btn("택배 주문", Color("#ff8811"), Color.WHITE, 14, Vector2(0, 36), true)
-	_market_tab_buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_market_tab_buy.pressed.connect(func(): _market_tab = "buy"; _refresh_market())
-	tab_h.add_child(_market_tab_buy)
-	_market_tab_sell = _btn("동물 팔기", Color("#263047"), Color.WHITE, 14, Vector2(0, 36), true)
-	_market_tab_sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_market_tab_sell.pressed.connect(func(): _market_tab = "sell"; _refresh_market())
-	tab_h.add_child(_market_tab_sell)
-	_market_reroll_btn = _btn("🔄", Color("#2b3a55"), Color.WHITE, 14, Vector2(72, 36), true)
-	_market_reroll_btn.pressed.connect(func(): GameState.reroll_market())
-	tab_h.add_child(_market_reroll_btn)
-
-	# 탭 1: 택배 주문 스크롤
-	_market_buy_scroll = ScrollContainer.new()
-	_market_buy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	mv.add_child(_market_buy_scroll)
-	var buy_v := VBoxContainer.new()
-	buy_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buy_v.add_theme_constant_override("separation", 12)
-	_market_buy_scroll.add_child(buy_v)
-	var equipment := _lbl("중고 장비    ·    문 앞 택배 배송", 15)
-	UISkin.badge(equipment, Color("#fff4e6"))
-	buy_v.add_child(equipment)
-	_market_equip_box = VBoxContainer.new()
-	_market_equip_box.add_theme_constant_override("separation", 6)
-	buy_v.add_child(_market_equip_box)
-	var food := _lbl("먹이    ·    크기 1~3칸", 15)
-	UISkin.badge(food, Color("#fff4e6"))
-	buy_v.add_child(food)
-	_market_bait_box = VBoxContainer.new()
-	_market_bait_box.add_theme_constant_override("separation", 6)
-	buy_v.add_child(_market_bait_box)
-
-	# 탭 2: 보유 동물 판매 스크롤
-	_market_sell_scroll = ScrollContainer.new()
-	_market_sell_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_market_sell_scroll.visible = false
-	mv.add_child(_market_sell_scroll)
-	_market_sell_box = VBoxContainer.new()
-	_market_sell_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_market_sell_box.add_theme_constant_override("separation", 8)
-	_market_sell_scroll.add_child(_market_sell_box)
-
-	_market_done_btn = _btn("302호 복도로 복귀하기", Color("#2a9d8f"), Color.WHITE, 17, Vector2(0, 44), true)
-	_market_done_btn.pressed.connect(func(): GameState.finish_phone_market())
-	_market_done_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mv.add_child(_market_done_btn)
+	_market_panel.status.draw.connect(_phone.draw_status.bind(_market_panel.status))
+	# Reuse the park's army sticker above the phone's depth-of-field pass.
+	_market_stats.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_market_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_market_stats)
+	var funds := PanelContainer.new()
+	funds.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	funds.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	funds.offset_left = -18
+	funds.offset_right = -18
+	funds.offset_top = 16
+	funds.add_theme_stylebox_override("panel", UISkin.box(UISkin.BUTTER,15,12))
+	_market_stats.add_child(funds)
+	_market_funds = _lbl("",22)
+	funds.add_child(_market_funds)
+	_market_gain = _lbl("",16)
+	_market_gain.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_market_gain.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_market_gain.offset_left = -18
+	_market_gain.offset_right = -18
+	_market_gain.offset_top = 78
+	_market_stats.add_child(_market_gain)
 
 	# --- 🏛️ 구청 시위 결과 모달 ---
 	_protest_panel = _make_room_popup_shell(640, 380, Color("#ffd166"))
@@ -1047,9 +981,9 @@ func _build_title_and_intro_overlays() -> void:
 	logo.add_theme_color_override("font_shadow_color", UISkin.INK)
 	logo.add_theme_constant_override("shadow_offset_y", 9)
 	lv.add_child(logo)
-	var stamp := _lbl(" 1억 마리! ", 32, Color.WHITE)
+	var stamp := _lbl(" 999,999,999마리! ", 26, Color.WHITE)
 	UISkin.badge(stamp, UISkin.SEAL, Color.WHITE)
-	stamp.position = Vector2(209, 91)
+	stamp.position = Vector2(138, 96)
 	stamp.rotation_degrees = 10
 	logo.add_child(stamp)
 
@@ -1104,7 +1038,12 @@ func _refresh_all() -> void:
 	_market_panel.visible = in_game and p == GameState.Phase.PHONE_MARKET
 	_phone.visible = _market_panel.visible or _phone_sms_panel.visible
 	_phase_backdrop.material = _phone.focus if _phone.visible else null
+	_market_stats.visible = _market_panel.visible
 	if was_market != _market_panel.visible:
+		_army_sticker.reparent(_market_stats if _market_panel.visible else _park_hud,false)
+		_market_panel.reset()
+		_market_balance = GameState.money - GameState.last_dividend
+		_market_gain.hide()
 		_market_visibility_changed()
 	_protest_panel.visible = in_game and p == GameState.Phase.PROTEST
 	_warning.visible = _protest_panel.visible and not GameState.last_protest_result.get("success", false)
@@ -1137,11 +1076,11 @@ func _refresh_all() -> void:
 	if _end_panel.visible:
 		_refresh_end_screen()
 
-func _refresh_park_hud() -> void:
+func _refresh_stickers() -> void:
 	var dd: Dictionary = GameState.get_deadline_def()
 	var target: float = float(dd["target"])
 	var army: float = GameState.get_total_army()
-	if absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
+	if _market_panel.visible or absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
 		_displayed_army = army
 	_army_lbl.text = "군단   %s / %s" % [IncData.fmt_num(_displayed_army), IncData.fmt_target(target)]
 	_army_bar.max_value = 100.0
@@ -1156,6 +1095,8 @@ func _refresh_park_hud() -> void:
 	_day_warn_lbl.add_theme_color_override("font_color", Color("#c32727") if GameState.day_in_cycle >= 3 else UISkin.INK)
 	_money_lbl.text = "%s" % IncData.fmt_won(GameState.money)
 
+func _refresh_park_hud() -> void:
+	_refresh_stickers()
 	# 하단 초슬림 먹이 이미지 가방 트레이 (1~3칸 이미지 그대로 점유 · 클릭 = 즉시 투척!)
 	_clear_children(_bag_hbox)
 	for i in range(GameState.bag_baits.size()):
@@ -1403,158 +1344,23 @@ func _refresh_board_popup() -> void:
 				v.add_child(_lbl("%s 계열 먹이로 발견!" % fi, 12, Color("#565e73")))
 			_board_codex_grid.add_child(card)
 
-func _app_button(b: Button, kind: String) -> void:
-	var tab := kind in ["active", "tab"]
-	var primary := kind in ["deadline", "done"]
-	var orange := Color("#ff6f0f")
-	var bg := Color.WHITE if tab else Color("#f4f5f7")
-	if primary:
-		bg = orange if kind == "done" else Color("#cc3933")
-	elif kind == "price":
-		bg = Color("#fff1e5")
-	var ink := Color("#b34800") if kind in ["active","price"] else UISkin.INK
-	if primary:
-		ink = Color.WHITE
-	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var fill := bg
-		if state == "disabled":
-			fill = Color("#f1f2f4")
-		elif state != "normal":
-			fill = bg.darkened(0.05 if state == "hover" else 0.12)
-		var style := UISkin.box(fill, 0 if tab else 11, 4, 0, orange if kind == "active" else Color("#eceef1"), 0)
-		if tab:
-			style.border_width_bottom = 3
-		b.add_theme_stylebox_override(state, style)
-		var key := "font_color" if state == "normal" else "font_" + state + "_color"
-		b.add_theme_color_override(key, Color("#777d85") if state == "disabled" else ink)
-
 func _refresh_market() -> void:
-	_market_done_btn.disabled = GameState.market_exit_pending
-	_market_money_lbl.text = "%s" % IncData.fmt_won(GameState.money)
-	if GameState.last_dividend > 0:
-		_market_money_lbl.text += "\n배당 +%s" % IncData.fmt_won(GameState.last_dividend)
-	_market_parcel_lbl.text = "📦 %d" % GameState.get_home_parcel_count()
-	var rc: int = GameState.get_market_reroll_cost()
-	_market_reroll_btn.text = "새로고침" if rc == 0 else "갱신 ₩1k"
-	_market_reroll_btn.disabled = GameState.money < rc
-
-	var on_buy: bool = (_market_tab == "buy")
-	_market_buy_scroll.visible = on_buy
-	_market_sell_scroll.visible = not on_buy
-	_app_button(_market_tab_buy, "active" if on_buy else "tab")
-	_app_button(_market_tab_sell, "tab" if on_buy else "active")
-	_app_button(_market_reroll_btn, "quiet")
-
-	if GameState.day_in_cycle >= 3:
-		_market_done_btn.text = "바로 %s 출격!! (%s/%s)" % [
-			str(GameState.get_deadline_def()["title"]),
-			IncData.fmt_num(GameState.get_total_army()),
-			IncData.fmt_target(float(GameState.get_deadline_def()["target"])),
-		]
-		_app_button(_market_done_btn, "deadline")
-	else:
-		_market_done_btn.text = "302호 복도로 복귀 (문 앞 택배 %d개)" % GameState.get_home_parcel_count()
-		_app_button(_market_done_btn, "done")
-
-	if on_buy:
-		_clear_children(_market_equip_box)
-		for i in range(GameState.market_equips.size()):
-			var eid: String = GameState.market_equips[i]
-			if eid == "":
-				_market_equip_box.add_child(_lbl("📦 주문 완료! (302호 문 앞 배송 중)", 13, Color("#80ed99")))
-				continue
-			var edef: Dictionary = IncData.get_equip(eid)
-			var price: int = int(edef["price"])
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			var info := _lbl("%s %s\n%s" % [str(edef["icon"]), str(edef["name"]), str(edef["desc"])], 12, Color.WHITE)
-			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			row.add_child(info)
-			var i_cap: int = i
-			var ob := _btn("주문 %s" % IncData.fmt_won(price), UISkin.ORANGE, Color.WHITE, 12, Vector2(86, 42), true)
-			ob.disabled = GameState.money < price
-			ob.pressed.connect(func(): GameState.order_market_equip(i_cap))
-			_app_button(ob, "price")
-			row.add_child(ob)
-			_market_equip_box.add_child(row)
-
-		_clear_children(_market_bait_box)
-		for i in range(GameState.market_baits.size()):
-			var bid: String = GameState.market_baits[i]
-			if bid == "":
-				_market_bait_box.add_child(_lbl("📦 주문 완료! (302호 문 앞 배송 중)", 13, Color("#80ed99")))
-				continue
-			var bdef: Dictionary = IncData.get_bait(bid)
-			var price: int = int(bdef["price"])
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 8)
-			var thumb := PanelContainer.new()
-			thumb.custom_minimum_size = Vector2(54, 34)
-			thumb.add_theme_stylebox_override("panel", UISkin.box(FoodArt.get_bg_color(bid).lerp(UISkin.CREAM, 0.78), 6, 2, 0, UISkin.INK, 1))
-			var tr := TextureRect.new()
-			tr.texture = FoodArt.get_texture(bid)
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			thumb.add_child(tr)
-			row.add_child(thumb)
-			var info := _lbl("%s [%d칸]" % [str(bdef["name"]), int(bdef["size"])], 13, Color("#fff3d6"))
-			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(info)
-			var i_cap: int = i
-			var ob := _btn("주문 %s" % IncData.fmt_won(price), UISkin.ORANGE, Color.WHITE, 12, Vector2(86, 34), true)
-			ob.disabled = GameState.money < price
-			ob.pressed.connect(func(): GameState.order_market_bait(i_cap))
-			_app_button(ob, "price")
-			row.add_child(ob)
-			_market_bait_box.add_child(row)
-	else:
-		_clear_children(_market_sell_box)
-		var any_a: bool = false
-		# ADR-016: 구구마켓 1일 판매글 3건 제한 (1팔기·절반 모두 거래 1건)
-		var sales_left: int = GameState.get_market_sales_left()
-		var quota := _lbl("🥕 구구마켓 1일 판매글 제한 (남은 횟수: %d/%d)" % [sales_left, GameState.MARKET_SALES_PER_DAY], 14,
-			UISkin.ORANGE if sales_left > 0 else Color("#a12020"))
-		_market_sell_box.add_child(quota)
-		for c in IncData.CREATURES:
-			var cid: String = str(c["id"])
-			var cnt: float = float(GameState.army_counts.get(cid, 0.0))
-			if cnt < 1.0:
-				continue
-			any_a = true
-			var up: int = GameState.get_creature_sell_unit_price(cid)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 5)
-			# ADR-014: 변종·희귀·영웅·유일은 1마리 팔 때마다 같은 계열 기본 군단이 5/10/15/20% 함께 떠난다
-			var tier_c: int = clampi(int(c["tier"]), 0, IncData.TIER_COLORS.size() - 1)
-			var dep_txt: String = ""
-			if tier_c >= 1:
-				dep_txt = "  ⚠️1마리당 같은 계열 기본 군단 -%d%% (지금 1마리 팔면 -%s)" % [int(GameState.SELL_DEPART_RATE[tier_c] * 100.0), IncData.fmt_num(GameState.preview_sell_departure(cid, 1.0))]
-			if tier_c == GameState.UNIQUE_TIER:
-				dep_txt += "\n  🌟팔면 이번 런 영구 상실 & 상시 오라 즉시 소멸!"
-			var nl := _lbl("%s %s ×%s\n%s/마리%s" % [str(c["icon"]), str(c["name"]), IncData.fmt_num(cnt), IncData.fmt_won(up), dep_txt], 13, IncData.TIER_COLORS[tier_c])
-			nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			if tier_c == 4:
-				UISkin.badge(nl, UISkin.NOTE, Color("#a12020"))
-			row.add_child(nl)
-			var cid_cap: String = cid
-			var b1 := _btn("1팔기", UISkin.ORANGE, Color.WHITE, 12, Vector2(60, 34), true)
-			b1.pressed.connect(func(): GameState.sell_creature_on_market(cid_cap, 1.0))
-			b1.disabled = sales_left <= 0
-			_app_button(b1, "price")
-			row.add_child(b1)
-			if cnt >= 4.0:
-				var half_n: float = floor(cnt * 0.5)
-				var bh := _btn("절반", Color("#b45309"), Color.WHITE, 12, Vector2(56, 34), true)
-				bh.pressed.connect(func(): GameState.sell_creature_on_market(cid_cap, half_n))
-				bh.disabled = sales_left <= 0
-				_app_button(bh, "quiet")
-				row.add_child(bh)
-			_market_sell_box.add_child(row)
-		if not any_a:
-			_market_sell_box.add_child(_lbl("보유 중인 동물이 없습니다.", 14, Color("#8b95a8")))
-
+	_refresh_stickers()
+	_market_funds.text = "💰 %s   보유 자금" % IncData.fmt_won(GameState.money)
+	var gain := GameState.money - _market_balance
+	if gain != 0:
+		var dividend := _market_panel.first_open and GameState.last_dividend > 0
+		_market_gain.text = ("독수리 배당금  " if dividend else "") + ("+" if gain>0 else "−") + IncData.fmt_won(absi(gain))
+		UISkin.badge(_market_gain, UISkin.CREAM, Color("#087c60") if gain>0 else UISkin.SEAL)
+		_market_gain.show()
+		_market_gain.modulate.a = 1
+		if _gain_motion:
+			_gain_motion.kill()
+		_gain_motion = create_tween()
+		_gain_motion.tween_interval(2.4 if dividend else 1.1)
+		_gain_motion.tween_property(_market_gain,"modulate:a",0,.3)
+	_market_balance = GameState.money
+	_market_panel.refresh()
 
 func _refresh_protest() -> void:
 	var r: Dictionary = GameState.last_protest_result
@@ -1672,7 +1478,7 @@ func _market_visibility_changed() -> void:
 
 func _market_exit(_next_phase: int) -> void:
 	_new_motion()
-	_market_done_btn.disabled = true
+	_market_panel.done.disabled = true
 	Sfx.play_pocket()
 	_motion.tween_method(_pocket, 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_motion.tween_property(self, "market_walk", 1.0, 0.65)
