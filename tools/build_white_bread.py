@@ -48,15 +48,27 @@ def read_mesh(path, bite=False):
     return p[indices], np.asarray(image)[y,x].astype(float)
 
 
-# (height, right edge) in mm. The second pinch hollows out the shoulder,
-# the third removes a lower scallop while leaving a tuft between the two.
+# (height, right edge) in mm. Follow the missing corner of the second
+# reference, but keep the first scan's colour and silhouette everywhere else.
+def corner(reference):
+    points = reference[0].reshape(-1, 3)*1000
+    profile = [(58,180),(64,146),(69,130),(73,137),(78,114),(84,116),
+               (86,99),(92,89),(96,95)]
+    for y, offset in [(101,8),(107,14),(111,4),(117,9),(122,0),(127,7),
+                      (132,0),(136,5),(141,-3),(147,2),(152,-6),(159,-3)]:
+        row = points[np.abs(points[:,1]-y)<4]
+        edge = np.clip(row[:,0].max(initial=65),70,88)
+        profile.append((y,edge+offset-15))
+    return profile + [(180,43)]
+
+
 SHOULDER = [(2,180),(9,146),(16,149),(19,126),(27,113),(31,121),
             (36,91),(44,86),(49,68),(53,77),(60,56),(71,60),(76,49),
-            (84,69),(88,63),(92,82),(98,76),(105,97),(111,91),(119,132)]
-LOWER = [(-110,180),(-99,147),(-91,151),(-85,122),(-77,118),(-74,103),
-         (-66,107),(-58,101),(-56,83),(-48,89),(-41,67),(-32,69),
-         (-27,53),(-17,57),(-10,48),(-4,65),(2,58),(9,83),(13,78),
-         (18,95),(22,90),(27,103)]
+            (84,64),(88,59),(92,75),(98,82),(105,110)]
+LOWER = [(-99,180),(-89,147),(-81,151),(-75,122),(-67,118),(-64,103),
+         (-56,107),(-48,101),(-46,83),(-38,89),(-31,67),(-22,69),
+         (-17,53),(-7,57),(0,48),(6,65),(12,58),(19,83),(23,78),
+         (28,95),(32,90),(37,103)]
 
 
 def clip(poly, distance):
@@ -73,15 +85,24 @@ def clip(poly, distance):
     return result,edge
 
 
-def emit(name, mesh, profile=None):
-    if profile is None:
-        for tri,rgb in zip(*mesh):
-            glb.face(name,tri,rgb.tolist(),False)
-        return
-    # Intersect the original coloured triangles with narrow horizontal bands.
-    # Close each band locally so no triangle bridges a concave bite.
-    rows = np.array([(-200,180),*profile,(200,180)])/1000
-    triangles = np.concatenate(mesh,axis=2)
+def emit(name, mesh):
+    for tri,rgb in zip(*mesh):
+        glb.face(name,tri,rgb.tolist(),False)
+
+
+def split(source, name, piece, profile):
+    # Split the previous result, including its cut surface. Both halves
+    # retain the original local coordinates until the fingers separate.
+    vertices, indices = glb.parts[source]
+    triangles = np.array([[*p,*c] for p,c in vertices])[indices].reshape(-1,3,6)
+    rows = np.array(profile)/1000
+    # Preserve untouched triangles without repeatedly subdividing the crust.
+    outside = (triangles[:,:,0].max(axis=1) < rows[:,1].min())
+    outside |= (triangles[:,:,1].max(axis=1) < rows[0,0])
+    outside |= (triangles[:,:,1].min(axis=1) > rows[-1,0])
+    emit(name,(triangles[outside,:,:3],triangles[outside,:,3:]))
+    triangles = triangles[~outside]
+    rows = np.vstack(([-.2,.18],rows,[.2,.18]))
     low = triangles[:,:,1].min(axis=1)
     high = triangles[:,:,1].max(axis=1)
     for (y0,x0),(y1,x1) in zip(rows,rows[1:]):
@@ -89,10 +110,14 @@ def emit(name, mesh, profile=None):
         for tri in triangles[(low<y1)&(high>y0)]:
             poly,_ = clip(tri,lambda p:y0-p[1])
             poly,_ = clip(poly,lambda p:p[1]-y1)
-            poly,edge = clip(poly,lambda p:p[0]-x0-(x1-x0)*(p[1]-y0)/(y1-y0))
-            if len(poly)>=3:
-                glb.face(name,[q[:3] for q in poly],[q[3:].tolist() for q in poly],False)
-            if len(edge)==2:
+            def distance(p):
+                return p[0]-x0-(x1-x0)*(p[1]-y0)/(y1-y0)
+            kept,edge = clip(poly,distance)
+            removed,_ = clip(poly,lambda p:-distance(p))
+            for obj,polygon in ((name,kept),(piece,removed)):
+                if len(polygon)>=3:
+                    glb.face(obj,[q[:3] for q in polygon],[q[3:].tolist() for q in polygon],False)
+            if len(edge)==2 and np.linalg.norm(edge[0]-edge[1])>1e-9:
                 edges.append(edge)
         if not edges:
             continue
@@ -101,18 +126,18 @@ def emit(name, mesh, profile=None):
             ends = sorted(verts[abs(verts[:,1]-y)<1e-8],key=lambda v:v[2])
             edges.extend(zip(ends[::2],ends[1::2]))
         center = verts.mean(axis=0)
-        center[0] += .005*np.sin(y0*533)
+        center[0] += .003*np.sin(y0*533)
         for i,(a,b) in enumerate(edges):
-            tone = ('ffe8bb','ffefcf','f1ce92','fff1d1')[i%4]
-            glb.face(name,[a,b,center],glb.rgb(tone),False)
+            tone = glb.rgb(('ffe8c0','ffefcf','ebcfab','fff1d1')[i%4])
+            glb.face(name,[a,b,center],tone,False)
+            glb.face(piece,[b,a,center],tone,False)
 
 
 if __name__=='__main__':
     folder = Path(sys.argv[1])
     emit('Held',read_mesh(folder/'식빵1.glb'))
-    torn = read_mesh(folder/'식빵2.glb')
-    emit('Torn',torn)
-    emit('TornTwice',torn,SHOULDER)
-    emit('Remainder',torn,LOWER+SHOULDER[5:])
+    split('Held','Torn','Pinch1',corner(read_mesh(folder/'식빵2.glb')))
+    split('Torn','TornTwice','Pinch2',SHOULDER)
+    split('TornTwice','Remainder','Pinch3',LOWER)
     emit('Bite',read_mesh(folder/'식빵3.glb',True))
     glb.export(Path(__file__).resolve().parents[1]/'assets/models/baits/bread_white.glb')

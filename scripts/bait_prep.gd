@@ -88,7 +88,8 @@ func animate(food: Dictionary, base: Vector3, rot: Vector3, t: float) -> void:
 # Three pinches. Keep the remaining slice in the left hand while the right
 # thumb and index transfer each piece to the curled lower fingers.
 const SLICE_PARTS := ["Held","Torn","TornTwice","Remainder"]
-const PINCHES := [Vector3(.125,.111,.014),Vector3(.122,.060,.012),Vector3(.108,-.028,.011)]
+const PINCHES := [Vector3(.106,.109,.014),Vector3(.112,.056,.012),Vector3(.108,-.028,.011)]
+const PINCH_PARTS := ["Pinch1","Pinch2","Pinch3"]
 
 const PALM := Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(-.014,-.060,.079))
 
@@ -119,7 +120,7 @@ func sweep_slice(u: float, recovery: float, base: Vector3, rot: Vector3, last: b
 	if with_clip:
 		angles.z += 12*sin(PI*settle)
 	right.position = pos.lerp(base,smoothstep(0,1,recovery))
-	right.position.y -= .63*relax if last else .25*sin(PI*recovery)
+	right.position.y -= .63*relax if last else .54*sin(PI*recovery)
 	right.rotation_degrees = angles.lerp(rot,relax)
 	_cup(wrist*(1-relax),1,smoothstep(.12,.75,u))
 	grip.scatter_bread(smoothstep(.10,.77,u),relax)
@@ -151,7 +152,7 @@ func _slice(base: Vector3, t: float) -> void:
 	var rest := base+right.basis*held.position
 	var frame := Basis(Vector3.BACK,.08+.07*strain)*Basis(Vector3.RIGHT,-.27)
 	half.position = rest.lerp(cut,reach)+recoil+Vector3(-.42,-.81,.06)*lower
-	half.basis = held.basis.slerp(frame,reach)
+	half.basis = (right.basis*held.basis).slerp(frame,reach)
 	Bait.apply_part(half,"bread_white",SLICE_PARTS[count])
 	half.show()
 	left.position = REST.lerp(half.position+half.basis*Vector3(-.155,-.038,-.03),reach)
@@ -170,13 +171,20 @@ func _slice(base: Vector3, t: float) -> void:
 	right.rotation_degrees = right.rotation_degrees.lerp(READY_ANGLE,draw)
 	_cup(LOADED_WRIST*draw,draw,0)
 	grip.gather_bread(maxf(pinching,smoothstep(.72,.84,t)*.74),reach)
-	if beat>=.34 and beat<.84:
-		var tuck := smoothstep(.49,.84,beat)
-		Bait.apply(other,"bread_white",true)
+	if beat>=.34 and beat<.88:
+		# Both sides start in the slice's local frame. Carry the detached
+		# crust by its pinch point, then compress it into the curled fingers.
+		var detach := smoothstep(.34,.53,beat)
+		var tuck := smoothstep(.54,.86,beat)
+		var pivot: Vector3 = PINCHES[index]
+		var tip := right.transform*Vector3(-.072,.012,.043)
+		var center := (half.transform*pivot).lerp(tip,detach)
+		center = center.lerp(right.transform*bits.position,tuck)
+		var twist := Basis(Vector3.BACK,-.24*detach)*Basis(Vector3.RIGHT,.86*tuck)
+		other.basis = half.basis*twist*(1-.83*tuck)
+		other.position = center-other.basis*pivot
+		Bait.apply_part(other,"bread_white",PINCH_PARTS[index])
 		other.show()
-		other.position = (right.transform*Vector3(-.072,.008,.057)).lerp(right.transform*bits.position,tuck)
-		other.rotation = Vector3(tuck,beat*3,index)
-		other.scale = Vector3.ONE*(.89-.42*tuck)
 	bits.visible = count>0
 	for piece: MeshInstance3D in bits.get_children():
 		var j := piece.get_index()
