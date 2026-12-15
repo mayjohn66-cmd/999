@@ -54,6 +54,7 @@ func _run() -> void:
 	_test_settings()
 	_test_adr025_home_entry()
 	_test_ui_view_models()
+	_test_flock_separation()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -931,3 +932,53 @@ func _test_ui_view_models() -> void:
 	GS.last_protest_result = {}
 	GS.pending_parcels.clear()
 	_check(not _has_emoji(GS.get_park_hud_model()) and not _has_emoji(GS.get_market_shop_model()) and not _has_emoji(GS.get_market_sell_model()) and not _has_emoji(GS.get_laptop_model()), "뷰모델 문구 이모지 없음 (ADR-024)")
+
+
+## ADR-021 겹침 방지 도우미 (FlockSeparation): 자리 배정은 겹치지 않고, 밀어내기는 y를 안 건드리며 간격을 벌린다
+func _test_flock_separation() -> void:
+	var area := Rect2(-14.0, -16.0, 28.0, 24.0)
+	# 1) 해바라기 자리: 600자리 최소 간격 ≥ MIN_DIST
+	var slots := PackedVector3Array()
+	for i in 600:
+		slots.append(FlockSeparation.spiral_slot(i))
+	var sep := FlockSeparation.new(area)
+	_check(sep.min_pair_distance(slots, slots.size()) >= FlockSeparation.MIN_DIST, "나선 자리 600개 서로 안 겹침")
+	_check(absf(slots[599].length() - 5.84) < 0.2, "600마리 무리 반경 ≈5.8m")
+	# 2) 뭉친 200마리(반경 1m)를 밀어내기만으로 펴기: 간격 증가 · y 보존 · 결정적
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var pos := PackedVector3Array()
+	for i in 200:
+		pos.append(Vector3(rng.randf_range(-1.0, 1.0), 0.25 + 0.001 * i, rng.randf_range(-1.0, 1.0)))
+	pos.append(pos[0])   # 완전히 같은 자리도 하나
+	var copy := pos.duplicate()
+	var before := sep.min_pair_distance(pos, pos.size())
+	sep.budget = 0
+	for f in 200:
+		sep.solve(pos, pos.size(), f)
+	var after := sep.min_pair_distance(pos, pos.size())
+	_check(before < 0.001 and after > 0.30, "뭉친 무리 펴짐 (%.3f → %.3f m)" % [before, after])
+	var y_ok := true
+	for i in pos.size():
+		if not is_equal_approx(pos[i].y, copy[i].y):
+			y_ok = false
+	_check(y_ok, "밀어내기는 높이(y)를 안 건드림")
+	var sep2 := FlockSeparation.new(area)
+	sep2.budget = 0
+	for f in 200:
+		sep2.solve(copy, copy.size(), f)
+	_check(copy == pos, "같은 입력 → 같은 결과 (결정적)")
+	# 3) 예산: 한 프레임에 budget마리만 움직임
+	var p3 := PackedVector3Array()
+	for i in 50:
+		p3.append(Vector3(0.01 * i, 0.0, 0.0))
+	var snap := p3.duplicate()
+	var sep3 := FlockSeparation.new(area)
+	sep3.budget = 10
+	sep3.solve(p3, p3.size(), 0)
+	var moved := 0
+	for i in p3.size():
+		if p3[i] != snap[i]:
+			moved += 1
+	_check(moved > 0 and moved <= 10, "budget=10 → 최대 10마리만 처리 (%d)" % moved)
+	_check(sep3.solve(p3, 1, 1) == 0, "1마리 이하는 아무것도 안 함")
