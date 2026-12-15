@@ -8,6 +8,7 @@ class_name DioramaBuilder
 ## - 각 시위 승리 시 랜드마크가 눈앞에서 구구단 황금 버전으로 실시간 변신!
 ## ============================================================================
 
+const Layout = preload("res://scripts/plaza_layout.gd")
 const ParkProps = preload("res://scripts/park_props.gd")
 
 static func build_plaza(parent: Node3D) -> Dictionary:
@@ -47,58 +48,15 @@ void fragment() {
 	refs["plaza_statue"] = statue_spot
 	_add_sign(statue_spot, "구트럴파크 중앙 광장",Vector3(0,1.14,1.06),Color.WHITE,23)
 
-	# 4. 랜드마크 2 (왼쪽 중경 — 🥐 모이동 소금빵 베이커리!)
-	var bakery := _build_building(
-		root, "Landmark_yeonnam_bakery",
-		Vector3(-21.0, 0.0, -8.5), Vector3(0, 26, 0),
-		Vector3(7.4, 5.4, 6.2), Color("#f6d39c"), Color("#d65a31"),
-		"모이동 소금빵집"
-	)
-	# 빵집 앞 노천 차양 & 대형 장식 소금빵
-	var awning_mat := ToonFactory.make_toon_mat(Color("#e63946"), 0.03)
-	_box(bakery, Vector3(6.6, 0.25, 1.8), awning_mat, Vector3(0, 2.7, 3.6), Vector3(16, 0, 0))
-	refs["yeonnam_bakery"] = bakery
-
-	# 5. 랜드마크 3 (오른쪽 중경 — 🎸 구포 버스킹 광장!)
-	var stage := Node3D.new()
-	stage.name = "Landmark_hongdae_stage"
-	stage.position = Vector3(21.0, 0.0, -8.5)
-	stage.rotation_degrees = Vector3(0, -26, 0)
-	root.add_child(stage)
-	var stage_base := ToonFactory.make_toon_mat(Color("#3a3552"), 0.04)
-	var neon_pink := ToonFactory.make_toon_mat(Color("#ff4d8d"), 0.035)
-	var amp_mat := ToonFactory.make_toon_mat(Color("#1f2229"), 0.03)
-	_box(stage, Vector3(7.8, 1.1, 5.4), stage_base, Vector3(0, 0.55, 0))
-	_box(stage, Vector3(7.4, 4.4, 0.5), stage_base, Vector3(0, 3.2, -2.3))
-	_box(stage, Vector3(7.8, 0.5, 5.4), neon_pink, Vector3(0, 5.5, 0))
-	for sx in [-2.8, 2.8]:
-		_box(stage, Vector3(1.1, 1.8, 1.0), amp_mat, Vector3(sx, 1.95, 1.2))
-	_add_sign(stage, "구포 버스킹 광장", Vector3(0, 5.48, 2.79), Color("#ffccdf"), 46)
-	refs["hongdae_stage"] = stage
-
-	# 6. 랜드마크 4 (왼쪽 원경 — 🍜 은빛강 즉석라면 편의점!)
-	var ramen := _build_building(
-		root, "Landmark_hanriver_ramen",
-		Vector3(-29.8, 0.0, -19.5), Vector3(0, 20, 0),
-		Vector3(8.2, 5.2, 6.4), Color("#e0fbfc"), Color("#2ec4b6"),
-		"은빛강 라면집"
-	)
-	var cup_mat := ToonFactory.make_toon_mat(Color("#ff595e"), 0.04)
-	_cyl(ramen, 1.2, 0.9, 1.8, cup_mat, Vector3(0, 6.2, 0))
-	refs["hanriver_ramen"] = ramen
-
-	# 7. 오른쪽 원경 — 🚇 구포역 9번출구 캐노피!
-	var exit3 := Node3D.new()
-	exit3.name = "HongdaeExit3"
-	exit3.position = Vector3(29.8, 0.0, -19.5)
-	exit3.rotation_degrees = Vector3(0, -18, 0)
-	root.add_child(exit3)
-	var line2_green := ToonFactory.make_toon_mat(Color("#2db400"), 0.04)
-	var glass_mat := ToonFactory.make_toon_mat(Color("#a8dadc"), 0.03)
-	_box(exit3, Vector3(7.4, 3.4, 4.8), glass_mat, Vector3(0, 1.7, 0))
-	_box(exit3, Vector3(8.0, 0.75, 5.4), line2_green, Vector3(0, 3.65, 0))
-	_add_sign(exit3, "구포역 9번출구", Vector3(0, 3.65, 2.8), Color("#a6ffd4"), 42)
-	refs["hongdae_exit"] = exit3
+	# Use the exact same transforms for the storefront and the birds on its roof.
+	for key: String in Layout.STREETS:
+		var spec: Array = Layout.STREETS[key]
+		var building: Node3D = plaza.get_node(NodePath(spec[0]))
+		building.reparent(root,false)
+		building.name = "HongdaeExit3" if key=="hongdae_exit" else "Landmark_"+key
+		building.transform = Layout.street_transform(key)
+		_add_sign(building,spec[3],spec[4],Color.WHITE,43)
+		refs[key] = building
 
 	# 8. 랜드마크 5 (정면 정중앙 수평선 — 🏛️ 웅장한 구포구청 본청 빌딩!)
 	var office := Node3D.new()
@@ -312,24 +270,6 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 			_rename_sign(node, "한울시 구구구청")
 			if refs.has("hongdae_exit"):
 				_rename_sign(refs["hongdae_exit"],"구구역 9번출구")
-
-static func _build_building(parent: Node3D, node_name: String, pos: Vector3, rot_deg: Vector3, size: Vector3, wall_col: Color, roof_col: Color, sign_text: String) -> Node3D:
-	var n := Node3D.new()
-	n.name = node_name
-	n.position = pos
-	n.rotation_degrees = rot_deg
-	parent.add_child(n)
-
-	var wall_mat := ToonFactory.make_toon_mat(wall_col, 0.04)
-	var roof_mat := ToonFactory.make_toon_mat(roof_col, 0.04)
-	var win_mat := ToonFactory.make_toon_mat(Color("#fff3b0"), 0.02)
-
-	_box(n, size, wall_mat, Vector3(0, size.y * 0.5, 0))
-	_box(n, Vector3(size.x + 0.6, 0.65, size.z + 0.6), roof_mat, Vector3(0, size.y + 0.3, 0))
-	for wx in [-size.x * 0.26, size.x * 0.26]:
-		_box(n, Vector3(1.5, 1.4, 0.2), win_mat, Vector3(wx, size.y * 0.55, size.z * 0.5 + 0.06))
-	_add_sign(n, sign_text, Vector3(0, size.y + .3, size.z*.5+.38), Color("#ffffff"), 41)
-	return n
 
 static func _build_tree(parent: Node3D, pos: Vector3) -> void:
 	var trunk_mat := ToonFactory.make_toon_mat(Color("#7f5539"), 0.03)

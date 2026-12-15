@@ -11,6 +11,23 @@ const ITEMS := {
 const SKYLINE := [Vector3(-39,13,-53),Vector3(-33,15,-52),Vector3(-27,16,-55),
 	Vector3(27,15,-55),Vector3(33,14,-52),Vector3(39,17,-53)]
 
+# GLB node, world position, yaw, title and local sign center. Internal keys
+# are permanent save IDs even after the districts were renamed.
+const STREETS := {
+	"yeonnam_bakery": ["Bakery",Vector3(-21,0,-8.5),26,"모이동 소금빵집",Vector3(0,5.67,3.49)],
+	"hongdae_stage": ["Stage",Vector3(21,0,-8.5),-26,"구포 버스킹 광장",Vector3(0,5.48,2.87)],
+	"hanriver_ramen": ["Ramen",Vector3(-29.8,0,-19.5),20,"은빛강 라면집",Vector3(0,5.47,3.59)],
+	"hongdae_exit": ["Station",Vector3(29.8,0,-19.5),-18,"구포역 9번출구",Vector3(0,3.65,2.81)]
+}
+
+static func street_transform(key: String) -> Transform3D:
+	var spec: Array = STREETS[key]
+	return Transform3D(Basis(Vector3.UP,deg_to_rad(spec[2])),spec[1])
+
+static func _ledge(a: PackedVector3Array, key: String, center: Vector3, n: int) -> void:
+	var tr := street_transform(key)
+	_row(a,tr*center,n,tr.basis.x*.40)
+
 static func placements() -> Dictionary:
 	var points := {}
 	for id in ITEMS:
@@ -51,21 +68,25 @@ static func _row(a: PackedVector3Array, center: Vector3, n: int, step := Vector3
 static func perches() -> PackedVector3Array:
 	var seats := PackedVector3Array()
 	var p := placements()
-	# 100 seats along the portico, benches, trees and lamp crossbars.
-	_row(seats,Vector3(0,2.46,-20.43),10)
+	# The first 100 start on the shops and stage, then spread into the park.
+	_ledge(seats,"yeonnam_bakery",Vector3(0,2.875,4.32),15)
+	_ledge(seats,"hongdae_stage",Vector3(0,5.785,2.49),15)
+	_ledge(seats,"yeonnam_bakery",Vector3(0,6.025,2.97),12)
 	for i in 10:
-		_row(seats,p.bench[i][0]+Vector3(signf(p.bench[i][0].x)*.25,1.16,0),3,Vector3(0,0,.43))
+		_row(seats,p.bench[i][0]+Vector3(signf(p.bench[i][0].x)*.40,1.16,0),2,Vector3(0,0,.43))
 	for item in p.lamppost:
-		_row(seats,item[0]+Vector3(0,3.60,0),3)
+		_row(seats,item[0]+Vector3(0,3.60,0),2)
 	for item in p.tree_round:
-		_row(seats,item[0]+Vector3(0,3.70,0),2)
-	_row(seats,Vector3(-19.42,2.83,-5.26),4,Vector3(.36,0,-.176))
-	# 160 seats on terrace rails, roof gardens and side returns.
-	_row(seats,Vector3(0,5.08,-21.78),56)
+		seats.append(item[0]+Vector3(0,3.70,0))
+	_row(seats,Vector3(0,2.46,-20.43),6)
+	# 160 additional seats at the station, restaurant and office terraces.
+	_ledge(seats,"hanriver_ramen",Vector3(0,5.825,2.96),12)
+	_ledge(seats,"hongdae_exit",Vector3(0,4.037,2.36),12)
+	_row(seats,Vector3(0,5.08,-21.78),50)
 	for side in [-1,1]:
 		_row(seats,Vector3(side*14.1,8.01,-22.75),25)
 		_row(seats,Vector3(side*19.04,8.01,-25.25),11,Vector3(0,0,.40))
-		_row(seats,Vector3(side*6.25,5.08,-24.10),16)
+		_row(seats,Vector3(side*6.25,5.08,-24.10),7)
 	# 200 high seats on the tower, solar panels, roof and garden parapets.
 	for z in [-28.72,-35.28]:
 		_row(seats,Vector3(0,16.47,z),55)

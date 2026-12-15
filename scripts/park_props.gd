@@ -5,14 +5,15 @@ extends Node3D
 const Layout = preload("res://scripts/plaza_layout.gd")
 const DefaultModels = preload("res://assets/models/park/gupo_props.glb")
 const Shadow = preload("res://scripts/home_prop.gd")
-const CAR_COLOURS := [Color.WHITE,Color("#7da1c2"),Color("#e4b1a6")]
+const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4")]
 const CONTACT := {
-	"bench": Vector2(2.42,1.05), "car_compact": Vector2(2.1,4.4),
+	"bench": Vector2(2.42,1.05), "car_compact": Vector2(1.94,3.13),
 	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
 	"trash_bin": Vector2(.85,.8), "statue_pigeon": Vector2(2.58,2.58)
 }
 
 var _paint: ShaderMaterial
+var _painted: Array[ShaderMaterial] = []
 var _statue: Array
 var _crest: Array[MultiMeshInstance3D] = []
 var _gold: Material
@@ -90,6 +91,22 @@ func _import(scene: PackedScene, height: float) -> Array:
 		part[1] = normalize*part[1]
 	return parts
 
+func set_light(tint: Color) -> void:
+	_paint.set_shader_parameter("tint",tint)
+	for mat in _painted:
+		mat.set_shader_parameter("tint",tint)
+
+func _albedo(id: String, material: BaseMaterial3D) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/plaza_prop.gdshader")
+	mat.set_shader_parameter("paint",material.albedo_texture)
+	mat.set_shader_parameter("foliage",id in ["tree_round","bush_cluster"])
+	mat.set_shader_parameter("vehicle",id=="car_compact")
+	if _paint.get_shader_parameter("tint") is Color:
+		mat.set_shader_parameter("tint",_paint.get_shader_parameter("tint"))
+	_painted.append(mat)
+	return mat
+
 func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
 	var root := Node3D.new()
 	root.name = id
@@ -109,7 +126,11 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
 			mesh = mesh.duplicate()
 			for i in part[2].size():
 				var mat: Material = part[2][i]
-				if batch.use_colors and mat is BaseMaterial3D:
+				if mat is BaseMaterial3D and mat.resource_name=="GupoPaint" and id!="statue_pigeon":
+					mat = _albedo(id,mat)
+				elif mat is BaseMaterial3D and not mat.albedo_texture and (mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_COLOR):
+					mat = _paint
+				elif batch.use_colors and mat is BaseMaterial3D:
 					mat = mat.duplicate()
 					mat.vertex_color_use_as_albedo = true
 				mesh.surface_set_material(i,mat)

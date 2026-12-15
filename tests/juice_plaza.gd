@@ -73,6 +73,17 @@ func _ready() -> void:
 		if id!="statue_pigeon":
 			assert(props.get_node(NodePath(id)).get_child(0).multimesh.instance_count==points[id].size())
 	assert(Layout.perches().size()==600)
+	# Check the real assets, then exercise both replacement and missing paths.
+	for id in Layout.ITEMS:
+		var path := Layout.PARK+"park_"+str(id)+".glb"
+		if ResourceLoader.exists(path,"PackedScene"):
+			assert(props.sources[id]==path,id)
+	var backup := Props.new()
+	add_child(backup)
+	backup.build(plaza.get_meta("paint"),"user://empty-test-park/")
+	for id in Layout.ITEMS:
+		assert(backup.sources[id]=="fallback")
+	backup.free()
 	_custom(plaza.get_meta("paint"))
 	GameState.title_active = true
 	main.set_process(false)
@@ -84,6 +95,10 @@ func _ready() -> void:
 	await _shot("fpv",eye,eye+Vector3.FORWARD,46)
 	await _shot("overview",Vector3(4,18,20),Vector3(0,3.3,-13),57)
 	await _shot("props",Vector3(-.85,2.17,4.15),Vector3(-7.47,1.7,-3.46),49)
+	for id: String in Layout.STREETS:
+		var tr := Layout.street_transform(id)
+		assert(refs[id].transform.is_equal_approx(tr))
+		await _shot(id,tr*Vector3(2.6,3.17,11.42),tr*Vector3(0,3.19,0),48)
 	for id in refs:
 		DioramaBuilder.pigeonify_landmark(refs,id)
 		DioramaBuilder.pigeonify_landmark(refs,id)

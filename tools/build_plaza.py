@@ -376,11 +376,112 @@ def statue_pigeon():
     blob(0,1.97,.64,.149,.122,.215,'e89928',8,4)
 
 
+def storefront(bakery):
+    # Local +Z is the street side. Runtime placement is shared with perch rows.
+    w,h,d = (7.4,5.4,6.2) if bakery else (8.2,5.2,6.4)
+    brick = 'e7bc8b' if bakery else 'b5d8cc'
+    trim = '9f5139' if bakery else '256c6c'
+    accent = 'df744b' if bakery else '4aafa0'
+    pane = '75919c'
+    z = d*.5
+    box(0,h/2,0,w,h,d,brick)
+    box(0,h+.27,0,w+.46,.62,d+.5,trim)
+    box(0,h+.59,0,w+.54,.07,d+.58,accent)
+    box(0,h-.08,0,w+.26,.14,d+.26,'ffe5b9')
+    box(0,.36,0,w+.07,.48,d+.07,trim)
+    box(0,2.97,0,w+.12,.12,d+.12,'f9e9c8')
+    # Flush glazed entrance and a warm window display on either side.
+    grid(0,1.47,z+.062,1.48,2.49,2,1,pane)
+    for sign in [-1,1]:
+        x=sign*(w*.25+.32)
+        grid(x,1.56,z+.062,w*.5-1.32,1.78,3,1,pane)
+        for level in (1.05,1.53):
+            box(x,level,z+.14,w*.5-1.29,.073,.24,trim)
+            for k in range(-2,3):
+                if bakery:
+                    blob(x+k*.425,level+.144,z+.201,.177,.107,.108,'e29448',7,4)
+                    blob(x+k*.425,level+.223,z+.243,.067,.038,.046,'ffd387',6,3)
+                else:
+                    post(x+k*.4,z+.2,level+.038,level+.31,.123,.153,'d76244',8)
+                    post(x+k*.4,z+.2,level+.21,level+.271,.152,.157,'fff5d6',8)
+        box(.091*sign,1.38,z+.13,.043,.48,.069,'ead293')
+        box(sign*(w/2-.197),2.91,z+.06,.185,4.6,.18,'fcdeb0')
+        for j in range(3):
+            box(sign*(w/2+.02),4.16,1.8*(j-1),.08,1.32,1.38,ink)
+            box(sign*(w/2+.072),4.16,1.8*(j-1),.04,1.15,1.20,pane)
+    for x in (-2.2,0,2.2):
+        grid(x,4.13,z+.043,1.7,1.39,2,1,pane)
+        box(x,3.39,z+.12,1.94,.09,.24,'fff0db')
+        panel(x,4.68,z+.081,1.72,.15,'d4e3dc')
+    for i in range(15):
+        x=(i-7)*.46
+        c=accent if i%2==0 else 'fff0cf'
+        face([(x+dx,y,t) for dx,y,t in [(-.23,3.2,z),(.23,3.2,z),(.23,2.84,z+1.22),(-.23,2.84,z+1.22)]],c)
+        panel(x,2.732,z+1.22,.46,.216,c)
+    box(0,2.85,z+1.23,6.98,.046,.084,trim)
+    if not bakery:
+        post(0,0,5.81,7.31,.78,1.08,'d65839',16)
+        post(0,0,6.21,6.52,.875,.934,'fff1c7',16)
+        post(0,0,7.31,7.405,1.13,1.13,'f8debd',16)
+
+
+def busking():
+    deck,wall,light='514657','3d3a52','e99383'
+    box(0,.54,0,7.8,1.08,5.4,deck)
+    box(0,1.10,0,7.85,.1,5.44,'c59376')
+    box(0,3.22,-2.40,7.65,4.29,.43,wall)
+    for i in range(3):
+        box(0,.28+i*.296,3.46-i*.30,3.64,.31,.52,'b39b86')
+    for i in range(-8,9):
+        level=.5+abs(sin((i-1)*1.61))*1.62
+        panel(i*.282,2.9,-2.16,.16,level,'e09979' if i%3 else '92c5b9')
+    for s in [-1,1]:
+        for z in [-2.25,2.3]:
+            box(s*3.66,3.22,z,.23,4.28,.23,ink)
+        box(s*2.84,2.08,1.33,1.1,1.86,.96,'282839')
+        for y in [1.64,2.51]:
+            for r,c in [(.399,'636475'),(.32,'181e2c'),(.15,'464862')]:
+                blob(s*2.84,y,1.82+(0.41-r)*.27,r,r,.042,c,9,5)
+    box(0,5.44,0,7.81,.54,5.44,deck)
+    box(0,5.74,0,7.94,.09,5.56,light)
+    box(0,5.19,0,7.94,.073,5.56,light)
+    for j in range(-3,4):
+        post(j,2.25,4.892,5.17,.15,.118,ink)
+        post(j,2.25,4.84,4.9,.149,.15,'fff0ac')
+    post(0,.94,1.15,2.81,.033,.024,ink)
+    post(0,.94,1.15,1.22,.24,.23,ink)
+    blob(0,2.83,.94,.093,.091,.143,ink,8,4)
+
+
+def station():
+    box(0,3.66,0,8,.72,5.4,'368c72')
+    box(0,4,0,8.08,.074,5.42,'94cabb')
+    box(0,3.27,0,8.08,.14,5.42,'faf4d0')
+    grid(0,1.79,-2.32,7.18,3.0,6,2,'557189')
+    for s in [-1,1]:
+        for z in [-2.24,0,2.24]:
+            box(s*3.49,1.78,z,.28,3.22,.31,ink)
+        box(s*3.52,1.78,0,.111,2.81,4.33,'87aabe')
+        for y in [.31,1.45,3.17]:
+            box(s*3.5,y,0,.28,.141,4.72,ink)
+        for x in [.19,2.81]:
+            box(s*x,.61,.33,.17,.99,4.64,'81949f')
+            box(s*x,1.134,.33,.196,.094,4.64,ink)
+    for i in range(10):
+        box(0,.17,-2+i*.47,6.4,.08,.446,'5a6874' if i<9 else 'e7ac4e')
+
+
 if __name__ == '__main__':
     directory = Path(__file__).resolve().parents[1]/'assets/models/park'
     for name,build in [('Office',office),('Garden',park),('Paving',paving),('Hanul',skyline)]:
         group=name
         build()
+    state = rng.getstate()
+    for name, build in [('Bakery',lambda: storefront(True)),('Stage',busking),
+                        ('Ramen',lambda: storefront(False)),('Station',station)]:
+        group = name
+        build()
+    rng.setstate(state)
     glb.export(directory/'gupo_plaza.glb')
     glb.parts.clear()
     for build in [bench,tree_round,lamppost,bush_cluster,emblem_crest,car_compact,trash_bin,statue_pigeon]:

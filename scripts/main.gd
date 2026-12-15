@@ -258,8 +258,7 @@ func _apply_sky_for_current_state() -> void:
 	if _sky_mat == null:
 		return
 	var evening := GameState.phase in [GameState.Phase.PHONE_MARKET, GameState.Phase.EVENT]
-	var paint: ShaderMaterial = $MapoVistaDiorama/Plaza.get_meta("paint")
-	paint.set_shader_parameter("tint",Color("#ffb795") if evening else Color.WHITE)
+	$MapoVistaDiorama/Plaza/ParkProps.set_light(Color("#ffb795") if evening else Color.WHITE)
 	match GameState.phase:
 		GameState.Phase.PHONE_MARKET, GameState.Phase.EVENT:
 			_sky_mat.sky_top_color = Color("#5b4b8a")
