@@ -93,11 +93,20 @@ func _sheets(hud: IncHUD) -> void:
 			"close": _click(hud,m.sheet.get_node("Close"))
 		assert(not m.overlay and not GameState.market_baits[0].is_empty(),cancel)
 		await _frames(1)
+	var bought: String = IncData.get_equip(GameState.market_equips[0]).name
 	_click(hud,m.feed.get_node("gear0/Details"))
 	await _frames(14)
 	_click(hud,m.confirm)
 	await _frames(2)
 	assert(GameState.market_equips[0].is_empty() and not m.overlay)
+	# A newly opened view must show the original listing even after its
+	# purchase button is gone. No UI-side stock cache is needed.
+	m.reset()
+	m.refresh()
+	var row: Node = m.feed.get_node("gear0")
+	assert(not row.has_node("Quick") and not row.has_node("Details"))
+	var words := row.find_children("*","Label",true,false).map(func(l): return l.text)
+	assert(bought in words and "거래완료" in words)
 	GameState.army_counts = {"pigeon_base":6420.0, "pigeon_mecha":4.0, "pigeon_emperor":1.0}
 	GameState.equipped.acc1 = "acc_phone"
 	_click(hud,m.sell_tab)

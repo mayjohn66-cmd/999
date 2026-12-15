@@ -35,8 +35,6 @@ var animal_id := ""
 var selected := 1
 var sale_scroll := 0
 var dragging := false
-var listings := {}
-var stock_revision := -1
 
 func _place(parent: Control, node: Control, rect: Rect2) -> void:
 	parent.add_child(node)
@@ -120,7 +118,6 @@ func reset() -> void:
 	first_open = true
 	selling = false
 	sale_scroll = 0
-	listings.clear()
 
 func _tab(sell: bool) -> void:
 	selling = sell
@@ -128,18 +125,14 @@ func _tab(sell: bool) -> void:
 
 func refresh() -> void:
 	first_open = false
-	var cost := GameState.get_market_reroll_cost()
-	reroll.text = "↻ 갱신 무료" if cost==0 else "↻ 갱신 ₩1k"
-	reroll.disabled = GameState.money < cost or GameState.market_exit_pending
-	if stock_revision != GameState.market_rerolls_today:
-		listings.clear()
-		stock_revision = GameState.market_rerolls_today
+	var shop := GameState.get_market_shop_model()
+	reroll.text = "↻ "+shop.reroll_text
+	reroll.disabled = not shop.can_reroll
 	_style(buy_tab,"flat" if selling else "active")
 	_style(sell_tab,"active" if selling else "flat")
-	var deadline := GameState.day_in_cycle == 3
-	done.text = "구포구청 시위 출격" if deadline else "302호 복도로 복귀 (택배 %d개)" % GameState.get_home_parcel_count()
-	_style(done,"danger" if deadline else "primary")
-	done.disabled = GameState.market_exit_pending
+	done.text = shop.cta.text
+	_style(done,"danger" if shop.cta.is_protest else "primary")
+	done.disabled = not shop.cta.enabled
 	for child in feed.get_children():
 		if child is ScrollContainer:
 			sale_scroll = child.scroll_vertical
@@ -150,12 +143,13 @@ func refresh() -> void:
 	else:
 		_text(feed,Rect2(3,0,200,26),"중고 장비  ·  문 앞 직배송",14)
 		_text(feed,Rect2(204,0,116,26),"상품을 눌러 상세 보기",12,Color("#b64800"),RIGHT)
-		for i in GameState.market_equips.size():
-			_listing(i,false,Rect2(0,27+68*i,324,65))
+		for item: Dictionary in shop.equips:
+			_listing(item,false,Rect2(0,27+68*item.slot_idx,324,65))
 		_text(feed,Rect2(3,231,168,26),"동네 마트 먹이",14)
 		_text(feed,Rect2(174,231,146,26),"■ = 가방 칸 수",12,GREY,RIGHT)
-		for i in GameState.market_baits.size():
-			_listing(i,true,Rect2(166*(i%2),258+92*floori(i/2.0),158,86))
+		for item: Dictionary in shop.baits:
+			var i: int = item.slot_idx
+			_listing(item,true,Rect2(166*(i%2),258+92*floori(i/2.0),158,86))
 
 func _meta(item: Dictionary) -> String:
 	var id: String = item.id
@@ -180,18 +174,11 @@ func _thumbnail(parent: Control, item: Dictionary, animal := false) -> void:
 	var tag: String = IncData.TIER_NAMES[item.tier] if animal else IncData.SLOT_NAMES[item.slot].get_slice(" ",1)
 	_chip(box,Rect2(2,29,40,16),tag,IncData.TIER_COLORS[item.tier] if animal else INK,INK if animal else Color.WHITE,11)
 
-func _listing(i: int, food: bool, rect: Rect2) -> void:
-	var stock := GameState.market_baits if food else GameState.market_equips
-	var key := ("food" if food else "gear")+str(i)
-	var sold := stock[i].is_empty()
-	if not sold:
-		listings[key] = stock[i]
+func _listing(item: Dictionary, food: bool, rect: Rect2) -> void:
+	var i: int = item.slot_idx
+	var sold: bool = item.sold
 	var card := _panel(feed,rect,PAPER if food or sold else Color.WHITE)
-	card.name = key
-	if not listings.has(key):
-		_text(card,Rect2(Vector2.ZERO,rect.size),"완료" if food else "거래완료",15,GREY,CENTER)
-		return
-	var item := IncData.get_bait(listings[key]) if food else IncData.get_equip(listings[key])
+	card.name = ("food" if food else "gear")+str(i)
 	var price := IncData.fmt_target(item.price)+"원"
 	if food:
 		_art(card,Rect2(5,3,78,31),item)
@@ -213,7 +200,7 @@ func _listing(i: int, food: bool, rect: Rect2) -> void:
 	_button(card,Rect2(Vector2.ZERO,rect.size),"",_detail.bind(item,i,food),"flat").name = "Details"
 	var quick := _button(card,Rect2(100,53,51,26) if food else Rect2(262,16,54,33),"담기" if food else "구매",_order.bind(item,i,food),"light" if food else "primary")
 	quick.name = "Quick"
-	quick.disabled = GameState.money < item.price
+	quick.disabled = not item.can_buy
 
 func _order(item: Dictionary, i: int, food: bool) -> void:
 	var stock := GameState.market_baits if food else GameState.market_equips
