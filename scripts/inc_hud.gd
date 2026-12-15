@@ -111,7 +111,7 @@ var _density_btn: Button
 var march_playing := false
 
 func density_label(index: int) -> void:
-	_density_btn.text = "군집 밀도   ·   "+["낮음  50%","보통  75%","높음  100%"][index]
+	_density_btn.text = "군집 밀도   ·   %s  %d%%" % [GameState.SWARM_DENSITY_NAMES[index],roundi(GameState.get_swarm_density_scale()*100)]
 
 
 func _ready() -> void:
@@ -929,6 +929,15 @@ func _build_settings_modal() -> void:
 	sv.add_child(_mute_btn)
 	_density_btn = _btn("",UISkin.NOTE,UISkin.INK,16,Vector2(0,42))
 	sv.add_child(_density_btn)
+	density_label(int(GameState.get_setting("swarm_density")))
+	_density_btn.pressed.connect(func():
+		var next := (int(GameState.get_setting("swarm_density"))+1)%GameState.SWARM_DENSITY_NAMES.size()
+		GameState.set_setting("swarm_density",next)
+	)
+	GameState.settings_changed.connect(func(key: String, value: Variant):
+		if key=="swarm_density":
+			density_label(int(value))
+	)
 	var b_meta := _btn("영구 업그레이드 · 30종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
 	b_meta.pressed.connect(func():
 		_settings_panel.visible = false

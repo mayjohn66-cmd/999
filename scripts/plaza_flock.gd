@@ -12,8 +12,6 @@ const MAX_SKY := 800
 const GROUP_SIZE := 20
 const SIZES := [Vector3i(80,0,15),Vector3i(300,100,100),Vector3i(600,260,300),
 	Vector3i(900,460,600),Vector3i(MAX_GROUND,MAX_PERCH,MAX_SKY)]
-const SETTINGS := "user://flock.cfg"
-const DENSITY := [.5,.75,1.0]
 const MARCH_LENGTH := 3.6
 const FLY := 0
 const RUN := 1
@@ -33,7 +31,6 @@ var _time := 0.0
 var _preview := 0
 var _targets := Vector3i.ZERO
 var count := Vector3i.ZERO
-var density := 2
 var march := -1.0
 var _wave := -1.0
 var _center := Vector3.ZERO
@@ -67,9 +64,10 @@ static func population(deadline: int, army: float) -> Vector3i:
 	return Vector3i(Vector3(lo).lerp(Vector3(hi),progress).round())
 
 func _ready() -> void:
-	var config := ConfigFile.new()
-	if config.load(SETTINGS)==OK:
-		density = clampi(int(config.get_value("display","density",2)),0,2)
+	GameState.settings_changed.connect(func(key: String, _value: Variant):
+		if key=="swarm_density":
+			sync()
+	)
 	var data := ToonFactory.extract_custom_pigeon_mesh_data()
 	var detail := ToonFactory.create_pigeon_flap_material(data.albedo_tex,.009,true)
 	_detail_mesh = Lod.grounded(data.mesh,detail,_contact)
@@ -152,17 +150,7 @@ func sync() -> void:
 	var next := population(GameState.deadline_idx,GameState.get_total_army())
 	if _preview>0:
 		next = SIZES[_preview-1]
-	_targets = Vector3i((Vector3(next)*float(DENSITY[density])).round())
-
-func set_density(value: int, persist := true) -> void:
-	density = clampi(value,0,2)
-	if persist:
-		var config := ConfigFile.new()
-		config.set_value("display","density",density)
-		var err := config.save(SETTINGS)
-		if err!=OK:
-			push_warning("Could not save flock density: "+error_string(err))
-	sync()
+	_targets = Vector3i((Vector3(next)*GameState.get_swarm_density_scale()).round())
 
 func preview(stage: int) -> void:
 	if not OS.is_debug_build():

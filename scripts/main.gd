@@ -81,11 +81,6 @@ func _ready() -> void:
 	_hud = IncHUD.new()
 	_hud.name = "IncHUD"
 	add_child(_hud)
-	_hud.density_label(_swarm.flock.density)
-	_hud._density_btn.pressed.connect(func():
-		_swarm.flock.set_density((_swarm.flock.density+1)%3)
-		_hud.density_label(_swarm.flock.density)
-	)
 	_hud.throw_requested.connect(_attempt_park_throw)
 	_hud.shake_requested.connect(_add_camera_shake)
 	_hud.room_popup_closed.connect(_on_room_popup_closed)

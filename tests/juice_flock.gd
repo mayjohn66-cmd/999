@@ -40,7 +40,8 @@ func _ready() -> void:
 	main = preload("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	flock = main._swarm.flock
-	flock.set_density(2,false)
+	GameState.settings_save_enabled = false
+	GameState.set_setting("swarm_density",2)
 	await _frames(5)
 	_check_counts(Vector3i(10,0,0))
 	assert(_distance(flock._seats,600,.349)==0)
@@ -87,7 +88,9 @@ func _ready() -> void:
 		await _frames(70)
 		assert(_distance(flock.positions,flock.count.x,.35)==0)
 	for quality in 3:
-		flock.set_density(quality,false)
+		main._hud._density_btn.pressed.emit()
+		assert(GameState.get_setting("swarm_density")==quality)
+		assert(main._hud._density_btn.text.contains(GameState.SWARM_DENSITY_NAMES[quality]))
 		flock.preview(5)
 		_check_counts(Vector3i(600,300,400)+Vector3i(300,150,200)*quality)
 	flock.preview(0)
