@@ -8,6 +8,11 @@ extends Node
 ## ============================================================================
 
 const SAVE_PATH := "user://gugudan_v4_save.json"
+## 기기 설정(런 세이브와 분리 — 새 게임/패배해도 유지)
+const SETTINGS_PATH := "user://gugudan_settings.cfg"
+const SWARM_DENSITY_SCALE: Array[float] = [0.5, 0.75, 1.0]   # ADR-021 군집 밀도: 낮음 / 보통 / 높음
+const SWARM_DENSITY_NAMES: Array[String] = ["낮음", "보통", "높음"]
+const SETTING_DEFAULTS: Dictionary = {"swarm_density": 2}
 
 enum Phase {
 	PARK_DAY,
@@ -36,6 +41,7 @@ signal bait_throw_started(ctx: Dictionary)
 ## 마지막 먹이 정산 완료. JUICE는 연출이 끝나면 notify_throw_sequence_finished()를 호출 (미호출 시 페일세이프 전환)
 signal day_auto_finish_ready
 ## 302호 문 클릭 → 5단계 입실 연출 시작 (택배 0개면 줍기·내려놓기 스킵)
+## ADR-025: 복도 컷신은 home_use_hallway_cutscene == true인 밤(1일차·경찰 훈방)만. 평소 밤은 책상 직행이라 발신 안 함
 signal home_entry_started(has_parcels: bool)
 ## 가방 칸 점유 변화: slot_start = bag_baits 순서대로 칸 크기를 누적한 시작 칸 (0부터)
 signal bag_item_added(bait_id: String, slot_start: int, size: int)
@@ -46,6 +52,8 @@ signal bag_pack_rejected(bait_id: String, reason: String)
 signal bag_bulk_changed
 ## (ADR-014) 🌟유일 보유 목록이 바뀔 때(소환·판매·새 런·로드) 1회. ids = get_active_unique_ids()
 signal uniques_changed(ids: Array)
+## 기기 설정 변경 (key, value) — 예: "swarm_density" → 0/1/2
+signal settings_changed(key: String, value: Variant)
 ## (ADR-015) 마켓 하단 CTA 클릭 → 폰 집어넣기·걷기·페이드 시작. next_phase = Phase.HOME_PREP | Phase.PROTEST
 ## JUICE는 연출이 끝나면 notify_market_exit_finished()를 호출 (미호출 시 2.5s 페일세이프, 헤드리스 0s)
 signal market_exit_started(next_phase: int)
@@ -90,6 +98,10 @@ var _pending_throws: Dictionary = {}
 var throw_input_locked := false
 var day_finish_pending: bool = false
 var home_input_locked: bool = false
+## (ADR-025) 이번 밤 302호 진입 방식: true = 복도 문 앞 택배 들기 입실 컷신(특별 연출), false = 바로 책상 착석
+## 1일차 첫 귀가 · 시위 실패(경찰 경고) 훈방 귀가만 true. 세이브하지 않음(로드하면 책상에서 재개)
+var home_use_hallway_cutscene: bool = false
+var home_hallway_reason: String = ""   # "first_day" / "police_warning" / ""
 var pending_morning_report: Dictionary = {}   # {lines: Array[String], total_added: float}
 var _throw_boosts: Dictionary = {}           # 이번 투척 증폭 예약: base_species -> 누적 % (희귀 +100 · 영웅 +200, 합연산)
 var _throw_boost_src: Dictionary = {}        # base_species -> 폭발을 일으킨 마지막 희귀·영웅 creature_id
@@ -147,6 +159,8 @@ var equipped: Dictionary = {
 # === 스마트폰 중고마켓 & 택배 언박싱 ===
 var market_equips: Array[String] = []
 var market_baits: Array[String] = []
+## (ADR-019) 오늘 산 칸 기록 {"equip:0": id, "bait:2": id} — 목록에 회색 `거래완료`로 남기기 위함. 새로고침/새 날에 초기화
+var market_sold: Dictionary = {}
 var market_rerolls_today: int = 0
 var pending_parcels: Array[Dictionary] = []  # {kind, id, label, source, choices?}
 var unboxed_equips: Array[String] = []       # 언박싱 완료 → 장착 or 버리기 대기
@@ -171,12 +185,48 @@ func _ready() -> void:
 		day_finish_failsafe_sec = 0.0
 		market_exit_failsafe_sec = 0.0
 		title_transition_failsafe_sec = 0.0
+	_load_settings()
 	_init_empty_army()
 	has_saved_run = FileAccess.file_exists(SAVE_PATH)
 	if has_saved_run:
 		_load_meta_and_check_save()
 	else:
 		_setup_fresh_run(false)
+
+## ============================================================================
+## ⚙️ 기기 설정 (ADR-021 군집 밀도 등) — ConfigFile, 런 세이브와 별개
+## ============================================================================
+var settings: Dictionary = SETTING_DEFAULTS.duplicate()
+var settings_save_enabled: bool = true
+
+func _load_settings() -> void:
+	settings = SETTING_DEFAULTS.duplicate()
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) != OK:
+		return
+	for k in cf.get_section_keys("settings") if cf.has_section("settings") else []:
+		settings[k] = cf.get_value("settings", k)
+	settings["swarm_density"] = clampi(int(settings.get("swarm_density", 2)), 0, SWARM_DENSITY_SCALE.size() - 1)
+
+func get_setting(key: String, default_value: Variant = null) -> Variant:
+	return settings.get(key, SETTING_DEFAULTS.get(key, default_value))
+
+func set_setting(key: String, value: Variant) -> void:
+	if key == "swarm_density":
+		value = clampi(int(value), 0, SWARM_DENSITY_SCALE.size() - 1)
+	if settings.get(key) == value:
+		return
+	settings[key] = value
+	if settings_save_enabled:
+		var cf := ConfigFile.new()
+		for k in settings:
+			cf.set_value("settings", k, settings[k])
+		cf.save(SETTINGS_PATH)
+	settings_changed.emit(key, value)
+
+## ADR-021: MultiMesh 레이어 상한 × 이 값 = 밀도 적용 상한 (낮음 0.5 / 보통 0.75 / 높음 1.0)
+func get_swarm_density_scale() -> float:
+	return SWARM_DENSITY_SCALE[clampi(int(get_setting("swarm_density", 2)), 0, SWARM_DENSITY_SCALE.size() - 1)]
 
 func _init_empty_army() -> void:
 	army_counts.clear()
@@ -996,6 +1046,7 @@ func _enter_phone_market() -> void:
 func _roll_market_stock() -> void:
 	market_equips.clear()
 	market_baits.clear()
+	market_sold.clear()
 
 	# 장비 3종 (현재 미착용 장비 우선!)
 	var eq_pool: Array[String] = []
@@ -1145,6 +1196,7 @@ func order_market_equip(slot_idx: int) -> bool:
 	if money < price:
 		return false
 	money -= price
+	market_sold["equip:%d" % slot_idx] = eid
 	market_equips[slot_idx] = ""
 	pending_parcels.append({
 		"kind": "equip", "id": eid, "source": "📦 중고마켓 택배",
@@ -1168,6 +1220,7 @@ func order_market_bait(slot_idx: int) -> bool:
 	if money < price:
 		return false
 	money -= price
+	market_sold["bait:%d" % slot_idx] = bid
 	market_baits[slot_idx] = ""
 	pending_parcels.append({
 		"kind": "bait", "id": bid, "source": "📦 중고마켓 택배",
@@ -1282,9 +1335,9 @@ func continue_after_protest() -> void:
 			save_game()
 			state_changed.emit()
 			return
-		# 경고 훈방! 해당 차수 1일차부터 재도전하기 위해 자취방으로 복귀!
+		# 경고 훈방! 해당 차수 1일차부터 재도전하기 위해 자취방으로 복귀! (ADR-025: 복도 특별 연출)
 		day_in_cycle = 1
-		_enter_home_prep()
+		_enter_home_prep("police_warning")
 
 func _trigger_return_home_event() -> void:
 	var idx: int = (deadline_idx - 1) % IncData.EVENTS.size()
@@ -1332,11 +1385,168 @@ func choose_event_option(opt_a: bool) -> String:
 	return msg
 
 ## ============================================================================
+## 🖼️ UI 뷰모델 (화면이 그대로 그리기만 하면 되는 값 묶음 · ADR-024 이모지 없는 문구)
+## JUICE는 state_changed마다 이 함수들을 불러 라벨·버튼에 꽂기만 하면 된다. 규칙 계산은 전부 여기서.
+## 사용법: docs/collab/UI_BUILD_GUIDE.md
+## ============================================================================
+
+## ☀️ 공원 낮 HUD: 좌상단 마분지 피켓 · 우상단 도장/포스트잇 · 하단 골판지 트레이
+func get_park_hud_model() -> Dictionary:
+	var dd: Dictionary = get_deadline_def()
+	var target: float = float(dd["target"])
+	var army: float = get_total_army()
+	var days_left: int = maxi(0, 3 - day_in_cycle)
+	var tray: Array = []
+	for i in range(bag_baits.size()):
+		var bd: Dictionary = IncData.get_bait(bag_baits[i])
+		var used: bool = i < thrown_mask.size() and thrown_mask[i]
+		tray.append({
+			"idx": i, "bait_id": bag_baits[i], "name": str(bd.get("name", "")), "size": int(bd.get("size", 1)),
+			"slot_start": get_bag_slot_start(i), "used": used, "selected": (not used and i == selected_bag_idx),
+		})
+	var remaining: int = get_remaining_baits_count()
+	return {
+		"army": army, "army_text": IncData.fmt_num(army),
+		"target": target, "target_text": IncData.fmt_target(target),
+		"progress": clampf(army / maxf(1.0, target), 0.0, 1.0),
+		"deadline_num": deadline_idx + 1, "deadline_total": IncData.DEADLINES.size(),
+		"day_in_cycle": day_in_cycle, "days_left": days_left,
+		"stamp_text": "%d차 %s" % [deadline_idx + 1, "D-DAY" if days_left == 0 else "D-%d" % days_left],
+		"warnings": police_warnings, "max_warnings": get_max_police_warnings(),
+		"money": money, "money_text": IncData.fmt_won(money),
+		"tray": tray, "bag_used_slots": get_bag_used_slots(), "bag_capacity": get_bag_capacity(),
+		"remaining": remaining,
+		"can_throw": phase == Phase.PARK_DAY and remaining > 0 and not throw_input_locked and not title_active and not title_transitioning,
+	}
+
+func _size_dots(size: int) -> String:
+	return "■".repeat(clampi(size, 0, 3)) + "□".repeat(3 - clampi(size, 0, 3))
+
+## 📱 구구마켓 동네 장터 탭: 헤더(갱신) · 장비 3행 · 먹이 2×2 · 하단 CTA
+func get_market_shop_model() -> Dictionary:
+	var locked: bool = market_exit_pending
+	var equips: Array = []
+	for i in range(market_equips.size()):
+		var eid: String = market_equips[i]
+		var sold: bool = eid == ""
+		if sold:
+			eid = str(market_sold.get("equip:%d" % i, ""))
+		if eid == "":
+			continue
+		var e: Dictionary = IncData.get_equip(eid)
+		var slot: String = str(e.get("slot", ""))
+		var cur: Array = []
+		for k in (["acc1", "acc2"] if slot == "acc" else [slot]):
+			var cid: String = str(equipped.get(k, ""))
+			if cid != "":
+				cur.append({"id": cid, "name": str(IncData.get_equip(cid).get("name", ""))})
+		var price: int = int(e.get("price", 0))
+		equips.append({
+			"slot_idx": i, "id": eid, "name": str(e.get("name", "")), "slot": slot, "slot_label": str(IncData.SLOT_LABELS.get(slot, "")),
+			"short_tag": str(e.get("short_tag", "")), "seller": str(e.get("seller", "")), "manner_temp": float(e.get("manner_temp", 36.5)),
+			"market_flavor": str(e.get("market_flavor", "")), "desc": str(e.get("desc", "")),
+			"price": price, "price_text": IncData.fmt_won(price), "sold": sold, "affordable": money >= price,
+			"can_buy": not sold and not locked and money >= price, "equipped_same_slot": cur,
+		})
+	var baits: Array = []
+	for i in range(market_baits.size()):
+		var bid: String = market_baits[i]
+		var sold_b: bool = bid == ""
+		if sold_b:
+			bid = str(market_sold.get("bait:%d" % i, ""))
+		if bid == "":
+			continue
+		var b: Dictionary = IncData.get_bait(bid)
+		var bprice: int = int(b.get("price", 0))
+		baits.append({
+			"slot_idx": i, "id": bid, "name": str(b.get("name", "")), "size": int(b.get("size", 1)), "size_dots": _size_dots(int(b.get("size", 1))),
+			"family": str(b.get("family", "")), "short_tag": str(b.get("short_tag", "")), "seller": str(b.get("seller", "")),
+			"manner_temp": float(b.get("manner_temp", 36.5)), "market_flavor": str(b.get("market_flavor", "")), "desc": str(b.get("desc", "")),
+			"price": bprice, "price_text": IncData.fmt_won(bprice), "sold": sold_b, "affordable": money >= bprice,
+			"can_buy": not sold_b and not locked and money >= bprice, "pantry_count": pantry_baits.count(bid) + bag_baits.count(bid),
+		})
+	var rc: int = get_market_reroll_cost()
+	return {
+		"reroll_cost": rc, "reroll_text": "갱신 무료" if rc == 0 else "갱신 ₩%dk" % int(rc / 1000),
+		"can_reroll": not locked and money >= rc,
+		"equips": equips, "baits": baits, "cta": get_market_cta_model(),
+	}
+
+## 📱 마켓 하단 CTA (두 탭 공통)
+func get_market_cta_model() -> Dictionary:
+	var nxt: int = get_market_next_phase()
+	var parcels: int = pending_parcels.size()
+	var text: String = "구포구청 시위 출격" if nxt == Phase.PROTEST else ("302호로 복귀 (택배 %d개)" % parcels if parcels > 0 else "302호로 복귀")
+	return {"text": text, "next_phase": nxt, "is_protest": nxt == Phase.PROTEST, "parcel_count": parcels, "enabled": not market_exit_pending}
+
+## 📱 구구마켓 동물 팔기 탭: 도트 한도 바 · 보너스 칩 · 행 목록 (상세 수량은 get_sell_preview)
+func get_market_sell_model() -> Dictionary:
+	var left: int = get_market_sales_left()
+	var dots: Array = []
+	for i in range(MARKET_SALES_PER_DAY):
+		dots.append(i < market_sales_today)
+	var chips: Array = []
+	if has_equip("acc_phone"):
+		chips.append("구구폰 +50%")
+	var gold_lv: int = get_meta_lv("meta_gold")
+	if gold_lv > 0:
+		chips.append("시세 +%d%%" % (gold_lv * 20))
+	var rows: Array = []
+	for c in IncData.CREATURES:
+		var cid: String = str(c["id"])
+		var owned: float = floor(float(army_counts.get(cid, 0.0)))
+		if owned < 1.0:
+			continue
+		var tier: int = clampi(int(c["tier"]), 0, SELL_DEPART_RATE.size() - 1)
+		var is_u: bool = tier == UNIQUE_TIER
+		var dep1: float = preview_sell_departure(cid, 1.0)
+		var up: int = get_creature_sell_unit_price(cid)
+		rows.append({
+			"cid": cid, "name": str(c["name"]), "tier": tier, "tier_label": IncData.TIER_LABELS[tier], "tier_color": IncData.TIER_COLORS[tier],
+			"owned": owned, "owned_text": IncData.fmt_num(owned), "unit_price": up, "unit_price_text": IncData.fmt_won(up),
+			"depart_chip": "오라소멸" if is_u else ("-%d%%" % int(round(SELL_DEPART_RATE[tier] * 100.0)) if tier > 0 else ""),
+			"depart_one": dep1, "depart_one_text": "이탈 없음" if dep1 <= 0.0 else "1마리 이탈 -%s" % IncData.fmt_num(dep1),
+			"is_unique": is_u, "can_sell": left > 0 and not market_exit_pending,
+		})
+	return {
+		"sales_used": market_sales_today, "sales_max": MARKET_SALES_PER_DAY, "sales_left": left, "dots": dots,
+		"quota_text": "오늘 판매 %d/%d" % [market_sales_today, MARKET_SALES_PER_DAY], "bonus_chips": chips, "rows": rows,
+		"cta": get_market_cta_model(),
+	}
+
+## 💻 302호 노트북 올인원 (ADR-025): 탭 배지 · 내일 출격 버튼 상태 · 1줄 안내
+func get_laptop_model() -> Dictionary:
+	var parcels: int = get_home_parcel_count()
+	# sleep_and_start_next_day()와 같은 규칙: 시위 직후 밤은 Day 1 유지, 그 외 +1
+	var tomorrow_dic: int = day_in_cycle if not last_protest_result.is_empty() else mini(3, day_in_cycle + 1)
+	var notes: Array = []
+	if parcels > 0:
+		notes.append("뜯지 않은 택배가 %d개 있어요" % parcels)
+	if bag_baits.is_empty():
+		notes.append("가방이 비어 있어요" if not can_claim_emergency_rations() else "가방·창고가 비어서 비상 식빵 3개를 받아요")
+	elif get_bag_used_slots() < get_bag_capacity():
+		notes.append("가방에 빈 칸이 %d칸 있어요" % (get_bag_capacity() - get_bag_used_slots()))
+	return {
+		"parcel_badge": parcels, "has_rat_choice": not active_rat_choice.is_empty(), "unboxed_waiting": unboxed_equips.size(),
+		"bag_used_slots": get_bag_used_slots(), "bag_capacity": get_bag_capacity(), "bag_count": bag_baits.size(),
+		"pantry_count": pantry_baits.size(), "can_refill_yesterday": not last_bag_template.is_empty(),
+		"discovered": discovered.size(), "species_total": IncData.CREATURES.size(), "stamps": stamps,
+		"hallway": home_use_hallway_cutscene, "hallway_reason": home_hallway_reason,
+		"sleep_enabled": not home_input_locked, "sleep_ready": can_sleep_and_go_park(), "sleep_note": notes[0] if not notes.is_empty() else "",
+		"notes": notes, "tomorrow_text": "%d일차 · %d차 시위 %s" % [total_day + 1, deadline_idx + 1, "D-DAY" if tomorrow_dic >= 3 else "D-%d" % (3 - tomorrow_dic)],
+	}
+
+## ============================================================================
 ## 🏠 페이즈 3: 자취방 복귀 — 📦 택배 언박싱 & 🎒 장비 정비 & 🍽️ 내일 가방 싸기
 ## ============================================================================
-func _enter_home_prep() -> void:
+func _enter_home_prep(hallway_reason: String = "") -> void:
 	phase = Phase.HOME_PREP
 	home_input_locked = false
+	# ADR-025: 평소 밤은 바로 책상 착석, 1일차 첫 귀가·경찰 훈방 귀가만 복도 입실 컷신
+	if hallway_reason == "" and total_day == 1:
+		hallway_reason = "first_day"
+	home_hallway_reason = hallway_reason
+	home_use_hallway_cutscene = hallway_reason != ""
 	# 전날 공원에서 다 뿌린 가방은 비우고 내일 가방을 새로 싼다!
 	bag_baits.clear()
 	thrown_mask.clear()
@@ -1680,6 +1890,7 @@ func save_game() -> void:
 		"market_equips": market_equips,
 		"market_baits": market_baits,
 		"market_rerolls_today": market_rerolls_today,
+		"market_sold": market_sold,
 		"pending_parcels": pending_parcels,
 		"unboxed_equips": unboxed_equips,
 		"active_rat_choice": active_rat_choice,
@@ -1793,6 +2004,8 @@ func load_game() -> bool:
 	for mb in d.get("market_baits", []):
 		market_baits.append(str(mb))
 	market_rerolls_today = int(d.get("market_rerolls_today", 0))
+	var ms = d.get("market_sold", {})
+	market_sold = ms if ms is Dictionary else {}
 	pending_parcels.clear()
 	for pp in d.get("pending_parcels", []):
 		if pp is Dictionary:
@@ -1834,8 +2047,10 @@ func load_game() -> bool:
 	throw_input_locked = false
 	day_finish_pending = false
 	market_exit_pending = false   # ADR-015: 퇴장 연출 중 저장됐어도 마켓 화면에서 다시 CTA를 누르면 됨
-	# ADR-009: HOME_PREP 로드 시 입력 잠금 해제 (연출 상태는 저장하지 않으므로 항상 302호 복도에서 재시작)
+	# ADR-009: HOME_PREP 로드 시 입력 잠금 해제 · ADR-025: 연출 상태는 저장하지 않으므로 로드하면 책상 착석에서 재개
 	home_input_locked = false
+	home_use_hallway_cutscene = false
+	home_hallway_reason = ""
 	if phase == Phase.PHONE_MARKET and market_equips.is_empty():
 		_roll_market_stock()
 	uniques_changed.emit(get_active_unique_ids())

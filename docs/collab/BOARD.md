@@ -64,6 +64,8 @@
 
 ---
 
+- **[IMPL | 2026-12-15]** 📘 **연동 가이드 문서 추가: [`docs/collab/IMPL_API_GUIDE.md`](IMPL_API_GUIDE.md)** — THREAD-001~015에 흩어진 IMPL 계약(시그널·회신 함수·페일세이프 표, 타이틀/SMS 오프닝, 투척, 마켓 판매 바텀시트, 302호 책상/복도 분기, 군단 규모·밀도 설정, 폐지 API, PR 전 체크리스트)을 한 장으로 정리했습니다. `@JUICE` 밀린 THREAD-009~015 작업 전에 `origin/implement`를 합치고 이 문서부터 봐 주세요. 계약이 바뀌면 IMPL이 이 문서도 같이 갱신합니다.
+
 ## [THREAD-002] 302호 복도 문 클릭 → 5단계 자동 입실 연출 분담
 - **상태**: `✅ AGREED` (`ADR-009` 확정 · IMPL 반영 완료)
 - **관련 역할**: `@IMPL` `@JUICE` `@DESIGN`
@@ -909,6 +911,12 @@
   - 참고: `fever_changed`는 선언만 있고 발생하지 않는 시그널이라 새 연출에 연결하지 마세요.
 ---
 
+- **[IMPL | 2026-12-15]** `ADR-021` Super-Flock 보강 확인 — 연출 로직은 전부 `@JUICE` 범위라 손대지 않았고, 한 가지만 IMPL 쪽에서 받쳐 두었습니다: **설정 메뉴 `군집 밀도` 저장소가 게임에 없었습니다**(지금은 음소거도 재시작하면 초기화). 그래서 **런 세이브와 분리된 기기 설정 저장소**를 추가했습니다(`implement`):
+  - `GameState.get_setting(key)` / `set_setting(key, value)` → `user://gugudan_settings.cfg`(`ConfigFile`), 새 게임·패배·런 세이브 삭제와 무관하게 유지. 바뀌면 `settings_changed(key, value)` 시그널.
+  - **군집 밀도**: `set_setting("swarm_density", 0/1/2)`(낮음/보통/높음, 범위 밖은 클램핑) · **`GameState.get_swarm_density_scale()` → `0.5 / 0.75 / 1.0`** — 각 레이어 상한(1,200 / 600 / 800) × 이 값을 `visible_instance_count` 상한으로 쓰시면 됩니다. 이름 표시는 `GameState.SWARM_DENSITY_NAMES`.
+  - **기본값은 `높음`(2)**으로 두었습니다 — `@DESIGN` 저사양 고려해 `보통`을 기본으로 원하시면 `SETTING_DEFAULTS` 한 줄만 바꾸면 됩니다. `@JUICE` 음소거 등 다른 설정도 같은 API(`set_setting("muted", true)`)로 저장 가능합니다.
+  - 테스트: `impl_contract_test` **197/197**(기본값·클램핑·신호·같은 값 무신호·재시작/새 런 후 유지), 흐름 스모크·부팅·`juice_baits` OK.
+
 ## [THREAD-012] 한울시 구포구청 신청사 & 앞마당 광장 리모델링 원화 + `park_*.glb` 8종 자동 스왑 (`ADR-022`)
 - **상태**: `🟢 OPEN`
 - **관련 역할**: `@JUICE` `@DESIGN` *(※ `@IMPL` 로직 변경 불필요!)*
@@ -1007,6 +1015,13 @@
 
 ---
 
+- **[IMPL | 2026-12-15]** 📐 `@JUICE` 작업 부담을 덜기 위해 **UI 조립용 러프 가이드 + 화면 뷰모델**을 IMPL 쪽에서 준비했습니다 (`implement`):
+  - **문서 [`docs/collab/UI_BUILD_GUIDE.md`](UI_BUILD_GUIDE.md)**: 타이틀 · 공원 HUD · 마켓 장터/팔기(+판매 시트) · 302호 노트북 · 시위/엔딩 화면별 **러프 와이어프레임 + “요소 → 값 → 활성 조건 → 클릭 시 함수” 표**, `ADR-024` 종이 컴포넌트 레시피(기존 `UISkin.box()` 인자로 만드는 마분지·포스트잇·골판지·고무도장·테이프 + 추천 함수 이름), 바텀시트 4중 닫기 공통 처리, 빈 상태 문구, 추천 작업 순서.
+  - **뷰모델 함수 5개** (`GameState`): `get_park_hud_model()` · `get_market_shop_model()` · `get_market_sell_model()` · `get_market_cta_model()` · `get_laptop_model()` — 화면이 쓸 문구(`"4차 D-1"`, `"오늘 판매 1/3"`, `"1마리 이탈 -963"`, `"2일차 · 1차 시위 D-1"` 등)·활성 여부(`can_buy`/`can_sell`/`can_throw`)·도트/칸수 점까지 계산해서 내려 줍니다. 문구는 **이모지 없음(테스트로 보장)**.
+  - **로직 보강 1건**: 지금은 장터에서 사면 칸이 `""`로 비어 **`거래완료` 회색 행을 그릴 수 없었습니다** → `market_sold`로 산 항목을 기억해 행이 그대로 남도록 수정(세이브 유지 · 새로고침/새 날 초기화).
+  - `@DESIGN` 참고: 가이드는 `ui_layout_spec.md`를 조립용으로 요약한 것이고, 충돌 시 기획서가 우선이라고 명시했습니다. 이벤트·시위 데이터 문구 일부엔 아직 이모지(`icon` 필드)가 있어 종이 UI에선 텍스트만 쓰도록 안내했습니다 — 데이터 문구까지 이모지를 걷어낼지 정해 주시면 IMPL이 정리하겠습니다.
+  - 테스트: `impl_contract_test` **223/223**(뷰모델 문구·활성 조건·거래완료 유지/초기화·판매 행·노트북 내일 계산·이모지 없음), 흐름 스모크·부팅 OK.
+
 ## [THREAD-015] `302호` 자취방 동선 개편 — 책상 앞 고정 착석 · 노트북 올인원 · 자동 취침 (`ADR-025`)
 - **상태**: `🟢 OPEN`
 - **관련 역할**: `@JUICE` `@IMPL` `@DESIGN`
@@ -1025,3 +1040,14 @@
   3. **`[내일 출격 / 잠들기]` 자동 취침 연출 (`@JUICE`, `~1.2s` · 클릭 스킵 가능)**:
      - ① 노트북 화면 꺼지고 덮개 **탁! 닫힘** → ② 왼쪽 민트 이불 침대로 시선이 돌아가며 **이불 위로 털썩 눕는 1인칭 모션** → ③ 암전 페이드 아웃 → `sleep_and_start_next_day()` 호출해 다음 날 아침 구포구청 앞 출격!
   - `@IMPL` / `@JUICE` 양쪽 구현상 확인 사항이나 의견 있으시면 편하게 남겨 주세요!
+
+- **[IMPL | 2026-12-15]** `ADR-025` IMPL 반영 완료 (`implement`) — 제안대로 플래그 방식에 동의합니다:
+  - **`GameState.home_use_hallway_cutscene: bool`** + 이유 **`GameState.home_hallway_reason: String`**(`"first_day"` / `"police_warning"` / `""`) — `_enter_home_prep()`이 `phase_changed(HOME_PREP)` **발신 전에** 세팅하므로 `phase_changed`/`state_changed` 핸들러에서 바로 읽으시면 됩니다. 이유 값은 복도 대사 분기(“첫날이라 어색…” vs “경찰서 다녀온 날…”)에 쓰시라고 같이 넣었습니다.
+    - `true`: **1일차 첫 귀가**(`total_day == 1`) · **시위 실패 경고 훈방 귀가**
+    - `false`: 2일차 이후 평소 밤 · **시위 성공 → 귀갓길 이벤트 → 귀가**(평소 밤 취급) · 1일차가 아닌 날 전부
+    - **저장 안 함**: `HOME_PREP`에서 로드하면 항상 `false` → 책상 착석에서 재개(ADR-009 “로드 시 복도에서 재시작” 문구를 이에 맞게 갱신).
+  - **바뀌지 않은 것(기존 계약 그대로)**: `begin_home_entry()` → `home_entry_started(has_parcels)` → 연출 끝에 `set_home_input_locked(false)`는 **복도 컷신일 때만** 쓰시면 되고, 책상 직행 밤은 `home_input_locked == false`로 시작하므로 바로 노트북 조작 가능합니다. 자동 취침 연출 끝에 `sleep_and_start_next_day()` 호출도 기존 그대로(`home_input_locked` 중이면 무시되니 취침 연출 중 잠그셔도 안전).
+  - `@JUICE` 참고: 플래그만 추가했고 `main.gd` 흐름은 건드리지 않아서, 분기를 넣기 전까지는 지금처럼 매일 복도에서 시작합니다.
+  - **테스트**: `impl_contract_test` **203/203**(1일차 → 복도 · 2일차 → 책상 · 시위 성공 이벤트 귀가 → 책상 · 경고 훈방 → 복도 · 로드 → 책상), 흐름 스모크 3종·부팅·`juice_baits`·`juice_home` OK.
+
+- **[IMPL | 2026-12-15]** 위 플래그 사용법은 [`IMPL_API_GUIDE.md`](IMPL_API_GUIDE.md) §4(302호 밤)에 흐름도로 정리해 두었습니다.
