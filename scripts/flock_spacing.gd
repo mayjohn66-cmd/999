@@ -7,6 +7,9 @@ const GAP := .38
 const WIDTH := 40
 const ROWS := 64
 const NEAR := [-41,-40,-39,-1,0,1,39,40,41]
+# Larger foreground birds can overlap across two .5 m cells.
+const WIDE := [-82,-81,-80,-79,-78,-42,-41,-40,-39,-38,-2,-1,0,1,2,
+	38,39,40,41,42,78,79,80,81,82]
 var _head := PackedInt32Array()
 var _next := PackedInt32Array()
 var _prev := PackedInt32Array()
@@ -36,6 +39,7 @@ func solve(points: PackedVector3Array, count: int, minimum: float) -> void:
 	# Incremental membership. Interleave even/odd sets and split large sets
 	# into stripes. Each visit also moves neighbours in the other stripe.
 	var stride := clampi(ceili(count/164.)*2,2,16)
+	var offsets := WIDE if minimum>CELL else NEAR
 	for i in range(_tick%stride,count,stride):
 		var p := points[i]
 		var key := -1
@@ -62,11 +66,12 @@ func solve(points: PackedVector3Array, count: int, minimum: float) -> void:
 				_head[key] = i
 		if key<0:
 			continue
-		for offset: int in NEAR:
+		for offset: int in offsets:
 			var j := _head[key+offset]
 			while j>=0:
 				if j!=i:
 					var d := p-points[j]
+					d.y = 0.0
 					var dsq := d.length_squared()
 					if dsq<minimum*minimum:
 						if dsq<.000001:

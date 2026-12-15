@@ -23,7 +23,8 @@ var ground: MultiMeshInstance3D
 var roof: MultiMeshInstance3D
 var sky: MultiMeshInstance3D
 var _materials: Array[ShaderMaterial] = []
-var _detail: ShaderMaterial
+var _contact := Lod.contact_material()
+var _simple_mesh: Mesh
 var _detail_mesh: Mesh
 var _detailed := false
 var _seats := Layout.perches()
@@ -43,6 +44,7 @@ var positions := PackedVector3Array()
 var _from := PackedVector3Array()
 var _home := PackedVector3Array()
 var _food := PackedVector3Array()
+var _focus := PackedVector3Array()
 var _delay := PackedFloat32Array()
 var _velocity := PackedVector3Array()
 var _seed := PackedFloat32Array()
@@ -69,29 +71,43 @@ func _ready() -> void:
 	if config.load(SETTINGS)==OK:
 		density = clampi(int(config.get_value("display","density",2)),0,2)
 	var data := ToonFactory.extract_custom_pigeon_mesh_data()
-	_detail_mesh = data.mesh
-	_detail = ToonFactory.create_pigeon_flap_material(data.albedo_tex,.009,true)
+	var detail := ToonFactory.create_pigeon_flap_material(data.albedo_tex,.009,true)
+	_detail_mesh = Lod.grounded(data.mesh,detail,_contact)
 	ground = _layer("Ground",MAX_GROUND,Lod.ground())
+	_simple_mesh = Lod.grounded(Lod.ground(),_materials[0],_contact)
+	ground.multimesh.mesh = _simple_mesh
+	ground.material_override = null
 	roof = _layer("Perches",MAX_PERCH,Lod.ground())
 	sky = _layer("Sky",MAX_SKY,Lod.sky())
-	for arr in [positions,_from,_home,_food,_velocity,_delay,_seed,_cycle,_yaw,_arrival,_start,_group_id]:
+	for arr in [positions,_from,_home,_food,_focus,_velocity,_delay,_seed,_cycle,_yaw,_arrival,_start,_group_id]:
 		arr.resize(MAX_GROUND)
 	_group.resize(MAX_GROUND/GROUP_SIZE)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 947
+	# Populate progressively finer cells so sparse populations do not begin
+	# shoulder-to-shoulder. Keep running lanes in the front third of the plaza.
+	var lanes := [[],[]]
+	for rank in 4:
+		for j in MAX_GROUND:
+			var slot := (j*367+37)%MAX_GROUND
+			var row := floori(slot/24.)
+			var col := slot%24
+			var level := 3
+			if row%2==col%2:
+				level = 2 if row%2 else (0 if (row%4==0 and col%4==0) else 1)
+			if level==rank:
+				var running := row<17 or (row==17 and col%2==0)
+				lanes[RUN if running else FLY].append(slot)
+	var cursor := [0,0]
 	for i in MAX_GROUND:
 		_seed[i] = rng.randf()
-		# Interleave 20-bird neighbourhoods in a 24 x 50 triangular lattice.
-		# Keep the 35% runners near the front. Neighbours in a lane
-		# retain the same order as their destinations, even on mass entry.
-		var kind := (i*7)%20
-		var block := floori(i/20.)
-		var slot := (block*7+kind-13)*137+37
-		slot = slot%420 if kind>=13 else 420+((block*13+kind)*217+51)%780
+		var lane := RUN if (i*7)%20>=13 else FLY
+		var slot: int = lanes[lane][cursor[lane]]
+		cursor[lane] += 1
 		var row := floori(slot/24.)
 		var col := slot%24
-		var drift := sin(row*.6)*.07+(_seed[i]-.5)*.046
-		_home[i] = Vector3((col-11.75+(row%2)*.5)*.424+drift,Layout.FLOOR,3.9-row*.422+sin(col*.72)*.07)
+		var drift := sin(row*.4)*.067+(_seed[i]-.5)*.021
+		_home[i] = Vector3((col-11.5)*.429+drift,Layout.FLOOR,4.01-row*.43+sin(col*.64)*.065)
 		_group_id[i] = floori(row/5.)*6+floori(col/4.)
 		_cycle[i] = rng.randf()
 		ground.multimesh.set_instance_color(i,Color.WHITE)
@@ -166,8 +182,7 @@ func _detail_mode(use_detail: bool) -> void:
 	if _detailed==use_detail:
 		return
 	_detailed = use_detail
-	ground.multimesh.mesh = _detail_mesh if use_detail else Lod.ground()
-	ground.material_override = _detail if use_detail else _materials[0]
+	ground.multimesh.mesh = _detail_mesh if use_detail else _simple_mesh
 	for i in count.x:
 		ground.multimesh.set_instance_color(i,ToonFactory.PIGEON_TINT if use_detail else Color.WHITE)
 
@@ -198,6 +213,7 @@ func _resize(next: Vector3i, instant := false) -> void:
 		_yaw[i] = PI+(_seed[i]-.5)*1.8
 		ground.multimesh.set_instance_color(i,ToonFactory.PIGEON_TINT if _detailed else Color.WHITE)
 		_food[i] = dest
+		_focus[i] = _center
 		_delay[i] = .1
 	for i in range(start.y,next.y):
 		var perch := _seats[i]
@@ -224,11 +240,16 @@ func _resize(next: Vector3i, instant := false) -> void:
 		_simulate(.001)
 
 func _bird_size() -> float:
-	return lerpf(1.24,.56,smoothstep(10,660,count.x))
+	return lerpf(1.24,.56,smoothstep(60,550,count.x))
 
 func attract(point: Vector3, pieces: Array) -> void:
 	_center = Vector3(point.x,Layout.FLOOR,minf(4.3,point.z))
 	_wave = 0.
+	# The ring must use less of each cell as density rises, including when
+	# several separate bread pieces share a patch of paving.
+	var contraction := lerpf(.51,.95,smoothstep(5,585,count.x))
+	contraction *= lerpf(.29,1.,smoothstep(10,72,count.x))
+	var ring := _size*lerpf(.92,.245,smoothstep(20,570,count.x))
 	for i in count.x:
 		var source := positions[i] if _arrival[i]==ARRIVED else _home[i]
 		var dist := source.distance_to(_center)
@@ -242,8 +263,8 @@ func attract(point: Vector3, pieces: Array) -> void:
 				food = piece
 		food.y = Layout.FLOOR
 		var radial := origin-food
-		var contraction := lerpf(.27,.956,smoothstep(10,1150,count.x))
-		var radius := sqrt(pow(radial.length()*contraction,2)+pow(_size*1.12,2))
+		_focus[i] = food
+		var radius := sqrt(radial.length_squared()*contraction*contraction+ring*ring)
 		_food[i] = food+radial.normalized()*radius
 
 func _process(delta: float) -> void:
@@ -261,6 +282,7 @@ func _process(delta: float) -> void:
 	for mat in _materials:
 		mat.set_shader_parameter("clock",_time)
 		mat.set_shader_parameter("march",march)
+	_contact.set_shader_parameter("march",march)
 	if march>=.56:
 		return
 	if _wave>=0:
@@ -274,10 +296,10 @@ func _process(delta: float) -> void:
 
 func _simulate(dt: float) -> void:
 	_size = move_toward(_size,_bird_size(),dt*.48)
-	var loose := 1.-smoothstep(40,900,count.x)
+	var loose := 1.-smoothstep(20,420,count.x)
 	for g in _group.size():
 		var phase := _time*.74 + g*2.4
-		_group[g] = Vector3(sin(phase),0,cos(phase*.83))*lerpf(.045,1.55,loose)
+		_group[g] = Vector3(sin(phase),0,cos(phase*.83))*lerpf(.024,1.1,loose)
 	var batch := ground.multimesh
 	_spacing.solve(positions,count.x,maxf(Grid.GAP+.027,_size*.65))
 	for i in count.x:
@@ -330,11 +352,11 @@ func _simulate(dt: float) -> void:
 		var flat := Vector2(v.x,v.z)
 		var pace := flat.length()
 		if rush_facing(i,p):
-			_yaw[i] = lerp_angle(_yaw[i],atan2(p.x-_center.x,p.z-_center.z),minf(1.,dt*11.))
+			_yaw[i] = lerp_angle(_yaw[i],atan2(p.x-_focus[i].x,p.z-_focus[i].z),minf(1.,dt*11.))
 		elif pace>.07:
 			_yaw[i] = lerp_angle(_yaw[i],atan2(-v.x,-v.z),minf(1.,dt*13.))
 		elif _wave>=_delay[i]:
-			_yaw[i] = lerp_angle(_yaw[i],atan2(p.x-_center.x,p.z-_center.z),minf(1.,dt*10.))
+			_yaw[i] = lerp_angle(_yaw[i],atan2(p.x-_focus[i].x,p.z-_focus[i].z),minf(1.,dt*10.))
 		var sc := _size*(.92+.08*seed_value)
 		_cycle[i] = fposmod(_cycle[i]+minf(5.7,pace/(sc*.61))*dt,1.)
 		var walking := smoothstep(.04,.38,pace)*(1.-fly)

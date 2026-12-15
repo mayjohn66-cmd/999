@@ -238,6 +238,7 @@ func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_r
 		is_rare_pop = true
 	else:
 		visual = ToonFactory.build_variant_creature_visual(cid)
+		preload("res://scripts/flock_lod.gd").attach_contact(visual)
 	if target == Vector3.INF:
 		target = eat_pos
 	if target.z>4.:

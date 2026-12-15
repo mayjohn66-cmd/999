@@ -1,6 +1,6 @@
 extends Node
 
-# Godot --fixed-fps 60 --quit-after 1150 tests/juice_flock.tscn
+# Godot --fixed-fps 60 --quit-after 1400 tests/juice_flock.tscn
 # Pass -- --capture for optional visual checks in the isolated user:// directory.
 var flock
 var capture := false
@@ -72,9 +72,20 @@ func _ready() -> void:
 	await _shot("wave")
 	var pairs := _distance(flock.positions,1200,.35)
 	print("Feeding pairs <0.35: ",pairs)
-	assert(pairs<25)
+	assert(pairs==0)
 	await _frames(50)
 	print("Settled pairs <0.35: ",_distance(flock.positions,1200,.35))
+	# Previously the middle tiers compressed the same number of rows into
+	# too little space. Test a full hand of bread in addition to a single bait.
+	var center := Vector3(.3,.16,-2.1)
+	var fan: Array[Vector3] = []
+	for offset in SwarmSim.SLICE_FAN:
+		fan.append(center+offset)
+	for stage in [2,3,5]:
+		flock.preview(stage)
+		flock.attract(center,fan)
+		await _frames(70)
+		assert(_distance(flock.positions,flock.count.x,.35)==0)
 	for quality in 3:
 		flock.set_density(quality,false)
 		flock.preview(5)
@@ -92,7 +103,7 @@ func _ready() -> void:
 	await _shot("arrived")
 	var landed := _distance(flock.positions,1200,.35)
 	print("After entry pairs <0.35: ",landed)
-	assert(landed<25)
+	assert(landed==0)
 	GameState._start_protest_showdown()
 	await _frames(30)
 	assert(main._hud.march_playing and not main._hud._protest_panel.visible)
@@ -104,5 +115,9 @@ func _ready() -> void:
 	await _frames(78)
 	assert(main._hud._protest_panel.visible and not main._hud.march_playing)
 	await _shot("result")
+	assert(main._hud._protest_btn.text.contains("취임"))
+	main._hud._protest_btn.pressed.emit()
+	await _frames(5)
+	assert(GameState.phase==GameState.Phase.VICTORY)
 	print("JUICE_FLOCK_OK")
 	get_tree().quit()

@@ -1360,9 +1360,9 @@ func _refresh_protest() -> void:
 		_protest_title_lbl.text = "%s 돌파 성공!!" % UISkin.plain(str(r.get("title", "시위")))
 		_protest_title_lbl.add_theme_color_override("font_color", Color("#087c60"))
 		_protest_body_lbl.text = "%s\n\n출격 군단  %s 마리 (목표 %s 돌파!)\n성금 +%s  |  민원 도장 +%d개!" % [
-			UISkin.plain(str(r.get("quote", ""))), IncData.fmt_num(army), IncData.fmt_target(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
+			UISkin.plain(str(r.get("quote", ""))), IncData.fmt_target(army), IncData.fmt_target(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
 		]
-		_protest_btn.text = "의기양양하게 302호로 복귀!"
+		_protest_btn.text = "구구구청장 취임식으로!" if GameState.deadline_idx+1>=IncData.DEADLINES.size() else "의기양양하게 302호로 복귀!"
 	else:
 		_protest_title_lbl.text = "시위 실패 — 경찰 신고 경고 (%d / %d)!" % [warns, max_w]
 		_protest_title_lbl.add_theme_color_override("font_color", UISkin.SEAL)

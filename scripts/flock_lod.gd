@@ -47,18 +47,28 @@ static func ground() -> ArrayMesh:
 		[Color("#546484"),Color("#90a7c4"),Color("#a8bed6"),Color("#687f9b"),Color("#62c8b2"),Color("#637fa6"),Color("#7994b1"),Color("#90a8c6")],8)
 	_tri(st,Vector3(-.07,.772,-.32),Vector3(.07,.772,-.32),Vector3(0,.744,-.471),Color("#fa9a26"))
 	for s in [-1,1]:
-		var eye := Vector3(.124*s,.831,-.277)
-		var front := Vector3(.042*s,0,.05)
-		var up := Vector3(0,.057,0)
-		var black := Vector3(.004*s,0,-.006)
-		_tri(st,eye-up,eye+front,eye+up,Color.WHITE)
-		_tri(st,eye-up,eye-front,eye+up,Color.WHITE)
-		_tri(st,eye+black-up*.53,eye+black+front*.55,eye+black+up*.53,Color("#202432"))
-		_tri(st,eye+black-up*.53,eye+black-front*.55,eye+black+up*.53,Color("#202432"))
-		_tri(st,Vector3(.015*s,.8,-.30),Vector3(0,.74,-.47),Vector3(.067*s,.747,-.309),Color("#ef9838"))
+		# The far mesh keeps the protruding eyes and orange beak of pigeon2
+		# even when the entire flock switches to the lightweight material.
+		var eye := Vector3(.114*s,.835,-.303)
+		var side := Vector3(.74*s,0,.67)
+		var normal := Vector3(.67*s,0,-.74)
+		var iris := eye+normal*.026+Vector3(0,.009,-.005)
+		for i in 7:
+			var t := i*TAU/7
+			var u := (i+1)*TAU/7
+			var p := side*cos(t)+Vector3.UP*sin(t)
+			var q := side*cos(u)+Vector3.UP*sin(u)
+			_tri(st,eye+p*.064,eye+q*.064,eye+normal*.024,Color.WHITE)
+			_tri(st,iris+p*.029,iris+q*.029,iris+normal*.009,Color("#191e28"))
+		var tip := Vector3(0,.731,-.468)
+		var cheek := Vector3(.065*s,.745,-.308)
+		_tri(st,Vector3(0,.80,-.318),tip,cheek,Color("#ffad3f"))
+		_tri(st,Vector3(0,.698,-.306),tip,cheek,Color("#e67a25"))
 		var ankle := Vector3(.108*s,0,-.02)
 		_tri(st,ankle,ankle+Vector3(.04,.22,0),ankle+Vector3(-.04,.22,0),Color("#c55a4c"))
-		_tri(st,ankle+Vector3(0,.04,.03),ankle+Vector3(.063,0,-.104),ankle+Vector3(-.063,0,-.104),Color("#e17564"))
+		_tri(st,ankle,ankle+Vector3(0,.22,.032),ankle+Vector3(0,.22,-.039),Color("#d3645c"))
+		for toe in [-1,0,1]:
+			_tri(st,ankle+Vector3(0,.043,.03),ankle+Vector3(.05*toe+.031,0,-.109),ankle+Vector3(.05*toe-.031,0,-.109),Color("#eb7865"))
 		_tri(st,Vector3(.17*s,.38,.19),Vector3(.145*s,.352,.534),Vector3(-.08*s,.39,.39),Color("#435774"))
 		var a := Vector3(.154*s,.562,-.145)
 		var b := Vector3(.247*s,.322,-.11)
@@ -83,3 +93,32 @@ static func sky() -> ArrayMesh:
 	_tri(st,Vector3(-.14,-.06,.37),Vector3(0,0,-.40),Vector3(.14,-.06,.37),Color("#364b61"))
 	_sky = st.commit()
 	return _sky
+
+
+# Add a soft contact footprint as another surface in the ground batch. Keep the
+# cached input meshes intact so the perches and visitors can share their geometry.
+static func contact_material() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/ground_contact.gdshader")
+	return mat
+
+static func footprint() -> PlaneMesh:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(.80,1.02)
+	return plane
+
+static func grounded(source: Mesh, body: Material, contact: Material) -> ArrayMesh:
+	var result := source.duplicate() as ArrayMesh
+	for i in result.get_surface_count():
+		result.surface_set_material(i,body)
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,footprint().get_mesh_arrays())
+	result.surface_set_material(result.get_surface_count()-1,contact)
+	return result
+
+static func attach_contact(actor: Node3D) -> void:
+	var disc := MeshInstance3D.new()
+	disc.mesh = footprint()
+	disc.material_override = contact_material()
+	disc.name = "GroundContact"
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	actor.add_child(disc)
