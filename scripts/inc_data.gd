@@ -19,6 +19,9 @@ const SLOT_NAMES: Dictionary = {
 }
 
 const TIER_NAMES: Array[String] = ["일반", "변종", "희귀", "영웅", "🌟유일"]
+## ADR-024 이모지 없는 표시용 (종이 UI · 배지 텍스트)
+const TIER_LABELS: Array[String] = ["일반", "변종", "희귀", "영웅", "유일"]
+const SLOT_LABELS: Dictionary = {"hat": "모자", "top": "상의", "bag": "가방", "acc": "소지품"}
 const TIER_COLORS: Array[Color] = [Color("#dce5f2"), Color("#7ee081"), Color("#4cc9f0"), Color("#c77dff"), Color("#ffd60a")]
 
 ## ============================================================================

@@ -6,6 +6,18 @@
 
 ---
 
+## 🖼️ 화면 뷰모델 (UI 조립용 — 먼저 보세요)
+
+화면에 필요한 값·문구·활성 여부를 미리 계산해 주는 함수입니다. 화면별 사용법·와이어프레임은 [`UI_BUILD_GUIDE.md`](UI_BUILD_GUIDE.md).
+
+| 화면 | 함수 |
+| :--- | :--- |
+| 공원 낮 HUD (+ 마켓 폰 바깥 HUD) | `get_park_hud_model()` |
+| 구구마켓 동네 장터 | `get_market_shop_model()` |
+| 구구마켓 동물 팔기 목록 / 판매 시트 | `get_market_sell_model()` / `get_sell_preview(cid, count)` |
+| 마켓 하단 CTA | `get_market_cta_model()` |
+| 302호 노트북 | `get_laptop_model()` |
+
 ## 0. 공통 원칙
 
 | 원칙 | 내용 |

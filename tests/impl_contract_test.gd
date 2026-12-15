@@ -53,6 +53,7 @@ func _run() -> void:
 	await _test_adr023_opening()
 	_test_settings()
 	_test_adr025_home_entry()
+	_test_ui_view_models()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -842,3 +843,91 @@ func _test_adr025_home_entry() -> void:
 
 func await_ok(cond: bool) -> void:
 	_check(cond, "1일차 마켓 종료 → 302호")
+
+# --- UI 뷰모델 (UI_BUILD_GUIDE.md) — 화면이 그대로 그릴 값 · 이모지 없음 ---
+func _has_emoji(v) -> bool:
+	if v is String:
+		for ch in v:
+			var u: int = ch.unicode_at(0)
+			if u >= 0x1F000 or (u >= 0x2600 and u <= 0x27BF):
+				return true
+		return false
+	if v is Dictionary:
+		for k in v:
+			if _has_emoji(v[k]):
+				return true
+	if v is Array:
+		for x in v:
+			if _has_emoji(x):
+				return true
+	return false
+
+func _test_ui_view_models() -> void:
+	GS.meta_levels = {}
+	_fresh_park_day(["bread_white", "bread_salt", "feed_tuna"])
+	GS.deadline_idx = 3
+	GS.day_in_cycle = 2
+	GS.add_creature("pigeon_base", 5000.0)
+	var hud: Dictionary = GS.get_park_hud_model()
+	_check(hud.stamp_text == "4차 D-1" and hud.target_text == "9,999" and hud.army_text == "5,000", "공원 HUD 도장·목표·군단 문구 (%s)" % hud.stamp_text)
+	_check(is_equal_approx(hud.progress, 5000.0 / 9999.0) and hud.tray.size() == 3 and hud.tray[1].size == 2 and hud.tray[1].slot_start == 1, "게이지·트레이 칸")
+	_check(hud.can_throw and hud.tray[0].selected, "투척 가능 · 첫 먹이 선택")
+	GS.title_active = true
+	_check(not GS.get_park_hud_model().can_throw, "타이틀 중 투척 불가 표시")
+	GS.title_active = false
+	GS.day_in_cycle = 3
+	_check(GS.get_park_hud_model().stamp_text == "4차 D-DAY", "마감날 D-DAY")
+	# 마켓 장터
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.day_in_cycle = 1
+	GS.money = 100000
+	GS._roll_market_stock()
+	var shop: Dictionary = GS.get_market_shop_model()
+	_check(shop.equips.size() == 3 and shop.baits.size() == 4 and shop.reroll_text == "갱신 ₩1k", "장터 장비 3 · 먹이 4 · 갱신 문구")
+	var e0: Dictionary = shop.equips[0]
+	_check(e0.short_tag != "" and e0.seller != "" and e0.slot_label != "" and e0.can_buy, "장비 행 데이터")
+	_check(shop.baits[0].size_dots.length() == 3, "먹이 도형 칸수 점")
+	GS.order_market_equip(0)
+	var shop2: Dictionary = GS.get_market_shop_model()
+	_check(shop2.equips.size() == 3 and shop2.equips[0].sold and not shop2.equips[0].can_buy and shop2.equips[0].id == e0.id, "구매 후 행 유지 + 거래완료")
+	_check(shop2.cta.text == "302호로 복귀 (택배 1개)" and not shop2.cta.is_protest, "CTA 택배 수")
+	GS.save_game()
+	GS.load_game()
+	_check(GS.get_market_shop_model().equips[0].sold, "거래완료 표시 세이브 유지")
+	GS.reroll_market()
+	_check(GS.market_sold.is_empty() and not GS.get_market_shop_model().equips[0].sold, "새로고침 → 거래완료 초기화")
+	GS.day_in_cycle = 3
+	_check(GS.get_market_cta_model().is_protest and GS.get_market_cta_model().text == "구포구청 시위 출격", "마감날 CTA = 시위")
+	GS.day_in_cycle = 1
+	# 동물 팔기
+	GS._init_empty_army()
+	GS.add_creature("pigeon_base", 1000.0)
+	GS.add_creature("pigeon_chicken", 4.0)
+	GS.add_creature("pigeon_emperor", 1.0)
+	GS.market_sales_today = 1
+	GS.equipped["acc1"] = "acc_phone"
+	var sell: Dictionary = GS.get_market_sell_model()
+	_check(sell.dots == [true, false, false] and sell.quota_text == "오늘 판매 1/3" and sell.bonus_chips.has("구구폰 +50%"), "판매 도트·보너스 칩")
+	var rows: Dictionary = {}
+	for r in sell.rows:
+		rows[r.cid] = r
+	_check(rows.size() == 3 and rows["pigeon_base"].depart_chip == "" and rows["pigeon_base"].depart_one_text == "이탈 없음", "기본종 행: 이탈 없음")
+	_check(rows["pigeon_chicken"].depart_chip == "-5%" and rows["pigeon_chicken"].depart_one_text.begins_with("1마리 이탈 -"), "변종 행: -5%")
+	_check(rows["pigeon_emperor"].is_unique and rows["pigeon_emperor"].depart_chip == "오라소멸" and rows["pigeon_emperor"].tier_label == "유일", "유일 행: 오라소멸")
+	GS.equipped["acc1"] = ""
+	# 노트북
+	GS.phase = GS.Phase.HOME_PREP
+	GS.deadline_idx = 0
+	GS.total_day = 1
+	GS.day_in_cycle = 1
+	GS.last_protest_result = {}
+	GS.pending_parcels.clear()
+	GS.pending_parcels.append({"kind": "bait", "id": "bread_salt", "source": "x", "label": "x"})
+	GS.bag_baits.clear()
+	var lap: Dictionary = GS.get_laptop_model()
+	_check(lap.parcel_badge == 1 and lap.sleep_note == "뜯지 않은 택배가 1개 있어요" and lap.tomorrow_text == "2일차 · 1차 시위 D-1", "노트북 배지·안내·내일 (%s)" % lap.tomorrow_text)
+	GS.last_protest_result = {"success": false}
+	_check(GS.get_laptop_model().tomorrow_text.ends_with("D-2"), "시위 직후 밤 → 내일 Day 1 (D-2)")
+	GS.last_protest_result = {}
+	GS.pending_parcels.clear()
+	_check(not _has_emoji(GS.get_park_hud_model()) and not _has_emoji(GS.get_market_shop_model()) and not _has_emoji(GS.get_market_sell_model()) and not _has_emoji(GS.get_laptop_model()), "뷰모델 문구 이모지 없음 (ADR-024)")
