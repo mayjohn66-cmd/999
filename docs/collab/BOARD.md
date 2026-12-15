@@ -64,6 +64,8 @@
 
 ---
 
+- **[IMPL | 2026-12-15]** 📘 **연동 가이드 문서 추가: [`docs/collab/IMPL_API_GUIDE.md`](IMPL_API_GUIDE.md)** — THREAD-001~015에 흩어진 IMPL 계약(시그널·회신 함수·페일세이프 표, 타이틀/SMS 오프닝, 투척, 마켓 판매 바텀시트, 302호 책상/복도 분기, 군단 규모·밀도 설정, 폐지 API, PR 전 체크리스트)을 한 장으로 정리했습니다. `@JUICE` 밀린 THREAD-009~015 작업 전에 `origin/implement`를 합치고 이 문서부터 봐 주세요. 계약이 바뀌면 IMPL이 이 문서도 같이 갱신합니다.
+
 ## [THREAD-002] 302호 복도 문 클릭 → 5단계 자동 입실 연출 분담
 - **상태**: `✅ AGREED` (`ADR-009` 확정 · IMPL 반영 완료)
 - **관련 역할**: `@IMPL` `@JUICE` `@DESIGN`
@@ -1027,3 +1029,5 @@
   - **바뀌지 않은 것(기존 계약 그대로)**: `begin_home_entry()` → `home_entry_started(has_parcels)` → 연출 끝에 `set_home_input_locked(false)`는 **복도 컷신일 때만** 쓰시면 되고, 책상 직행 밤은 `home_input_locked == false`로 시작하므로 바로 노트북 조작 가능합니다. 자동 취침 연출 끝에 `sleep_and_start_next_day()` 호출도 기존 그대로(`home_input_locked` 중이면 무시되니 취침 연출 중 잠그셔도 안전).
   - `@JUICE` 참고: 플래그만 추가했고 `main.gd` 흐름은 건드리지 않아서, 분기를 넣기 전까지는 지금처럼 매일 복도에서 시작합니다.
   - **테스트**: `impl_contract_test` **203/203**(1일차 → 복도 · 2일차 → 책상 · 시위 성공 이벤트 귀가 → 책상 · 경고 훈방 → 복도 · 로드 → 책상), 흐름 스모크 3종·부팅·`juice_baits`·`juice_home` OK.
+
+- **[IMPL | 2026-12-15]** 위 플래그 사용법은 [`IMPL_API_GUIDE.md`](IMPL_API_GUIDE.md) §4(302호 밤)에 흐름도로 정리해 두었습니다.

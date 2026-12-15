@@ -41,6 +41,7 @@ signal bait_throw_started(ctx: Dictionary)
 ## 마지막 먹이 정산 완료. JUICE는 연출이 끝나면 notify_throw_sequence_finished()를 호출 (미호출 시 페일세이프 전환)
 signal day_auto_finish_ready
 ## 302호 문 클릭 → 5단계 입실 연출 시작 (택배 0개면 줍기·내려놓기 스킵)
+## ADR-025: 복도 컷신은 home_use_hallway_cutscene == true인 밤(1일차·경찰 훈방)만. 평소 밤은 책상 직행이라 발신 안 함
 signal home_entry_started(has_parcels: bool)
 ## 가방 칸 점유 변화: slot_start = bag_baits 순서대로 칸 크기를 누적한 시작 칸 (0부터)
 signal bag_item_added(bait_id: String, slot_start: int, size: int)
