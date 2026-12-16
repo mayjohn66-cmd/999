@@ -1,10 +1,10 @@
 extends Control
 class_name LaptopOS
-## ADR-025 · ADR-028: room 302 desk seat. A Windows-10-style desktop on the laptop with
-## the GG browser (3 tabs: 내일 가방 싸기 · 구포 생물위키 · 구포 민원24), a paper post-it on
-## the bezel and the "내일 출격 ▶" post-it button outside the laptop (bottom-right).
+## ADR-025 · ADR-028 rev. A: the screen of the real 3D laptop in room 302 (rendered by
+## DeskLaptop's SubViewport). Windows-10-style desktop + GG browser with 3 tabs:
+## 내일 가방 싸기 · 구포 생물위키 · 구포 민원24. The bezel post-it lives on the 3D lid and
+## the "내일 출격 ▶" post-it button is a small HUD button (IncHUD).
 
-signal sleep_requested
 signal flavor(text: String)
 
 const UISkin = preload("res://scripts/ui_skin.gd")
@@ -15,6 +15,7 @@ const ORANGE := Color("#ff6f0f")
 const NAVY := Color("#1c3f8f")
 const SCREEN := Rect2(46, 30, 904, 548)    # display area inside the bezel (1280×720 layout)
 const ROW_W := 5
+const BAG_CELL_H := 82    # ≈ cell width → 1:1 ~ 1.1:1 slots (ADR-028 rev. A)
 
 var tab := "bag"
 var wiki_filter := -1
@@ -24,33 +25,19 @@ var _tab_bar: HBoxContainer
 var _url: Label
 var _content: Control
 var _pages: Dictionary = {}
-var _postit_lines: Array[Label] = []
-var _sleep_btn: Button
-var _sleep_sub: Label
 var _clock: Label
 var _toast: Label
 var _toast_tw: Tween
 var _lid := 1.0
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# ADR-028 rev. A: this Control *is* the screen. It lives in the SubViewport of the
+	# real 3D laptop (DeskLaptop); no 2D bezel/hinge is drawn over the room.
+	position = Vector2.ZERO
+	size = SCREEN.size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Bezel + hinge.
-	var bezel := Panel.new()
-	bezel.position = SCREEN.position - Vector2(16, 16)
-	bezel.size = SCREEN.size + Vector2(32, 34)
-	bezel.add_theme_stylebox_override("panel", UISkin.flat(Color("#17191f"), 20, 0, Color("#3a3f4b"), 2))
-	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bezel)
-	var hinge := Panel.new()
-	hinge.position = Vector2(SCREEN.position.x - 40, SCREEN.end.y + 18)
-	hinge.size = Vector2(SCREEN.size.x + 80, 16)
-	hinge.add_theme_stylebox_override("panel", UISkin.flat(Color("#9aa1ad"), 8, 0, Color("#5b616d"), 2))
-	hinge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(hinge)
-
 	_screen = Control.new()
-	_screen.position = SCREEN.position
+	_screen.position = Vector2.ZERO
 	_screen.size = SCREEN.size
 	_screen.clip_contents = true
 	add_child(_screen)
@@ -60,8 +47,6 @@ func _ready() -> void:
 	_build_desktop_icons()
 	_build_taskbar()
 	_build_browser()
-	_build_postit()
-	_build_sleep_button()
 
 	_toast = UISkin.text("", 14, Color.WHITE)
 	_toast.add_theme_stylebox_override("normal", UISkin.flat(Color(0.1, 0.12, 0.16, 0.92), 8, 10))
@@ -76,7 +61,6 @@ func opened() -> void:
 	wiki_filter = -1
 	_lid = 1.0
 	_screen.modulate = Color.WHITE
-	scale = Vector2.ONE
 	refresh()
 
 func notify(text: String) -> void:
@@ -90,22 +74,14 @@ func notify(text: String) -> void:
 	_toast_tw.tween_property(_toast, "modulate:a", 0.0, 0.4)
 	_toast_tw.tween_callback(func(): _toast.visible = false)
 
-## Lid close (0.35s) for the sleep sequence.
+## Screen powers off for the sleep sequence (the 3D lid itself is DeskLaptop's).
 func close_lid() -> void:
 	var tw := create_tween()
 	tw.tween_property(_screen, "modulate", Color(0, 0, 0, 1), 0.12)
-	pivot_offset = Vector2(SCREEN.get_center().x, SCREEN.end.y + 20)
-	tw.tween_property(self, "scale", Vector2(1.0, 0.04), 0.23).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(Sfx.play_laptop_close)
 
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	var m: Dictionary = GameState.get_laptop_model()
-	for i in _postit_lines.size():
-		_postit_lines[i].text = str(m.postit_lines[i]) if i < m.postit_lines.size() else ""
-	_sleep_btn.disabled = not m.sleep_enabled
-	_sleep_sub.text = "노트북 덮고 취침"
 	_clock.text = "오후 9:15\n2026-04-%02d" % clampi(GameState.total_day, 1, 30)
 	for b in _tab_bar.get_children():
 		if b.has_meta("tab"):
@@ -369,13 +345,11 @@ func _refresh_bag() -> void:
 	# 5×2 grid; baits occupy their size in cells (1-D sum, wraps at 5).
 	var grid := VBoxContainer.new()
 	grid.add_theme_constant_override("separation", 6)
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(grid)
 	var rows: Array[HBoxContainer] = []
 	for r in 2:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
-		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		grid.add_child(row)
 		rows.append(row)
 	var cursor := 0
@@ -469,7 +443,7 @@ func _bag_tile(bid: String, cells: int, show_label: bool, on_tap: Callable) -> B
 	var b := Button.new()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_stretch_ratio = float(cells)
-	b.custom_minimum_size = Vector2(0, 92)
+	b.custom_minimum_size = Vector2(0, BAG_CELL_H)
 	var base := UISkin.flat(Color.WHITE, 8, 4, INK, 2)
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("hover", UISkin.flat(Color("#fff7ed"), 8, 4, ORANGE, 2))
@@ -480,7 +454,7 @@ func _bag_tile(bid: String, cells: int, show_label: bool, on_tap: Callable) -> B
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	var ph := UISkin.image("", Vector2(0, 54))
+	var ph := UISkin.image("", Vector2(0, 46))
 	ph.texture = ModelPhoto.bait(bid)
 	v.add_child(ph)
 	var l := UISkin.text(str(IncData.get_bait(bid).name) if show_label else "", 11, INK)
@@ -495,7 +469,7 @@ func _bag_tile(bid: String, cells: int, show_label: bool, on_tap: Callable) -> B
 func _slot_tile(text: String, open: bool) -> Control:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.custom_minimum_size = Vector2(0, 92)
+	p.custom_minimum_size = Vector2(0, BAG_CELL_H)
 	p.add_theme_stylebox_override("panel", UISkin.flat(Color("#fbf6ee") if open else Color("#e7e2da"), 8, 4))
 	if open:
 		UISkin.decoration(p, "slot")
@@ -673,52 +647,3 @@ func _apply_minwon(mid: String) -> void:
 			was_max = r.is_max
 	notify("민원이 접수되었습니다. " + ("구포구청 승인완료! 조례가 시행됩니다." if was_max else "담당 공무원이 검토 중입니다…"))
 	refresh()
-
-## ============================================================ outside paper
-func _build_postit() -> void:
-	var p := UISkin.image("ui_postit_bezel", Vector2(176, 177), TextureRect.STRETCH_SCALE)
-	p.size = Vector2(176, 177)
-	p.position = Vector2(SCREEN.end.x - 96, SCREEN.position.y - 34)
-	p.pivot_offset = p.size * 0.5
-	p.rotation_degrees = 4
-	add_child(p)
-	var v := VBoxContainer.new()
-	v.position = Vector2(22, 46)
-	v.size = Vector2(140, 110)
-	v.add_theme_constant_override("separation", 2)
-	p.add_child(v)
-	for i in 3:
-		var l := UISkin.text("", 16 if i == 0 else 15, Color("#2b2f3a"))
-		v.add_child(l)
-		_postit_lines.append(l)
-
-func _build_sleep_button() -> void:
-	_sleep_btn = Button.new()
-	_sleep_btn.anchor_left = 1.0
-	_sleep_btn.anchor_right = 1.0
-	_sleep_btn.anchor_top = 1.0
-	_sleep_btn.anchor_bottom = 1.0
-	_sleep_btn.offset_left = -300
-	_sleep_btn.offset_right = -24
-	_sleep_btn.offset_top = -152
-	_sleep_btn.offset_bottom = -24
-	_sleep_btn.pivot_offset = Vector2(138, 64)
-	_sleep_btn.rotation_degrees = -1.5
-	UISkin.png_button(_sleep_btn, "ui_postit_button_yellow", 24)
-	_sleep_btn.pressed.connect(func(): sleep_requested.emit())
-	var dv := VBoxContainer.new()
-	dv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dv.offset_top = 22
-	dv.alignment = BoxContainer.ALIGNMENT_CENTER
-	dv.add_theme_constant_override("separation", 0)
-	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_sleep_btn.add_child(dv)
-	var t := UISkin.text("내일 출격 ▶", 25, Color("#c92a2a"), true)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dv.add_child(t)
-	_sleep_sub = UISkin.text("", 14, Color("#5c4a33"))
-	_sleep_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_sleep_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dv.add_child(_sleep_sub)
-	add_child(_sleep_btn)
