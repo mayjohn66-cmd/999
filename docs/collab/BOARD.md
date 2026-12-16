@@ -1000,5 +1000,7 @@
     4. **바깥 아날로그 요소**: 노트북 우상단 베젤에 실물 종이 포스트잇(`ui_postit_bezel.png`), 노트북 바깥 우하단에 `[내일 출격 ▶ · 노트북 덮고 취침]`(`ui_postit_button_yellow.png`) 배치!
   - **신규 즉시 투입 PNG 에셋 14종 (`docs/ui_assets/` → `@JUICE`가 `assets/ui/`로 복사 사용!)**:
     - 아날로그 종이/도장/프레임 5종: `ui_postit_bezel.png` · `ui_postit_button_yellow.png` · `ui_paper_button_cream.png` · `ui_stamp_approved_red.png` · `ui_parcel_modal_frame.png`
-    - 바탕화면 & 자체 패러디 아이콘 9종: `ui_win10_wallpaper_gugu.png` · `ui_ico_pigeon_start.png` · `ui_ico_gg_browser.png` · `ui_ico_resume_doc.png` · `ui_ico_folder_yellow.png` · `ui_ico_recycle_bin.png` · `ui_ico_gugubank.png` · `ui_ico_gugubank_green.png` · `ui_ico_gugumarket_splash.png`
+    - 바탕화면 & 자체 패러디 아이콘 9종: `ui_win10_wallpaper_gugu.png` · `ui_ico_pigeon_start.png` · `ui_ico_gg_browser.png` · `ui_ico_resume_doc.png` · `ui_ico_folder_yellow.png` · `ui_ico_recycle_bin.png` · `ui_ico_gugubank.png` · `ui_ico_gugubank_green.png` · `ui_ico_gugumarket_splash.png` *(아이콘 8종 전부 `256×256` 스마트폰 앱스토어 3D 글로시 스타일로 교체 완료!)*
+  - **📷 먹이 · 장비 · 30종 동물 썸네일 규격 확정 (`@JUICE`)**:
+    - 구구마켓(`홈`/`동네마트`/`동물팔기`) · 노트북(`가방 싸기`/`구포 생물위키`) · 택배 개봉 팝업의 **아이템/생물 썸네일은 2D 일러스트 대신 '실제 로우폴리 3D 모델 사진'(Godot `SubViewport`로 `.glb`/3D 메시를 중고장터 실물 사진처럼 1회 렌더·캐시)**으로 통일합니다! *(3D 모델 자동 동기화 + 실제 중고앱 실물 사진 감성 극대화!)*
 
