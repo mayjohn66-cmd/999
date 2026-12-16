@@ -1,10 +1,10 @@
 extends Node3D
 
 ## ============================================================================
-## 🎬 메인 씬 컨트롤러 (v4.2)
+## 메인 씬 컨트롤러 (v4.2)
 ## - 벤치 밑 로우 앵글 타이틀 → 삼선 슬리퍼 착석 → 47연속 탈락 문자 → 첫 빵 던지기
-## - ☀️ 공원 벤치 노-조준 투척 ↔ 📱 세로 스마트폰 구구마켓
-## - 🚪 302호 복도 문 앞 택배 확인·들고 입장 → 🏠 1인칭 WASD 3D 자취방 탐험!
+## - 공원 벤치 노-조준 투척 ↔ 세로 스마트폰 구구마켓
+## - 302호 복도 문 앞 택배 확인·들고 입장 → 1인칭 WASD 3D 자취방 탐험!
 ## ============================================================================
 
 const CAM_BASE_POS: Vector3 = Vector3(0.0, 2.85, 11.75)
@@ -59,7 +59,7 @@ var _intro_sms_sfx: bool = false
 var _intro_sigh_sfx: bool = false
 var _intro_drop_sfx: bool = false
 
-# 🏠 1인칭 복도 & 3D 자취방 탐험 상태
+# 1인칭 복도 & 3D 자취방 탐험 상태
 var _fp_pos: Vector3 = HALLWAY_SPAWN_POS
 var _fp_yaw: float = 0.0
 var _fp_pitch: float = -0.05
@@ -257,7 +257,7 @@ func _sync_visuals() -> void:
 	if _parcel_rig != null:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
 
-	# 🚪 복도 문 앞 택배 vs 방 안 책상 위 택배 3D 동기화!
+	# 복도 문 앞 택배 vs 방 안 책상 위 택배 3D 동기화!
 	var p_cnt: int = GameState.get_home_parcel_count()
 	if _home_refs.has("hall_parcels"):
 		var hp_nodes: Array = _home_refs["hall_parcels"]
@@ -335,7 +335,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if GameState.title_active:
 		return
 
-	# === 🏠 복도 & 3D 자취방 1인칭 시점 회전 + [클릭 / E] 상호작용! ===
+	# === 복도 & 3D 자취방 1인칭 시점 회전 + [클릭 / E] 상호작용! ===
 	if GameState.phase == GameState.Phase.HOME_PREP:
 		if _hud.is_modal_blocking():
 			if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
@@ -373,8 +373,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 		return
 
-	# === ☀️ 공원 낮 노-조준 간편 투척! ===
-	# UI v2.4: 공원에서도 ESC = 게임 메뉴(설정 · 🌳 영구 업그레이드 · 📖 도감) 토글 / 팝업 열려 있으면 닫기
+	# === 공원 낮 노-조준 간편 투척! ===
+	# UI v2.4: 공원에서도 ESC = 게임 메뉴(설정 · 영구 업그레이드 · 도감) 토글 / 팝업 열려 있으면 닫기
 	if GameState.phase == GameState.Phase.PARK_DAY and event is InputEventKey:
 		var ek: InputEventKey = event
 		if ek.pressed and not ek.echo and ek.keycode == KEY_ESCAPE:
@@ -408,7 +408,7 @@ func _trigger_home_interaction() -> void:
 		return
 	match _focused_target_id:
 		"hall_door":
-			# 📦 문을 누르면: 택배 집어듦 → 문 열고 입장 → 문 근처에 내려놓기 → 문 닫기까지 자동 연출!
+			# 문을 누르면: 택배 집어듦 → 문 열고 입장 → 문 근처에 내려놓기 → 문 닫기까지 자동 연출!
 			# ADR-009: 택배 판정은 GameState 단일 API (쥐 2택1 포함) + 입실 연출 동안 입력 잠금
 			_home_entry_has_parcels = GameState.begin_home_entry()
 			_home_carrying_parcel = false
@@ -437,16 +437,16 @@ func _trigger_home_interaction() -> void:
 				_hud.notify_room_sleep_blocked()
 		"prop_ramen":
 			Sfx.play_ui_click()
-			_hud.show_room_flavor_line("🍜 어제 먹다 남긴 컵라면 용기... 국물 한 방울까지 완벽히 비웠다.")
+			_hud.show_room_flavor_line("어제 먹다 남긴 컵라면 용기... 국물 한 방울까지 완벽히 비웠다.")
 		"prop_laptop":
 			Sfx.play_ui_click()
-			_hud.show_room_flavor_line("💻 [채용포털] 서류 불합격 47건… 오늘은 새로고침 안 하는 게 정신건강에 좋다.")
+			_hud.show_room_flavor_line("[채용포털] 서류 불합격 47건… 오늘은 새로고침 안 하는 게 정신건강에 좋다.")
 		"prop_calendar":
 			Sfx.play_ui_click()
-			_hud.show_room_flavor_line("📅 월세 마감 D-5… 빨리 비둘기 1억 마리 모아서 마포구청 점령해야 하는데…")
+			_hud.show_room_flavor_line("월세 마감 D-5… 빨리 비둘기 999,999,999마리 모아서 구포구청 점령해야 하는데…")
 		"prop_trash":
 			Sfx.play_ui_click()
-			_hud.show_room_flavor_line("🗑️ 구겨진 자기소개서가 수북하다. '귀사의 무궁한 발전을 기원합니다…'")
+			_hud.show_room_flavor_line("구겨진 자기소개서가 수북하다. '귀사의 무궁한 발전을 기원합니다…'")
 
 func _attempt_intro_bread_throw() -> void:
 	if _intro_throw_in_flight:
@@ -586,13 +586,13 @@ func _process(delta: float) -> void:
 			_hand_rig.visible = false
 		return
 
-	# === B. 🚪 302호 복도 → 🏠 3D 자취방 1인칭 자유 이동 & 상호작용 ===
+	# === B. 302호 복도 → 3D 자취방 1인칭 자유 이동 & 상호작용 ===
 	if GameState.phase == GameState.Phase.HOME_PREP:
 		_hand_rig.visible = false
 		_update_home_first_person(delta)
 		return
 
-	# === C. 공원 벤치 / 세로 스마트폰 마켓 / 마포구청 시위 1인칭 시점 ===
+	# === C. 공원 벤치 / 세로 스마트폰 마켓 / 구포구청 시위 1인칭 시점 ===
 	var vp: Viewport = get_viewport()
 	var vp_size: Vector2 = vp.get_visible_rect().size
 	var m_pos: Vector2 = vp.get_mouse_position()
@@ -636,7 +636,7 @@ func _hall_eye_height(z: float) -> float:
 func _update_home_first_person(delta: float) -> void:
 	var door_hinge: Node3D = _home_refs.get("door_hinge", null)
 
-	# 1) 🚪 5단계 1인칭 입실 연출 (2.45초):
+	# 1) 5단계 1인칭 입실 연출 (2.45초):
 	#    ① 문 앞 택배 집어들기 (0.00~0.35s) → ② 문 열고 방 안 입장 (0.35~1.05s)
 	#    → ③ 문 근처 바닥에 택배 내려놓기 (1.05~1.58s) → ④ 뒤돌아 문 닫기 (1.58~2.15s)
 	#    → ⑤ 방 안 정면 보며 자유 조종 개시! (2.15~2.45s)
@@ -837,28 +837,28 @@ func _update_home_focus_target() -> void:
 	match best_id:
 		"hall_door":
 			if p_total > 0:
-				_hud.set_room_interact_prompt("[클릭 / E] 📦 문 앞 택배 %d개 들고 302호 들어가기!" % p_total)
+				_hud.set_room_interact_prompt("[클릭 / E] 문 앞 택배 %d개 들고 302호 들어가기!" % p_total)
 			else:
-				_hud.set_room_interact_prompt("[클릭 / E] 🚪 302호 문 열고 자취방 들어가기")
+				_hud.set_room_interact_prompt("[클릭 / E] 302호 문 열고 자취방 들어가기")
 		"room_parcel":
-			_hud.set_room_interact_prompt("[클릭 / E] 📦 문 옆 택배 뜯기! (남은 %d개)" % p_total)
+			_hud.set_room_interact_prompt("[클릭 / E] 문 옆 택배 뜯기! (남은 %d개)" % p_total)
 		"room_bag":
-			_hud.set_room_interact_prompt("[클릭 / E] 🍽️ 내일 먹이 가방 싸기 (%d / %d칸)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()])
+			_hud.set_room_interact_prompt("[클릭 / E] 내일 먹이 가방 싸기 (%d / %d칸)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()])
 		"room_rack":
-			_hud.set_room_interact_prompt("[클릭 / E] 🧥 옷걸이 — 현재 착용 장비 4부위 확인")
+			_hud.set_room_interact_prompt("[클릭 / E] 옷걸이 — 현재 착용 장비 4부위 확인")
 		"room_bed":
 			if GameState.can_sleep_and_go_park():
-				_hud.set_room_interact_prompt("[클릭 / E] 🛏️ 침대에 누워 잠들기 (내일 공원으로!)")
+				_hud.set_room_interact_prompt("[클릭 / E] 침대에 누워 잠들기 (내일 공원으로!)")
 			else:
-				_hud.set_room_interact_prompt("[클릭 / E] 🛏️ 잠들기 (먼저 택배·가방 정비를 끝내세요!)")
+				_hud.set_room_interact_prompt("[클릭 / E] 잠들기 (먼저 택배·가방 정비를 끝내세요!)")
 		"prop_ramen":
-			_hud.set_room_interact_prompt("[클릭 / E] 🍜 다 먹은 컵라면 용기 보기")
+			_hud.set_room_interact_prompt("[클릭 / E] 다 먹은 컵라면 용기 보기")
 		"prop_laptop":
-			_hud.set_room_interact_prompt("[클릭 / E] 💻 낡은 노트북 화면 보기")
+			_hud.set_room_interact_prompt("[클릭 / E] 낡은 노트북 화면 보기")
 		"prop_calendar":
-			_hud.set_room_interact_prompt("[클릭 / E] 📅 벽면 월세 달력 보기")
+			_hud.set_room_interact_prompt("[클릭 / E] 벽면 월세 달력 보기")
 		"prop_trash":
-			_hud.set_room_interact_prompt("[클릭 / E] 🗑️ 휴지통 들여다보기")
+			_hud.set_room_interact_prompt("[클릭 / E] 휴지통 들여다보기")
 
 func _update_lone_pigeon(delta: float) -> void:
 	if GameState.intro_throw_pending and not GameState.title_active:
@@ -946,7 +946,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_camera.position = UNDER_BENCH_CAM_POS + Vector3(0.0, randf_range(-1.0, 1.0) * _cam_shake * 0.06, 0.0)
 		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), 0.45), Vector3.UP)
 		_hud.set_cinematic_fade(0.0)
-		_hud.set_cinematic_subtitle("🧑 \"휴—\"" if sit_p > 0.65 else "")
+		_hud.set_cinematic_subtitle("\"휴—\"" if sit_p > 0.65 else "")
 		_hand_rig.visible = false
 
 	elif t < 2.75:
@@ -983,7 +983,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 		if sub_t >= 0.48 and not _intro_sigh_sfx:
 			_intro_sigh_sfx = true
 			Sfx.play_citizen_yelp()
-		_hud.set_cinematic_subtitle("😮‍💨 \"하아... 또 서류 탈락... (47연속)\"" if sub_t >= 0.28 else "")
+		_hud.set_cinematic_subtitle("\"하아... 또 서류 탈락... (47연속)\"" if sub_t >= 0.28 else "")
 		_hand_rig.visible = false
 
 	elif t < SMS_INTRO_DURATION:

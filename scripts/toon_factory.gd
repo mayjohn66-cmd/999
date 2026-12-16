@@ -207,7 +207,7 @@ static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0,
 			wing.basis = Basis(Vector3.BACK, side * stroke) * Basis(Vector3.UP, -side * sweep) * Basis.from_scale(Vector3(side * float(action[2]) * spread, spread, spread))
 
 
-## 🕊️ 커스텀 pigeon.glb에서 MultiMesh 군집용 Mesh + Albedo 텍스처 추출!
+## 커스텀 pigeon.glb에서 MultiMesh 군집용 Mesh + Albedo 텍스처 추출!
 static func extract_custom_pigeon_mesh_data() -> Dictionary:
 	var path: String = CUSTOM_MODEL_DIR + "pigeon.glb"
 	if not ResourceLoader.exists(path):
@@ -230,7 +230,7 @@ static func extract_custom_pigeon_mesh_data() -> Dictionary:
 	inst.free()
 	return result
 
-## 🎁 드롭인 커스텀 로우폴리 3D (.glb / .tscn) 자동 로더!
+## 드롭인 커스텀 로우폴리 3D (.glb / .tscn) 자동 로더!
 ## res://assets/models/<model_name>.glb 를 넣으면 자동으로 키 정규화·지면 정렬·카툰 외곽선 적용!
 static func try_load_custom_glb(model_name: String, target_height: float, outline_grow: float = 0.018, flip_z_front: bool = true) -> Node3D:
 	var candidates: Array[String] = [
@@ -358,7 +358,7 @@ static func build_creature_visual(species_id: String, is_boss: bool = false, is_
 		_add_mesh(v, bar, shade_mat, Vector3(0.0, y_pos, z_pos))
 	return v
 
-## 🐾 구구단 v4.0 — 18종 도심 생물 변종(닭둘기·메카비둘기·재벌 까마귀·요리사 쥐·삼색냥 등) 3D 빌더!
+## 구구단 v4.0 — 18종 도심 생물 변종(닭둘기·메카비둘기·재벌 까마귀·요리사 쥐·삼색냥 등) 3D 빌더!
 static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	var cdef: Dictionary = IncData.get_creature(creature_id)
 	var base_sp: String = str(cdef["base"])
@@ -382,7 +382,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	elif base_sp == "rat":
 		v = build_rat_visual()
 		if tier == 2:
-			# 👨‍🍳 요리사 쥐 하얀 셰프 모자!
+			# 요리사 쥐 하얀 셰프 모자!
 			var hat := CylinderMesh.new()
 			hat.top_radius = 0.24
 			hat.bottom_radius = 0.17
@@ -391,7 +391,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	elif base_sp == "cat":
 		v = build_cat_visual()
 		if tier == 2:
-			# 🦁 삼색냥 황금 왕관!
+			# 삼색냥 황금 왕관!
 			var crown := CylinderMesh.new()
 			crown.top_radius = 0.28
 			crown.bottom_radius = 0.22
@@ -417,7 +417,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 			bridge.size = Vector3(0.112, 0.025, 0.034)
 			_add_mesh(glasses, bridge, frame, Vector3(0, 0.202, -0.153))
 		elif tier == 2 and base_sp == "crow":
-			# 🎩 재벌 까마귀 황금 실크햇!
+			# 재벌 까마귀 황금 실크햇!
 			var top_hat := CylinderMesh.new()
 			var socket := BoneAttachment3D.new()
 			var skeleton := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
@@ -435,7 +435,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	v.scale = Vector3.ONE * sc
 	return v
 
-## 🧑 주인공: 쉬었음 청년 김구구 (오버핏 회색 후드티 + 츄리닝 + 삼선 슬리퍼 + 편의점 폐기 빵 봉투 + 어깨 위 단짝 비둘기!)
+## 주인공: 쉬었음 청년 김구구 (오버핏 회색 후드티 + 츄리닝 + 삼선 슬리퍼 + 편의점 폐기 빵 봉투 + 어깨 위 단짝 비둘기!)
 static func build_youth_hero_visual() -> Node3D:
 	var custom: Node3D = try_load_custom_glb("hero_gugu", 2.25, 0.016, true)
 	if custom != null:
