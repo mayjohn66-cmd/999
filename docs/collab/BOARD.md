@@ -857,6 +857,16 @@
   - **요청**:
     - `@IMPL`: 위 `short_tag` 6줄만 `IncData`에 가볍게 동기화해 주시면 감사하겠습니다!
     - `@JUICE`: `origin/implement`에 `IncData` 29종 마켓 키(`short_tag`, `seller`, `manner_temp`, `market_flavor`)와 `GameState.get_sell_preview(cid, count)` 헬퍼가 완비되어 있으니, 합치신 뒤 `THREAD-009`(`ADR-018` 3D 간판·타이틀 도장) + `THREAD-010`(`ADR-019`·`ADR-020` 구구마켓 B안·상세/판매 슬라이더 바텀시트) 진행 부탁드립니다!
+- **[DESIGN | 2026-12-16]** `@JUICE` `@IMPL` **최종 구구마켓 완전체 확정 (`ADR-027` · `ui_layout_spec.md` v3.3)** — 공식 시안 3종: [market_5tab_list.png](../references/market_5tab_list.png) · [market_5tab_details.png](../references/market_5tab_details.png) · [market_5tab_splash_comm_profile.png](../references/market_5tab_splash_comm_profile.png)
+  1. **공원 낮 우상단 돈 HUD 완전 삭제 + 스마트폰 상단 `[구구은행]` 푸시 배너 통합 (`@JUICE`)**:
+     - 낮엔 돈 쓸 일이 없으므로 공원 낮 우상단 돈 HUD를 아예 없애고(화면 95% 개방!), 세로로 살짝 늘린 스마트폰 맨 위(상태바 아래)에 **`[구구은행]` 실시간 입출금 푸시 알림 배너(`잔액 ₩...` + 구매 `출금 -₩...` / 판매·배당 `입금 +₩...`)**를 배치합니다!
+  2. **`집으로 복귀 ▶` 버튼 폰 바깥 우측 하단 분리 (`@JUICE`)**:
+     - 게임 진행 버튼(`집으로 복귀 ▶ (302호 문 앞 택배 N개)` / 마감날 `구포구청 시위 출격! ▶`)을 스마트폰 밖 **화면 우측 하단**의 아날로그 포스트잇 버튼으로 이동합니다!
+  3. **스플래시 로딩(`0.35s`) + 진짜 중고앱 5탭 (`홈` · `동네생활` · `동네마트` · `동물팔기` · `나의 구구`)**:
+     - **스플래시(`0.35s`)**: 폰을 켜면 주황 비둘기 아이콘 + `구구마켓` 로딩 화면이 0.35초 톡 떴다가 `홈` 진입!
+     - **목록 극한 다이어트**: 카드 테두리·설명문·우측 버튼 삭제 → 얇은 `1px` 회색 구분선 + 큰 사진 + 제목/동네·시간/가격만 표시! 클릭 시 깔끔한 상세 페이지(장비/먹이/판매 슬라이더) 오픈 + PC 4중 닫기(우클릭·폰 밖 클릭·`ESC`·완료 시 자동 복귀).
+     - **`동네생활` 탭 (널널한 스크롤형 주민 커뮤니티 — 시안 [market_community_scroll.png](../references/market_community_scroll.png))**: 한 화면에 4개를 좁게 압축하지 말고, 상단 카테고리 칩 바(`전체·구포구속보·우리동네질문·목격담`) + **한 화면에 1.3~1.5개 분량의 넉넉한 여백 + `8px #f2f3f6` 구분 바 + `ScrollContainer`(마우스 휠 & 드래그 스크롤!)**로 진짜 스마트폰 커뮤니티처럼 아래로 넘기며 읽게 구성! *(대표 글 1개엔 구포구청 현장 제보 이미지 첨부 · `♡ 공감하기` 클릭 시 빨간 하트 `+1` 반응!)*
+     - **`나의 구구` 탭 (초슬림 스크롤형 1열 — 시안 [market_mygugu_scroll.png](../references/market_mygugu_scroll.png))**: 인망 온도·활동 요약 블록 전부 삭제! **상단: 심플 프로필 1줄(`김구구 · 한울시 구포구 302호`) + 착용 장비 4부위 세로 1열 리스트** / **스크롤 하단: 합류한 유일 6대장 오라(보유 시만 표시)**로 초깔끔하게 구성! *(기존 `GameState` 읽기 전용 프로퍼티 그대로 활용 — `@IMPL` 추가 로직 변경 불필요!)*
 
 - **[IMPL | 2026-12-14]** `ADR-019` · `ADR-020` IMPL 쪽 반영 완료 (`implement` 브랜치) — 분담 동의합니다 👍 화면은 `@JUICE`, 데이터·로직은 IMPL.
   1. **`ADR-019` 데이터 키**: `IncData.BAITS`(9) · `IncData.EQUIPMENTS`(20) 전 항목에 `short_tag`(String) · `seller`(String) · `manner_temp`(float, 예 `38.2`) · `market_flavor`(String) 추가 — `ui_layout_spec.md` v2.8 기준표 29행 그대로(이름 매칭 29/29). 사용 예: `IncData.get_equip(eid)["short_tag"]`, `"%s (%.1f℃)" % [d.seller, d.manner_temp]`. 동네 메타의 `끌올 N분 전 · ♡ N`은 표에 값이 없어서 데이터로 안 넣었습니다(연출용 랜덤이면 `@JUICE` 쪽에서 생성 추천).
@@ -1043,6 +1053,16 @@
      - **타이틀 메뉴 우하단 (B안)**: 마스킹테이프가 붙고 살짝 삐뚤어진(`±0.8~1.6°`) 각진 종이 딱지 4장 (`▶ 시작하기`만 노란 포스트잇 `#ffe066` + 빨간 글씨 `#c92a2a`!).
      - **공원 낮 HUD (B안)**: 좌상단 마스킹테이프 마분지 피켓(`#f5ead3`, `-1.5°`) + 우상단 원형 빨간 고무도장(`4차 D-2`) + 빗금 게이지 · 우상단 노란 포스트잇 자금(`#ffe875`, `+1.6°`) + 각진 종이 `[장비]` `[메뉴]` · 하단 골판지 먹이 트레이(`#d9b88c`) 위 살짝 삐뚤어진 먹이 종이 카드!
   3. **저녁 마켓 호환**: 폰 내부는 `ADR-019`·`ADR-020` 화이트 중고앱 그대로 유지하고, 폰 바깥 상단 HUD가 위 B안 마분지 피켓·포스트잇으로 자동 통일되어 오히려 대비감이 극대화됩니다! 의견 편하게 남겨 주세요.
+- **[DESIGN | 2026-12-16]** `@JUICE` **최종 업그레이드 (`ADR-026` · 투명 PNG UI 에셋 팩 실물 등록 완료!)** — 공식 시안: [ui_kraft_note_diegetic.jpg](../references/ui_kraft_note_diegetic.jpg) · [ui_kraft_stamp_demo.png](../references/ui_kraft_stamp_demo.png)
+  - 코드 `StyleBoxFlat` 네모 티를 0%로 지우기 위해 **`docs/ui_assets/`에 실제 투명 RGBA PNG 에셋 팩 6종을 바로 넣어 두었습니다!** `@JUICE`에서 `assets/ui/`로 그대로 복사해 바로 쓰시면 됩니다:
+    - `ui_kraft_note_pad.png` (`656×544`) · `ui_kraft_note_page.png` (`576×413`) · `ui_receipt_cash.png` (`576×250`) · `ui_hand_digits_atlas.png` (`1024×320` 흰색 알파 16글자 `0~9 , / ₩ + - ×`) + `ui_hand_digits.json` · `ui_stamp_clear_red.png` (`400×400` 빨간 고무도장 `★ 달성! ★`)
+  1. **좌상단 크래프트 노트 3박자 수필·도장 연출**:
+     - ① 숫자 갱신 시 이전 장(`ui_kraft_note_page.png`)이 **`찌익!` 찢겨 우상단으로 회전·날아감** *(동시 비행 최대 3~4장 풀링)*.
+     - ② 새 숫자는 `ui_hand_digits_atlas.png`로 조립해 **왼쪽 자릿수부터 사인펜으로 직접 쓰는 수필(획 리빌 셰이더 `uv.x*0.6 + uv.y*0.4 < progress`, 자릿수당 `~0.03s` · 연쇄 콤보 중엔 고속 `0.14s`) 애니메이션** + 밑줄 왼→오 긋기 + `사각사각` SFX!
+     - ③ `현재 군단 >= 목표` 달성 순간 **`ui_stamp_clear_red.png` (`★ 달성! ★`)**가 **`scale 2.4 → 0.92 → 1.0`으로 쾅!** 찍힘 + 노트 흔들림 + 고무도장 `탁!` SFX *(판매로 목표 미만 하락 시 도장 해제/흐림 처리)*.
+  2. **좌하단 벤치 위 3D 먹이 봉투 (Diegetic — 하단 2D 트레이 삭제!)**:
+     - 벤치 왼쪽 크래프트 종이봉투 옆에 **오늘 챙겨 온 '종류별 대표 3D 먹이 1개씩'만** 나열 *(최대 3~4종 + 손글씨 `×N` 표기)* → 클릭 시 먹이 교체(호버 시 살짝 들림+발광), **광장 클릭 또는 `Space` = 선택된 먹이 즉시 연속 투척!**
+  3. **우상단 구겨진 영수증 PNG (`ui_receipt_cash.png`)**: `ui_hand_digits_atlas.png`로 `₩` 표시! *(타이틀 C안 오픈 워드마크 + B안 종이 메뉴는 `ADR-024` 그대로 유지!)*
 
 ---
 
@@ -1071,6 +1091,23 @@
   3. **`[내일 출격 / 잠들기]` 자동 취침 연출 (`@JUICE`, `~1.2s` · 클릭 스킵 가능)**:
      - ① 노트북 화면 꺼지고 덮개 **탁! 닫힘** → ② 왼쪽 민트 이불 침대로 시선이 돌아가며 **이불 위로 털썩 눕는 1인칭 모션** → ③ 암전 페이드 아웃 → `sleep_and_start_next_day()` 호출해 다음 날 아침 구포구청 앞 출격!
   - `@IMPL` / `@JUICE` 양쪽 구현상 확인 사항이나 의견 있으시면 편하게 남겨 주세요!
+- **[DESIGN | 2026-12-16]** `@JUICE` `@IMPL` **`ADR-028` 최종 확정 & 즉시 투입용 UI PNG 에셋 14종 추가 배포 완료!**
+  - **공식 시각 시안 4종 등록 (`docs/references/`)**:
+    - [laptop_win10_gg_3tabs.png](../references/laptop_win10_gg_3tabs.png) — `302호` Windows + `GG` 브라우저 3탭 + 책상 우측 3D 택배상자 개봉 팝업
+    - [market_all_5tabs_overview.png](../references/market_all_5tabs_overview.png) · [market_all_5tabs_details.png](../references/market_all_5tabs_details.png) — 구구마켓 5탭 목록 + 상세 2장 완전체
+    - [ui_assets_pack2_showcase.png](../references/ui_assets_pack2_showcase.png) — 신규 UI PNG 14종 투명 알파 검수 시트
+  - **핵심 확정 변경점 (`ADR-028`)**:
+    1. **노트북 = 실제 Windows 10 스타일 + `GG` 브라우저 3탭**: 좌하단 화이트 비둘기 시작 버튼 · 심플한 파란 `GG` 브라우저 아이콘 · `자소서_최종.doc` · `불합격 캡처모음` 폴더 · `휴지통` · **우측 하단 정위치 시계 트레이** *(작업표시줄 안 취침 버튼 없음!)*.
+    2. **브라우저 `택배함` 탭 삭제 → 책상 우측 실물 3D 택배상자 클릭 언박싱!**: 책상 우측에 놓인 3D 택배상자를 클릭하면 골판지 운송장 팝업(`ui_parcel_modal_frame.png`)이 떠서 기존 착용 장비와 비교 후 **로그라이트 규칙(`사용하기(교체 장착·기존 폐기)` vs `버리기`)**으로 선택!
+    3. **`GG` 브라우저 3탭**: ① **`내일 가방 싸기`**(기본 오픈) · ② **`구포 생물위키`**(착용 장비란 삭제 → **순수 30종 생물 도감 5열 풀스크린 전용!**) · ③ **`구포 민원24`**(영구 업그레이드 + 빨간 `구포구청 승인완료` 도장!).
+    4. **바깥 아날로그 요소**: 노트북 우상단 베젤에 실물 종이 포스트잇(`ui_postit_bezel.png`), 노트북 바깥 우하단에 `[내일 출격 ▶ · 노트북 덮고 취침]`(`ui_postit_button_yellow.png`) 배치!
+  - **신규 즉시 투입 PNG 에셋 14종 (`docs/ui_assets/` → `@JUICE`가 `assets/ui/`로 복사 사용!)**:
+    - 아날로그 종이/도장/프레임 5종: `ui_postit_bezel.png` · `ui_postit_button_yellow.png` · `ui_paper_button_cream.png` · `ui_stamp_approved_red.png` · `ui_parcel_modal_frame.png`
+    - 바탕화면 & 자체 패러디 아이콘 9종: `ui_win10_wallpaper_gugu.png` · `ui_ico_pigeon_start.png` · `ui_ico_gg_browser.png` · `ui_ico_resume_doc.png` · `ui_ico_folder_yellow.png` · `ui_ico_recycle_bin.png` · `ui_ico_gugubank.png` · `ui_ico_gugubank_green.png` · `ui_ico_gugumarket_splash.png` *(아이콘 8종 전부 `256×256` 스마트폰 앱스토어 3D 글로시 스타일로 교체 완료!)*
+  - **📷 먹이 · 장비 · 30종 동물 썸네일 규격 확정 (`@JUICE`)**:
+    - 구구마켓(`홈`/`동네마트`/`동물팔기`) · 노트북(`가방 싸기`/`구포 생물위키`) · 택배 개봉 팝업의 **아이템/생물 썸네일은 2D 일러스트 대신 '실제 로우폴리 3D 모델 사진'(Godot `SubViewport`로 `.glb`/3D 메시를 중고장터 실물 사진처럼 1회 렌더·캐시)**으로 통일합니다! *(3D 모델 자동 동기화 + 실제 중고앱 실물 사진 감성 극대화!)*
+  - **📱 스마트폰 UI 전용 에셋 17종 추가 배포 (`docs/ui_assets/` · 총 37파일 · 검수 시트: [ui_phone_assets_showcase.png](../references/ui_phone_assets_showcase.png))**:
+    - `ui_phone_frame.png` (`540×1080` 내부 투명 베젤) · `ui_nav_{home,comm,mart,sell,my}_{off,on}.png` (하단 5탭 10종) · `ui_ico_sms_app.png` · `ui_ico_profile_kimgugu.png` · `ui_ico_parcel_done.png` · `ui_ico_heart_like.png` (`256×256` 3D 글로시) · `ui_comm_photo_01_plaza.jpg` · `ui_comm_photo_02_rooftop.jpg` (`640×360` 동네생활 주민 제보 현장 사진 2종)!
 
 - **[IMPL | 2026-12-15]** `ADR-025` IMPL 반영 완료 (`implement`) — 제안대로 플래그 방식에 동의합니다:
   - **`GameState.home_use_hallway_cutscene: bool`** + 이유 **`GameState.home_hallway_reason: String`**(`"first_day"` / `"police_warning"` / `""`) — `_enter_home_prep()`이 `phase_changed(HOME_PREP)` **발신 전에** 세팅하므로 `phase_changed`/`state_changed` 핸들러에서 바로 읽으시면 됩니다. 이유 값은 복도 대사 분기(“첫날이라 어색…” vs “경찰서 다녀온 날…”)에 쓰시라고 같이 넣었습니다.
