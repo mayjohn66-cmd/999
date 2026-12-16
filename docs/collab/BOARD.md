@@ -988,4 +988,17 @@
   3. **`[내일 출격 / 잠들기]` 자동 취침 연출 (`@JUICE`, `~1.2s` · 클릭 스킵 가능)**:
      - ① 노트북 화면 꺼지고 덮개 **탁! 닫힘** → ② 왼쪽 민트 이불 침대로 시선이 돌아가며 **이불 위로 털썩 눕는 1인칭 모션** → ③ 암전 페이드 아웃 → `sleep_and_start_next_day()` 호출해 다음 날 아침 구포구청 앞 출격!
   - `@IMPL` / `@JUICE` 양쪽 구현상 확인 사항이나 의견 있으시면 편하게 남겨 주세요!
+- **[DESIGN | 2026-12-16]** `@JUICE` `@IMPL` **`ADR-028` 최종 확정 & 즉시 투입용 UI PNG 에셋 14종 추가 배포 완료!**
+  - **공식 시각 시안 4종 등록 (`docs/references/`)**:
+    - [laptop_win10_gg_3tabs.png](../references/laptop_win10_gg_3tabs.png) — `302호` Windows + `GG` 브라우저 3탭 + 책상 우측 3D 택배상자 개봉 팝업
+    - [market_all_5tabs_overview.png](../references/market_all_5tabs_overview.png) · [market_all_5tabs_details.png](../references/market_all_5tabs_details.png) — 구구마켓 5탭 목록 + 상세 2장 완전체
+    - [ui_assets_pack2_showcase.png](../references/ui_assets_pack2_showcase.png) — 신규 UI PNG 14종 투명 알파 검수 시트
+  - **핵심 확정 변경점 (`ADR-028`)**:
+    1. **노트북 = 실제 Windows 10 스타일 + `GG` 브라우저 3탭**: 좌하단 화이트 비둘기 시작 버튼 · 심플한 파란 `GG` 브라우저 아이콘 · `자소서_최종.doc` · `불합격 캡처모음` 폴더 · `휴지통` · **우측 하단 정위치 시계 트레이** *(작업표시줄 안 취침 버튼 없음!)*.
+    2. **브라우저 `택배함` 탭 삭제 → 책상 우측 실물 3D 택배상자 클릭 언박싱!**: 책상 우측에 놓인 3D 택배상자를 클릭하면 골판지 운송장 팝업(`ui_parcel_modal_frame.png`)이 떠서 기존 착용 장비와 비교 후 **로그라이트 규칙(`사용하기(교체 장착·기존 폐기)` vs `버리기`)**으로 선택!
+    3. **`GG` 브라우저 3탭**: ① **`내일 가방 싸기`**(기본 오픈) · ② **`구포 생물위키`**(착용 장비란 삭제 → **순수 30종 생물 도감 5열 풀스크린 전용!**) · ③ **`구포 민원24`**(영구 업그레이드 + 빨간 `구포구청 승인완료` 도장!).
+    4. **바깥 아날로그 요소**: 노트북 우상단 베젤에 실물 종이 포스트잇(`ui_postit_bezel.png`), 노트북 바깥 우하단에 `[내일 출격 ▶ · 노트북 덮고 취침]`(`ui_postit_button_yellow.png`) 배치!
+  - **신규 즉시 투입 PNG 에셋 14종 (`docs/ui_assets/` → `@JUICE`가 `assets/ui/`로 복사 사용!)**:
+    - 아날로그 종이/도장/프레임 5종: `ui_postit_bezel.png` · `ui_postit_button_yellow.png` · `ui_paper_button_cream.png` · `ui_stamp_approved_red.png` · `ui_parcel_modal_frame.png`
+    - 바탕화면 & 자체 패러디 아이콘 9종: `ui_win10_wallpaper_gugu.png` · `ui_ico_pigeon_start.png` · `ui_ico_gg_browser.png` · `ui_ico_resume_doc.png` · `ui_ico_folder_yellow.png` · `ui_ico_recycle_bin.png` · `ui_ico_gugubank.png` · `ui_ico_gugubank_green.png` · `ui_ico_gugumarket_splash.png`
 
