@@ -17,6 +17,10 @@ const DISP_Y := 0.296                # display centre on the lid
 const OPEN_DEG := -14.0              # lid leans back
 const CLOSED_DEG := 89.0
 const SCALE_UI := 1.5                # viewport renders the 904×548 UI at 1.5× for crisp zoom-in
+# Clear acrylic memo board clipped to the lid's right edge (like a monitor side memo bar):
+# index flags on top, then the live post-it, then a scribbled orange note, all stacked.
+const BOARD_W := 0.2
+const BOARD_GAP := 0.012
 
 var os: LaptopOS
 var lid: Node3D
@@ -109,14 +113,13 @@ func _build_postit() -> void:
 		var l := UISkin.text("", 16 if i == 0 else 15, Color("#2b2f3a"))
 		v.add_child(l)
 		_postit_lines.append(l)
+	var board := _build_memo_board()
 	var quad := MeshInstance3D.new()
 	quad.name = "BezelPostit"
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.22, 0.22)
+	qm.size = Vector2(0.19, 0.19)
 	quad.mesh = qm
-	# outer top-right corner of the lid: hangs off the bezel, never over the display.
-	quad.position = Vector3(W * 0.5 + 0.075, LID_H - 0.03, LID_T * 0.5 + 0.006)
-	quad.rotation_degrees.z = -6
+	quad.position = Vector3(0, LID_H - 0.165, 0.006)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -125,7 +128,76 @@ func _build_postit() -> void:
 	sm.albedo_color = Color(0.93, 0.93, 0.9)
 	quad.material_override = sm
 	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	lid.add_child(quad)
+	board.add_child(quad)
+
+func _build_memo_board() -> Node3D:
+	var board := Node3D.new()
+	board.name = "MemoBoard"
+	board.position = Vector3(W * 0.5 + BOARD_GAP + BOARD_W * 0.5, 0, 0)
+	lid.add_child(board)
+	# acrylic plate + two clips biting the lid edge
+	var acrylic := StandardMaterial3D.new()
+	acrylic.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	acrylic.albedo_color = Color(0.86, 0.93, 1.0, 0.22)
+	acrylic.roughness = 0.1
+	acrylic.metallic_specular = 0.8
+	var plate := _box(board, Vector3(BOARD_W, LID_H - 0.01, 0.006), acrylic, Vector3(0, LID_H * 0.5, 0))
+	plate.name = "Acrylic"
+	var rim := StandardMaterial3D.new()
+	rim.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rim.albedo_color = Color(0.9, 0.96, 1.0, 0.45)
+	_box(board, Vector3(BOARD_W, 0.006, 0.008), rim, Vector3(0, LID_H - 0.008, 0))
+	_box(board, Vector3(BOARD_W, 0.006, 0.008), rim, Vector3(0, 0.012, 0))
+	var clip := _mat(Color("#c9ced6"), 0.0)
+	for y in [LID_H * 0.78, LID_H * 0.22]:
+		_box(board, Vector3(0.05, 0.05, LID_T + 0.014), clip, Vector3(-BOARD_W * 0.5 - BOARD_GAP * 0.5, y, -LID_T * 0.5 + 0.003))
+	# index flags: two columns of sticky tabs
+	var flags := ["#ff6b8b", "#ffd43b", "#ff922b", "#74c0fc", "#8ce99a", "#e599f7"]
+	for i in flags.size():
+		var f := _paper(Color(flags[i]), Vector2(0.05, 0.016))
+		f.position = Vector3(-BOARD_W * 0.5 + 0.034, LID_H - 0.03 - i * 0.019, 0.005)
+		board.add_child(f)
+	# orange note under the live post-it, with handwritten scribble lines
+	var note := _paper(Color("#ffb37a"), Vector2(0.17, 0.15))
+	note.position = Vector3(0.006, LID_H - 0.36, 0.005)
+	board.add_child(note)
+	var ink := _flat(Color("#5c3b24"))
+	for i in 5:
+		var line := MeshInstance3D.new()
+		var lm := QuadMesh.new()
+		lm.size = Vector2(0.11 - (i % 3) * 0.02, 0.006)
+		line.mesh = lm
+		line.material_override = ink
+		line.position = Vector3(-0.01 + (i % 3) * -0.008, 0.05 - i * 0.024, 0.001)
+		note.add_child(line)
+	# white checklist note at the bottom
+	var memo := _paper(Color("#f7f4ec"), Vector2(0.17, 0.1))
+	memo.position = Vector3(0.006, LID_H - 0.5, 0.005)
+	board.add_child(memo)
+	for i in 3:
+		var line := MeshInstance3D.new()
+		var lm := QuadMesh.new()
+		lm.size = Vector2(0.1, 0.005)
+		line.mesh = lm
+		line.material_override = _flat(Color("#6b7280"))
+		line.position = Vector3(0.008, 0.025 - i * 0.022, 0.001)
+		memo.add_child(line)
+	return board
+
+func _flat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	return m
+
+func _paper(c: Color, size: Vector2) -> MeshInstance3D:
+	var q := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = size
+	q.mesh = qm
+	q.material_override = _flat(c * Color(0.93, 0.93, 0.9))
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return q
 
 ## Takes the LaptopOS screen (created by IncHUD) into this laptop's viewport.
 func mount(screen: LaptopOS) -> void:
@@ -215,14 +287,23 @@ func forward(event: InputEvent, cam: Camera3D) -> bool:
 	vp.push_input(event, true)
 	return true
 
-## Camera pose that frames the display face-on (LAPTOP_FOCUS).
-func focus_transform(fov_deg: float, aspect: float, fill := 0.9) -> Transform3D:
+## Camera pose that frames the lid face-on (LAPTOP_FOCUS): the whole display plus the
+## memo board with its post-its, with a little desk margin around.
+func focus_transform(fov_deg: float, aspect: float, fill := 0.84) -> Transform3D:
 	var xf := display.global_transform
-	var c := xf.origin
+	var sx := xf.basis.x.length()
+	var sy := xf.basis.y.length()
+	# frame rect in display-local units: lid left edge … board right edge, lid bottom … top
+	var left := -W * 0.5
+	var right := W * 0.5 + BOARD_GAP + BOARD_W
+	var bottom := -DISP_Y
+	var top := LID_H - DISP_Y
+	var centre_local := Vector3((left + right) * 0.5, (bottom + top) * 0.5, 0)
+	var c := xf * centre_local
 	var n := xf.basis.z.normalized()
 	var up := xf.basis.y.normalized()
-	var h := DISP.y * xf.basis.y.length()
-	var w := DISP.x * xf.basis.x.length()
+	var w := (right - left) * sx
+	var h := (top - bottom) * sy
 	var tv := tan(deg_to_rad(fov_deg) * 0.5)
 	var dist := maxf(h * 0.5 / (tv * fill), w * 0.5 / (tv * aspect * fill))
 	return Transform3D.IDENTITY.translated(c + n * dist).looking_at(c, up)
