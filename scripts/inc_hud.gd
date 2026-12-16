@@ -12,6 +12,7 @@ signal throw_requested
 signal shake_requested(amount: float)
 signal room_popup_closed
 signal desk_sleep_requested
+signal desk_back_requested
 const UISkin = preload("res://scripts/ui_skin.gd")
 var _font: Font
 var _root: Control
@@ -60,6 +61,12 @@ var _room_parcels_in: bool = false
 
 # 3D 자취방 오브젝트별 초미니 단일 팝업
 var _laptop: LaptopOS
+var _desk_layer: Control
+var _desk_sleep_btn: Button
+var _desk_sleep_sub: Label
+var _desk_back_btn: Button
+var _desk_hint: Label
+var _desk_focus := false
 var _parcel_modal: ParcelModal
 var _room_parcel_popup: PanelContainer
 var _rp_unbox_all_btn: Button
@@ -135,8 +142,8 @@ func _ready() -> void:
 	_build_settings_modal()
 	_laptop = LaptopOS.new()
 	_laptop.visible = false
-	_laptop.sleep_requested.connect(func(): desk_sleep_requested.emit())
-	_root.add_child(_laptop)
+	_root.add_child(_laptop)   # main mounts it into the 3D laptop's SubViewport (DeskLaptop)
+	_build_desk_layer()
 	_parcel_modal = ParcelModal.new()
 	_parcel_modal.closed.connect(func(): room_popup_closed.emit())
 	_root.add_child(_parcel_modal)
@@ -210,21 +217,117 @@ func open_room_popup(kind: String) -> void:
 			_refresh_board_popup()
 	_refresh_room_hud()
 
-## ADR-025: desk seat (laptop desktop + outside post-its) on/off.
+## ADR-025 · ADR-028 rev. A: desk seat on/off. Nothing covers the 3D room: only the
+## small "내일 출격 ▶" post-it (bottom-right), a hover hint and, while zoomed into the
+## laptop, a "← 책상으로" button (top-right).
 func show_desk(on: bool) -> void:
 	if on and not _laptop.visible:
 		_laptop.visible = true
 		_laptop.opened()
+		_desk_focus = false
 	elif not on:
 		_laptop.visible = false
 		_parcel_modal.visible = false
+		_desk_focus = false
 	_refresh_all()
 
+func laptop_os() -> LaptopOS:
+	return _laptop
+
+func set_desk_focus(on: bool) -> void:
+	_desk_focus = on
+	if on:
+		set_desk_hint("")
+	_refresh_desk_layer()
+
+func set_desk_hint(text: String) -> void:
+	_desk_hint.text = text
+	_desk_hint.visible = text != "" and _laptop.visible and not _desk_focus and not is_modal_blocking()
+
 func desk_notify(text: String) -> void:
-	_laptop.notify(text)
+	_show_toast(text, 2.6, Color("#ff8585"))
 
 func close_desk_lid() -> void:
 	_laptop.close_lid()
+
+func _build_desk_layer() -> void:
+	_desk_layer = Control.new()
+	_desk_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_desk_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_layer.visible = false
+	_root.add_child(_desk_layer)
+	# bottom-right post-it: 내일 출격 ▶ (also: click the 3D bed)
+	_desk_sleep_btn = Button.new()
+	_desk_sleep_btn.anchor_left = 1.0
+	_desk_sleep_btn.anchor_right = 1.0
+	_desk_sleep_btn.anchor_top = 1.0
+	_desk_sleep_btn.anchor_bottom = 1.0
+	_desk_sleep_btn.offset_left = -262
+	_desk_sleep_btn.offset_right = -22
+	_desk_sleep_btn.offset_top = -134
+	_desk_sleep_btn.offset_bottom = -22
+	_desk_sleep_btn.pivot_offset = Vector2(120, 56)
+	_desk_sleep_btn.rotation_degrees = -1.5
+	UISkin.png_button(_desk_sleep_btn, "ui_postit_button_yellow", 22)
+	_desk_sleep_btn.pressed.connect(func(): desk_sleep_requested.emit())
+	var dv := VBoxContainer.new()
+	dv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dv.offset_top = 20
+	dv.alignment = BoxContainer.ALIGNMENT_CENTER
+	dv.add_theme_constant_override("separation", 0)
+	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_sleep_btn.add_child(dv)
+	var t := UISkin.text("내일 출격 ▶", 23, Color("#c92a2a"), true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(t)
+	_desk_sleep_sub = UISkin.text("노트북 덮고 취침", 13, Color("#5c4a33"))
+	_desk_sleep_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_desk_sleep_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(_desk_sleep_sub)
+	_desk_layer.add_child(_desk_sleep_btn)
+	# top-right: ← 책상으로 (only while zoomed into the laptop)
+	_desk_back_btn = Button.new()
+	_desk_back_btn.anchor_left = 1.0
+	_desk_back_btn.anchor_right = 1.0
+	_desk_back_btn.offset_left = -156
+	_desk_back_btn.offset_right = -16
+	_desk_back_btn.offset_top = 14
+	_desk_back_btn.offset_bottom = 52
+	_desk_back_btn.text = "← 책상으로"
+	UISkin.app_button(_desk_back_btn, Color(0.08, 0.09, 0.12, 0.82), Color.WHITE, 19, 16)
+	_desk_back_btn.pressed.connect(func(): desk_back_requested.emit())
+	_desk_layer.add_child(_desk_back_btn)
+	# hover hint (bottom-centre)
+	_desk_hint = UISkin.text("", 17, Color.WHITE)
+	_desk_hint.anchor_left = 0.5
+	_desk_hint.anchor_right = 0.5
+	_desk_hint.anchor_top = 1.0
+	_desk_hint.anchor_bottom = 1.0
+	_desk_hint.offset_left = -260
+	_desk_hint.offset_right = 260
+	_desk_hint.offset_top = -64
+	_desk_hint.offset_bottom = -28
+	_desk_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_desk_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_desk_hint.add_theme_stylebox_override("normal", UISkin.flat(Color(0.06, 0.07, 0.1, 0.72), 16, 8))
+	_desk_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_hint.visible = false
+	_desk_layer.add_child(_desk_hint)
+
+func _refresh_desk_layer() -> void:
+	if _desk_layer == null:
+		return
+	var on: bool = _laptop.visible and GameState.phase == GameState.Phase.HOME_PREP
+	_desk_layer.visible = on
+	if not on:
+		return
+	var m: Dictionary = GameState.get_laptop_model()
+	_desk_sleep_btn.visible = not _desk_focus
+	_desk_sleep_btn.modulate = Color.WHITE if m.sleep_enabled else Color(1, 1, 1, 0.62)
+	_desk_back_btn.visible = _desk_focus
+	if _desk_focus or is_modal_blocking():
+		_desk_hint.visible = false
 
 func open_parcel_modal() -> void:
 	_parcel_modal.open()
@@ -1157,6 +1260,7 @@ func _refresh_all() -> void:
 		_parcel_modal.visible = false
 	if _laptop.visible:
 		_laptop.refresh()
+	_refresh_desk_layer()
 
 	var p: int = GameState.phase
 	var was_market := _market_panel.visible

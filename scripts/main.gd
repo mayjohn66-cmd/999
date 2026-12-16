@@ -14,9 +14,12 @@ const UNDER_BENCH_CAM_LOOK: Vector3 = Vector3(0.45, 0.56, 1.5)
 const HALLWAY_SPAWN_POS: Vector3 = Vector3(0.36, 1.073, 88.54)
 const ROOM_ENTRY_POS: Vector3 = Vector3(0.0, 1.68, 81.6)
 const SMS_INTRO_DURATION: float = 4.25
-# ADR-025 desk seat: fixed first-person view in front of the laptop.
-const DESK_CAM_POS: Vector3 = Vector3(1.12, 1.5, 77.95)
-const DESK_CAM_LOOK: Vector3 = Vector3(1.8, 1.0, 76.9)
+# ADR-025 · ADR-028 rev. A desk seat: DESK_OVERVIEW = seated full-3D view of the desk
+# (laptop · parcel box · food bag · ramen · lamp · calendar) with the mint bed on the left.
+const DESK_CAM_POS: Vector3 = Vector3(1.0, 1.86, 79.55)
+const DESK_CAM_LOOK: Vector3 = Vector3(0.62, 0.98, 77.0)
+const DESK_FOV := 68.0
+const DESK_ZOOM_TIME := 0.25
 const BED_CAM_POS: Vector3 = Vector3(-2.3, 0.95, 79.0)
 const BED_CAM_LOOK: Vector3 = Vector3(-2.6, 2.6, 78.2)
 
@@ -85,6 +88,12 @@ var _desk_seated := false
 var _seat_blend := 1.0
 var _seat_from: Transform3D
 var _sleep_t := -1.0
+var _desk_laptop: DeskLaptop
+var _desk_zoom := 0.0          # 0 = DESK_OVERVIEW, 1 = LAPTOP_FOCUS
+var _desk_zoom_to := 0.0
+var _desk_hover := ""
+var _desk_aabbs: Dictionary = {}
+var _desk_scales: Dictionary = {}
 
 var _cam_shake: float = 0.0
 var _protest_zoom: float = 0.0
@@ -114,6 +123,9 @@ func _ready() -> void:
 	_hud.shake_requested.connect(_add_camera_shake)
 	_hud.room_popup_closed.connect(_on_room_popup_closed)
 	_hud.desk_sleep_requested.connect(_request_desk_sleep)
+	_hud.desk_back_requested.connect(func(): _set_desk_zoom(false))
+	_desk_laptop = _home_refs.desk_laptop
+	_desk_laptop.mount(_hud.laptop_os())
 
 	for lm_id in GameState.transformed_landmarks.keys():
 		DioramaBuilder.pigeonify_landmark(_landmark_refs, str(lm_id))
@@ -232,9 +244,7 @@ func _on_intro_throw_completed() -> void:
 	_sync_visuals()
 
 func _enter_hallway_mode() -> void:
-	_desk_seated = false
-	_sleep_t = -1.0
-	_hud.show_desk(false)
+	_leave_desk()
 	_fp_pos = HALLWAY_SPAWN_POS
 	_fp_yaw = 0.285
 	_fp_pitch = -0.018
@@ -263,8 +273,116 @@ func _enter_desk_seat(instant := false) -> void:
 	_hud.set_room_interact_prompt("")
 	if not DisplayServer.get_name().contains("headless"):
 		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_desk_zoom = 0.0
+	_desk_zoom_to = 0.0
+	_set_desk_hover("")
+	_desk_laptop.open_lid()
+	_desk_laptop.set_powered(true)
 	_hud.show_desk(true)
+	_hud.set_desk_focus(false)
 	_sync_visuals()
+
+func _leave_desk() -> void:
+	_desk_seated = false
+	_sleep_t = -1.0
+	_desk_zoom = 0.0
+	_desk_zoom_to = 0.0
+	_set_desk_hover("")
+	if _desk_laptop:
+		_desk_laptop.set_powered(false)
+	_hud.show_desk(false)
+
+## LAPTOP_FOCUS ⇄ DESK_OVERVIEW (0.25s). Optional tab opens on the laptop first.
+func _set_desk_zoom(on: bool, tab := "") -> void:
+	if not _desk_seated or _sleep_t >= 0.0:
+		return
+	if tab != "":
+		_hud.laptop_os().tab = tab
+		_hud.laptop_os().refresh()
+	if on == (_desk_zoom_to > 0.5):
+		return
+	_desk_zoom_to = 1.0 if on else 0.0
+	_set_desk_hover("")
+	_hud.set_desk_focus(on)
+	Sfx.play_ui_click()
+
+const DESK_PICKS := ["laptop", "box", "bag", "bed", "ramen", "calendar"]
+
+func _desk_node(id: String) -> Node3D:
+	match id:
+		"laptop": return _desk_laptop
+		"box": return _home_refs.get("desk_box", null)
+		"bag": return _home_refs.get("desk_bag", null)
+		"bed": return _home_refs.get("desk_bed", null)
+		"ramen": return _home_refs.get("desk_ramen", null)
+		"calendar": return _home_refs.get("desk_calendar", null)
+	return null
+
+func _desk_aabb(id: String, n: Node3D) -> AABB:
+	if id != "box" and _desk_aabbs.has(id):
+		return _desk_aabbs[id]
+	var a := AABB()
+	var first := true
+	for m in n.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = m
+		if mi.mesh is PlaneMesh or (mi.mesh is QuadMesh and mi.get_parent() == n and mi.name.begins_with("@")):
+			continue   # contact shadows
+		var b: AABB = mi.global_transform * mi.get_aabb()
+		a = b if first else a.merge(b)
+		first = false
+	if id != "box":
+		_desk_aabbs[id] = a
+	return a
+
+func _desk_pick_at(pos: Vector2) -> String:
+	var from := _camera.project_ray_origin(pos)
+	var dir := _camera.project_ray_normal(pos)
+	var best := ""
+	var best_d := INF
+	for id in DESK_PICKS:
+		var n := _desk_node(id)
+		if n == null or not n.is_visible_in_tree():
+			continue
+		var hit: Variant = _desk_aabb(id, n).intersects_ray(from, dir)
+		if hit == null:
+			continue
+		var d: float = from.distance_to(hit)
+		if id == "bed":
+			d += 0.6   # desk items in front win over the big bed box
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
+
+func _set_desk_hover(id: String) -> void:
+	_desk_hover = id
+	var text := ""
+	match id:
+		"laptop": text = "노트북 화면 보기"
+		"bag": text = "먹이 가방 — 노트북에서 내일 가방 싸기"
+		"box":
+			var pm: Dictionary = GameState.get_parcel_box_model()
+			text = "택배 상자 뜯기 (%d개)" % (int(pm.badge) + int(pm.unboxed_waiting) + (1 if not GameState.active_rat_choice.is_empty() else 0))
+		"bed": text = "침대에 누워 잠들기 — 내일 출격!" if GameState.can_sleep_and_go_park() else "잠들기 (먼저 택배·가방 정비를 끝내세요)"
+		"ramen": text = "다 먹은 컵라면 용기"
+		"calendar": text = "벽면 월세 달력"
+	_hud.set_desk_hint(text)
+
+func _desk_click(id: String) -> void:
+	match id:
+		"laptop": _set_desk_zoom(true)
+		"bag": _set_desk_zoom(true, "bag")
+		"box":
+			Sfx.play_box_open()
+			_set_desk_hover("")
+			_hud.open_parcel_modal()
+		"bed": _request_desk_sleep()
+		"ramen":
+			Sfx.play_ui_click()
+			_hud.show_room_flavor_line("어제 먹다 남긴 컵라면 용기... 국물 한 방울까지 완벽히 비웠다.")
+		"calendar":
+			Sfx.play_ui_click()
+			_hud.show_room_flavor_line("월세 마감 D-5… 빨리 비둘기 999,999,999마리 모아서 구포구청 점령해야 하는데…")
 
 func _request_desk_sleep() -> void:
 	if _sleep_t >= 0.0 or GameState.phase != GameState.Phase.HOME_PREP:
@@ -277,48 +395,96 @@ func _request_desk_sleep() -> void:
 		return
 	_sleep_t = 0.0
 	_seat_from = _camera.global_transform
-	_hud.close_desk_lid()
+	_desk_zoom_to = 0.0
+	_hud.set_desk_focus(false)
+	_set_desk_hover("")
+	_desk_laptop.close_lid()
 
 func _update_desk_seat(delta: float) -> void:
 	var vp_size := get_viewport().get_visible_rect().size
 	var m := get_viewport().get_mouse_position()
 	var nx := clampf(m.x / maxf(1.0, vp_size.x) * 2.0 - 1.0, -1.0, 1.0)
 	var ny := clampf(m.y / maxf(1.0, vp_size.y) * 2.0 - 1.0, -1.0, 1.0)
-	_look_offset = _look_offset.lerp(Vector2(nx, ny), clampf(delta * 3.0, 0.0, 1.0))
-	var seat := Transform3D.IDENTITY.translated(DESK_CAM_POS).looking_at(DESK_CAM_LOOK + Vector3(_look_offset.x * 0.06, -_look_offset.y * 0.03, 0), Vector3.UP)
+	var calm := 1.0 - smoothstep(0.0, 1.0, _desk_zoom)
+	_look_offset = _look_offset.lerp(Vector2(nx, ny) * calm, clampf(delta * 3.0, 0.0, 1.0))
+	var seat := Transform3D.IDENTITY.translated(DESK_CAM_POS).looking_at(DESK_CAM_LOOK + Vector3(_look_offset.x * 0.08, -_look_offset.y * 0.04, 0), Vector3.UP)
+	# hover lift on desk objects
+	for id in DESK_PICKS:
+		var n := _desk_node(id)
+		if n == null or id == "bed":
+			continue
+		if not _desk_scales.has(id):
+			_desk_scales[id] = n.scale
+		var target: Vector3 = _desk_scales[id] * (1.07 if id == _desk_hover else 1.0)
+		n.scale = n.scale.lerp(target, clampf(delta * 14.0, 0.0, 1.0))
 	if _sleep_t >= 0.0:
 		_sleep_t += delta
-		# 0.00-0.35 lid closes (HUD) · 0.35-0.95 turn and fall onto the bed · 0.95-1.2 fade
+		# 0.00-0.35 lid closes · 0.35-0.95 turn and fall onto the bed · 0.95-1.2 fade
 		var p := smoothstep(0.35, 0.95, _sleep_t)
 		var bed := Transform3D.IDENTITY.translated(BED_CAM_POS).looking_at(BED_CAM_LOOK, Vector3.UP)
 		var drop := sin(p * PI) * 0.18
-		var xf := seat.interpolate_with(bed, p)
+		var xf := _seat_from.interpolate_with(bed, p)
 		xf.origin.y += drop
 		_camera.global_transform = xf
+		_camera.fov = lerpf(_camera.fov, 60.0, clampf(delta * 4.0, 0.0, 1.0))
 		_hud.set_cinematic_fade(smoothstep(0.92, 1.2, _sleep_t))
 		if _sleep_t >= 0.5 and _sleep_t - delta < 0.5:
 			Sfx.play_pocket()
 		if _sleep_t >= 1.2:
-			_sleep_t = -1.0
-			_desk_seated = false
+			_leave_desk()
 			GameState.sleep_and_start_next_day()
 			var tw := create_tween()
 			tw.tween_interval(0.15)
 			tw.tween_method(_hud.set_cinematic_fade, 1.0, 0.0, 0.45)
 		return
+	_desk_zoom = move_toward(_desk_zoom, _desk_zoom_to, delta / DESK_ZOOM_TIME)
+	var z := smoothstep(0.0, 1.0, _desk_zoom)
+	var view := seat
+	if z > 0.0:
+		view = seat.interpolate_with(_desk_laptop.focus_transform(DESK_FOV, vp_size.x / maxf(1.0, vp_size.y)), z)
 	if _seat_blend < 1.0:
 		_seat_blend = minf(1.0, _seat_blend + delta / 0.6)
-		_camera.global_transform = _seat_from.interpolate_with(seat, smoothstep(0.0, 1.0, _seat_blend))
+		_camera.global_transform = _seat_from.interpolate_with(view, smoothstep(0.0, 1.0, _seat_blend))
 	else:
-		_camera.global_transform = seat
-	_camera.fov = lerpf(_camera.fov, 60.0, clampf(delta * 4.0, 0.0, 1.0))
+		_camera.global_transform = view
+	_camera.fov = lerpf(_camera.fov, DESK_FOV, clampf(delta * 6.0, 0.0, 1.0))
 
-func _desk_box_hit(pos: Vector2) -> bool:
-	var box: Node3D = _home_refs.get("desk_box", null)
-	if box == null or not box.visible or _camera.is_position_behind(box.global_position):
-		return false
-	var c := _camera.unproject_position(box.global_position + Vector3.UP * 0.2)
-	return c.distance_to(pos) < 90.0 * get_viewport().get_visible_rect().size.y / 720.0
+## ADR-028 rev. A desk input: 3D objects are clicked directly; while zoomed in, mouse
+## events go onto the laptop display (SubViewport) and right-click / ESC / a click
+## outside the display zoom back out.
+func _desk_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _hud.is_modal_blocking():
+			_hud.close_room_popups()
+		elif _desk_zoom_to > 0.5:
+			_set_desk_zoom(false)
+		else:
+			_hud.toggle_settings()
+		return
+	if _sleep_t >= 0.0 or _hud.is_modal_blocking():
+		return
+	if _desk_zoom_to > 0.5:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			_set_desk_zoom(false)
+			return
+		if _desk_zoom < 0.98:
+			return
+		if event is InputEventMouse:
+			if _desk_laptop.forward(event, _camera):
+				return
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_set_desk_zoom(false)
+			return
+		_desk_laptop.forward(event, _camera)
+		return
+	if event is InputEventMouseMotion:
+		var id := _desk_pick_at(event.position)
+		if id != _desk_hover:
+			_set_desk_hover(id)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var id := _desk_pick_at(event.position)
+		if id != "":
+			_desk_click(id)
 
 func _on_room_popup_closed() -> void:
 	if _desk_seated:
@@ -346,6 +512,9 @@ func _sync_visuals() -> void:
 	if _parcel_rig != null:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
 
+	if _home_refs.has("desk_chair"):
+		# we sit on it: the chair (and its jacket) would fill the seated view
+		(_home_refs["desk_chair"] as Node3D).visible = not _desk_seated
 	if _home_refs.has("desk_box"):
 		var pm: Dictionary = GameState.get_parcel_box_model()
 		var box: Node3D = _home_refs["desk_box"]
@@ -381,9 +550,7 @@ func _on_phase_changed(new_phase: int) -> void:
 			else:
 				_enter_desk_seat(true)
 	else:
-		_desk_seated = false
-		_sleep_t = -1.0
-		_hud.show_desk(false)
+		_leave_desk()
 		if not DisplayServer.get_name().contains("headless"):
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		_hud.set_room_interact_prompt("")
@@ -438,16 +605,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	# === 복도 & 3D 자취방 1인칭 시점 회전 + [클릭 / E] 상호작용! ===
 	if GameState.phase == GameState.Phase.HOME_PREP and _desk_seated:
-		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-			if _hud.is_modal_blocking():
-				_hud.close_room_popups()
-			else:
-				_hud.toggle_settings()
-			return
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			if _sleep_t < 0.0 and not _hud.is_modal_blocking() and _desk_box_hit(event.position):
-				Sfx.play_box_open()
-				_hud.open_parcel_modal()
+		_desk_input(event)
 		return
 	if GameState.phase == GameState.Phase.HOME_PREP:
 		if _hud.is_modal_blocking():
