@@ -1003,4 +1003,6 @@
     - 바탕화면 & 자체 패러디 아이콘 9종: `ui_win10_wallpaper_gugu.png` · `ui_ico_pigeon_start.png` · `ui_ico_gg_browser.png` · `ui_ico_resume_doc.png` · `ui_ico_folder_yellow.png` · `ui_ico_recycle_bin.png` · `ui_ico_gugubank.png` · `ui_ico_gugubank_green.png` · `ui_ico_gugumarket_splash.png` *(아이콘 8종 전부 `256×256` 스마트폰 앱스토어 3D 글로시 스타일로 교체 완료!)*
   - **📷 먹이 · 장비 · 30종 동물 썸네일 규격 확정 (`@JUICE`)**:
     - 구구마켓(`홈`/`동네마트`/`동물팔기`) · 노트북(`가방 싸기`/`구포 생물위키`) · 택배 개봉 팝업의 **아이템/생물 썸네일은 2D 일러스트 대신 '실제 로우폴리 3D 모델 사진'(Godot `SubViewport`로 `.glb`/3D 메시를 중고장터 실물 사진처럼 1회 렌더·캐시)**으로 통일합니다! *(3D 모델 자동 동기화 + 실제 중고앱 실물 사진 감성 극대화!)*
+  - **📱 스마트폰 UI 전용 에셋 17종 추가 배포 (`docs/ui_assets/` · 총 37파일 · 검수 시트: [ui_phone_assets_showcase.png](../references/ui_phone_assets_showcase.png))**:
+    - `ui_phone_frame.png` (`540×1080` 내부 투명 베젤) · `ui_nav_{home,comm,mart,sell,my}_{off,on}.png` (하단 5탭 10종) · `ui_ico_sms_app.png` · `ui_ico_profile_kimgugu.png` · `ui_ico_parcel_done.png` · `ui_ico_heart_like.png` (`256×256` 3D 글로시) · `ui_comm_photo_01_plaza.jpg` · `ui_comm_photo_02_rooftop.jpg` (`640×360` 동네생활 주민 제보 현장 사진 2종)!
 
