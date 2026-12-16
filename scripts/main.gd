@@ -23,6 +23,7 @@ var _landmark_refs: Dictionary = {}
 var _home_refs: Dictionary = {}
 var _swarm: SwarmSim
 var _hud: IncHUD
+var _bench_baits: BenchBaits
 
 # 1인칭 오른손 먹이 투척 & 양손 택배 상자 리깅
 var _hand_rig: Node3D
@@ -86,6 +87,9 @@ func _ready() -> void:
 	_landmark_refs = DioramaBuilder.build_plaza(self)
 	_home_refs = DioramaBuilder.build_home_room(self)
 	_setup_camera_and_hand()
+	_bench_baits = BenchBaits.new()
+	_bench_baits.name = "BenchBaits"
+	add_child(_bench_baits)
 
 	_swarm = SwarmSim.new()
 	_swarm.name = "SwarmSim"
@@ -392,6 +396,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			trigger_throw = true
+			# ADR-026: clicking a bench bait swaps the selected bait instead of throwing.
+			if GameState.phase == GameState.Phase.PARK_DAY and not GameState.intro_throw_pending and _bench_baits.try_click(_camera, mb.position):
+				return
 	elif event is InputEventKey:
 		var ke: InputEventKey = event
 		if ke.pressed and not ke.echo and ke.keycode == KEY_SPACE:

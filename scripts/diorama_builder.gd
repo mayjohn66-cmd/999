@@ -47,7 +47,7 @@ static func build_plaza(parent: Node3D) -> Dictionary:
 	for bx in [-3.1, 3.1]:
 		_box(bench_root, Vector3(0.24, 0.70, 0.65), wood_dark, Vector3(bx, 0.35, 0.0))
 	var thermos_mat := ToonFactory.make_toon_mat(Color("#ff595e"), 0.025)
-	_cyl(bench_root, 0.13, 0.13, 0.44, thermos_mat, Vector3(-2.1, 0.90, -0.05))
+	_cyl(bench_root, 0.13, 0.13, 0.44, thermos_mat, Vector3(2.3, 0.90, -0.05))
 	refs["bench_root"] = bench_root
 
 	# 3. 랜드마크 1 — 구트럴파크 중앙 광장 원형 단상 (1차 시위 돌파 시 황금 비둘기 동상)
