@@ -5,12 +5,12 @@
 
 ---
 
-## 🎮 핵심 게임플레이 (v4.6)
+## 🎮 핵심 게임플레이 (v4.7)
 - **단일 구역 총 9차 연속 시위 마감 (`19 → 999,999,999 마리`)**: 3일마다 **구포구청** 앞에서 시위(기본 27일 · 재도전 포함 약 한 달)! 군단은 초기화되지 않고 누적되며, 차수별 `📢 구포구 입소문`과 5등급 친척 생물·🌟유일 6대장으로 성장. 실패 시 **🚨 경찰 신고 경고**를 받고 집으로 복귀해 재도전(한도 도달 시 연행 패배).
 - **하루 3페이즈 일과**:
   1. **☀️ 공원 벤치 (낮)**: 노-조준 간편 투척! 가방의 `1~3칸` 먹이를 다 뿌리면 자동 종료 (클로버핏식 순차 연쇄 폭발!).
   2. **📱 세로 스마트폰 구구마켓 (저녁)**: 누적 동물 판매(등급별 이탈 & 🌟유일 영구 상실 딜레마) & 중고 장비·먹이 즉시 택배 주문!
-  3. **🚪→🏠 `302호` 복도 & 자취방 (밤)**: 문 앞 택배를 직접 들고 문을 열어 방 안으로 입장(문 닫기 연출!) → 1인칭 `WASD`로 돌아다니며 문 옆 택배 언박싱(`장착 or 버리기`) · 책상에서 이미지 칸 점유 가방싸기 · 침대 잠들기!
+  3. **💻 `302호` 자취방 책상 (밤)**: 책상 앞 고정 착석(`WASD` 없음!) → 노트북에서 `택배 뜯기(장착 or 버리기)` · `이미지 칸 점유 가방싸기` · `장비/도감/민원` 5초 컷 정비 → `[내일 출격]` 클릭 시 노트북 닫고 침대에 자동 취침! *(복도 입실 컷신은 1일차 & 시위 실패 귀가 시 특별 연출!)*
 - **3대 축**:
   - **① 도심 생물 30종** (6계열 × 5등급: `일반·변종·희귀·영웅·🌟유일(런당 1마리 영구 오라!)` — 친척 생물 포함)
   - **② 먹이 9종 (`1~3칸`)** (차지하는 가방 칸수 = 동시 투척량)
@@ -25,8 +25,8 @@
 - **`main`**: 3브랜치 통합 플레이 가능 빌드 (`play_latest.bat`)
 
 ### 📚 주요 문서 (Single Source of Truth)
-- **마스터 기획서 (v4.6)**: [docs/gugudan_gdd.md](docs/gugudan_gdd.md)
-- **UI 디자인 시스템 & 302호 동선 기획서 (v2.6)**: [docs/ui_layout_spec.md](docs/ui_layout_spec.md) · [도형 보드](docs/ui_layout_board.html)
-- **3D 로우폴리 아트 바이블 (v2.3)**: [docs/modeling_art_bible.md](docs/modeling_art_bible.md)
+- **마스터 기획서 (v4.7)**: [docs/gugudan_gdd.md](docs/gugudan_gdd.md)
+- **UI 디자인 시스템 & 302호 동선 기획서 (v3.3)**: [docs/ui_layout_spec.md](docs/ui_layout_spec.md) · [도형 보드](docs/ui_layout_board.html)
+- **3D 로우폴리 아트 바이블 (v2.6)**: [docs/modeling_art_bible.md](docs/modeling_art_bible.md)
 - **🍞 1인칭 먹이 뿌리기 애니메이션 기획서 (v1.1)**: [docs/bait_throw_anim_spec.md](docs/bait_throw_anim_spec.md)
 - **🤝 멀티-AI 협업 작업실 (`DESIGN` · `IMPL` · `JUICE`)**: [docs/collab/README.md](docs/collab/README.md) · [의견 게시판](docs/collab/BOARD.md) · [확정 로그](docs/collab/DECISIONS.md)

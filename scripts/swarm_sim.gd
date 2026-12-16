@@ -2,7 +2,7 @@ extends Node3D
 class_name SwarmSim
 
 ## ============================================================================
-## 🕊️ 구구단 v4.0 — 노-조준 먹이 투척 → 3D 생물 몰려와 식사 → 효과 팝업 + 900마리 군집
+## 구구단 v4.0 — 노-조준 먹이 투척 → 3D 생물 몰려와 식사 → 효과 팝업 + 900마리 군집
 ## ============================================================================
 
 signal intro_bread_landed
@@ -137,7 +137,7 @@ func _sync_flock_size() -> void:
 	_active_count = clampi(int(round(6.0 + pow(log_v, 1.9) * 19.0)), 4, MAX_PIGEONS)
 
 ## ============================================================================
-## 🍞 인트로 첫 빵 투척 (외로운 비둘기에게!)
+## 인트로 첫 빵 투척 (외로운 비둘기에게!)
 ## ============================================================================
 const Bait = preload("res://scripts/bait_visual.gd")
 var _landing_points: Array[Vector3] = []
@@ -264,7 +264,7 @@ func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
 func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 	# 어제 먹인 고양이가 아침 벤치 앞에서 비둘기를 물고 인사하는 3D 연출!
 	var pos := Vector3(0.0, 0.16, -2.0)
-	_spawn_visitor_animal("cat_calico", pos, str(summary_lines[0]) if not summary_lines.is_empty() else "🐱 고양이의 보은!", true, 0.0)
+	_spawn_visitor_animal("cat_calico", pos, str(summary_lines[0]) if not summary_lines.is_empty() else "고양이의 보은!", true, 0.0)
 	_attract_point = pos
 	_attract_timer = 3.0
 
