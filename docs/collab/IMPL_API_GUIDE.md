@@ -151,7 +151,7 @@ select_bag_bait(idx) → begin_park_throw() → ctx {bait_def, pieces, is_first,
 ## 7. 기기 설정 (런 세이브와 분리)
 
 - `get_setting(key)` / `set_setting(key, value)` → `user://gugudan_settings.cfg`, 변경 시 `settings_changed(key, value)`.
-- 현재 키: `"swarm_density"`(0 낮음 / 1 보통 / 2 높음, 기본 2). 음소거 등도 같은 API로 저장 가능.
+- 현재 키: `"swarm_density"`(0 낮음 / 1 보통 / 2 높음, 기본 1 = 보통 75% · THREAD-011 확정). 음소거 등도 같은 API로 저장 가능.
 
 ---
 

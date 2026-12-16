@@ -56,6 +56,7 @@ func _run() -> void:
 	_test_ui_view_models()
 	_test_flock_separation()
 	_test_adr026_028()
+	_test_no_emoji_data()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -215,7 +216,7 @@ func _test_calico_cap() -> void:
 	GS.add_creature("pigeon_base", 100.0)
 	GS.yesterday_gain = 100.0
 	for _i in range(3):
-		GS.pending_cat_gifts.append({"tier": 3, "name": "동네 대장 삼색냥", "icon": "🦁"})
+		GS.pending_cat_gifts.append({"tier": 3, "name": "동네 대장 삼색냥"})
 	GS._resolve_morning_gifts()
 	# ADR-014: 대보은 1회(어제 증가분 100 → +100) + 나머지 2마리는 한 등급 아래 너구리 +14씩 = 228
 	_check(is_equal_approx(GS.get_total_army(), 228.0), "삼색냥 3마리 → 어제 증가분 대보은 1회 + 14×2 (got %s)" % GS.get_total_army())
@@ -333,7 +334,7 @@ func _throw_forced(bag: Array, forced: Array, deadline: int = 0) -> Array:
 	GS.bait_throw_resolved.disconnect(on_res)
 	return got[0] if not got.is_empty() else []
 
-# --- ADR-014: 5등급 30종 · 🌟유일 6대장 · 6~8차 입소문 · 시작 자금 · 등급별 판매 이탈 ---
+# --- ADR-014: 5등급 30종 · 유일 6대장 · 6~8차 입소문 · 시작 자금 · 등급별 판매 이탈 ---
 func _test_adr014() -> void:
 	# 데이터
 	_check(IncData.CREATURES.size() == 30, "도심 생물 30종 (got %d)" % IncData.CREATURES.size())
@@ -394,7 +395,7 @@ func _test_adr014() -> void:
 	_check(is_equal_approx(GS.get_species_count("pigeon"), 36.0), "희귀+영웅: 9 × (1+1+2) = 36 (got %s)" % GS.get_species_count("pigeon"))
 	_check(bool(evs[evs.size() - 1]["is_double"]), "증폭 스텝 is_double=true · 마지막")
 
-	# 👑 구구황제: 즉시 +10×입소문 · 투척 비둘기 추가분 +50% · uniques_changed · tier 4 이벤트
+	# 구구황제: 즉시 +10×입소문 · 투척 비둘기 추가분 +50% · uniques_changed · tier 4 이벤트
 	var seen: Array = []
 	var on_u := func(a): seen.append(a)
 	GS.uniques_changed.connect(on_u)
@@ -406,7 +407,7 @@ func _test_adr014() -> void:
 	_check(not seen.is_empty() and (seen[seen.size() - 1] as Array).has("pigeon_emperor"), "uniques_changed 발신")
 	_check(GS.is_unique_summoned("pigeon"), "런 소환 기록")
 
-	# 🦉 소쩍새: 참새계 투척마다 +3×입소문 (증폭 전 합류)
+	# 소쩍새: 참새계 투척마다 +3×입소문 (증폭 전 합류)
 	_fresh_park_day(["bread_white"])
 	GS._init_empty_army()
 	GS.add_creature("sparrow_owl", 1.0)
@@ -415,7 +416,7 @@ func _test_adr014() -> void:
 	GS.resolve_park_throw(c1)
 	_check(is_equal_approx(GS.get_species_count("sparrow"), 1.0 + 2.0 + 3.0), "소쩍새 오라: 참새 2 + 3 (got %s)" % GS.get_species_count("sparrow"))
 
-	# 🦅 독수리: 즉시 ₩12,000 · 저녁 배당금 ₩3,000
+	# 독수리: 즉시 ₩12,000 · 저녁 배당금 ₩3,000
 	GS._setup_fresh_run(true)
 	GS._init_empty_army()
 	var m0: int = GS.money
@@ -425,14 +426,14 @@ func _test_adr014() -> void:
 	GS._enter_phone_market()
 	_check(GS.money - m0 == 3000 and GS.last_dividend == 3000, "독수리 저녁 배당금 ₩3,000")
 
-	# 🦫 카피바라: 즉시 3칸 먹이 · 매일 밤 3칸 택배
+	# 카피바라: 즉시 3칸 먹이 · 매일 밤 3칸 택배
 	GS.pending_parcels.clear()
 	GS._apply_creature_effect("rat_capybara", "feed_kibble")
 	_check(GS.pending_parcels.size() == 1 and int(IncData.get_bait(str(GS.pending_parcels[0]["id"]))["size"]) == 3, "카피바라 즉시 3칸 먹이")
 	GS._enter_home_prep()
 	_check(GS.pending_parcels.size() == 2 and int(IncData.get_bait(str(GS.pending_parcels[1]["id"]))["size"]) == 3, "카피바라 야간 3칸 택배")
 
-	# ⛩️ 복고양이: 매일 아침 어제 증가분 +50% (삼색냥과 독립)
+	# 복고양이: 매일 아침 어제 증가분 +50% (삼색냥과 독립)
 	GS._init_empty_army()
 	GS.add_creature("cat_lucky", 1.0)
 	GS.yesterday_gain = 100.0
@@ -440,7 +441,7 @@ func _test_adr014() -> void:
 	GS.pending_lunchbox_bonus = 0
 	GS._resolve_morning_gifts()
 	_check(is_equal_approx(GS.get_species_count("pigeon"), 50.0), "복고양이 아침 +50 (got %s)" % GS.get_species_count("pigeon"))
-	GS.pending_cat_gifts.append({"tier": 3, "name": "동네 대장 삼색냥", "icon": "🦁"})
+	GS.pending_cat_gifts.append({"tier": 3, "name": "동네 대장 삼색냥"})
 	GS._resolve_morning_gifts()
 	_check(is_equal_approx(GS.get_species_count("pigeon"), 200.0), "삼색냥 +100 + 복고양이 +50 독립 합산 (got %s)" % GS.get_species_count("pigeon"))
 
@@ -479,7 +480,7 @@ func _test_adr014() -> void:
 	GS.summoned_uniques.clear()
 	_check(GS.load_game() and GS.summoned_uniques.size() == 2 and GS.get_active_unique_ids().size() == 1 and GS.get_active_unique_ids()[0] == "cat_lucky", "유일 소환 기록 세이브/로드")
 	var legacy: Dictionary = {"phase": GS.Phase.HOME_PREP, "army_counts": {"sparrow_king": 2.0, "seagull_gang": 3.0, "pigeon_mecha": 1.0},
-		"discovered": {"crow_gem": true}, "pending_cat_gifts": [{"tier": 2, "name": "동네 대장 삼색냥", "icon": "🦁"}]}
+		"discovered": {"crow_gem": true}, "pending_cat_gifts": [{"tier": 2, "name": "동네 대장 삼색냥"}]}
 	var f := FileAccess.open(GS.SAVE_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify(legacy))
 	f.close()
@@ -725,7 +726,7 @@ func _test_adr019_020() -> void:
 	GS.market_sales_today = 0
 	GS.add_creature("pigeon_emperor", 1.0)
 	var pu: Dictionary = GS.get_sell_preview("pigeon_emperor", 5.0)
-	_check(pu.is_unique and pu.count == 1.0 and pu.max == 1.0, "🌟유일 1마리 고정")
+	_check(pu.is_unique and pu.count == 1.0 and pu.max == 1.0, "유일 1마리 고정")
 
 # --- ADR-023: 타이틀/오프닝 중 실제 투척 차단 (심심풀이 빵은 연출 전용) ---
 func _test_adr023_title_guard() -> void:
@@ -784,7 +785,7 @@ func _test_settings() -> void:
 	if FileAccess.file_exists(GS.SETTINGS_PATH):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SETTINGS_PATH))
 	GS._load_settings()
-	_check(int(GS.get_setting("swarm_density")) == 2 and is_equal_approx(GS.get_swarm_density_scale(), 1.0), "기본 밀도 높음(100%)")
+	_check(int(GS.get_setting("swarm_density")) == 1 and is_equal_approx(GS.get_swarm_density_scale(), 0.75), "기본 밀도 보통(75%) — THREAD-011 확정")
 	var got: Array = []
 	var cb := func(k, v): got.append([k, v])
 	GS.settings_changed.connect(cb)
@@ -794,13 +795,13 @@ func _test_settings() -> void:
 	_check(got.size() == 1, "같은 값은 신호 없음")
 	GS.set_setting("swarm_density", 9)
 	_check(int(GS.get_setting("swarm_density")) == 2, "범위 밖 값 클램핑")
-	GS.set_setting("swarm_density", 1)
+	GS.set_setting("swarm_density", 0)
 	GS._setup_fresh_run(true)
 	GS.settings = {}
 	GS._load_settings()
-	_check(int(GS.get_setting("swarm_density")) == 1 and is_equal_approx(GS.get_swarm_density_scale(), 0.75), "재시작·새 런 후에도 설정 유지(보통 75%)")
+	_check(int(GS.get_setting("swarm_density")) == 0 and is_equal_approx(GS.get_swarm_density_scale(), 0.5), "재시작·새 런 후에도 설정 유지(낮음 50%)")
 	GS.settings_changed.disconnect(cb)
-	GS.set_setting("swarm_density", 2)
+	GS.set_setting("swarm_density", 1)
 
 # --- ADR-025: 302호 진입 방식 — 평소 밤 책상 직행, 1일차 첫 귀가·경찰 훈방만 복도 컷신 ---
 func _test_adr025_home_entry() -> void:
@@ -1098,3 +1099,27 @@ func _test_adr026_028() -> void:
 	GS.unboxed_equips.clear()
 	GS.pending_parcels.clear()
 	GS.equipped = {"hat": "", "top": "", "bag": "", "acc1": "", "acc2": ""}
+
+
+## ADR-024 · THREAD-014 확정: IncData 원본 데이터(문구·icon)까지 OS 컬러 이모지 0개
+func _test_no_emoji_data() -> void:
+	_check(not _has_emoji([IncData.CREATURES, IncData.BAITS, IncData.EQUIPMENTS, IncData.EVENTS, IncData.DEADLINES, IncData.META_UPGRADES, IncData.FAMILY_META, IncData.SLOT_NAMES, IncData.COMMUNITY_POSTS]), "IncData 데이터 이모지 없음")
+	var has_icon: bool = false
+	for arr in [IncData.CREATURES, IncData.BAITS, IncData.EQUIPMENTS, IncData.EVENTS, IncData.META_UPGRADES]:
+		for d in arr:
+			if d.has("icon"):
+				has_icon = true
+	_check(not has_icon, "icon 필드 제거")
+	# 투척 결과 문구 · 택배 라벨도 이모지 없음
+	_fresh_park_day(["bread_white", "snack_shrimp", "feed_tuna", "bread_salt"])
+	var heads: Array = []
+	var cb := func(_bd, evs): heads.append(evs)
+	GS.bait_throw_resolved.connect(cb)
+	for _i in 4:
+		var ctx: Dictionary = GS.begin_park_throw()
+		if ctx.is_empty():
+			break
+		GS.resolve_park_throw(ctx)
+	GS.bait_throw_resolved.disconnect(cb)
+	_check(heads.size() == 4 and not _has_emoji(heads), "투척 이벤트 문구 이모지 없음 (%d회)" % heads.size())
+	_check(not _has_emoji(GS.pending_parcels) and not _has_emoji(GS.pending_cat_gifts), "택배·고양이 보은 라벨 이모지 없음")

@@ -160,7 +160,7 @@ sell_btn.disabled = not p.can_sell
 | 귀갓길 이벤트 | `GameState.current_event` = `title` · `desc` · `opt_a_label` · `opt_b_label` | `choose_event_option(true/false)` → 반환 문구 토스트 |
 | 엔딩/게임오버 | `phase == VICTORY / GAME_OVER` · `total_day` · `discovered.size()` · `stamps` · `run_earned_stamps` | `restart_full_run()` |
 
-- 이벤트·시위 데이터 문구 일부에는 아직 이모지가 있습니다(`icon` 필드 별도). 종이 UI에서는 `icon` 필드를 쓰지 말고 텍스트만 쓰세요. 데이터 문구 정리가 필요하면 IMPL에 요청.
+- `IncData` 원본 데이터(생물·먹이·장비·이벤트·시위·업그레이드)와 투척·택배·이벤트 결과 문구는 **이모지 0개**이고 `icon` 필드도 없습니다(THREAD-014 확정). 그림이 필요하면 `id`로 3D 모델 사진 썸네일(ADR-028)을 쓰세요. `★ ✕ ✓ ♡ ■ □ ○ ● ▶`는 텍스트 기호라 남겨 두었습니다.
 
 ---
 

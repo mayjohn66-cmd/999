@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## ============================================================================
-## 📊 [IMPL] 헤드리스 밸런스 시뮬레이션 — 실제 GameState 규칙 그대로 자동 플레이
+## [IMPL] 헤드리스 밸런스 시뮬레이션 — 실제 GameState 규칙 그대로 자동 플레이
 ## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy]
 ## 출력: 메타 프리셋별 1~10차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
 ##
@@ -13,7 +13,7 @@ extends SceneTree
 ##          ₩15,000 이상이면 새로고침 1회 후 다시 구매
 ##  - 집: 택배 전부 언박싱 → 쥐 2택1은 큰 먹이 → 장비 정책대로 장착/버리기 → 자동 채우기 → 잠들기
 ##  - 이벤트: A 선택(돈이 모자라면 B)
-##  - 🌟유일(tier 4)은 greedyall 정책에서만 판매 (나머지 정책은 오라 유지를 위해 보유)
+##  - 유일(tier 4)은 greedyall 정책에서만 판매 (나머지 정책은 오라 유지를 위해 보유)
 ## ============================================================================
 
 const EQUIP_PRIORITY: Array[String] = [
@@ -27,7 +27,7 @@ const MAX_DAYS: int = 80
 var GS: Node
 ## 판매 정책 (3번째 인자): need(기본) = 돈이 부족할 때만 변종·희귀부터 판매 / nosell = 동물 판매 안 함 /
 ## greedy = 변종·희귀·영웅을 매일 전부 판매 (ADR-013 이전의 '공짜 돈' 플레이가 막혔는지 확인용) /
-## greedyall = greedy + 🌟유일까지 판매 (₩12,000 vs 영구 오라 비교용)
+## greedyall = greedy + 유일까지 판매 (₩12,000 vs 영구 오라 비교용)
 var intro_bonus: float = 0.0
 var policy: String = "need"
 
@@ -152,12 +152,12 @@ func _simulate_preset(preset: Dictionary, runs: int, base_seed: int) -> void:
 	print("엔딩(999,999,999) 달성: %d/%d (%.1f%%)%s" % [victories, runs, 100.0 * victories / runs,
 		("  · 평균 %.1f일" % _mean_i(victory_days)) if not victory_days.is_empty() else ""])
 	print("비상 식빵을 받은 밤: %.1f%% · 평균 가방 채움률: %.0f%%" % [100.0 * emergency_days / maxf(1.0, total_days), 100.0 * bag_fill_sum / maxf(1.0, total_days)])
-	print("🌟 유일 평균 소환: %.2f마리/판 · 분포 0마리 %.0f%% / 1마리 %.0f%% / 2마리 %.0f%% / 3마리+ %.0f%% · 첫 소환 평균 %s일차" % [
+	print("유일 평균 소환: %.2f마리/판 · 분포 0마리 %.0f%% / 1마리 %.0f%% / 2마리 %.0f%% / 3마리+ %.0f%% · 첫 소환 평균 %s일차" % [
 		float(uniq_total) / runs, 100.0 * uniq_dist[0] / runs, 100.0 * uniq_dist[1] / runs, 100.0 * uniq_dist[2] / runs, 100.0 * uniq_dist[3] / runs,
 		("%.1f" % _mean_i(uniq_first_day)) if not uniq_first_day.is_empty() else "-"])
 	var fam_txt: Array[String] = []
 	for sp in ["pigeon", "sparrow", "crow", "seagull", "rat", "cat"]:
-		fam_txt.append("%s %.0f%%" % [str(IncData.get_creature(sp + "_base")["icon"]), 100.0 * int(uniq_family.get(sp, 0)) / runs])
+		fam_txt.append("%s %.0f%%" % [sp, 100.0 * int(uniq_family.get(sp, 0)) / runs])
 	print("   계열별 소환 판 비율: " + " · ".join(fam_txt))
 	print("| 차수 | 목표 | 도달률 | 1차 시도 돌파율 | 누적 돌파 | 1차 시도 군단 중앙값 | 목표 대비 | 시위 시점 유일 평균 |")
 	print("| :-: | --: | --: | --: | --: | --: | --: | --: |")
