@@ -684,8 +684,25 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	_box(cal_prop,Vector3(.18,.153,.013),ToonFactory.make_toon_mat(Color("#e68c78"),.003),Vector3(.64,-.19,.01),Vector3(0,0,-8))
 	room.add_child(cal_prop)
 
+	# ADR-028: tonight's ordered parcels wait as one real 3D box right of the laptop.
+	var desk_box := Props.place(room,"parcel_box",Vector3(2.72,1.03,-2.9),.44,-24,Vector2(.5,.46))
+	desk_box.visible = false
+	var badge := Label3D.new()
+	badge.font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
+	badge.font_size = 64
+	badge.pixel_size = .0016
+	badge.outline_size = 22
+	badge.modulate = Color.WHITE
+	badge.outline_modulate = Color("#e03131")
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge.no_depth_test = true
+	badge.position = Vector3(.12,.36,.0)
+	desk_box.add_child(badge)
+
 	return {
 		"root": room,
+		"desk_box": desk_box,
+		"desk_box_badge": badge,
 		"door_hinge": door_hinge,
 		"hall_parcels": hall_parcels,
 		"desk_parcels": desk_parcels,

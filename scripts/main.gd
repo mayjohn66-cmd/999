@@ -14,6 +14,11 @@ const UNDER_BENCH_CAM_LOOK: Vector3 = Vector3(0.45, 0.56, 1.5)
 const HALLWAY_SPAWN_POS: Vector3 = Vector3(0.36, 1.073, 88.54)
 const ROOM_ENTRY_POS: Vector3 = Vector3(0.0, 1.68, 81.6)
 const SMS_INTRO_DURATION: float = 4.25
+# ADR-025 desk seat: fixed first-person view in front of the laptop.
+const DESK_CAM_POS: Vector3 = Vector3(1.12, 1.5, 77.95)
+const DESK_CAM_LOOK: Vector3 = Vector3(1.8, 1.0, 76.9)
+const BED_CAM_POS: Vector3 = Vector3(-2.3, 0.95, 79.0)
+const BED_CAM_LOOK: Vector3 = Vector3(-2.6, 2.6, 78.2)
 
 var _camera: Camera3D
 var _sun: DirectionalLight3D
@@ -76,6 +81,10 @@ var _home_entry_picked_sfx: bool = false
 var _home_entry_dropped_sfx: bool = false
 var _home_entry_closed_sfx: bool = false
 var _focused_target_id: String = ""
+var _desk_seated := false
+var _seat_blend := 1.0
+var _seat_from: Transform3D
+var _sleep_t := -1.0
 
 var _cam_shake: float = 0.0
 var _protest_zoom: float = 0.0
@@ -104,6 +113,7 @@ func _ready() -> void:
 	_hud.throw_requested.connect(_attempt_park_throw)
 	_hud.shake_requested.connect(_add_camera_shake)
 	_hud.room_popup_closed.connect(_on_room_popup_closed)
+	_hud.desk_sleep_requested.connect(_request_desk_sleep)
 
 	for lm_id in GameState.transformed_landmarks.keys():
 		DioramaBuilder.pigeonify_landmark(_landmark_refs, str(lm_id))
@@ -222,6 +232,9 @@ func _on_intro_throw_completed() -> void:
 	_sync_visuals()
 
 func _enter_hallway_mode() -> void:
+	_desk_seated = false
+	_sleep_t = -1.0
+	_hud.show_desk(false)
 	_fp_pos = HALLWAY_SPAWN_POS
 	_fp_yaw = 0.285
 	_fp_pitch = -0.018
@@ -238,7 +251,79 @@ func _enter_hallway_mode() -> void:
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_sync_visuals()
 
+## ADR-025: sit at the desk. Hallway nights blend in from the entry pose.
+func _enter_desk_seat(instant := false) -> void:
+	_desk_seated = true
+	_sleep_t = -1.0
+	_home_entered_room = true
+	_home_entry_t = -1.0
+	_seat_from = _camera.global_transform
+	_seat_blend = 1.0 if instant else 0.0
+	_focused_target_id = ""
+	_hud.set_room_interact_prompt("")
+	if not DisplayServer.get_name().contains("headless"):
+		Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	_hud.show_desk(true)
+	_sync_visuals()
+
+func _request_desk_sleep() -> void:
+	if _sleep_t >= 0.0 or GameState.phase != GameState.Phase.HOME_PREP:
+		return
+	if not GameState.can_sleep_and_go_park():
+		var lm: Dictionary = GameState.get_laptop_model()
+		var why: String = "먼저 책상 옆 택배 상자를 열어 주세요!" if int(lm.parcel_badge) > 0 or int(lm.unboxed_waiting) > 0 or lm.has_rat_choice else ("내일 가방을 먼저 챙겨 주세요!" if str(lm.sleep_note) == "" else str(lm.sleep_note))
+		_hud.desk_notify(why)
+		Sfx.play_ui_click()
+		return
+	_sleep_t = 0.0
+	_seat_from = _camera.global_transform
+	_hud.close_desk_lid()
+
+func _update_desk_seat(delta: float) -> void:
+	var vp_size := get_viewport().get_visible_rect().size
+	var m := get_viewport().get_mouse_position()
+	var nx := clampf(m.x / maxf(1.0, vp_size.x) * 2.0 - 1.0, -1.0, 1.0)
+	var ny := clampf(m.y / maxf(1.0, vp_size.y) * 2.0 - 1.0, -1.0, 1.0)
+	_look_offset = _look_offset.lerp(Vector2(nx, ny), clampf(delta * 3.0, 0.0, 1.0))
+	var seat := Transform3D.IDENTITY.translated(DESK_CAM_POS).looking_at(DESK_CAM_LOOK + Vector3(_look_offset.x * 0.06, -_look_offset.y * 0.03, 0), Vector3.UP)
+	if _sleep_t >= 0.0:
+		_sleep_t += delta
+		# 0.00-0.35 lid closes (HUD) · 0.35-0.95 turn and fall onto the bed · 0.95-1.2 fade
+		var p := smoothstep(0.35, 0.95, _sleep_t)
+		var bed := Transform3D.IDENTITY.translated(BED_CAM_POS).looking_at(BED_CAM_LOOK, Vector3.UP)
+		var drop := sin(p * PI) * 0.18
+		var xf := seat.interpolate_with(bed, p)
+		xf.origin.y += drop
+		_camera.global_transform = xf
+		_hud.set_cinematic_fade(smoothstep(0.92, 1.2, _sleep_t))
+		if _sleep_t >= 0.5 and _sleep_t - delta < 0.5:
+			Sfx.play_pocket()
+		if _sleep_t >= 1.2:
+			_sleep_t = -1.0
+			_desk_seated = false
+			GameState.sleep_and_start_next_day()
+			var tw := create_tween()
+			tw.tween_interval(0.15)
+			tw.tween_method(_hud.set_cinematic_fade, 1.0, 0.0, 0.45)
+		return
+	if _seat_blend < 1.0:
+		_seat_blend = minf(1.0, _seat_blend + delta / 0.6)
+		_camera.global_transform = _seat_from.interpolate_with(seat, smoothstep(0.0, 1.0, _seat_blend))
+	else:
+		_camera.global_transform = seat
+	_camera.fov = lerpf(_camera.fov, 60.0, clampf(delta * 4.0, 0.0, 1.0))
+
+func _desk_box_hit(pos: Vector2) -> bool:
+	var box: Node3D = _home_refs.get("desk_box", null)
+	if box == null or not box.visible or _camera.is_position_behind(box.global_position):
+		return false
+	var c := _camera.unproject_position(box.global_position + Vector3.UP * 0.2)
+	return c.distance_to(pos) < 90.0 * get_viewport().get_visible_rect().size.y / 720.0
+
 func _on_room_popup_closed() -> void:
+	if _desk_seated:
+		_sync_visuals()
+		return
 	if GameState.phase == GameState.Phase.HOME_PREP and not GameState.title_active and not _hud.is_modal_blocking():
 		if not DisplayServer.get_name().contains("headless"):
 			Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
@@ -261,6 +346,12 @@ func _sync_visuals() -> void:
 	if _parcel_rig != null:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
 
+	if _home_refs.has("desk_box"):
+		var pm: Dictionary = GameState.get_parcel_box_model()
+		var box: Node3D = _home_refs["desk_box"]
+		box.visible = _desk_seated and (pm.visible or not GameState.active_rat_choice.is_empty())
+		var n: int = int(pm.badge) + int(pm.unboxed_waiting) + (1 if not GameState.active_rat_choice.is_empty() else 0)
+		(_home_refs["desk_box_badge"] as Label3D).text = str(n)
 	# 복도 문 앞 택배 vs 방 안 책상 위 택배 3D 동기화!
 	var p_cnt: int = GameState.get_home_parcel_count()
 	if _home_refs.has("hall_parcels"):
@@ -285,8 +376,14 @@ func _on_phase_changed(new_phase: int) -> void:
 	if new_phase == GameState.Phase.HOME_PREP:
 		_swarm.clear_park_fx()
 		if not GameState.title_active:
-			_enter_hallway_mode()
+			if GameState.home_use_hallway_cutscene:
+				_enter_hallway_mode()
+			else:
+				_enter_desk_seat(true)
 	else:
+		_desk_seated = false
+		_sleep_t = -1.0
+		_hud.show_desk(false)
 		if not DisplayServer.get_name().contains("headless"):
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 		_hud.set_room_interact_prompt("")
@@ -340,6 +437,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	# === 복도 & 3D 자취방 1인칭 시점 회전 + [클릭 / E] 상호작용! ===
+	if GameState.phase == GameState.Phase.HOME_PREP and _desk_seated:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			if _hud.is_modal_blocking():
+				_hud.close_room_popups()
+			else:
+				_hud.toggle_settings()
+			return
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if _sleep_t < 0.0 and not _hud.is_modal_blocking() and _desk_box_hit(event.position):
+				Sfx.play_box_open()
+				_hud.open_parcel_modal()
+		return
 	if GameState.phase == GameState.Phase.HOME_PREP:
 		if _hud.is_modal_blocking():
 			if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
@@ -721,8 +830,8 @@ func _update_home_first_person(delta: float) -> void:
 			GameState.set_home_input_locked(false)
 			if _parcel_rig != null:
 				_parcel_rig.position = Vector3(0.0, -0.44, -0.82)
-			_hud.set_room_state(true, _home_parcels_on_desk)
-			_sync_visuals()
+			_hud.set_room_state(true, false)
+			_enter_desk_seat()
 
 		if door_hinge != null:
 			door_hinge.rotation_degrees.y = 91.0 * _home_door_open
@@ -730,6 +839,10 @@ func _update_home_first_person(delta: float) -> void:
 		var shk := Vector3(randf_range(-1, 1) * _cam_shake * 0.08, randf_range(-1, 1) * _cam_shake * 0.08, 0.0)
 		_camera.position = _fp_pos + shk
 		_camera.rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
+		return
+
+	if _desk_seated:
+		_update_desk_seat(delta)
 		return
 
 	# 문 서서히 닫힘 (방 안에 들어온 뒤)

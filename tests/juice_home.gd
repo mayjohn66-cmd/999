@@ -12,6 +12,7 @@ func _ready() -> void:
 		GameState.pending_parcels.clear()
 		for k in count: GameState.pending_parcels.append({"kind":"bait","id":"bread_white","label":"bread"})
 		GameState.phase = GameState.Phase.HOME_PREP
+		GameState.home_use_hallway_cutscene = true
 		GameState.phase_changed.emit(GameState.phase)
 		main._hud.visible = false
 		for i in 170:
