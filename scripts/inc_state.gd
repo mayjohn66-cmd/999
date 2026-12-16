@@ -54,6 +54,8 @@ signal bag_bulk_changed
 signal uniques_changed(ids: Array)
 ## 기기 설정 변경 (key, value) — 예: "swarm_density" → 0/1/2
 signal settings_changed(key: String, value: Variant)
+## ADR-027 [구구은행] 푸시 배너: 돈이 움직일 때마다 (delta 음수=출금, 양수=입금). reason은 MONEY_REASONS 키
+signal money_changed(delta: int, balance: int, reason: String)
 ## (ADR-015) 마켓 하단 CTA 클릭 → 폰 집어넣기·걷기·페이드 시작. next_phase = Phase.HOME_PREP | Phase.PROTEST
 ## JUICE는 연출이 끝나면 notify_market_exit_finished()를 호출 (미호출 시 2.5s 페일세이프, 헤드리스 0s)
 signal market_exit_started(next_phase: int)
@@ -130,6 +132,13 @@ var day_in_cycle: int = 1        # 1..3 (3일차 = 마감날!)
 var total_day: int = 1
 var police_warnings: int = 0     # 0..3 (3회 누적 시 연행 패배!)
 var money: int = START_MONEY     # ₩ 보유 자금
+## ADR-027 구구은행 입출금 내역 (최근 20건, 저장 안 함 — 배너 연출용)
+var bank_log: Array[Dictionary] = []
+const MONEY_REASONS: Dictionary = {
+	"vest_coin": "알바 조끼 동전", "crow_coin": "까마귀 동전", "eagle": "월가 독수리 강림", "dividend": "독수리 배당금",
+	"reroll": "새로고침", "sell": "동물 판매", "equip": "장비 구매", "bait": "먹이 구매",
+	"protest": "시위 보상", "event_buy": "보온백 구매", "event_found": "길에서 주움",
+}
 
 # === 도심 생물 30종 군단 누적 ===
 var army_counts: Dictionary = {} # creature_id -> float
@@ -240,6 +249,7 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	total_day = 1
 	police_warnings = 0
 	money = START_MONEY + get_meta_lv("meta_cash") * 1500
+	bank_log.clear()
 	run_earned_stamps = 0
 	_init_empty_army()
 	var start_lv: int = get_meta_lv("meta_start_army")
@@ -397,6 +407,16 @@ func get_bag_capacity() -> int:
 func get_max_police_warnings() -> int:
 	return 3 + get_meta_lv("meta_police")
 
+## 돈 변동은 전부 여기로 (ADR-027 구구은행 배너 신호 + 내역)
+func _money_delta(delta: int, reason: String) -> void:
+	if delta == 0:
+		return
+	money = maxi(0, money + delta)
+	bank_log.append({"delta": delta, "balance": money, "reason": reason, "label": str(MONEY_REASONS.get(reason, "")), "day": total_day})
+	while bank_log.size() > 20:
+		bank_log.remove_at(0)
+	money_changed.emit(delta, money, reason)
+
 func get_meta_lv(mid: String) -> int:
 	return int(meta_levels.get(mid, 0))
 
@@ -478,6 +498,13 @@ func _is_bait_throwable(i: int) -> bool:
 func _ensure_valid_selected_idx() -> int:
 	if _is_bait_throwable(selected_bag_idx):
 		return selected_bag_idx
+	# ADR-026 벤치 먹이 봉투: 고른 종류를 다 쓸 때까지 같은 종류부터, 다 쓰면 다음 종류로
+	if selected_bag_idx >= 0 and selected_bag_idx < bag_baits.size():
+		var same: String = bag_baits[selected_bag_idx]
+		for i in range(bag_baits.size()):
+			if bag_baits[i] == same and _is_bait_throwable(i):
+				selected_bag_idx = i
+				return i
 	for i in range(bag_baits.size()):
 		if _is_bait_throwable(i):
 			selected_bag_idx = i
@@ -607,7 +634,7 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 			"added": 2.0 * hype, "money": 0, "bait_found": "", "is_double": false,
 		}, "equip", "top_apron", -1, was_new_pg))
 	if family == "snack" and has_equip("top_vest") and randf() < 0.50:
-		money += 1500
+		_money_delta(1500, "vest_coin")
 		events.append(_finish_event({
 			"creature_id": "crow_base", "headline": "🧥 알바 조끼! 바닥 동전 +₩1,500",
 			"added": 0.0, "money": 1500, "bait_found": "", "is_double": false,
@@ -911,7 +938,7 @@ func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 				_arrive_unique(cid, "crow", 1.0)
 				added = 1.0
 				earned = EAGLE_ARRIVAL_WON
-				money += earned
+				_money_delta(earned, "eagle")
 				headline = "🌟%s %s 강림!!! +%s · 매일 저녁 배당금!" % [icon, cname, IncData.fmt_won(earned)]
 			else:
 				add_creature(cid, 1.0)
@@ -924,7 +951,7 @@ func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 					base_coin += 1200
 				var gold_mult: float = 1.0 + float(get_meta_lv("meta_gold")) * 0.20
 				earned = int(round(float(base_coin) * gold_mult))
-				money += earned
+				_money_delta(earned, "crow_coin")
 				headline = "%s %s! +%s 물어옴!" % [icon, cname, IncData.fmt_won(earned)]
 
 		"seagull":
@@ -1037,7 +1064,8 @@ func _enter_phone_market() -> void:
 	market_sales_today = 0
 	# 🦅 월가 독수리 (ADR-014): 보유 중이면 매일 저녁 배당금 자동 상납
 	last_dividend = EAGLE_DIVIDEND_WON if has_active_unique("crow") else 0
-	money += last_dividend
+	if last_dividend > 0:
+		_money_delta(last_dividend, "dividend")
 	_roll_market_stock()
 	phase_changed.emit(phase)
 	save_game()
@@ -1078,7 +1106,7 @@ func reroll_market() -> bool:
 	var cost: int = get_market_reroll_cost()
 	if money < cost:
 		return false
-	money -= cost
+	_money_delta(-cost, "reroll")
 	market_rerolls_today += 1
 	_roll_market_stock()
 	_sfx("play_ui_click")
@@ -1111,7 +1139,7 @@ func sell_creature_on_market(cid: String, count_to_sell: float) -> bool:
 	army_counts[cid] = cur - sell_n
 	army_counts[base_id] = maxf(0.0, float(army_counts.get(base_id, 0.0)) - departed)
 	var gain: int = _sell_gain(cid, sell_n)
-	money += gain
+	_money_delta(gain, "sell")
 	market_sales_today += 1
 	last_sale = {"creature_id": cid, "sold": sell_n, "money": gain, "departed": departed, "unique_lost": tier == UNIQUE_TIER}
 	if tier == UNIQUE_TIER:
@@ -1195,7 +1223,7 @@ func order_market_equip(slot_idx: int) -> bool:
 	var price: int = int(edef["price"])
 	if money < price:
 		return false
-	money -= price
+	_money_delta(-price, "equip")
 	market_sold["equip:%d" % slot_idx] = eid
 	market_equips[slot_idx] = ""
 	pending_parcels.append({
@@ -1219,7 +1247,7 @@ func order_market_bait(slot_idx: int) -> bool:
 	var price: int = int(bdef["price"])
 	if money < price:
 		return false
-	money -= price
+	_money_delta(-price, "bait")
 	market_sold["bait:%d" % slot_idx] = bid
 	market_baits[slot_idx] = ""
 	pending_parcels.append({
@@ -1278,7 +1306,7 @@ func _start_protest_showdown() -> void:
 
 	if success:
 		var reward: int = int(ddef["reward"])
-		money += reward
+		_money_delta(reward, "protest")
 		var stamp_gain: int = 1 + int(deadline_idx / 2)
 		stamps += stamp_gain
 		run_earned_stamps += stamp_gain
@@ -1360,7 +1388,7 @@ func choose_event_option(opt_a: bool) -> String:
 				msg = "🥐 소금빵 2개를 챙겨 집으로 돌아왔다!"
 		"rider_bag":
 			if opt_a and money >= 2500:
-				money -= 2500
+				_money_delta(-2500, "event_buy")
 				event_bag_bonus += 1
 				msg = "🛵 보온백 구매! 먹이 가방 영구 +1칸! (현재 %d칸)" % get_bag_capacity()
 			else:
@@ -1377,7 +1405,7 @@ func choose_event_option(opt_a: bool) -> String:
 				pending_cat_gifts.append({"tier": 3, "name": "동네 대장 삼색냥", "icon": "🦁"})
 				msg = "🦁 삼색냥이 고개를 끄덕였다! 내일 아침 2배 대보은 확정!!"
 			else:
-				money += 3500
+				_money_delta(3500, "event_found")
 				msg = "💰 골목길에서 ₩3,500을 주웠다!"
 	_sfx("play_jackpot")
 	current_event = {}
@@ -1416,6 +1444,8 @@ func get_park_hud_model() -> Dictionary:
 		"money": money, "money_text": IncData.fmt_won(money),
 		"tray": tray, "bag_used_slots": get_bag_used_slots(), "bag_capacity": get_bag_capacity(),
 		"remaining": remaining,
+		"goal_reached": army >= target,   # ADR-026 '달성!' 도장 (판매로 떨어지면 false → 도장 흐림)
+		"bench": get_bench_bait_model(),
 		"can_throw": phase == Phase.PARK_DAY and remaining > 0 and not throw_input_locked and not title_active and not title_transitioning,
 	}
 
@@ -1476,8 +1506,11 @@ func get_market_shop_model() -> Dictionary:
 func get_market_cta_model() -> Dictionary:
 	var nxt: int = get_market_next_phase()
 	var parcels: int = pending_parcels.size()
-	var text: String = "구포구청 시위 출격" if nxt == Phase.PROTEST else ("302호로 복귀 (택배 %d개)" % parcels if parcels > 0 else "302호로 복귀")
-	return {"text": text, "next_phase": nxt, "is_protest": nxt == Phase.PROTEST, "parcel_count": parcels, "enabled": not market_exit_pending}
+	# ADR-027: 폰 바깥 우하단 포스트잇 버튼 (text 큰 글씨 + sub_text 작은 글씨)
+	var is_protest: bool = nxt == Phase.PROTEST
+	var text: String = "구포구청 시위 출격! ▶" if is_protest else "집으로 복귀 ▶"
+	var sub: String = "" if is_protest else ("302호 문 앞 택배 %d개" % parcels if parcels > 0 else "")
+	return {"text": text, "sub_text": sub, "next_phase": nxt, "is_protest": is_protest, "parcel_count": parcels, "enabled": not market_exit_pending}
 
 ## 📱 구구마켓 동물 팔기 탭: 도트 한도 바 · 보너스 칩 · 행 목록 (상세 수량은 get_sell_preview)
 func get_market_sell_model() -> Dictionary:
@@ -1533,8 +1566,235 @@ func get_laptop_model() -> Dictionary:
 		"discovered": discovered.size(), "species_total": IncData.CREATURES.size(), "stamps": stamps,
 		"hallway": home_use_hallway_cutscene, "hallway_reason": home_hallway_reason,
 		"sleep_enabled": not home_input_locked, "sleep_ready": can_sleep_and_go_park(), "sleep_note": notes[0] if not notes.is_empty() else "",
+		"tabs": LAPTOP_TABS, "default_tab": "bag",
+		"parcel_box_visible": parcels > 0 or not unboxed_equips.is_empty(),
+		"postit_lines": ["%d차 마감 %s" % [deadline_idx + 1, "D-DAY" if day_in_cycle >= 3 else "D-%d" % (3 - day_in_cycle)],
+			"현재 %s마리" % IncData.fmt_num(get_total_army()), "목표 %s마리" % IncData.fmt_target(float(get_deadline_def()["target"]))],
 		"notes": notes, "tomorrow_text": "%d일차 · %d차 시위 %s" % [total_day + 1, deadline_idx + 1, "D-DAY" if tomorrow_dic >= 3 else "D-%d" % (3 - tomorrow_dic)],
 	}
+
+## 이모지·이모지 변형 문자 제거 (ADR-024 데이터 desc를 UI용으로 쓸 때)
+static func _clean_text(s: String) -> String:
+	var out: String = ""
+	for ch in s:
+		var u: int = ch.unicode_at(0)
+		if u >= 0x1F000 or (u >= 0x2600 and u <= 0x27BF) or u == 0xFE0F or u == 0x200D:
+			continue
+		out += ch
+	return out.strip_edges().replace("  ", " ")
+
+## 🏦 ADR-027 [구구은행] 상단 배너: 잔액 + 마지막 입출금
+func get_bank_banner_model() -> Dictionary:
+	var last: Dictionary = {}
+	if not bank_log.is_empty():
+		var e: Dictionary = bank_log[bank_log.size() - 1]
+		var d: int = int(e["delta"])
+		last = {
+			"delta": d, "is_deposit": d > 0, "reason": e["reason"], "label": e["label"],
+			"text": ("입금 +%s" if d > 0 else "출금 -%s") % IncData.fmt_won(absi(d)),
+		}
+	return {"app_name": "구구은행", "balance": money, "balance_text": "잔액 %s" % IncData.fmt_won(money), "last": last}
+
+## 🥖 ADR-026 벤치 먹이 봉투: 남은 먹이를 종류별 1개 대표로 묶음 (가방 순서대로)
+func get_bench_bait_model() -> Dictionary:
+	var groups: Array = []
+	var index_of: Dictionary = {}
+	var sel_idx: int = selected_bag_idx if _is_bait_throwable(selected_bag_idx) else -1
+	var sel_id: String = bag_baits[sel_idx] if sel_idx >= 0 else ""
+	for i in range(bag_baits.size()):
+		if not _is_bait_throwable(i):
+			continue
+		var bid: String = bag_baits[i]
+		if not index_of.has(bid):
+			var bd: Dictionary = IncData.get_bait(bid)
+			index_of[bid] = groups.size()
+			groups.append({"bait_id": bid, "name": str(bd.get("name", "")), "size": int(bd.get("size", 1)),
+				"count": 0, "count_text": "", "selected": bid == sel_id, "first_idx": i})
+		groups[index_of[bid]]["count"] += 1
+	for g in groups:
+		g["count_text"] = "×%d" % int(g["count"])
+	return {"groups": groups, "selected_bait_id": sel_id, "remaining": get_remaining_baits_count()}
+
+## 벤치에서 먹이 종류 클릭 → 그 종류의 남은 첫 먹이 선택. 없으면 false
+func select_bench_bait(bait_id: String) -> bool:
+	for i in range(bag_baits.size()):
+		if bag_baits[i] == bait_id and _is_bait_throwable(i):
+			selected_bag_idx = i
+			state_changed.emit()
+			return true
+	return false
+
+## 💬 ADR-027 동네생활: 차수 구간 글 전부 + 이전 구간 글 최대 2개 (5~7개). 같은 날은 항상 같은 목록
+var _community_liked: Dictionary = {}
+var _community_like_day: int = -1
+
+func get_community_model(category: String = "all") -> Dictionary:
+	if _community_like_day != total_day:
+		_community_liked.clear()
+		_community_like_day = total_day
+	var stage: int = clampi(deadline_idx / 3, 0, 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([total_day, deadline_idx, "gugu_community"])
+	var cur: Array = []
+	var old: Array = []
+	for p in IncData.COMMUNITY_POSTS:
+		if int(p["stage"]) == stage:
+			cur.append(p)
+		elif int(p["stage"]) == stage - 1:
+			old.append(p)
+	_shuffle(cur, rng)
+	_shuffle(old, rng)
+	# 사진 글(대표)은 맨 위로
+	cur.sort_custom(func(a, b): return str(a["photo"]) != "" and str(b["photo"]) == "")
+	var picked: Array = cur + old.slice(0, 2)
+	var posts: Array = []
+	var minutes: int = rng.randi_range(1, 6)
+	for p in picked:
+		var heat: float = 1.0 + float(deadline_idx) * float(deadline_idx) * 0.9
+		var likes: int = int(round(float(rng.randi_range(2, 9)) * heat))
+		var comments: int = int(round(float(rng.randi_range(0, 4)) * heat * 0.35))
+		var liked: bool = _community_liked.has(str(p["id"]))
+		var row: Dictionary = {
+			"id": p["id"], "tag": p["tag"], "dong": p["dong"], "category": p["cat"], "text": p["text"],
+			"photo": p["photo"], "is_question": str(p["cat"]) == "question",
+			"time_text": "%d분 전" % minutes if minutes < 60 else "%d시간 전" % int(minutes / 60),
+			"likes": likes + (1 if liked else 0), "liked": liked, "comments": comments,
+			"meta_text": "%s · %s" % [p["dong"], "%d분 전" % minutes if minutes < 60 else "%d시간 전" % int(minutes / 60)],
+		}
+		minutes += rng.randi_range(4, 40)
+		if category == "all" or category == str(p["cat"]):
+			posts.append(row)
+	return {"categories": IncData.COMMUNITY_CATEGORIES, "category": category, "stage": stage, "posts": posts}
+
+func _shuffle(arr: Array, rng: RandomNumberGenerator) -> void:
+	for i in range(arr.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var t = arr[i]
+		arr[i] = arr[j]
+		arr[j] = t
+
+## ♡ 공감하기 (+1 토글, 그날만 유지 · 저장 안 함 · 게임 효과 없음). 반환: 공감 상태
+func toggle_community_like(post_id: String) -> bool:
+	if _community_like_day != total_day:
+		_community_liked.clear()
+		_community_like_day = total_day
+	if _community_liked.has(post_id):
+		_community_liked.erase(post_id)
+		return false
+	_community_liked[post_id] = true
+	return true
+
+## 장비 1줄 (나의 구구 · 택배 비교 공용)
+func _equip_row(slot_key: String, eid: String) -> Dictionary:
+	var ed: Dictionary = IncData.get_equip(eid) if eid != "" else {}
+	var slot: String = "acc" if slot_key.begins_with("acc") else slot_key
+	var label: String = str(IncData.SLOT_LABELS.get(slot, slot))
+	if slot_key == "acc1" or slot_key == "acc2":
+		label += " %s" % slot_key.substr(3)
+	return {
+		"slot_key": slot_key, "slot_label": label, "equip_id": eid, "empty": ed.is_empty(),
+		"name": str(ed.get("name", "비어 있음")), "short_tag": str(ed.get("short_tag", "")),
+		"desc": _clean_text(str(ed.get("desc", ""))),
+	}
+
+## 👤 ADR-027 나의 구구: 프로필 1줄 + 착용 장비(모자·상의·가방·소지품 2칸) + 합류한 유일 오라
+func get_my_gugu_model() -> Dictionary:
+	var rows: Array = []
+	for k in ["hat", "top", "bag", "acc1", "acc2"]:
+		rows.append(_equip_row(k, str(equipped.get(k, ""))))
+	var uniques: Array = []
+	for cid in get_active_unique_ids():
+		var c: Dictionary = IncData.get_creature(cid)
+		uniques.append({"id": cid, "name": str(c.get("name", "")), "aura": _clean_text(str(c.get("desc", ""))).trim_prefix("유일!").strip_edges()})
+	return {"profile_text": "김구구 · 한울시 구포구 302호", "equips": rows, "uniques": uniques, "has_uniques": not uniques.is_empty()}
+
+## 📦 ADR-028 책상 위 3D 택배상자: 안 뜯은 상자 수 + 다음에 뜯을 것
+func get_parcel_box_model() -> Dictionary:
+	var items: Array = []
+	for i in range(pending_parcels.size()):
+		var p: Dictionary = pending_parcels[i]
+		items.append({"idx": i, "kind": str(p.get("kind", "")), "id": str(p.get("id", "")), "label": _clean_text(str(p.get("label", ""))), "source": _clean_text(str(p.get("source", "")))})
+	return {"visible": not pending_parcels.is_empty() or not unboxed_equips.is_empty(), "badge": pending_parcels.size(),
+		"items": items, "unboxed_waiting": unboxed_equips.size()}
+
+## 📦 운송장 팝업: 뜯은 장비(unboxed_equips[idx]) vs 지금 착용 중 비교
+## 버튼: [사용하기 (교체 장착 · 기존 폐기)] → equip_unboxed(idx, acc_slot) / [버리기] → discard_unboxed(idx)
+## 소지품은 2칸: 빈 칸이 있으면 거기, 둘 다 차 있으면 replace_choices 중 하나를 골라 acc_slot(1/2)로 넘김
+func get_unboxed_compare_model(idx: int) -> Dictionary:
+	if idx < 0 or idx >= unboxed_equips.size():
+		return {}
+	var eid: String = unboxed_equips[idx]
+	var ed: Dictionary = IncData.get_equip(eid)
+	var slot: String = str(ed.get("slot", ""))
+	var current: Array = []
+	var needs_choice: bool = false
+	if slot == "acc":
+		var a1: String = str(equipped["acc1"])
+		var a2: String = str(equipped["acc2"])
+		if a1 != "" and a2 != "":
+			needs_choice = true
+			current = [_equip_row("acc1", a1), _equip_row("acc2", a2)]
+		else:
+			current = [_equip_row("acc1" if a1 == "" else "acc2", "")]
+	else:
+		current = [_equip_row(slot, str(equipped.get(slot, "")))]
+	var replaces: bool = not current[0]["empty"]
+	var new_row: Dictionary = _equip_row("acc1" if slot == "acc" else slot, eid)
+	new_row["slot_label"] = str(IncData.SLOT_LABELS.get(slot, slot))
+	return {
+		"idx": idx, "new": new_row, "current": current, "needs_acc_choice": needs_choice,
+		"use_text": "사용하기 (교체 장착 · 기존 폐기)" if replaces else "사용하기 (장착)",
+		"discard_text": "버리기 (안 씀)",
+		"warn_text": "기존 %s은(는) 사라져요" % str(current[0]["name"]) if replaces and not needs_choice else ("바꿀 소지품을 골라 주세요" if needs_choice else ""),
+	}
+
+## 💻 ADR-028 GG 브라우저 3탭
+const LAPTOP_TABS: Array[Dictionary] = [
+	{"id": "bag", "title": "내일 가방 싸기", "url": "gugu-memo.kr/room302/bag-pack"},
+	{"id": "wiki", "title": "구포 생물위키", "url": "gugu.wiki/w/한울시_구포구_생물도감"},
+	{"id": "minwon", "title": "구포 민원24", "url": "minwon24.gupo.hanul.go.kr/apply"},
+]
+
+## 📚 구포 생물위키: 30종 5열 카드 + 등급 필터 (tier -1 = 전체, 4 = 유일 6대장)
+func get_wiki_model(tier_filter: int = -1) -> Dictionary:
+	var cards: Array = []
+	var found_by_tier: Array = [0, 0, 0, 0, 0]
+	var total_by_tier: Array = [0, 0, 0, 0, 0]
+	for c in IncData.CREATURES:
+		var t: int = int(c["tier"])
+		var cid: String = str(c["id"])
+		var found: bool = discovered.has(cid)
+		total_by_tier[t] += 1
+		if found:
+			found_by_tier[t] += 1
+		if tier_filter >= 0 and t != tier_filter:
+			continue
+		cards.append({
+			"id": cid, "tier": t, "tier_label": IncData.TIER_LABELS[t], "family": str(c["family"]), "base": str(c["base"]),
+			"discovered": found, "name": str(c["name"]) if found else "???",
+			"desc": _clean_text(str(c["desc"])) if found else "아직 못 만난 생물이에요",
+			"sell_price_text": IncData.fmt_won(int(c["sell_price"])) if found else "",
+		})
+	var filters: Array = [{"tier": -1, "label": "전체", "found": discovered.size(), "total": IncData.CREATURES.size()}]
+	for t in range(5):
+		filters.append({"tier": t, "label": "유일 6대장" if t == 4 else IncData.TIER_LABELS[t], "found": found_by_tier[t], "total": total_by_tier[t]})
+	return {"cards": cards, "filters": filters, "tier_filter": tier_filter, "columns": 5,
+		"progress_text": "%d / %d종" % [discovered.size(), IncData.CREATURES.size()]}
+
+## 🏛️ 구포 민원24: 도장으로 영구 업그레이드 (MAX면 '구포구청 승인완료' 도장)
+func get_minwon_model() -> Dictionary:
+	var rows: Array = []
+	for m in IncData.META_UPGRADES:
+		var mid: String = str(m["id"])
+		var lv: int = get_meta_lv(mid)
+		var mx: int = int(m["max_lv"])
+		var cost: int = get_meta_cost(mid)
+		rows.append({
+			"id": mid, "name": str(m["name"]), "desc": _clean_text(str(m["desc"])), "lv": lv, "max_lv": mx,
+			"lv_text": "Lv.%d / %d" % [lv, mx], "is_max": lv >= mx, "cost": cost,
+			"cost_text": "" if lv >= mx else "도장 %d개" % cost, "can_apply": lv < mx and stamps >= cost,
+		})
+	return {"stamps": stamps, "stamps_text": "보유 도장 %d개" % stamps, "rows": rows}
 
 ## ============================================================================
 ## 🏠 페이즈 3: 자취방 복귀 — 📦 택배 언박싱 & 🎒 장비 정비 & 🍽️ 내일 가방 싸기
@@ -1969,6 +2229,7 @@ func load_game() -> bool:
 	total_day = int(d.get("total_day", 1))
 	police_warnings = int(d.get("police_warnings", 0))
 	money = int(d.get("money", START_MONEY))
+	bank_log.clear()
 	_init_empty_army()
 	var legacy: bool = int(d.get("data_version", 0)) < 43
 	var saved_army: Dictionary = d.get("army_counts", {})

@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_adr025_home_entry()
 	_test_ui_view_models()
 	_test_flock_separation()
+	_test_adr026_028()
 	print("checks=%d fails=%d" % [_checks, _fails])
 	print("IMPL_CONTRACT_OK" if _fails == 0 else "IMPL_CONTRACT_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -891,14 +892,14 @@ func _test_ui_view_models() -> void:
 	GS.order_market_equip(0)
 	var shop2: Dictionary = GS.get_market_shop_model()
 	_check(shop2.equips.size() == 3 and shop2.equips[0].sold and not shop2.equips[0].can_buy and shop2.equips[0].id == e0.id, "구매 후 행 유지 + 거래완료")
-	_check(shop2.cta.text == "302호로 복귀 (택배 1개)" and not shop2.cta.is_protest, "CTA 택배 수")
+	_check(shop2.cta.text == "집으로 복귀 ▶" and shop2.cta.sub_text == "302호 문 앞 택배 1개" and not shop2.cta.is_protest, "CTA 택배 수 (ADR-027)")
 	GS.save_game()
 	GS.load_game()
 	_check(GS.get_market_shop_model().equips[0].sold, "거래완료 표시 세이브 유지")
 	GS.reroll_market()
 	_check(GS.market_sold.is_empty() and not GS.get_market_shop_model().equips[0].sold, "새로고침 → 거래완료 초기화")
 	GS.day_in_cycle = 3
-	_check(GS.get_market_cta_model().is_protest and GS.get_market_cta_model().text == "구포구청 시위 출격", "마감날 CTA = 시위")
+	_check(GS.get_market_cta_model().is_protest and GS.get_market_cta_model().text == "구포구청 시위 출격! ▶", "마감날 CTA = 시위")
 	GS.day_in_cycle = 1
 	# 동물 팔기
 	GS._init_empty_army()
@@ -982,3 +983,118 @@ func _test_flock_separation() -> void:
 			moved += 1
 	_check(moved > 0 and moved <= 10, "budget=10 → 최대 10마리만 처리 (%d)" % moved)
 	_check(sep3.solve(p3, 1, 1) == 0, "1마리 이하는 아무것도 안 함")
+
+
+## ADR-026~028: 구구은행 배너 · 벤치 먹이 봉투 · 동네생활 · 나의 구구 · 택배 비교 · 노트북 3탭 · 생물위키 · 민원24
+func _test_adr026_028() -> void:
+	GS.meta_levels = {}
+	_fresh_park_day(["bread_white", "feed_tuna", "bread_white", "bread_salt", "feed_tuna"])
+	# 구구은행: 신호 + 내역 + 배너 문구
+	var got: Array = []
+	var cb := func(d, b, r): got.append([d, b, r])
+	GS.money_changed.connect(cb)
+	GS.money = 10000
+	GS._money_delta(-5800, "bait")
+	GS._money_delta(7800, "sell")
+	GS._money_delta(0, "sell")
+	GS.money_changed.disconnect(cb)
+	_check(got.size() == 2 and got[0] == [-5800, 4200, "bait"] and got[1][1] == 12000, "money_changed 신호 (0원은 무시)")
+	var bank: Dictionary = GS.get_bank_banner_model()
+	_check(bank.balance_text == "잔액 ₩12,000" and bank.last.text == "입금 +₩7,800" and bank.last.is_deposit and bank.last.label == "동물 판매", "구구은행 배너: 입금")
+	GS._money_delta(-99999, "equip")
+	_check(GS.money == 0 and GS.get_bank_banner_model().last.text.begins_with("출금 -"), "잔액은 0 밑으로 안 감 · 출금 문구")
+	# 벤치 먹이 봉투: 종류별 묶음
+	var bench: Dictionary = GS.get_bench_bait_model()
+	_check(bench.groups.size() == 3 and bench.groups[0].bait_id == "bread_white" and bench.groups[0].count == 2 and bench.groups[0].count_text == "×2" and bench.groups[1].count == 2, "벤치: 종류별 묶음 ×N")
+	_check(GS.select_bench_bait("feed_tuna") and GS.selected_bag_idx == 1 and GS.get_bench_bait_model().selected_bait_id == "feed_tuna", "벤치 클릭 → 그 종류 선택")
+	_check(not GS.select_bench_bait("cheese_block"), "없는 종류는 선택 안 됨")
+	# 같은 종류 먼저 소진: 1번 참치를 던진 것으로 표시 → 다음 선택은 4번 참치
+	GS.thrown_mask[1] = true
+	_check(GS._ensure_valid_selected_idx() == 4, "고른 종류를 다 쓸 때까지 같은 종류 먼저")
+	GS.thrown_mask[4] = true
+	_check(GS._ensure_valid_selected_idx() == 0, "다 쓰면 다음 종류로")
+	_check(GS.get_bench_bait_model().groups.size() == 2, "다 쓴 종류는 봉투에서 빠짐")
+	# 공원 HUD 달성 도장
+	GS._init_empty_army()
+	GS.add_creature("pigeon_base", 18.0)
+	_check(not GS.get_park_hud_model().goal_reached, "목표 미달 → 도장 없음")
+	GS.add_creature("pigeon_base", 1.0)
+	_check(GS.get_park_hud_model().goal_reached and GS.get_park_hud_model().has("bench"), "목표 19 도달 → 달성 도장")
+	# 동네생활
+	GS.deadline_idx = 0
+	GS.total_day = 2
+	var cm: Dictionary = GS.get_community_model()
+	_check(cm.posts.size() == 4 and cm.stage == 0 and cm.categories.size() == 4, "초반: 초반 글 4개 · 칩 4개")
+	_check(cm.posts[0].photo == "plaza" and cm.posts[0].is_question, "사진 글이 맨 위 · 질문 표시")
+	_check(GS.get_community_model().posts == cm.posts, "같은 날 다시 열어도 같은 목록")
+	GS.deadline_idx = 4
+	var cm2: Dictionary = GS.get_community_model()
+	var stages_ok: bool = cm2.posts.size() == 7 and cm2.posts[0].photo == "rooftop"
+	_check(stages_ok, "중반: 중반 5개 + 초반 2개 = 7개, 대표 사진 옥상")
+	_check(cm2.posts[0].likes > cm.posts[0].likes, "차수가 오를수록 공감 수 증가")
+	var only_news: Dictionary = GS.get_community_model("news")
+	var news_ok: bool = only_news.posts.size() >= 1
+	for p in only_news.posts:
+		news_ok = news_ok and p.category == "news"
+	_check(news_ok, "카테고리 칩 필터")
+	var pid: String = cm2.posts[1].id
+	var before: int = cm2.posts[1].likes
+	_check(GS.toggle_community_like(pid) and GS.get_community_model().posts[1].likes == before + 1 and GS.get_community_model().posts[1].liked, "공감하기 +1")
+	_check(not GS.toggle_community_like(pid) and GS.get_community_model().posts[1].likes == before, "공감 취소")
+	GS.toggle_community_like(pid)
+	GS.total_day = 3
+	_check(not GS.get_community_model().posts.any(func(p): return p.liked), "다음 날엔 공감 초기화")
+	GS.deadline_idx = 8
+	_check(GS.get_community_model().stage == 2 and GS.get_community_model().posts.size() == 7, "후반 글")
+	# 나의 구구
+	GS.equipped["hat"] = "hat_baker"
+	GS.equipped["acc1"] = "acc_phone"
+	GS.add_creature("pigeon_emperor", 1.0)
+	var my: Dictionary = GS.get_my_gugu_model()
+	_check(my.profile_text == "김구구 · 한울시 구포구 302호" and my.equips.size() == 5 and my.equips[1].empty and my.equips[3].slot_label == "소지품 1", "나의 구구: 프로필 · 장비 5칸")
+	_check(my.has_uniques and my.uniques[0].id == "pigeon_emperor" and my.uniques[0].aura != "" and not my.uniques[0].aura.begins_with("유일"), "합류한 유일 오라")
+	# 택배 비교
+	GS.phase = GS.Phase.HOME_PREP
+	GS.unboxed_equips.clear()
+	GS.unboxed_equips.append("hat_chick")
+	GS.unboxed_equips.append("acc_bell")
+	var cmp: Dictionary = GS.get_unboxed_compare_model(0)
+	_check(cmp.new.equip_id == "hat_chick" and cmp.current[0].equip_id == "hat_baker" and cmp.use_text == "사용하기 (교체 장착 · 기존 폐기)" and cmp.warn_text != "", "택배 비교: 모자 교체 경고")
+	var cmp2: Dictionary = GS.get_unboxed_compare_model(1)
+	_check(not cmp2.needs_acc_choice and cmp2.current[0].slot_key == "acc2" and cmp2.current[0].empty and cmp2.use_text == "사용하기 (장착)", "소지품 빈 칸 있으면 고를 필요 없음")
+	GS.equipped["acc2"] = "acc_coin"
+	_check(GS.get_unboxed_compare_model(1).needs_acc_choice and GS.get_unboxed_compare_model(1).current.size() == 2, "소지품 2칸 다 차면 바꿀 칸 선택")
+	_check(GS.get_unboxed_compare_model(5).is_empty(), "잘못된 번호는 빈 모델")
+	GS.pending_parcels.clear()
+	GS.pending_parcels.append({"kind": "bait", "id": "bread_salt", "source": "동네마트", "label": "x"})
+	var box: Dictionary = GS.get_parcel_box_model()
+	_check(box.visible and box.badge == 1 and box.unboxed_waiting == 2, "책상 택배상자 배지")
+	# 노트북 3탭 · 포스트잇
+	GS.deadline_idx = 0
+	GS.day_in_cycle = 2
+	var lap: Dictionary = GS.get_laptop_model()
+	_check(lap.tabs.size() == 3 and lap.default_tab == "bag" and lap.tabs[2].id == "minwon" and lap.parcel_box_visible, "노트북 GG 3탭")
+	_check(lap.postit_lines[0] == "1차 마감 D-1" and lap.postit_lines[2] == "목표 19마리", "베젤 포스트잇 (%s)" % str(lap.postit_lines))
+	# 생물위키
+	GS.discovered = {"pigeon_base": true, "pigeon_emperor": true}
+	var wk: Dictionary = GS.get_wiki_model()
+	_check(wk.cards.size() == 30 and wk.columns == 5 and wk.progress_text == "2 / 30종" and wk.filters.size() == 6 and wk.filters[5].label == "유일 6대장", "생물위키 30종 · 필터 6개")
+	var wu: Dictionary = GS.get_wiki_model(4)
+	_check(wu.cards.size() == 6 and wu.filters[5].found == 1, "유일 6대장 필터")
+	var hidden_ok: bool = true
+	for c in wk.cards:
+		if not c.discovered and (c.name != "???" or c.sell_price_text != ""):
+			hidden_ok = false
+	_check(hidden_ok, "못 만난 생물은 이름 숨김")
+	# 민원24
+	GS.stamps = 3
+	var mw: Dictionary = GS.get_minwon_model()
+	_check(mw.rows.size() == IncData.META_UPGRADES.size() and mw.rows[0].cost_text == "도장 3개" and mw.rows[0].can_apply and mw.stamps_text == "보유 도장 3개", "민원24 행")
+	GS.meta_levels = {"meta_police": 2}
+	var police: Dictionary = GS.get_minwon_model().rows.filter(func(r): return r.id == "meta_police")[0]
+	_check(police.is_max and police.cost_text == "" and not police.can_apply, "MAX → 승인완료")
+	GS.meta_levels = {}
+	_check(not _has_emoji([GS.get_bank_banner_model(), GS.get_bench_bait_model(), GS.get_community_model(), GS.get_my_gugu_model(), GS.get_parcel_box_model(), GS.get_unboxed_compare_model(0), GS.get_wiki_model(), GS.get_minwon_model(), GS.get_laptop_model()]), "새 뷰모델 이모지 없음")
+	GS.unboxed_equips.clear()
+	GS.pending_parcels.clear()
+	GS.equipped = {"hat": "", "top": "", "bag": "", "acc1": "", "acc2": ""}
