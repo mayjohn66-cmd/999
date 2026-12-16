@@ -1596,9 +1596,13 @@ func _market_visibility_changed() -> void:
 	_new_motion()
 	if _market_panel.visible:
 		_market_done_btn.modulate.a = 0.0
-		_market_done_btn.position.y += 60
-		_motion.parallel().tween_property(_market_done_btn, "modulate:a", 1.0, 0.3).set_delay(0.3)
-		_motion.parallel().tween_property(_market_done_btn, "position:y", _market_done_btn.position.y - 60, 0.35).set_delay(0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_market_done_btn.offset_top = -98
+		_market_done_btn.offset_bottom = 36
+		# Separate tween: the input veil must still lift with the phone (0.45s).
+		var slide := create_tween().set_parallel()
+		slide.tween_property(_market_done_btn, "modulate:a", 1.0, 0.25).set_delay(0.2)
+		slide.tween_property(_market_done_btn, "offset_top", -158.0, 0.3).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		slide.tween_property(_market_done_btn, "offset_bottom", -24.0, 0.3).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_veil.color = Color(0, 0, 0, 0)
 		_pocket(1.0)
 		_motion.tween_method(_pocket, 1.0, 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
