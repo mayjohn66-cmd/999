@@ -16,9 +16,11 @@ const ROOM_ENTRY_POS: Vector3 = Vector3(0.0, 1.68, 81.6)
 const SMS_INTRO_DURATION: float = 4.25
 # ADR-025 · ADR-028 rev. A desk seat: DESK_OVERVIEW = seated full-3D view of the desk
 # (laptop · parcel box · food bag · ramen · lamp · calendar) with the mint bed on the left.
-const DESK_CAM_POS: Vector3 = Vector3(1.0, 1.86, 79.55)
-const DESK_CAM_LOOK: Vector3 = Vector3(0.62, 0.98, 77.0)
-const DESK_FOV := 68.0
+# Eye of the player sitting on the desk chair (chair seat ≈ desk front edge + 0.5).
+const DESK_CAM_POS: Vector3 = Vector3(1.28, 1.7, 78.32)
+const DESK_CAM_LOOK: Vector3 = Vector3(1.3, 1.05, 76.95)
+const DESK_HEAD_YAW := 0.62     # mouse at the left/right edge turns the head (~35°): bed on the left
+const DESK_FOV := 70.0
 const DESK_ZOOM_TIME := 0.25
 const BED_CAM_POS: Vector3 = Vector3(-2.3, 0.95, 79.0)
 const BED_CAM_LOOK: Vector3 = Vector3(-2.6, 2.6, 78.2)
@@ -406,8 +408,12 @@ func _update_desk_seat(delta: float) -> void:
 	var nx := clampf(m.x / maxf(1.0, vp_size.x) * 2.0 - 1.0, -1.0, 1.0)
 	var ny := clampf(m.y / maxf(1.0, vp_size.y) * 2.0 - 1.0, -1.0, 1.0)
 	var calm := 1.0 - smoothstep(0.0, 1.0, _desk_zoom)
-	_look_offset = _look_offset.lerp(Vector2(nx, ny) * calm, clampf(delta * 3.0, 0.0, 1.0))
-	var seat := Transform3D.IDENTITY.translated(DESK_CAM_POS).looking_at(DESK_CAM_LOOK + Vector3(_look_offset.x * 0.08, -_look_offset.y * 0.04, 0), Vector3.UP)
+	_look_offset = _look_offset.lerp(Vector2(nx, ny) * calm, clampf(delta * 2.4, 0.0, 1.0))
+	# seated head: small parallax in the middle, turns toward the edges (bed on the left)
+	var turn := signf(_look_offset.x) * (absf(_look_offset.x) * 0.12 + smoothstep(0.5, 1.0, absf(_look_offset.x)) * DESK_HEAD_YAW)
+	var seat := Transform3D.IDENTITY.translated(DESK_CAM_POS).looking_at(DESK_CAM_LOOK, Vector3.UP)
+	seat.basis = Basis(Vector3.UP, -turn) * seat.basis
+	seat.basis = seat.basis * Basis(Vector3.RIGHT, -_look_offset.y * 0.06)
 	# hover lift on desk objects
 	for id in DESK_PICKS:
 		var n := _desk_node(id)

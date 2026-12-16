@@ -84,6 +84,13 @@ func _ready() -> void:
 	await _click(_screen_of(bag))
 	await _frames(20)
 	assert(main._desk_zoom == 1.0 and os.tab == "bag")
+	# 자동 채우기 button on the 3D display fills the bag from the pantry
+	for b in os._pages.bag.find_children("*", "Button", true, false):
+		if b.text == "자동 채우기":
+			await _click(_display_to_screen(b.get_global_rect().get_center()))
+			break
+	print("bag after auto-fill: ", GameState.bag_baits)
+	assert(not GameState.bag_baits.is_empty(), "auto-fill via the display")
 	# right click → out
 	await _click(Vector2(10, 10), MOUSE_BUTTON_RIGHT)
 	await _frames(20)
