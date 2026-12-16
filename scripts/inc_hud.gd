@@ -30,6 +30,9 @@ var _army_bar: ProgressBar
 var _day_warn_lbl: Label
 var _money_lbl: Label
 var _bag_hbox: HBoxContainer
+var _kraft_note: KraftNote
+var _gear_btn: Button
+var _coin_floats: Control
 var _equip_popover: PanelContainer
 var _equip_pop_box: VBoxContainer
 var _toast_panel: PanelContainer
@@ -127,6 +130,11 @@ func _ready() -> void:
 	_build_room_hud_and_popups()
 	_build_phone_market_and_modals()
 	_build_settings_modal()
+	_kraft_note = KraftNote.new()
+	_kraft_note.position = Vector2(8, 4)
+	_kraft_note.visible = false
+	_kraft_note.stamped.connect(func(): shake_requested.emit(0.18))
+	_root.add_child(_kraft_note)
 	_build_title_and_intro_overlays()
 	_setup_market_motion()
 
@@ -137,6 +145,7 @@ func _ready() -> void:
 	GameState.intro_throw_completed.connect(_on_intro_throw_completed)
 	GameState.bait_throw_resolved.connect(_on_bait_throw_resolved)
 	GameState.morning_cat_gift.connect(_on_morning_cat_gift)
+	GameState.money_changed.connect(_on_money_changed)
 
 	_refresh_all()
 
@@ -323,6 +332,25 @@ func _spawn_cascade_pill(ev: Dictionary) -> void:
 		Sfx.play_absorb(mini(8, _cascade_combo_idx))
 		shake_requested.emit(0.07)
 
+## ADR-027: crow coins pop as hand-written "+₩1,500" over the plaza (no money HUD).
+func _on_money_changed(delta: int, _balance: int, reason: String) -> void:
+	if not _park_hud.visible or delta == 0 or reason == "":
+		return
+	var tag := HandDigits.new()
+	tag.glyph_h = 34
+	tag.ink = Color("#1f8a4c") if delta > 0 else Color("#c92a2a")
+	tag.text = ("+" if delta > 0 else "-") + IncData.fmt_won(absi(delta))
+	var vp := get_viewport().get_visible_rect().size
+	tag.position = Vector2(vp.x * randf_range(0.42, 0.58) - tag.custom_minimum_size.x * 0.5, vp.y * randf_range(0.30, 0.38))
+	tag.reveal = 0.0
+	_coin_floats.add_child(tag)
+	var tw := tag.create_tween()
+	tw.tween_property(tag, "reveal", 1.0, 0.22)
+	tw.parallel().tween_property(tag, "position:y", tag.position.y - 70, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(tag, "modulate:a", 0.0, 0.4).set_delay(0.9)
+	tw.tween_callback(tag.queue_free)
+	Sfx.play_bank_ding()
+
 func _on_morning_cat_gift(summary_lines: Array, total_added: float) -> void:
 	_show_toast("아침 고양이의 보은! (+%s마리) — %s" % [IncData.fmt_num(total_added), " / ".join(summary_lines)], 4.0, Color("#ffbe0b"))
 	shake_requested.emit(0.22)
@@ -461,6 +489,7 @@ func _build_park_hud() -> void:
 	left_pill.offset_top = 16
 	left_pill.custom_minimum_size = Vector2(265, 0)
 	left_pill.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	left_pill.visible = false  # ADR-026: replaced by the kraft note (kept for old bindings)
 	_park_hud.add_child(left_pill)
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 4)
@@ -484,7 +513,30 @@ func _build_park_hud() -> void:
 	right_pill.offset_right = -18
 	right_pill.offset_top = 16
 	right_pill.add_theme_stylebox_override("panel", UISkin.box(UISkin.BUTTER, 16, 8))
+	right_pill.visible = false  # ADR-027: no money HUD in the park
 	_park_hud.add_child(right_pill)
+
+	# The only top-right element: a tiny hand-drawn settings sticker (ESC does the same).
+	_gear_btn = Button.new()
+	_gear_btn.text = "설정"
+	_gear_btn.anchor_left = 1.0
+	_gear_btn.anchor_right = 1.0
+	_gear_btn.offset_left = -70
+	_gear_btn.offset_right = -18
+	_gear_btn.offset_top = 16
+	_gear_btn.offset_bottom = 48
+	_gear_btn.add_theme_font_override("font", _font)
+	_gear_btn.add_theme_font_size_override("font_size", 13)
+	UISkin.button(_gear_btn, UISkin.CREAM, 3)
+	_gear_btn.modulate.a = 0.82
+	_gear_btn.pressed.connect(func(): _settings_panel.visible = not _settings_panel.visible)
+	_park_hud.add_child(_gear_btn)
+
+	# Crow coins: floating "+₩1,500" in hand-written digits instead of a money HUD.
+	_coin_floats = Control.new()
+	_coin_floats.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_coin_floats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_park_hud.add_child(_coin_floats)
 	var rh := HBoxContainer.new()
 	rh.add_theme_constant_override("separation", 8)
 	right_pill.add_child(rh)
@@ -540,6 +592,7 @@ func _build_park_hud() -> void:
 	bag_tray.offset_top = -102
 	bag_tray.offset_bottom = -14
 	bag_tray.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	bag_tray.visible = false  # ADR-026: baits live on the 3D bench now
 	_park_hud.add_child(bag_tray)
 	_bag_hbox = HBoxContainer.new()
 	_bag_hbox.add_theme_constant_override("separation", 6)
@@ -1114,8 +1167,14 @@ func _refresh_all() -> void:
 	_end_panel.visible = in_game and (p == GameState.Phase.GAME_OVER or p == GameState.Phase.VICTORY)
 	_phase_backdrop.visible = _phone.visible or _protest_panel.visible or _event_panel.visible or _end_panel.visible
 
+	var note_on: bool = _park_hud.visible or _market_panel.visible
+	if note_on and not _kraft_note.visible:
+		_kraft_note.snap(GameState.get_park_hud_model())
+	_kraft_note.visible = note_on
 	if _park_hud.visible:
 		_refresh_park_hud()
+	elif note_on:
+		_kraft_note.refresh(GameState.get_park_hud_model())
 	if _equip_popover.visible:
 		_refresh_equip_popover()
 	if _room_hud.visible:
@@ -1156,24 +1215,7 @@ func _refresh_park_hud() -> void:
 	_day_warn_lbl.add_theme_color_override("font_color", Color("#c32727") if GameState.day_in_cycle >= 3 else UISkin.INK)
 	_money_lbl.text = "%s" % IncData.fmt_won(GameState.money)
 
-	# 하단 초슬림 먹이 이미지 가방 트레이 (1~3칸 이미지 그대로 점유 · 클릭 = 즉시 투척!)
-	_clear_children(_bag_hbox)
-	for i in range(GameState.bag_baits.size()):
-		var bid: String = GameState.bag_baits[i]
-		var used: bool = (i < GameState.thrown_mask.size() and GameState.thrown_mask[i])
-		var sel: bool = (not used and i == GameState.selected_bag_idx)
-		var card_btn: Button = _make_food_grid_tile(bid, false, used, sel, 72)
-		if GameState.throw_input_locked:
-			card_btn.disabled = true
-		var idx_cap: int = i
-		card_btn.pressed.connect(func():
-			GameState.select_bag_bait(idx_cap)
-			throw_requested.emit()
-		)
-		_bag_hbox.add_child(card_btn)
-	var empty_left: int = maxi(0, GameState.get_bag_capacity() - GameState.get_bag_used_slots())
-	for _e in range(empty_left):
-		_bag_hbox.add_child(_make_empty_slot_box(72))
+	_kraft_note.refresh(GameState.get_park_hud_model())
 
 func _refresh_equip_popover() -> void:
 	_clear_children(_equip_pop_box)

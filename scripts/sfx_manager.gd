@@ -300,3 +300,64 @@ func play_bait_land(family: String, size_index: int) -> void:
 		play_step(1.4-size_index*.16)
 	else:
 		_play(_wav_bread,-6.0,(1.58 if family=="snack" else 1.12)-.10*size_index)
+
+## --- ADR-026~028 paper / phone / desk sounds (synthesized, cached) ---------
+var _paper_wavs: Dictionary = {}
+
+func _paper_wav(kind: String) -> AudioStreamWAV:
+	if _paper_wavs.has(kind):
+		return _paper_wavs[kind]
+	var dur: float = {"tear": 0.24, "pen": 0.2, "stamp": 0.22, "ding": 0.5, "close": 0.2, "box": 0.3}.get(kind, 0.2)
+	var samples := PackedFloat32Array()
+	samples.resize(int(SAMPLE_RATE * dur))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	var prev := 0.0
+	var lo := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		var hi := w - prev  # cheap high-pass for crisp paper
+		prev = w
+		lo = lerpf(lo, w, 0.08)
+		var v := 0.0
+		match kind:
+			"tear":
+				# rising rip: crackly high noise with grain bursts
+				var grain := 0.55 + 0.45 * sin(TAU * t * (60.0 + 220.0 * t))
+				v = hi * grain * minf(1.0, t * 40.0) * exp(-t * 7.5) * 0.55
+			"pen":
+				var scratch := 0.5 + 0.5 * sin(TAU * t * 38.0)
+				v = hi * scratch * sin(PI * t / dur) * 0.22
+			"stamp":
+				v = (sin(TAU * t * (150.0 - 260.0 * t)) * 0.8 + lo * 1.4) * exp(-t * 26.0) * 0.7
+			"ding":
+				var f1 := 1318.5
+				var f2 := 1760.0
+				v = (sin(TAU * f1 * t) * exp(-t * 9.0) + (sin(TAU * f2 * (t - 0.11)) * exp(-(t - 0.11) * 7.0) if t > 0.11 else 0.0)) * 0.32
+			"close":
+				v = (sin(TAU * t * (95.0 - 120.0 * t)) * 0.7 + lo) * exp(-t * 30.0) * 0.75
+			"box":
+				v = (hi * 0.5 + lo * 1.2) * exp(-t * 12.0) * (0.6 + 0.4 * sin(TAU * t * 23.0)) * 0.6
+		samples[i] = clampf(v, -0.95, 0.95)
+	var wav := _make_wav(samples)
+	_paper_wavs[kind] = wav
+	return wav
+
+func play_paper_tear() -> void:
+	_play(_paper_wav("tear"), -5.0, randf_range(0.92, 1.1))
+
+func play_pen() -> void:
+	_play(_paper_wav("pen"), -9.0, randf_range(0.9, 1.15))
+
+func play_stamp() -> void:
+	_play(_paper_wav("stamp"), -1.5, randf_range(0.95, 1.05))
+
+func play_bank_ding() -> void:
+	_play(_paper_wav("ding"), -7.0, 1.0)
+
+func play_laptop_close() -> void:
+	_play(_paper_wav("close"), -3.0, 1.0)
+
+func play_box_open() -> void:
+	_play(_paper_wav("box"), -4.0, randf_range(0.9, 1.05))
