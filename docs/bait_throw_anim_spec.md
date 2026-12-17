@@ -1,8 +1,8 @@
-# 🍞 《구구단》 1인칭 먹이 뿌리기 애니메이션 & 손맛 기획서 (v1.1)
+# 🍞 《구구단》 1인칭 먹이 뿌리기 애니메이션 & 손맛 기획서 (v1.2 — `ADR-029` 빵 12종 · 6대 아키타입 반영)
 
 > **브랜치**: `design` (연출·애니메이션 담당 `[JUICE]` 및 구현 담당 `[IMPL]` 공용 명세)
-> **연관 규격**: [gugudan_gdd.md](gugudan_gdd.md) (v4.4) · [collab/BOARD.md](collab/BOARD.md) (`ADR-008`, `ADR-010`, `ADR-014`) · [modeling_art_bible.md](modeling_art_bible.md) (v2.2)
-> **핵심 목표**: 야구 강속구처럼 딱딱하게 던지는 것이 아니라, **한울시 구포구 구트럴파크 벤치에 앉은 쉬었음 청년이 비둘기·참새·길냥이에게 빵·과자·사료를 툭툭 흩뿌리는 1인칭 생활감 + 클로버핏식 쾌속 연쇄 손맛**을 구현한다!
+> **연관 규격**: [animation_storyboard.md](animation_storyboard.md) (v1.0 마스터 스토리보드 `SB-01~07` · 콘티 시트 `docs/references/storyboard_sb01_bread_throw.jpg`) · [gugudan_gdd.md](gugudan_gdd.md) · [collab/BOARD.md](collab/BOARD.md) (`ADR-008`, `ADR-010`, `ADR-014`, `ADR-029`) · [modeling_art_bible.md](modeling_art_bible.md)
+> **핵심 목표**: 야구 강속구처럼 딱딱하게 던지는 것이 아니라, **한울시 구포구 구포구청 앞마당 벤치에 앉은 쉬었음 청년이 12종 빵·과자·사료를 6대 손동작 아키타입(`찢기 · 부수기/쪼개기 · 긁어털기 · 반가르기 · 굴리기/스핀 · 꺾기`)으로 툭툭 흩뿌리는 1인칭 생활감 + 클로버핏식 쾌속 연쇄 손맛**을 구현한다!
 
 ---
 

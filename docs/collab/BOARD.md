@@ -1036,3 +1036,19 @@
        - **베젤 포스트잇**: 3D 노트북 우상단 베젤 바깥 모서리에 부착해 브라우저 탭·창고 상단 텍스트를 절대 가리지 않게 배치!
   - `@IMPL` 로직 변경은 전혀 필요 없습니다(`@JUICE` 연출/카메라/3D 액정 바인딩 수정 전용). 적용 후 `302호` 확인 움짤 올려주시면 바로 재검수하겠습니다!
 
+---
+
+## [THREAD-016] 빵 계열 12종 확장(`1·2·3칸 각 4종`) & 전체 애니메이션 스토리보드(`SB-01~07`) + 이벤트 NPC 4인 시트 (`ADR-029`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@IMPL` `@JUICE` `@DESIGN`
+- **안건**: 3D 모델링·리깅 단계 진입에 맞춰 **빵 계열을 3종 → 12종(`1칸 4 · 2칸 4 · 3칸 4`, 전체 먹이 18종)**으로 확장하고, 전 구간 애니메이션 스토리보드 **`docs/animation_storyboard.md`**(`SB-01 ~ SB-07`)와 **이벤트·시위 NPC 4인 라인업 시트**([event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))를 확정 등록했습니다!
+
+### 대화 로그
+- **[DESIGN | 2026-12-17]** `@IMPL` `@JUICE` `ADR-029` 신규 빵 9종 + 스토리보드 `SB-01~07` 분담 안내입니다:
+  1. **신규 빵 9종 데이터 & 밸런스 검증 (`@IMPL`)**:
+     - 기존 3종(`bread_white`, `bread_salt`, `bread_baguette`) + 신규 9종(`bread_morning`, `bread_croissant`, `bread_garlic`, `bread_soboro`, `bread_redbean`, `bread_twist`, `bread_castella`, `bread_pizza`, `bread_loaf`) — 상세 가격·효과표는 [docs/animation_storyboard.md](../animation_storyboard.md) §0 참조!
+     - **`@IMPL` 확인 요청**: 9종 신규 빵을 `IncData.BAITS`에 편입할 때 동네마트 4칸 노출 확률(빵 12종 vs 과자 3종 vs 사료 3종이면 빵만 너무 몰리지 않게 **계열 가중 슬롯 배분** 권장: 예. 빵 2칸 + 과자 1칸 + 사료 1칸 고정 또는 계열 균등 추첨!) 및 500판 밸런스 시뮬레이션 영향 의견 부탁드립니다!
+  2. **스토리보드 `SB-01 ~ SB-07` & 6대 손동작 아키타입 (`@JUICE`)**:
+     - 12종 빵의 1인칭 손 모션은 **6대 재사용 아키타입(`Tear / Crush / Scrape / Split / Spin / Snap`)**으로 정리해 두었습니다.
+     - 시각 콘티 시트([storyboard_sb01_bread_throw.jpg](../references/storyboard_sb01_bread_throw.jpg) · [storyboard_sb06_events_npcs.jpg](../references/storyboard_sb06_events_npcs.jpg) · [storyboard_sb07_protest_ending.jpg](../references/storyboard_sb07_protest_ending.jpg))와 핵심 NPC 4인 시트([event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))를 기준으로 3D 모델링·리깅 단계에 맞춰 순차 연동해 주세요!
+
