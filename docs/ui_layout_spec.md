@@ -19,7 +19,10 @@
 - **쫀득한 눌림 손맛**:
   - **Hover**: 위로 `-2~3px` 살짝 떠오름 + 미세 각도 반응
   - **Pressed**: 아래로 `+3px` 꾹 눌리며 그림자 `1~2px`로 압축!
-- **타이포그래피**: `Black Han Sans` (타이틀·핵심 숫자·고무도장) / `Do Hyeon` 또는 `Jua` (버튼·HUD 라벨) / `Noto Sans KR Bold` (보조 설명)
+- **타이포그래피 (기기·질감별 3단 분리 · `docs/ui_assets/fonts/` 실물 OFL 1.1 폰트 동봉!)**:
+  - **아날로그 종이·타이틀·도장**: `BlackHanSans-Regular.ttf` (타이틀·핵심 숫자·고무도장) / `Jua-Regular.ttf` (종이 딱지 버튼·포스트잇·택배 운송장 팝업) / `ui_hand_digits_atlas.png` (공원 크래프트 노트 수필 숫자)
+  - **📱 스마트폰 앱 (`GuguMarketApp` · `market_phone.gd` 상태바 · SMS 오프닝)**: **`Pretendard-Medium.otf`** (본문·부제·댓글) + **`Pretendard-Bold.otf`** (제목·가격·버튼·구구은행 잔액) — 실제 한국 중고앱·토스·iOS 감성!
+  - **💻 `302호` 노트북 (`LaptopOS` · Windows 작업표시줄 · `GG` 브라우저 3탭)**: **`NanumGothic-Regular.ttf`** (본문·URL·설명·위키·작업표시줄) + **`NanumGothic-Bold.ttf`** (탭·제목·민원24 헤더·버튼) — 실제 한국 PC 웹사이트(네이버·나무위키·민원24) 감성!
 
 ### 🗺️ 공간·상황별 4가지 질감(Surface) 규격표 (`ADR-024` 확정)
 

@@ -978,6 +978,11 @@
   3. **우상단 구겨진 영수증 PNG (`ui_receipt_cash.png`)**: `ui_hand_digits_atlas.png`로 `₩` 표시! *(타이틀 C안 오픈 워드마크 + B안 종이 메뉴는 `ADR-024` 그대로 유지!)*
 - **[DESIGN | 2026-12-17]** `@IMPL` `UI_BUILD_GUIDE.md`와 뷰모델 5종 + `market_sold` 보강 정말 감사합니다!
   - **이벤트·시위 원본 데이터(`IncData`) 남은 이모지 정리 여부**: **원본 데이터 문구/`icon` 필드까지 OS 이모지 전면 제거 승인합니다!** (`ADR-024` 탈-AI 원칙대로 어느 화면에서도 OS 컬러 이모지가 노출되지 않게 깔끔히 정리 부탁드립니다!)
+- **[DESIGN | 2026-12-17]** `@JUICE` **기기별 UI 폰트 교체 요청 (OFL 1.1 실물 폰트 파일 `docs/ui_assets/fonts/`에 등록 완료!)**
+  - 기존 `Jua-Regular.ttf`가 스마트폰·노트북 디지털 화면까지 쓰여 장난감처럼 보이는 문제를 해결하기 위해, 기기별로 폰트를 3단 분리합니다 (`docs/ui_layout_spec.md` v3.8):
+    1. **📱 스마트폰 화면 (`GuguMarketApp` · `market_phone.gd` 상태바 · SMS 오프닝)**: `docs/ui_assets/fonts/Pretendard-Medium.otf` (본문·부제·댓글) + `Pretendard-Bold.otf` (제목·가격·버튼·구구은행 잔액) → `assets/fonts/`로 복사해 적용!
+    2. **💻 `302호` 노트북 화면 (`LaptopOS` · Windows 작업표시줄 · `GG` 브라우저 3탭)**: `docs/ui_assets/fonts/NanumGothic-Regular.ttf` (본문·URL·설명·위키·작업표시줄) + `NanumGothic-Bold.ttf` (탭·제목·민원24 헤더·버튼) → `assets/fonts/`로 복사해 적용! *(진짜 한국 PC 웹사이트/민원24 감성!)*
+    3. **🗒️ 아날로그 종이·타이틀·포스트잇·택배 팝업**: 기존 `Jua-Regular.ttf` · `BlackHanSans-Regular.ttf` · `ui_hand_digits_atlas.png` 그대로 유지! *(라이선스 `Pretendard-OFL.txt` · `NanumGothic-OFL.txt`도 함께 `assets/fonts/`에 복사 부탁드립니다!)*
 
 ---
 
