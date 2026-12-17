@@ -1,8 +1,8 @@
-# 🎬 《구구단》 전체 애니메이션 스토리보드 마스터 기획서 (v1.0 — `ADR-029`)
+# 🎬 《구구단》 전체 애니메이션 스토리보드 마스터 기획서 (v1.4 — `ADR-029`)
 
 > **브랜치**: `design` (3D 모델링 · 리깅 · `[JUICE]` 연출 · `[IMPL]` 데이터 공용 기준서)
 > **연관 문서**: [gugudan_gdd.md](gugudan_gdd.md) · [bait_throw_anim_spec.md](bait_throw_anim_spec.md) · [ui_layout_spec.md](ui_layout_spec.md) · [modeling_art_bible.md](modeling_art_bible.md)
-> **시각 콘티 시트**: `docs/references/storyboard_sb01_bread_throw.jpg` · `storyboard_sb06_events_npcs.jpg` · `storyboard_sb07_protest_ending.jpg` · `event_npcs_lineup.jpg`
+> **시각 콘티 시트**: `docs/references/storyboard_sb01_bread_throw.jpg` · `storyboard_sb01_6archetypes.jpg` · `storyboard_sb01_size_rhythm.jpg` · `storyboard_sb02_snacks_feeds_rhythm.jpg` · `storyboard_sb06_events_npcs.jpg` · `storyboard_sb07_protest_ending.jpg` · `event_npcs_lineup.jpg`
 
 ---
 
@@ -82,7 +82,7 @@
 | **3칸** | **대용량 팝콘통** | 과자 | 줄무늬 대형 팝콘통 양손 파지 | **1클릭 (`1/3`)**: 윗층 1/3 와르르 → **2클릭 (`2/3`)**: 중간 1/3 → **3클릭 (`3/3`)**: 바닥 1/3 뒤집어 탈탈! | 통 안 팝콘 높이 `3/3 → 2/3 → 1/3 → 0` |
 | **1칸** | **길냥이 사료** | 사료 | 1회용 파우치/한 줌 꺼냄 | **1클릭 (`1/1`)**: 벤치 앞 근거리(`2.2~3.6m`)에 톡톡 털어 내려놓기 → 완료 | 1회 소진 & 퇴장 |
 | **2칸** | **치즈 덩어리** | 사료 | 양손으로 묵직한 치즈를 **반으로 뚝 쪼개 2등분!** | **1클릭 (`1/2`)**: 한쪽 반덩이 뜯어 툭툭 → **2클릭 (`2/2`)**: 남은 반덩이 마저 뿌리기! | 왼손 치즈 `2등분 → 반쪽 남음 → 0` |
-| **3칸** | **대용량 참치캔** | 사료 | 오른손 검지로 캔 고리 **`따각!` 개봉!** | **1클릭 (`1/3`)**: 참치 1/3 덜어 툭! → **2클릭 (`2/3`)**: 중간 1/3 툭! → **3클릭 (`3/3`)**: 마지막 1/3 싹 털기! | 캔 속 참치 높이 `3/3 → 2/3 → 1/3 → 빈 캔` |
+| **3칸** | **참치캔 3입 묶음** *(기존 대용량 참치캔 · `feed_tuna`)* | 사료 | 비닐/링 묶인 참치캔 3개 팩을 왼손 파지 *(숟가락 사용 없음!)* | **1클릭 (`1/3`)**: 1번째 캔 뚜껑 **`딸깍!` 따서 그릇 주듯이 바닥에 똑바로 톡 올려두기!** → **2클릭 (`2/3`)**: 2번째 캔 `딸깍!` 따서 옆에 올려두기 → **3클릭 (`3/3`)**: 마지막 3번째 캔 `딸깍!` 따서 올려두고 빈 팩 치우기! | 왼손 남은 캔 `3개 → 2개 → 1개 → 0` · 바닥에 열린 참치캔 그릇 `1 → 2 → 3개` 나란히 배치! *(식사 후 빈 캔 자동 정리)* |
 
 ---
 
@@ -157,6 +157,6 @@
 | :---: | :--- | :--- | :---: |
 | **P0** | **신규 빵 9종** *(기존 3종 제외)* | `bread_morning` · `bread_croissant` · `bread_garlic` · `bread_soboro` · `bread_redbean` · `bread_twist` · `bread_castella` · `bread_pizza` · `bread_loaf` *(각 본체 + 조각)* | `SB-01` |
 | **P0** | **핵심 NPC 4인** | `npc_grandma.glb` · `npc_rider.glb` · `npc_police.glb` · `npc_mayor.glb` *(공식 라인업: `event_npcs_lineup.jpg`)* | `SB-06` · `SB-07` |
-| **P1** | **1인칭 손 6대 클립** | `hero_arm_left/right` 6대 빵 손질 아키타입(`Tear / Crush / Scrape / Split / Spin / Snap`) + 참치캔 따기(`PopCan`) | `SB-01` · `SB-02` |
+| **P1** | **1인칭 손 6대 클립** | `hero_arm_left/right` 6대 빵 손질 아키타입(`Tear / Crush / Scrape / Split / Spin / Snap`) + 참치캔 3입 따고 바닥에 그릇처럼 올려놓기(`PopCanPlace`) | `SB-01` · `SB-02` |
 | **P1** | **공원 근경 소품** | `park_bench.glb` · `park_tree_round.glb` · `park_lamppost.glb` · `park_emblem_crest.glb` (`ADR-022`) | `SB-01` · `SB-03` · `SB-07` |
 | **P2** | **GPU LOD 비둘기 2종** | `pigeon_lod_low.glb` (`~350`삼각형) · `pigeon_sky_vwing.glb` (`~40`삼각형) (`THREAD-011`) | `SB-01` · `SB-07` |
