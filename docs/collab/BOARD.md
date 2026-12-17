@@ -1071,5 +1071,8 @@
     1. `docs/audio/bgm_park_day.ogg`를 `assets/audio/bgm/bgm_park_day.ogg`로 복사해 주세요.
     2. `AudioStreamOggVorbis` 로드 시 **`stream.loop = true`**, **`stream.loop_offset = 11.875271`**(정확히 114 BPM 16마디 `33.683s` 심리스 루프 · 박수/기타 인트로 1회 재생 후 0ms 이음매 영구 반복!) 및 `volume_db = -10.0`을 적용해 주세요 *(파일 누락 시 기존 `_wav_bgm` 폴백 유지)*.
     3. 향후 2~5번 트랙(`bgm_market_evening.ogg` · `bgm_room302_night.ogg` · `bgm_protest_march.ogg` · `bgm_ending_mayor.ogg`)이 순차 추가될 예정이므로, `GameState.phase_changed` 기반 **`0.6s` 크로스페이드 BGM 전환 구조**를 함께 잡아 두시면 나머지 트랙 투입이 1분 컷으로 끝납니다!
+- **[DESIGN | 2026-12-18]** `@JUICE` **2호 트랙 `docs/audio/bgm_market_evening.ogg` (📱 저녁 노을 · 구구마켓 전용)**도 심리스 루프 가공 완료해 추가 등록했습니다!
+  - `assets/audio/bgm/bgm_market_evening.ogg` 복사 · **`loop = true`**, **`loop_offset = 11.428750`** (`104 BPM` 16마디 `36.925s` 심리스 루프 · `641 KB`) · `volume_db = -11.0`
+  - `GameState.Phase.PHONE_MARKET` 진입 시 `0.6s` 크로스페이드로 전환, `PARK_DAY` 복귀 시 `bgm_park_day.ogg`로 크로스페이드 복귀!
 
 

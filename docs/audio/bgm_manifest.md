@@ -10,7 +10,7 @@
 | # | 파일명 (`assets/audio/bgm/`) | 적용 페이즈 / 공간 | 상태 | 길이 | `loop` | `loop_offset` (초) | 권장 볼륨 (`volume_db`) |
 | :-: | :--- | :--- | :---: | --: | :---: | --: | --: |
 | **1** | **`bgm_park_day.ogg`** | **☀️ 타이틀 & 공원 낮 (`TITLE` · `PARK`)** | ✅ 등록 완료 | `45.559s` | `true` | **`11.875271`** *(114 BPM · 16마디 `33.683s` 루프)* | `-10.0 dB` |
-| **2** | `bgm_market_evening.ogg` | **📱 저녁 노을 · 구구마켓 (`PHONE_MARKET`)** | 🔜 제작 예정 | — | `true` | TBD | `-11.0 dB` |
+| **2** | **`bgm_market_evening.ogg`** | **📱 저녁 노을 · 구구마켓 (`PHONE_MARKET`)** | ✅ 등록 완료 | `48.354s` | `true` | **`11.428750`** *(104 BPM · 16마디 `36.925s` 루프)* | `-11.0 dB` |
 | **3** | `bgm_room302_night.ogg` | **🏠 `302호` 자취방 밤 (`HOME_PREP`)** | 🔜 제작 예정 | — | `true` | TBD | `-12.0 dB` |
 | **4** | `bgm_protest_march.ogg` | **🏛️ 구포구청 시위 (`PROTEST`)** | 🔜 제작 예정 | — | `true` | TBD | `-9.0 dB` |
 | **5** | `bgm_ending_mayor.ogg` | **🏆 구구구청장 취임 엔딩 (`VICTORY`)** | 🔜 제작 예정 | — | `true` | TBD | `-9.0 dB` |
