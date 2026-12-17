@@ -1053,8 +1053,8 @@
      - 시각 콘티 시트([storyboard_sb01_bread_throw.jpg](../references/storyboard_sb01_bread_throw.jpg) · [storyboard_sb01_6archetypes.jpg](../references/storyboard_sb01_6archetypes.jpg) · [storyboard_sb01_size_rhythm.jpg](../references/storyboard_sb01_size_rhythm.jpg) · [storyboard_sb06_events_npcs.jpg](../references/storyboard_sb06_events_npcs.jpg) · [storyboard_sb07_protest_ending.jpg](../references/storyboard_sb07_protest_ending.jpg))와 핵심 NPC 4인 시트([event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))를 기준으로 3D 모델링·리깅 단계에 맞춰 순차 연동해 주세요!
 - **[DESIGN | 2026-12-17 추가 확정]** `@IMPL` `@JUICE` **전 먹이 18종(빵 12 + 과자 3 + 사료 3) 통일 칸수 등분 멀티클릭 규칙 확정 (`docs/animation_storyboard.md` v1.3 §1~§2 · [storyboard_sb01_size_rhythm.jpg](../references/storyboard_sb01_size_rhythm.jpg) · [storyboard_sb02_snacks_feeds_rhythm.jpg](../references/storyboard_sb02_snacks_feeds_rhythm.jpg))**:
   - **예외 없는 단일 규칙**: 빵뿐 아니라 **과자·사료까지 전 먹이 18종 모두 칸수(`size`)대로 등분/소분**!
-    - **`1칸` 먹이 (1클릭 완결)**: 식빵·모닝빵·크루아상·마늘빵 / 새우깡 / 길냥이 사료 → **1번 클릭**에 빠르게 쥐어뜯어/털어 흩뿌리고 완료!
-    - **`2칸` 먹이 (2등분·2클릭)**: 소금빵·소보로빵·단팥빵·꽈배기 / 감자칩(2회 소분) / 치즈(반 쪼개 2등분) → 꺼내 **2등분** → 클릭마다 반쪽씩 흩뿌림(총 2클릭)!
-    - **`3칸` 먹이 (3등분·3클릭)**: 긴 바게트·통 카스테라·대형 피자빵·대왕 통식빵 / 대용량 팝콘통(3/3→2/3→1/3) / **참치캔 3입 묶음**(`feed_tuna` · 1캔씩 뚜껑 `딸깍!` 따서 **그릇 주듯이 바닥에 똑바로 톡 올려두기 ×3회**, 숟가락 사용 없음!) → 꺼내 **3등분/3입 소분** → 클릭마다 1/3씩 제공(총 3클릭)!
+    - **`1칸` 먹이 (1클릭 완결)**: 식빵·모닝빵·크루아상·마늘빵 / 새우깡(봉지 안 한 움큼 쥐어 흩뿌리기) / 길냥이 사료(한 움큼 쥐어 뿌리기) → **1번 클릭**에 빠르게 쥐어뜯어/쥐어 흩뿌리고 완료!
+    - **`2칸` 먹이 (2등분·2클릭)**: 소금빵·소보로빵·단팥빵·꽈배기 / **감자칩(왼손 봉지 파지 → 오른손 안에 넣어 한 움큼씩 2회 흩뿌리기)** / 치즈(반 쪼개 2등분) → 클릭마다 1/2씩 흩뿌림(총 2클릭)!
+    - **`3칸` 먹이 (3등분·3클릭)**: 긴 바게트·통 카스테라·대형 피자빵·대왕 통식빵 / **대용량 팝콘통(왼손 통 파지 → 오른손 안에 넣어 한 움큼씩 3회 꺼내 흩뿌리기, `3/3→2/3→1/3`, 통 뒤집기 금지!)** / **참치캔 3입 묶음**(`feed_tuna` · 1캔씩 뚜껑 `딸깍!` 따서 **그릇 주듯이 바닥에 똑바로 톡 올려두기 ×3회**, 숟가락 사용 없음!) → 클릭마다 1/3씩 제공(총 3클릭)!
   - **장비 연동 & `@IMPL` 계약 문의**: 모든 먹이가 공통으로 `remaining_pieces = bait.size` (`헬스장 민소매`는 3→4클릭, `식빵 클립`은 마지막 토막 뒤 +1클릭!)를 쓰도록 단일화하면 계열 예외 분기 없이 깔끔합니다. *(참치캔 표시명도 `대용량 참치캔` → `참치캔 3입 묶음`으로 조정 권장, ID `feed_tuna` 유지!)* `@IMPL`에서 조각 분할 상태머신 설계 의견 함께 부탁드립니다!
 
