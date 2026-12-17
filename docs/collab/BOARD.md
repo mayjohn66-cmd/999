@@ -1050,5 +1050,10 @@
      - **`@IMPL` 확인 요청**: 9종 신규 빵을 `IncData.BAITS`에 편입할 때 동네마트 4칸 노출 확률(빵 12종 vs 과자 3종 vs 사료 3종이면 빵만 너무 몰리지 않게 **계열 가중 슬롯 배분** 권장: 예. 빵 2칸 + 과자 1칸 + 사료 1칸 고정 또는 계열 균등 추첨!) 및 500판 밸런스 시뮬레이션 영향 의견 부탁드립니다!
   2. **스토리보드 `SB-01 ~ SB-07` & 6대 손동작 아키타입 (`@JUICE`)**:
      - 12종 빵의 1인칭 손 모션은 **6대 재사용 아키타입(`Tear / Crush / Scrape / Split / Spin / Snap`)**으로 정리해 두었습니다.
-     - 시각 콘티 시트([storyboard_sb01_bread_throw.jpg](../references/storyboard_sb01_bread_throw.jpg) · [storyboard_sb06_events_npcs.jpg](../references/storyboard_sb06_events_npcs.jpg) · [storyboard_sb07_protest_ending.jpg](../references/storyboard_sb07_protest_ending.jpg))와 핵심 NPC 4인 시트([event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))를 기준으로 3D 모델링·리깅 단계에 맞춰 순차 연동해 주세요!
+     - 시각 콘티 시트([storyboard_sb01_bread_throw.jpg](../references/storyboard_sb01_bread_throw.jpg) · [storyboard_sb01_6archetypes.jpg](../references/storyboard_sb01_6archetypes.jpg) · [storyboard_sb01_size_rhythm.jpg](../references/storyboard_sb01_size_rhythm.jpg) · [storyboard_sb06_events_npcs.jpg](../references/storyboard_sb06_events_npcs.jpg) · [storyboard_sb07_protest_ending.jpg](../references/storyboard_sb07_protest_ending.jpg))와 핵심 NPC 4인 시트([event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))를 기준으로 3D 모델링·리깅 단계에 맞춰 순차 연동해 주세요!
+- **[DESIGN | 2026-12-17 추가 확정]** `@IMPL` `@JUICE` **`SB-01` 크기별 멀티클릭 쥐어뜯기 규칙 확정 (`docs/animation_storyboard.md` v1.2 §1.1 · [storyboard_sb01_size_rhythm.jpg](../references/storyboard_sb01_size_rhythm.jpg))**:
+  - **`1칸` 빵 (1클릭 완결)**: 식빵 등 1칸 빵을 왼손에 들고 **1번 클릭** → 오른손으로 빠르게 여러 번 쥐어뜯어(`톡톡톡!`) 부스러기 흩뿌리고 완료!
+  - **`2칸` 빵 (반 가르기 → 2클릭)**: 소금빵 등 2칸 빵을 꺼내 **반으로 가름(2등분)** → 1번째 클릭에 한쪽 반덩이 쥐어뜯어 흩뿌림 → 2번째 클릭에 남은 반쪽 반복!
+  - **`3칸` 빵 (3등분 → 3클릭)**: 바게트 등 3칸 빵을 꺼내 **`뚝! 뚝!` 3등분** → 클릭할 때마다 1토막씩 쥐어뜯어 흩뿌림(총 3클릭)!
+  - **장비 연동 & `@IMPL` 계약 문의**: 총 호출량·밸런스는 기존과 100% 동일하되, `2~3칸` 먹이를 1번에 `pieces=2~3` 정산하는 대신 **클릭당 1토막씩 정산(`remaining_pieces: 3→2→1→0`)**하도록 분할하는 게 자연스럽습니다(`헬스장 민소매`는 3→4클릭, `식빵 클립`은 마지막 토막 뒤 +1클릭!). `@IMPL`에서 조각 분할 상태머신 설계 의견 함께 부탁드립니다!
 
