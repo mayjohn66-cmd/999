@@ -1094,8 +1094,9 @@
   2. **`@IMPL` 문구 동기화 요청** *(로직/보상/ID 변경 `0`, 텍스트 톤만 업그레이드!)*:
      - `grandma_basket` 이벤트 제목·대사를 **`괴식 빵장인의 실험용 장바구니`** 톤으로 교체 (`docs/npc_character_bible.md` §2 참조).
      - `rider_bag` / 시위 실패 경찰 경고 / 1~9차 구포구청장 대사도 위 서브컬쳐 캐릭터 성격(하이퍼 배달소녀 · 조류공포증 패닉 여순경 · 도도한 여제→멘붕 구청장)에 맞춰 추후 톤 정리 예정!
-  3. **`@JUICE` 3D 모델링 슬롯 규격**:
-     - `assets/models/npcs/` 경로에 `npc_baker.glb` · `npc_rider.glb` · `npc_police.glb` · `npc_mayor.glb` (빈 손 A-포즈 + 소품 분리) 투입 예정.
+  3. **`@JUICE` 3D 모델링 + 2D 표정 하이브리드 슬롯 규격 (`v1.1` 확정)**:
+     - **3D 본체 (`assets/models/npcs/`)**: `npc_baker.glb` · `npc_rider.glb` · `npc_police.glb` · `npc_mayor.glb` (ComfyUI 3D-친화 빈 손 A-포즈 → Mixamo 리깅, 소품은 `BoneAttachment3D` 부착).
+     - **2D 대화 표정 포트레이트 (`assets/portraits/npc_<id>_<expr>.png`)**: 페르소나/블루아카이브 방식으로 이벤트·시위 대화창 옆에 캐릭터별 3표정(`neutral / smug-wink / panic-flustered`) 스왑 노출! *(3D 블렌드쉐입 불필요, 기존 `gugu_portrait.png` UI 문법과 통일!)*
 
 
 
