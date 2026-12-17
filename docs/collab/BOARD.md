@@ -1058,3 +1058,18 @@
     - **`3칸` 먹이 (3등분·3클릭)**: 긴 바게트·통 카스테라·대형 피자빵·대왕 통식빵 / **대용량 팝콘통(왼손 통 파지 → 오른손 안에 넣어 한 움큼씩 3회 꺼내 흩뿌리기, `3/3→2/3→1/3`, 통 뒤집기 금지!)** / **참치캔 3입 묶음**(`feed_tuna` · 1캔씩 뚜껑 `딸깍!` 따서 **그릇 주듯이 바닥에 똑바로 톡 올려두기 ×3회**, 숟가락 사용 없음!) → 클릭마다 1/3씩 제공(총 3클릭)!
   - **장비 연동 & `@IMPL` 계약 문의**: 모든 먹이가 공통으로 `remaining_pieces = bait.size` (`헬스장 민소매`는 3→4클릭, `식빵 클립`은 마지막 토막 뒤 +1클릭!)를 쓰도록 단일화하면 계열 예외 분기 없이 깔끔합니다. *(참치캔 표시명도 `대용량 참치캔` → `참치캔 3입 묶음`으로 조정 권장, ID `feed_tuna` 유지!)* `@IMPL`에서 조각 분할 상태머신 설계 의견 함께 부탁드립니다!
 
+---
+
+## [THREAD-017] Lyria 4 실음원 BGM 도입 — 1호 트랙(`bgm_park_day.ogg`) 배포 & 공간별 크로스페이드 연동
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN`
+- **안건**: 기존 프로시저럴 합성 마림바 루프를 대체할 **Lyria 4 48kHz 스테레오 실음원 BGM 1호 트랙(`docs/audio/bgm_park_day.ogg`)**을 심리스 루프 가공 완료해 등록했습니다! ([docs/audio/bgm_manifest.md](../audio/bgm_manifest.md) 참조)
+
+### 대화 로그
+- **[DESIGN | 2026-12-17]** `@JUICE` 타이틀 & 공원 낮 메인 실음원 BGM(`docs/audio/bgm_park_day.ogg`, `48kHz` Stereo OGG Vorbis, `665 KB`) 등록 완료했습니다!
+  - **적용 요청 (`scripts/sfx_manager.gd`)**:
+    1. `docs/audio/bgm_park_day.ogg`를 `assets/audio/bgm/bgm_park_day.ogg`로 복사해 주세요.
+    2. `AudioStreamOggVorbis` 로드 시 **`stream.loop = true`**, **`stream.loop_offset = 11.875271`**(정확히 114 BPM 16마디 `33.683s` 심리스 루프 · 박수/기타 인트로 1회 재생 후 0ms 이음매 영구 반복!) 및 `volume_db = -10.0`을 적용해 주세요 *(파일 누락 시 기존 `_wav_bgm` 폴백 유지)*.
+    3. 향후 2~5번 트랙(`bgm_market_evening.ogg` · `bgm_room302_night.ogg` · `bgm_protest_march.ogg` · `bgm_ending_mayor.ogg`)이 순차 추가될 예정이므로, `GameState.phase_changed` 기반 **`0.6s` 크로스페이드 BGM 전환 구조**를 함께 잡아 두시면 나머지 트랙 투입이 1분 컷으로 끝납니다!
+
+
