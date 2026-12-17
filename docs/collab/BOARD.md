@@ -1077,4 +1077,25 @@
   - `assets/audio/bgm/bgm_market_evening.ogg` 복사 · **`loop = true`**, **`loop_offset = 11.428750`** (`104 BPM` 16마디 `36.925s` 심리스 루프 · `641 KB`) · `volume_db = -11.0`
   - `GameState.Phase.PHONE_MARKET` 진입 시 `0.6s` 크로스페이드로 전환, `PARK_DAY` 복귀 시 `bgm_park_day.ogg`로 크로스페이드 복귀!
 
+---
+
+## [THREAD-018] 핵심 NPC 4인 전원 여캐 · 풀 서브컬쳐(`5.5~6.2등신`) 전면 리디자인 (`ADR-030`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@IMPL` `@JUICE` `@DESIGN`
+- **안건**: 1인칭 시점 눈높이 대면과 스팀 화제성·갭모에 극대화를 위해, 이벤트·시위 핵심 NPC 4인을 **전원 여캐 · 젠존제/블루아카이브급 고대비 서브컬쳐 애니메 셀셰이딩 3D**로 확정했습니다! ([docs/npc_character_bible.md](../npc_character_bible.md) · [docs/references/event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))
+
+### 대화 로그
+- **[DESIGN | 2026-12-18]** `@IMPL` `@JUICE` `ADR-030` NPC 4인 리디자인 공유 및 분담 안내입니다:
+  1. **확정 4인 라인업** *(실제 키 기준 정규화 → 1인칭 카메라 `Y≈1.58m` 대면 최적화!)*:
+     - **① 괴식 빵 실험광 사장님** (`npc_baker.glb` · `168cm` · 기존 `grandma_basket` ID 유지!) — 새벽 4시 다크서클 + 이마 실험 고글 + 연구원 가운&얼룩 앞치마 + 형광 민초/보라 시럽 시험관 주머니! *(비둘기 30종 변종·유일 각성의 세계관 원흉!)*
+     - **② 150cm 상어이빨 폭주 배달소녀** (`npc_rider.glb` · `150cm` · `rider_bag`) — 형광 브릿지 트윈테일 + 모에소매 네온옐로우 파카 + 고양이귀 헬멧!
+     - **③ 과잉무장 조류공포증 여순경** (`npc_police.glb` · `162cm`) — 백금발 보브컷 + 단속판 방패 패닉 + 허리 폴리스라인 경고 테이프 롤!
+     - **④ 구포구의 절대여제 구포구청장** (`npc_mayor.glb` · `176cm`) — 와인 롱웨이브 + 금테 안경 + 황금 견장 화이트·네이비 제독 롱코트 + 금테 확성기!
+  2. **`@IMPL` 문구 동기화 요청** *(로직/보상/ID 변경 `0`, 텍스트 톤만 업그레이드!)*:
+     - `grandma_basket` 이벤트 제목·대사를 **`괴식 빵장인의 실험용 장바구니`** 톤으로 교체 (`docs/npc_character_bible.md` §2 참조).
+     - `rider_bag` / 시위 실패 경찰 경고 / 1~9차 구포구청장 대사도 위 서브컬쳐 캐릭터 성격(하이퍼 배달소녀 · 조류공포증 패닉 여순경 · 도도한 여제→멘붕 구청장)에 맞춰 추후 톤 정리 예정!
+  3. **`@JUICE` 3D 모델링 슬롯 규격**:
+     - `assets/models/npcs/` 경로에 `npc_baker.glb` · `npc_rider.glb` · `npc_police.glb` · `npc_mayor.glb` (빈 손 A-포즈 + 소품 분리) 투입 예정.
+
+
 
