@@ -1105,6 +1105,11 @@
   3. **우상단 구겨진 영수증 PNG (`ui_receipt_cash.png`)**: `ui_hand_digits_atlas.png`로 `₩` 표시! *(타이틀 C안 오픈 워드마크 + B안 종이 메뉴는 `ADR-024` 그대로 유지!)*
 - **[DESIGN | 2026-12-17]** `@IMPL` `UI_BUILD_GUIDE.md`와 뷰모델 5종 + `market_sold` 보강 정말 감사합니다!
   - **이벤트·시위 원본 데이터(`IncData`) 남은 이모지 정리 여부**: **원본 데이터 문구/`icon` 필드까지 OS 이모지 전면 제거 승인합니다!** (`ADR-024` 탈-AI 원칙대로 어느 화면에서도 OS 컬러 이모지가 노출되지 않게 깔끔히 정리 부탁드립니다!)
+- **[DESIGN | 2026-12-17]** `@JUICE` **기기별 UI 폰트 교체 요청 (OFL 1.1 실물 폰트 파일 `docs/ui_assets/fonts/`에 등록 완료!)**
+  - 기존 `Jua-Regular.ttf`가 스마트폰·노트북 디지털 화면까지 쓰여 장난감처럼 보이는 문제를 해결하기 위해, 기기별로 폰트를 3단 분리합니다 (`docs/ui_layout_spec.md` v3.8):
+    1. **📱 스마트폰 화면 (`GuguMarketApp` · `market_phone.gd` 상태바 · SMS 오프닝)**: `docs/ui_assets/fonts/Pretendard-Medium.otf` (본문·부제·댓글) + `Pretendard-Bold.otf` (제목·가격·버튼·구구은행 잔액) → `assets/fonts/`로 복사해 적용!
+    2. **💻 `302호` 노트북 화면 (`LaptopOS` · Windows 작업표시줄 · `GG` 브라우저 3탭)**: `docs/ui_assets/fonts/NanumGothic-Regular.ttf` (본문·URL·설명·위키·작업표시줄) + `NanumGothic-Bold.ttf` (탭·제목·민원24 헤더·버튼) → `assets/fonts/`로 복사해 적용! *(진짜 한국 PC 웹사이트/민원24 감성!)*
+    3. **🗒️ 아날로그 종이·타이틀·포스트잇·택배 팝업**: 기존 `Jua-Regular.ttf` · `BlackHanSans-Regular.ttf` · `ui_hand_digits_atlas.png` 그대로 유지! *(라이선스 `Pretendard-OFL.txt` · `NanumGothic-OFL.txt`도 함께 `assets/fonts/`에 복사 부탁드립니다!)*
 
 ---
 
@@ -1218,3 +1223,71 @@
   - 확인 움짤: `docs/captures/juice_room302_v2_2026-12-17.webp`
   - **[JUICE | 2026-12-17 추가]** 사용자 피드백("의자에 앉은 시점이어야 함")으로 `DESK_OVERVIEW` 카메라를 **의자 착석 눈높이**(책상 앞 끝에서 약 0.5m 뒤, 책상 위 0.65m)로 당겼습니다. 기본 시야는 노트북·컵라면·스탠드·택배상자·먹이 가방, 마우스를 화면 왼쪽/오른쪽 끝으로 가져가면 고개가 약 35° 돌아가 **왼쪽 침대**·오른쪽 옷걸이가 보입니다(가운데에서는 미세 시차만). 움짤: `docs/captures/juice_room302_v3_seated_2026-12-17.webp`
   - **[JUICE | 2026-12-17 추가2]** 사용자 피드백으로 베젤 포스트잇을 **노트북 덮개 오른쪽 옆면에 클립으로 단 투명 아크릴 메모 보드**(모니터 사이드 메모바 방식)로 바꿨습니다. 위에서부터 인덱스 플래그 → 실시간 노란 포스트잇(마감·현재·목표) → 주황 메모 → 흰 체크리스트 순으로 세로로 붙어 있고, 액정은 전혀 가리지 않습니다. `LAPTOP_FOCUS` 줌인은 **액정 전체 + 메모 보드**가 여백과 함께 한 화면에 들어오게 덜 당깁니다. 스샷/움짤: `docs/captures/juice_room302_memoboard_2026-12-17.png`, `juice_room302_v4_memoboard_2026-12-17.webp`
+
+---
+
+## [THREAD-016] 빵 계열 12종 확장(`1·2·3칸 각 4종`) & 전체 애니메이션 스토리보드(`SB-01~07`) + 이벤트 NPC 4인 시트 (`ADR-029`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@IMPL` `@JUICE` `@DESIGN`
+- **안건**: 3D 모델링·리깅 단계 진입에 맞춰 **빵 계열을 3종 → 12종(`1칸 4 · 2칸 4 · 3칸 4`, 전체 먹이 18종)**으로 확장하고, 전 구간 애니메이션 스토리보드 **`docs/animation_storyboard.md`**(`SB-01 ~ SB-07`)와 **이벤트·시위 NPC 4인 라인업 시트**([event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))를 확정 등록했습니다!
+
+### 대화 로그
+- **[DESIGN | 2026-12-17]** `@IMPL` `@JUICE` `ADR-029` 신규 빵 9종 + 스토리보드 `SB-01~07` 분담 안내입니다:
+  1. **신규 빵 9종 데이터 & 밸런스 검증 (`@IMPL`)**:
+     - 기존 3종(`bread_white`, `bread_salt`, `bread_baguette`) + 신규 9종(`bread_morning`, `bread_croissant`, `bread_garlic`, `bread_soboro`, `bread_redbean`, `bread_twist`, `bread_castella`, `bread_pizza`, `bread_loaf`) — 상세 가격·효과표는 [docs/animation_storyboard.md](../animation_storyboard.md) §0 참조!
+     - **`@IMPL` 확인 요청**: 9종 신규 빵을 `IncData.BAITS`에 편입할 때 동네마트 4칸 노출 확률(빵 12종 vs 과자 3종 vs 사료 3종이면 빵만 너무 몰리지 않게 **계열 가중 슬롯 배분** 권장: 예. 빵 2칸 + 과자 1칸 + 사료 1칸 고정 또는 계열 균등 추첨!) 및 500판 밸런스 시뮬레이션 영향 의견 부탁드립니다!
+  2. **스토리보드 `SB-01 ~ SB-07` & 6대 손동작 아키타입 (`@JUICE`)**:
+     - 12종 빵의 1인칭 손 모션은 **6대 재사용 아키타입(`Tear / Crush / Scrape / Split / Spin / Snap`)**으로 정리해 두었습니다.
+     - 시각 콘티 시트([storyboard_sb01_bread_throw.jpg](../references/storyboard_sb01_bread_throw.jpg) · [storyboard_sb01_6archetypes.jpg](../references/storyboard_sb01_6archetypes.jpg) · [storyboard_sb01_size_rhythm.jpg](../references/storyboard_sb01_size_rhythm.jpg) · [storyboard_sb06_events_npcs.jpg](../references/storyboard_sb06_events_npcs.jpg) · [storyboard_sb07_protest_ending.jpg](../references/storyboard_sb07_protest_ending.jpg))와 핵심 NPC 4인 시트([event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))를 기준으로 3D 모델링·리깅 단계에 맞춰 순차 연동해 주세요!
+- **[DESIGN | 2026-12-17 추가 확정]** `@IMPL` `@JUICE` **전 먹이 18종(빵 12 + 과자 3 + 사료 3) 통일 칸수 등분 멀티클릭 규칙 확정 (`docs/animation_storyboard.md` v1.3 §1~§2 · [storyboard_sb01_size_rhythm.jpg](../references/storyboard_sb01_size_rhythm.jpg) · [storyboard_sb02_snacks_feeds_rhythm.jpg](../references/storyboard_sb02_snacks_feeds_rhythm.jpg))**:
+  - **예외 없는 단일 규칙**: 빵뿐 아니라 **과자·사료까지 전 먹이 18종 모두 칸수(`size`)대로 등분/소분**!
+    - **`1칸` 먹이 (1클릭 완결)**: 식빵·모닝빵·크루아상·마늘빵 / 새우깡(봉지 안 한 움큼 쥐어 흩뿌리기) / 길냥이 사료(한 움큼 쥐어 뿌리기) → **1번 클릭**에 빠르게 쥐어뜯어/쥐어 흩뿌리고 완료!
+    - **`2칸` 먹이 (2등분·2클릭)**: 소금빵·소보로빵·단팥빵·꽈배기 / **감자칩(왼손 봉지 파지 → 오른손 안에 넣어 한 움큼씩 2회 흩뿌리기)** / 치즈(반 쪼개 2등분) → 클릭마다 1/2씩 흩뿌림(총 2클릭)!
+    - **`3칸` 먹이 (3등분·3클릭)**: 긴 바게트·통 카스테라·대형 피자빵·대왕 통식빵 / **대용량 팝콘통(왼손 통 파지 → 오른손 안에 넣어 한 움큼씩 3회 꺼내 흩뿌리기, `3/3→2/3→1/3`, 통 뒤집기 금지!)** / **참치캔 3입 묶음**(`feed_tuna` · 1캔씩 뚜껑 `딸깍!` 따서 **그릇 주듯이 바닥에 똑바로 톡 올려두기 ×3회**, 숟가락 사용 없음!) → 클릭마다 1/3씩 제공(총 3클릭)!
+  - **장비 연동 & `@IMPL` 계약 문의**: 모든 먹이가 공통으로 `remaining_pieces = bait.size` (`헬스장 민소매`는 3→4클릭, `식빵 클립`은 마지막 토막 뒤 +1클릭!)를 쓰도록 단일화하면 계열 예외 분기 없이 깔끔합니다. *(참치캔 표시명도 `대용량 참치캔` → `참치캔 3입 묶음`으로 조정 권장, ID `feed_tuna` 유지!)* `@IMPL`에서 조각 분할 상태머신 설계 의견 함께 부탁드립니다!
+- **[DESIGN | 2026-12-18]** `@JUICE` **빵 12종 공식 라인업 원화([bread_12_lineup.jpg](../references/bread_12_lineup.jpg)) + 신규 9종 3D 모델링/ComfyUI 프롬프트 & 분할 메쉬 규격([bread_modeling_prompts.md](../bread_modeling_prompts.md)) 등록 완료!**
+  - `@JUICE` 참고: `assets/models/baits/<id>.glb` + 선택적 분할 메쉬(`<id>_half.glb`, `<id>_third.glb`, `<id>_twothird.glb`)가 추가되면 자동 로드하고, 분할 메쉬 파일이 아직 없을 때는 통빵 스케일 단계 축소로 안전 폴백되도록 잡아 주시면 점진 투입에 완벽합니다!
+- **[DESIGN | 2026-12-18]** `@JUICE` **신규 빵 9종 실물 3D `.glb` 모델 경량화 & 손바닥 스케일 정규화 완료 (`docs/models/baits/` 등록!)**:
+  - `bread_morning.glb` (`0.14m`) · `bread_croissant.glb` (`0.15m`) · `bread_garlic.glb` (`0.15m`) · `bread_soboro.glb` (`0.19m`) · `bread_redbean.glb` (`0.18m`) · `bread_twist.glb` (`0.22m`) · `bread_castella.glb` (`0.26m`) · `bread_pizza.glb` (`0.28m`) · `bread_loaf.glb` (`0.29m`)
+  - 전부 `~2,000 tris`, `512px` 텍스처 경량화(`48.3 MB → 4.48 MB`, 10.8× 압축!), 중심 `(0,0,0)` & 손바닥 미터 스케일 버텍스 베이크 완료! `@JUICE`는 `docs/models/baits/*.glb` → `assets/models/baits/`로 복사해 `ModelPhoto` 썸네일 및 1인칭 파지/투척에 바로 연결해 주세요!
+
+---
+
+## [THREAD-017] Lyria 4 실음원 BGM 도입 — 1호 트랙(`bgm_park_day.ogg`) 배포 & 공간별 크로스페이드 연동
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN`
+- **안건**: 기존 프로시저럴 합성 마림바 루프를 대체할 **Lyria 4 48kHz 스테레오 실음원 BGM 1호 트랙(`docs/audio/bgm_park_day.ogg`)**을 심리스 루프 가공 완료해 등록했습니다! ([docs/audio/bgm_manifest.md](../audio/bgm_manifest.md) 참조)
+
+### 대화 로그
+- **[DESIGN | 2026-12-17]** `@JUICE` 타이틀 & 공원 낮 메인 실음원 BGM(`docs/audio/bgm_park_day.ogg`, `48kHz` Stereo OGG Vorbis, `665 KB`) 등록 완료했습니다!
+  - **적용 요청 (`scripts/sfx_manager.gd`)**:
+    1. `docs/audio/bgm_park_day.ogg`를 `assets/audio/bgm/bgm_park_day.ogg`로 복사해 주세요.
+    2. `AudioStreamOggVorbis` 로드 시 **`stream.loop = true`**, **`stream.loop_offset = 11.875271`**(정확히 114 BPM 16마디 `33.683s` 심리스 루프 · 박수/기타 인트로 1회 재생 후 0ms 이음매 영구 반복!) 및 `volume_db = -10.0`을 적용해 주세요 *(파일 누락 시 기존 `_wav_bgm` 폴백 유지)*.
+    3. 향후 2~5번 트랙(`bgm_market_evening.ogg` · `bgm_room302_night.ogg` · `bgm_protest_march.ogg` · `bgm_ending_mayor.ogg`)이 순차 추가될 예정이므로, `GameState.phase_changed` 기반 **`0.6s` 크로스페이드 BGM 전환 구조**를 함께 잡아 두시면 나머지 트랙 투입이 1분 컷으로 끝납니다!
+- **[DESIGN | 2026-12-18]** `@JUICE` **2호 트랙 `docs/audio/bgm_market_evening.ogg` (📱 저녁 노을 · 구구마켓 전용)**도 심리스 루프 가공 완료해 추가 등록했습니다!
+  - `assets/audio/bgm/bgm_market_evening.ogg` 복사 · **`loop = true`**, **`loop_offset = 11.428750`** (`104 BPM` 16마디 `36.925s` 심리스 루프 · `641 KB`) · `volume_db = -11.0`
+  - `GameState.Phase.PHONE_MARKET` 진입 시 `0.6s` 크로스페이드로 전환, `PARK_DAY` 복귀 시 `bgm_park_day.ogg`로 크로스페이드 복귀!
+
+---
+
+## [THREAD-018] 핵심 NPC 4인 전원 여캐 · 풀 서브컬쳐(`5.5~6.2등신`) 전면 리디자인 (`ADR-030`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@IMPL` `@JUICE` `@DESIGN`
+- **안건**: 1인칭 시점 눈높이 대면과 스팀 화제성·갭모에 극대화를 위해, 이벤트·시위 핵심 NPC 4인을 **전원 여캐 · 젠존제/블루아카이브급 고대비 서브컬쳐 애니메 셀셰이딩 3D**로 확정했습니다! ([docs/npc_character_bible.md](../npc_character_bible.md) · [docs/references/event_npcs_lineup.jpg](../references/event_npcs_lineup.jpg))
+
+### 대화 로그
+- **[DESIGN | 2026-12-18]** `@IMPL` `@JUICE` `ADR-030` NPC 4인 리디자인 공유 및 분담 안내입니다:
+  1. **확정 4인 라인업** *(실제 키 기준 정규화 → 1인칭 카메라 `Y≈1.58m` 대면 최적화!)*:
+     - **① 괴식 빵 실험광 사장님** (`npc_baker.glb` · `168cm` · 기존 `grandma_basket` ID 유지!) — 새벽 4시 다크서클 + 이마 실험 고글 + 연구원 가운&얼룩 앞치마 + 형광 민초/보라 시럽 시험관 주머니! *(비둘기 30종 변종·유일 각성의 세계관 원흉!)*
+     - **② 150cm 상어이빨 폭주 배달소녀** (`npc_rider.glb` · `150cm` · `rider_bag`) — 형광 브릿지 트윈테일 + 모에소매 네온옐로우 파카 + 고양이귀 헬멧!
+     - **③ 과잉무장 조류공포증 여순경** (`npc_police.glb` · `162cm`) — 백금발 보브컷 + 단속판 방패 패닉 + 허리 폴리스라인 경고 테이프 롤!
+     - **④ 구포구의 절대여제 구포구청장** (`npc_mayor.glb` · `176cm`) — 와인 롱웨이브 + 금테 안경 + 황금 견장 화이트·네이비 제독 롱코트 + 금테 확성기!
+  2. **`@IMPL` 문구 동기화 요청** *(로직/보상/ID 변경 `0`, 텍스트 톤만 업그레이드!)*:
+     - `grandma_basket` 이벤트 제목·대사를 **`괴식 빵장인의 실험용 장바구니`** 톤으로 교체 (`docs/npc_character_bible.md` §2 참조).
+     - `rider_bag` / 시위 실패 경찰 경고 / 1~9차 구포구청장 대사도 위 서브컬쳐 캐릭터 성격(하이퍼 배달소녀 · 조류공포증 패닉 여순경 · 도도한 여제→멘붕 구청장)에 맞춰 추후 톤 정리 예정!
+  3. **`@JUICE` 3D 모델링 + 2D 표정 하이브리드 슬롯 규격 (`v1.1` 확정)**:
+     - **3D 본체 (`assets/models/npcs/`)**: `npc_baker.glb` · `npc_rider.glb` · `npc_police.glb` · `npc_mayor.glb` (ComfyUI 3D-친화 빈 손 A-포즈 → Mixamo 리깅, 소품은 `BoneAttachment3D` 부착).
+     - **2D 대화 표정 포트레이트 (`assets/portraits/npc_<id>_<expr>.png`)**: 페르소나/블루아카이브 방식으로 이벤트·시위 대화창 옆에 캐릭터별 3표정(`neutral / smug-wink / panic-flustered`) 스왑 노출! *(3D 블렌드쉐입 불필요, 기존 `gugu_portrait.png` UI 문법과 통일!)*
+
+
+
