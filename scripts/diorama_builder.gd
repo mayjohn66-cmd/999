@@ -2,10 +2,14 @@ extends RefCounted
 class_name DioramaBuilder
 
 ## ============================================================================
-## 1인칭 벤치 뷰 — 한울시 구포구청 신청사 & 앞마당 광장 디오라마 빌더 (ADR-018 · ADR-022)
-## - 플레이어가 광장 벤치에 앉아 정면(-Z) 구포구청을 바라보는 구도
-## - 시위 돌파 시 랜드마크가 눈앞에서 황금 구구단 버전으로 변신 (내부 ID는 옛 이름 유지)
+## 🌳 1인칭 공원 벤치 뷰 — 구트럴파크 & 구포구청 광장 디오라마 빌더
+## - 플레이어가 공원 벤치(Z=+11.8)에 앉아 정면(-Z)을 바라볼 때,
+##   중앙 보행 광장과 청사를 정면으로 바라보는 구도.
+## - 각 시위 승리 시 랜드마크가 눈앞에서 구구단 황금 버전으로 실시간 변신!
 ## ============================================================================
+
+const Layout = preload("res://scripts/plaza_layout.gd")
+const ParkProps = preload("res://scripts/park_props.gd")
 
 static func build_plaza(parent: Node3D) -> Dictionary:
 	## ADR-018 · ADR-022: 한울시 구포구청 신청사 & 앞마당 석재 광장 (원화 gupo_office_plaza_fpv.jpg)
@@ -14,286 +18,72 @@ static func build_plaza(parent: Node3D) -> Dictionary:
 	## 반복 소품은 assets/models/park/park_*.glb가 있으면 자동 교체 (없으면 절차적 지오메트리)
 	var refs: Dictionary = {}
 	var root := Node3D.new()
-	root.name = "GupoPlazaDiorama"
+	root.name = "MapoVistaDiorama"
 	parent.add_child(root)
 
-	var road_mat := ToonFactory.make_toon_mat(Color("#404245"), 0.0)
-	var stone_mat := ToonFactory.make_toon_mat(Color("#706a5e"), 0.0)
-	var stone_warm := ToonFactory.make_toon_mat(Color("#6b5b4d"), 0.0)
-	var terra_mat := ToonFactory.make_toon_mat(Color("#603827"), 0.0)
-	var curb_mat := ToonFactory.make_toon_mat(Color("#65615b"), 0.02)
-	var grass_mat := ToonFactory.make_toon_mat(Color("#3e5b2c"), 0.0)
-	var wood_mat := ToonFactory.make_toon_mat(Color("#b07240"), 0.03)
-	var wood_dark := ToonFactory.make_toon_mat(Color("#7a4a24"), 0.03)
-
-	# 1. 바닥: 도로 → 크림 석재 광장 + 테라코타 줄눈 격자 + 중앙 따뜻한 석재(비둘기 먹이 구역)
-	_box(root, Vector3(150, 0.4, 130), road_mat, Vector3(0, -0.25, -16))
-	_box(root, Vector3(46, 0.14, 42), stone_mat, Vector3(0, 0.01, -6))
-	_box(root, Vector3(21.5, 0.15, 14.5), stone_warm, Vector3(0, 0.015, -3.0))
-	for lx in [-16.5, -11.0, -5.5, 5.5, 11.0, 16.5]:
-		_box(root, Vector3(0.32, 0.16, 40.0), terra_mat, Vector3(lx, 0.02, -6))
-	for lz in [7.0, 1.0, -5.0, -11.0, -17.0]:
-		_box(root, Vector3(44.0, 0.16, 0.32), terra_mat, Vector3(0, 0.021, lz))
-	# 벤치 쪽에서 구청으로 모이는 V자 대각 줄눈 (원화의 원근 유도선)
-	for side in [-1.0, 1.0]:
-		_box(root, Vector3(0.5, 0.165, 24.0), terra_mat, Vector3(side * 8.0, 0.022, -2.0), Vector3(0, side * -16.0, 0))
-
-	# 2. 플레이어 앞 1인칭 벤치 (타이틀 벤치 밑 로우 앵글 시야 확보 — 위치 유지)
-	var bench_root := Node3D.new()
-	bench_root.position = Vector3(0, 0, 8.8)
-	root.add_child(bench_root)
-	_box(bench_root, Vector3(7.6, 0.14, 0.78), wood_mat, Vector3(0, 0.64, 0.0))
-	_box(bench_root, Vector3(7.6, 0.10, 0.22), wood_dark, Vector3(0, 0.50, 0.22))
-	for bx in [-3.1, 3.1]:
-		_box(bench_root, Vector3(0.24, 0.70, 0.65), wood_dark, Vector3(bx, 0.35, 0.0))
-	var thermos_mat := ToonFactory.make_toon_mat(Color("#ff595e"), 0.025)
-	_cyl(bench_root, 0.13, 0.13, 0.44, thermos_mat, Vector3(2.3, 0.90, -0.05))
-	refs["bench_root"] = bench_root
-
-	# 3. 랜드마크 1 — 구트럴파크 중앙 광장 원형 단상 (1차 시위 돌파 시 황금 비둘기 동상)
+	# Continuous title / park set. The baked colours include the plaza's
+	# soft daylight; keep the actor and landmark nodes independent.
+	var plaza := preload("res://assets/models/park/gupo_plaza.glb").instantiate()
+	root.add_child(plaza)
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform vec3 tint : source_color = vec3(1.0);
+void fragment() {
+	ALBEDO = (OUTPUT_IS_SRGB ? pow(COLOR.rgb,vec3(1.0/2.2)) : COLOR.rgb) * tint;
+}
+"""
+	var paint := ShaderMaterial.new()
+	paint.shader = shader
+	for mesh: MeshInstance3D in plaza.find_children("*","MeshInstance3D",true,false):
+		mesh.material_override = paint
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plaza.set_meta("paint",paint)
+	plaza.name = "Plaza"
+	var props := ParkProps.new()
+	props.name = "ParkProps"
+	plaza.add_child(props)
+	props.build(paint)
 	var statue_spot := Node3D.new()
 	statue_spot.name = "Landmark_plaza_statue"
-	statue_spot.position = Vector3(0.0, 0.0, -13.6)
+	statue_spot.position = Vector3(-5.62,0,-18.75)
 	root.add_child(statue_spot)
-	_cyl(statue_spot, 2.0, 2.3, 0.5, curb_mat, Vector3(0, 0.25, 0))
-	_cyl(statue_spot, 1.6, 1.6, 0.06, terra_mat, Vector3(0, 0.52, 0))
-	_add_sign(statue_spot, "구트럴파크 중앙 광장", Vector3(0, 1.35, 0), Color("#ffffff"), 34)
 	refs["plaza_statue"] = statue_spot
+	_add_sign(statue_spot, "구트럴파크 중앙 광장",Vector3(0,1.14,1.06),Color.WHITE,23)
 
-	# 4. 좌측: 일렬 석재 화단 + 가로수 + 광장 쪽을 보는 벤치 + 주차장
-	for i in 5:
-		var z: float = 4.0 - float(i) * 4.6
-		var bed := _box(root, Vector3(3.2, 0.55, 3.8), curb_mat, Vector3(-14.2, 0.27, z))
-		bed.name = "LeftPlanter%d" % i
-		_box(root, Vector3(2.9, 0.08, 3.5), grass_mat, Vector3(-14.2, 0.58, z))
-		_park_tree(root, Vector3(-14.2, 0.55, z))
-		if i < 4:
-			_park_bench(root, Vector3(-11.6, 0.0, z - 2.3), 90.0)
-	for i in 3:
-		_park_car(root, Vector3(-22.5, 0.0, 3.0 - float(i) * 4.2), [Color("#f1f1f1"), Color("#6c7a89"), Color("#c9d6df")][i])
+	# Use the exact same transforms for the storefront and the birds on its roof.
+	for key: String in Layout.STREETS:
+		var spec: Array = Layout.STREETS[key]
+		var building: Node3D = plaza.get_node(NodePath(spec[0]))
+		building.reparent(root,false)
+		building.name = "HongdaeExit3" if key=="hongdae_exit" else "Landmark_"+key
+		building.transform = Layout.street_transform(key)
+		_add_sign(building,spec[3],spec[4],Color.WHITE,43)
+		refs[key] = building
 
-	# 5. 우측: 곡선 계단식 잔디 스탠드 = 랜드마크 3 '구포 버스킹 광장' + 가로등
-	var stand := Node3D.new()
-	stand.name = "Landmark_hongdae_stage"
-	stand.position = Vector3(21.5, 0.0, -4.0)
-	root.add_child(stand)
-	var riser_mat := ToonFactory.make_toon_mat(Color("#67625b"), 0.02)
-	for step in 4:
-		var r: float = 6.2 + float(step) * 1.45
-		var h: float = 0.42 * float(step + 1)
-		var segs: int = 14
-		for s in segs:
-			var a: float = deg_to_rad(118.0 + 124.0 * (float(s) + 0.5) / float(segs))
-			var seg_len: float = r * deg_to_rad(124.0) / float(segs) + 0.08
-			var pos := Vector3(cos(a) * r, h * 0.5, sin(a) * r)
-			var rot := Vector3(0, -rad_to_deg(a) + 90.0, 0)
-			_box(stand, Vector3(seg_len, h, 1.5), riser_mat, pos, rot)
-			_box(stand, Vector3(seg_len, 0.06, 1.2), grass_mat, pos + Vector3(0, h * 0.5 + 0.03, 0) + Vector3(cos(a), 0, sin(a)) * 0.12, rot)
-	_add_sign(stand, "구포 버스킹 광장", Vector3(-4.2, 3.4, 0), Color("#ffffff"), 40)
-	refs["hongdae_stage"] = stand
-	for i in 4:
-		_park_bench(root, Vector3(12.4, 0.0, 3.2 - float(i) * 4.4), -90.0)
-		_park_lamp(root, Vector3(11.2, 0.0, 5.4 - float(i) * 4.4))
-	for tz in [4.5, -12.5]:
-		_park_tree(root, Vector3(16.5, 0.0, tz))
-
-	# 6. 랜드마크 2·4·5 — 광장 바깥 원경 점포 (모이동 소금빵집 · 은빛강 라면집 · 구포역 9번출구)
-	var bakery := _build_building(root, "Landmark_yeonnam_bakery", Vector3(-21.0, 0.0, -13.5), Vector3(0, 24, 0),
-		Vector3(7.0, 5.0, 6.0), Color("#f6d39c"), Color("#d65a31"), "모이동 소금빵집")
-	_box(bakery, Vector3(6.4, 0.25, 1.8), ToonFactory.make_toon_mat(Color("#e63946"), 0.03), Vector3(0, 2.6, 3.5), Vector3(16, 0, 0))
-	refs["yeonnam_bakery"] = bakery
-	var ramen := _build_building(root, "Landmark_hanriver_ramen", Vector3(-27.0, 0.0, -24.0), Vector3(0, 18, 0),
-		Vector3(7.6, 5.0, 6.2), Color("#e0fbfc"), Color("#2ec4b6"), "은빛강 라면집")
-	_cyl(ramen, 1.1, 0.85, 1.7, ToonFactory.make_toon_mat(Color("#ff595e"), 0.04), Vector3(0, 6.0, 0))
-	refs["hanriver_ramen"] = ramen
-	var exit9 := Node3D.new()
-	exit9.name = "HongdaeExit3"
-	exit9.position = Vector3(27.0, 0.0, -22.0)
-	exit9.rotation_degrees = Vector3(0, -20, 0)
-	root.add_child(exit9)
-	_box(exit9, Vector3(7.0, 3.2, 4.6), ToonFactory.make_toon_mat(Color("#4f696a"), 0.03), Vector3(0, 1.6, 0))
-	_box(exit9, Vector3(7.6, 0.7, 5.2), ToonFactory.make_toon_mat(Color("#205333"), 0.04), Vector3(0, 3.5, 0))
-	_add_sign(exit9, "구포역 9번 출구", Vector3(0, 4.8, 0), Color("#ffffff"), 46)
-	refs["hongdae_exit"] = exit9
-
-	# 7. 정면: 구포구청 신청사 (랜드마크 9 — 최종 결전)
-	refs["mapo_office"] = _build_gupo_office(root, Vector3(0.0, 0.0, -24.0))
-
-	# 8. 원경: 파스텔 한울시 스카이라인 + 산 능선 + 은빛강 아치교 + 모노레일
-	var sky_cols: Array[Color] = [Color("#5f676f"), Color("#6d675e"), Color("#5b666a"), Color("#686b6f"), Color("#636c65")]
-	var xs: Array[float] = [-62.0, -52.0, -43.0, -34.0, 34.0, 43.0, 52.0, 62.0, -24.0, 24.0]
-	for i in xs.size():
-		var h: float = 9.0 + float((i * 7) % 13) * 1.3
-		var bmat := ToonFactory.make_toon_mat(sky_cols[i % sky_cols.size()], 0.03)
-		var bz: float = -58.0 - float(i % 3) * 8.0
-		_box(root, Vector3(7.5, h, 7.0), bmat, Vector3(xs[i], h * 0.5, bz))
-		for wy in range(2, int(h) - 1, 3):
-			_box(root, Vector3(5.6, 0.35, 0.1), ToonFactory.make_toon_mat(Color("#4a5560"), 0.0), Vector3(xs[i], float(wy), bz + 3.55))
-	var hill_mat := ToonFactory.make_toon_mat(Color("#49574e"), 0.0)
-	for hx in [-70.0, -30.0, 15.0, 60.0]:
-		var hill := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 28.0
-		sm.height = 22.0
-		hill.mesh = sm
-		hill.material_override = hill_mat
-		hill.position = Vector3(hx, -4.0, -88.0)
-		hill.scale = Vector3(1.4, 1.0, 0.6)
-		root.add_child(hill)
-	# 은빛강 아치교 (우측 원경)
-	var bridge_mat := ToonFactory.make_toon_mat(Color("#737475"), 0.02)
-	_box(root, Vector3(26.0, 0.8, 2.0), bridge_mat, Vector3(34.0, 6.0, -60.0))
-	for k in 13:
-		var t: float = float(k) / 12.0
-		var ang: float = lerpf(0.0, PI, t)
-		_box(root, Vector3(2.3, 0.5, 0.6), bridge_mat, Vector3(34.0 - cos(ang) * 11.0, 6.0 + sin(ang) * 6.0, -60.0), Vector3(0, 0, rad_to_deg(PI * 0.5 - ang)))
-	# 모노레일 (좌측 원경)
-	var mono_mat := ToonFactory.make_toon_mat(Color("#6e7174"), 0.02)
-	_box(root, Vector3(40.0, 0.6, 1.0), mono_mat, Vector3(-38.0, 9.0, -34.0))
-	for mx in [-54.0, -44.0, -34.0, -24.0]:
-		_box(root, Vector3(0.7, 9.0, 0.7), mono_mat, Vector3(mx, 4.5, -34.0))
-	_box(root, Vector3(9.0, 1.6, 1.6), ToonFactory.make_toon_mat(Color("#3a5f50"), 0.03), Vector3(-30.0, 10.0, -34.0))
-	return refs
-
-## 구포구청 신청사: 저층 포디움(옥상 테라스 1·2단) + 좌우 날개동 + 수직 루버 타워(3·4단 옥상) + 현관 캐노피 엠블럼
-static func _build_gupo_office(root: Node3D, pos: Vector3) -> Node3D:
+	# 8. 랜드마크 5 (정면 정중앙 수평선 — 🏛️ 웅장한 구포구청 본청 빌딩!)
 	var office := Node3D.new()
 	office.name = "Landmark_mapo_office"
-	office.position = pos
+	office.position = Vector3(0.0, 0.0, -25.8)
 	root.add_child(office)
-	var cream := ToonFactory.make_toon_mat(Color("#6e6c67"), 0.04)
-	var beige := ToonFactory.make_toon_mat(Color("#685f52"), 0.04)
-	var glass := ToonFactory.make_toon_mat(Color("#253a50"), 0.02)
-	var glass_dark := ToonFactory.make_toon_mat(Color("#112335"), 0.02)
-	var louver := ToonFactory.make_toon_mat(Color("#6a6d71"), 0.0)
-	var rail := ToonFactory.make_toon_mat(Color("#50616c"), 0.0)
-	var shrub := ToonFactory.make_toon_mat(Color("#284922"), 0.0)
-	var plinth := ToonFactory.make_toon_mat(Color("#615d56"), 0.02)
-	_box(office, Vector3(40.0, 0.5, 14.0), plinth, Vector3(0, 0.25, 0))
-	# 1단: 저층 포디움 (가로 띠 창)
-	_box(office, Vector3(26.0, 5.6, 10.0), cream, Vector3(0, 3.3, 0))
-	for wy in [2.2, 4.4]:
-		_box(office, Vector3(24.0, 1.2, 0.12), glass, Vector3(0, wy, 5.02))
-	_box(office, Vector3(26.4, 0.9, 0.12), rail, Vector3(0, 6.55, 5.0))
-	# 2단: 셋백 블록 + 유리 난간
-	_box(office, Vector3(20.0, 2.6, 7.0), cream, Vector3(0, 7.4, -1.0))
-	_box(office, Vector3(18.0, 1.0, 0.12), glass, Vector3(0, 7.5, 2.53))
-	_box(office, Vector3(20.4, 0.8, 0.12), rail, Vector3(0, 9.1, 2.5))
-	# 좌우 날개동 (원화의 베이지 박스동)
-	for side in [-1.0, 1.0]:
-		_box(office, Vector3(8.0, 8.6, 10.0), beige, Vector3(side * 17.0, 4.8, 0.5))
-		_box(office, Vector3(3.2, 3.2, 0.12), glass_dark, Vector3(side * 17.0 + side * 1.4, 5.8, 5.52))
-		_box(office, Vector3(8.4, 0.7, 0.12), rail, Vector3(side * 17.0, 9.45, 5.5))
-	# 3·4단: 수직 루버 타워 + 중앙 유리 커튼월 + 태양광 패널
-	var tower_h: float = 13.0
-	_box(office, Vector3(15.0, tower_h, 7.0), glass, Vector3(0, 8.7 + tower_h * 0.5, -2.0))
-	_box(office, Vector3(4.2, tower_h - 1.0, 0.14), glass_dark, Vector3(0, 8.7 + tower_h * 0.5, 1.55))
-	var n_louver: int = 18
-	for k in n_louver:
-		var lx: float = -7.2 + 14.4 * float(k) / float(n_louver - 1)
-		if absf(lx) < 2.3:
-			continue
-		_box(office, Vector3(0.22, tower_h, 0.42), louver, Vector3(lx, 8.7 + tower_h * 0.5, 1.6))
-	_box(office, Vector3(15.6, 0.7, 7.6), louver, Vector3(0, 8.7 + tower_h + 0.35, -2.0))
-	_box(office, Vector3(15.8, 0.8, 0.12), rail, Vector3(0, 8.7 + tower_h + 1.1, 1.75))
-	var panel := ToonFactory.make_toon_mat(Color("#2f4d7a"), 0.0)
-	for px in [-4.5, 0.0, 4.5]:
-		_box(office, Vector3(3.6, 0.15, 2.4), panel, Vector3(px, 8.7 + tower_h + 1.0, -2.6), Vector3(-18, 0, 0))
-	# 현관 캐노피 + 구포구 날개-태양 엠블럼 (park_emblem_crest.glb 있으면 교체)
-	_box(office, Vector3(7.0, 0.35, 2.8), louver, Vector3(0, 3.4, 6.3))
-	for cx in [-3.1, 3.1]:
-		_cyl(office, 0.13, 0.13, 3.3, louver, Vector3(cx, 1.65, 7.4))
-	_box(office, Vector3(4.2, 2.8, 0.1), glass_dark, Vector3(0, 1.6, 5.06))
-	var crest: Node3D = ToonFactory.try_load_custom_glb("park/park_emblem_crest", 2.2, 0.0)
-	if crest == null:
-		crest = Node3D.new()
-		var disk := _cyl(crest, 1.05, 1.05, 0.12, ToonFactory.make_toon_mat(Color("#ffffff"), 0.02), Vector3.ZERO)
-		disk.rotation_degrees = Vector3(90, 0, 0)
-		var sun := _cyl(crest, 0.5, 0.5, 0.14, ToonFactory.make_toon_mat(Color("#f39c35"), 0.0), Vector3(0, -0.1, 0.03))
-		sun.rotation_degrees = Vector3(90, 0, 0)
-		for side in [-1.0, 1.0]:
-			_box(crest, Vector3(0.9, 0.22, 0.1), ToonFactory.make_toon_mat(Color("#3aa067"), 0.0), Vector3(side * 0.45, 0.25, 0.08), Vector3(0, 0, side * 28.0))
-	crest.name = "EmblemCrest"
-	crest.position = Vector3(0, 4.7, 5.12)
-	office.add_child(crest)
-	# 정면 관목 화단
-	for sx in [-9.0, -5.5, 5.5, 9.0]:
-		_box(office, Vector3(2.8, 0.5, 1.2), plinth, Vector3(sx, 0.75, 6.4))
-		var b := _box(office, Vector3(2.4, 0.6, 0.9), shrub, Vector3(sx, 1.25, 6.4))
-		b.name = "Shrub"
-	var off_sign := _add_sign(office, "구포구청", Vector3(0, 8.7 + tower_h + 3.2, 0), Color("#ffffff"), 72)
-	off_sign.name = "MainSign"
-	return office
-
-## ── park_*.glb 자동 교체 훅 (ADR-022): 파일이 있으면 그 모델, 없으면 절차적 소품 ──
-static func _park_tree(parent: Node3D, pos: Vector3) -> void:
-	var custom: Node3D = ToonFactory.try_load_custom_glb("park/park_tree_round", 5.2, 0.02)
-	if custom != null:
-		custom.position = pos
-		parent.add_child(custom)
-		return
-	_build_tree(parent, pos)
-
-static func _park_bench(parent: Node3D, pos: Vector3, yaw: float) -> void:
-	var b: Node3D = ToonFactory.try_load_custom_glb("park/park_bench", 0.9, 0.02)
-	if b == null:
-		b = Node3D.new()
-		var wood := ToonFactory.make_toon_mat(Color("#a8683a"), 0.03)
-		var metal := ToonFactory.make_toon_mat(Color("#3b3d44"), 0.02)
-		_box(b, Vector3(1.9, 0.1, 0.55), wood, Vector3(0, 0.46, 0))
-		_box(b, Vector3(1.9, 0.42, 0.08), wood, Vector3(0, 0.75, -0.26))
-		for x in [-0.8, 0.8]:
-			_box(b, Vector3(0.08, 0.46, 0.5), metal, Vector3(x, 0.23, 0))
-	b.position = pos
-	b.rotation_degrees = Vector3(0, yaw, 0)
-	parent.add_child(b)
-
-static func _park_lamp(parent: Node3D, pos: Vector3) -> void:
-	var l: Node3D = ToonFactory.try_load_custom_glb("park/park_lamppost", 4.2, 0.02)
-	if l == null:
-		l = Node3D.new()
-		var metal := ToonFactory.make_toon_mat(Color("#2e3138"), 0.02)
-		_cyl(l, 0.07, 0.1, 4.0, metal, Vector3(0, 2.0, 0))
-		_box(l, Vector3(0.6, 0.07, 0.07), metal, Vector3(0, 3.7, 0))
-		_box(l, Vector3(0.32, 0.42, 0.32), ToonFactory.make_toon_mat(Color("#fff1c1"), 0.0), Vector3(0, 4.2, 0))
-	l.position = pos
-	parent.add_child(l)
-
-static func _park_car(parent: Node3D, pos: Vector3, col: Color) -> void:
-	var c: Node3D = ToonFactory.try_load_custom_glb("park/park_car_compact", 1.5, 0.02)
-	if c == null:
-		c = Node3D.new()
-		_box(c, Vector3(1.8, 0.7, 3.8), ToonFactory.make_toon_mat(col, 0.03), Vector3(0, 0.6, 0))
-		_box(c, Vector3(1.6, 0.6, 2.0), ToonFactory.make_toon_mat(Color("#9fc3dd"), 0.02), Vector3(0, 1.2, -0.2))
-		for wx in [-0.85, 0.85]:
-			for wz in [-1.2, 1.2]:
-				var w := _cyl(c, 0.32, 0.32, 0.22, ToonFactory.make_toon_mat(Color("#1f2229"), 0.0), Vector3(wx, 0.32, wz))
-				w.rotation_degrees = Vector3(0, 0, 90)
-	c.position = pos
-	parent.add_child(c)
+	_add_sign(office,"한울시 구포구청 본청",Vector3(0,6.32,-1.84),Color.WHITE,56)
+	refs["mapo_office"] = office
+	return refs
 
 ## 1인칭 오른쪽 손 & 빵 투척 리깅 (카메라 자식으로 부착!)
 # First-person models share a fixed exposure so the plaza sun cannot bleach the sleeves.
 const Fingers = preload("res://scripts/finger_rig.gd")
 
 static func _player_arm(side: int) -> Fingers:
-	var rig := Fingers.new(side)
-	var arm := rig.model
-	for mesh: MeshInstance3D in arm.find_children("*", "MeshInstance3D"):
-		var material: StandardMaterial3D = mesh.get_active_material(0).duplicate()
-		material.albedo_color = Color("#9398a5")
-		material.metallic = 0.0
-		material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		mesh.material_override = material
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return rig
+	return Fingers.new(side)
 
-static func build_fp_hand_rig() -> Dictionary:
+static func build_fp_hand_rig(side := 1) -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
 	rig.position = Vector3(0.68, -0.52, -1.05)
 
-	var fingers := _player_arm(1)
+	var fingers := _player_arm(side)
 	var arm := fingers.model
 	# Extend only the proximal sleeve in the throwing instance. The imported
 	# hand, wrist weights, phone and parcel rigs stay untouched.
@@ -302,15 +92,16 @@ static func build_fp_hand_rig() -> Dictionary:
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for i in vertices.size():
 			var v := vertices[i]
-			var amount := smoothstep(.29,.54,v.x-v.z)
-			vertices[i] += Vector3(.67,-.11,-.18)*amount
+			var amount := smoothstep(.29,.54,side*v.x-v.z)
+			vertices[i] += Vector3(side*.67,-.11,-.18)*amount
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		var extended := ArrayMesh.new()
 		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		extended.surface_set_material(0,sleeve.mesh.surface_get_material(0))
 		sleeve.mesh = extended
-	arm.basis = Basis(Vector3.BACK, -0.46) * Basis(Vector3.UP, -0.82)
-	arm.position = -(arm.basis * Vector3(-0.25, 0, 0.14))
+	arm.basis = Basis(Vector3.BACK, -0.46*side) * Basis(Vector3.UP, -0.82*side)
+	var grip := Vector3(-.25,0,.14) if side == 1 else Vector3(.215,0,.175)
+	arm.position = -(arm.basis * grip)
 	rig.add_child(arm)
 
 	var bait_mi := MeshInstance3D.new()
@@ -348,8 +139,19 @@ static func build_hero_legs_rig() -> Dictionary:
 static func reset_landmarks(refs: Dictionary) -> void:
 	for k in refs.keys():
 		var node: Node3D = refs[k]
-		if node != null and node.has_node("PigeonifiedCrown"):
-			node.get_node("PigeonifiedCrown").queue_free()
+		if node == null:
+			continue
+		if k=="mapo_office":
+			node.get_node("../Plaza/ParkProps").crown(false)
+		if node.has_node("PigeonifiedCrown"):
+			var old := node.get_node("PigeonifiedCrown")
+			node.remove_child(old)
+			old.queue_free()
+		if node.has_node("Signboard/Name"):
+			var label: Label3D = node.get_node("Signboard/Name")
+			label.text = label.get_meta("original")
+			label.modulate = label.get_meta("ink")
+			label.pixel_size = label.get_meta("letter_size")
 
 static func build_delivery_scooter_visual() -> Node3D:
 	var custom: Node3D = ToonFactory.try_load_custom_glb("scooter", 2.0, 0.025)
@@ -419,14 +221,8 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 
 	match landmark_id:
 		"plaza_statue":
-			# 중앙 광장에 거대 황금 비둘기 동상 건립!
-			_cyl(crown, 1.1, 1.4, 1.4, gold_mat, Vector3(0, 1.3, 0))
-			var statue_bird := ToonFactory.build_bird_visual("king_chicken_pigeon", true, true)
-			statue_bird.scale = Vector3.ONE * 1.9
-			statue_bird.position = Vector3(0, 2.0, 0)
-			statue_bird.rotation_degrees = Vector3(0, 180, 0)
-			crown.add_child(statue_bird)
-			_add_sign(crown, "구구단 황금 동상 & 무료 급식소", Vector3(0, 5.6, 0), Color("#ffd166"), 58)
+			node.get_node("../Plaza/ParkProps").monument(crown)
+			_rename_sign(node, "구구단 황금 동상 & 무료 급식소")
 		"yeonnam_bakery":
 			var giant_bread := SphereMesh.new()
 			giant_bread.radius = 1.6
@@ -437,56 +233,47 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 			mi.position = Vector3(0, 6.8, 0)
 			mi.scale = Vector3(1.5, 0.85, 1.0)
 			crown.add_child(mi)
-			_add_sign(crown, "모이동 구구 소금빵 본점 (청년 반값!)", Vector3(0, 8.8, 0), Color("#ffd166"), 60)
+			_rename_sign(node, "구구 소금빵 본점 (청년 반값!)")
 		"hongdae_stage":
 			var speaker_bird := ToonFactory.build_bird_visual("pigeon", true, true)
 			speaker_bird.scale = Vector3.ONE * 1.8
 			speaker_bird.position = Vector3(0, 5.8, 0)
 			speaker_bird.rotation_degrees = Vector3(0, 180, 0)
 			crown.add_child(speaker_bird)
-			_add_sign(crown, "구포 구구 버스킹 광장 (월세 반값!)", Vector3(0, 9.2, 0), Color("#ffd166"), 60)
+			_rename_sign(node, "구포 구구 버스킹 광장 (월세 반값!)")
 		"hanriver_ramen":
 			_cyl(crown, 1.55, 1.25, 2.2, gold_mat, Vector3(0, 6.6, 0))
-			_add_sign(crown, "은빛강 구구 무료 라면 보급소!", Vector3(0, 9.2, 0), Color("#ffd166"), 60)
+			_rename_sign(node, "은빛강 구구 무료 라면 보급소!")
 		"hongdae_exit":
 			var ex_bird := ToonFactory.build_bird_visual("pigeon", true, true)
 			ex_bird.scale = Vector3.ONE * 1.5
 			ex_bird.position = Vector3(0, 4.1, 0)
 			ex_bird.rotation_degrees = Vector3(0, 180, 0)
 			crown.add_child(ex_bird)
-			_add_sign(crown, "구포역 구구 9번 출구!", Vector3(0, 6.8, 0), Color("#ffd166"), 58)
+			_rename_sign(node, "구구역 9번출구")
 		"mapo_office":
-			# 최종 엔딩: 구포구청 → 《구구구청》 (타워 옥상 황금 관 + 거대 구구황제 + 포디움 현수막 + 황금 엠블럼)
-			_box(crown, Vector3(15.8, 1.4, 7.8), gold_mat, Vector3(0, 26.4, -2.0))
+			# 🏛️ 최종 엔딩: 구포구청 → 《구구구청(區)》 & 구포역 → 《구구역》!
+			_box(crown, Vector3(4.7, .56, 2.5), gold_mat, Vector3(0, 16.23, -6.85))
 			var mega_bird := ToonFactory.build_bird_visual("king_chicken_pigeon", true, true)
 			mega_bird.scale = Vector3.ONE * 3.4
-			mega_bird.position = Vector3(0, 27.2, -1.5)
+			mega_bird.position = Vector3(0, 16.51, -6.85)
 			mega_bird.rotation_degrees = Vector3(0, 180, 0)
 			crown.add_child(mega_bird)
-			_box(crown, Vector3(14.0, 2.0, 0.25), red_mat, Vector3(0, 6.9, 5.2))
-			_cyl(crown, 1.2, 1.2, 0.14, gold_mat, Vector3(0, 4.7, 5.25)).rotation_degrees = Vector3(90, 0, 0)
-			_add_sign(crown, "구구구청 (초대 구청장 김구구)", Vector3(0, 34.0, 0), Color("#ffd166"), 84)
+			# 붉은 구구단 대형 현수막
+			_box(crown, Vector3(12.5, 2.2, 0.18), red_mat, Vector3(0, 10.6, -2.64))
+			var banner := Label3D.new()
+			banner.text = "구구단   구청 점령!"
+			banner.font = preload("res://assets/fonts/Jua-Regular.ttf")
+			banner.font_size = 96
+			banner.pixel_size = .014
+			banner.modulate = Color("#ffe295")
+			banner.outline_size = 6
+			banner.position = Vector3(0,10.60,-2.53)
+			crown.add_child(banner)
+			node.get_node("../Plaza/ParkProps").crown(true)
+			_rename_sign(node, "한울시 구구구청")
 			if refs.has("hongdae_exit"):
-				var ex_node: Node3D = refs["hongdae_exit"]
-				_add_sign(ex_node, "구구역 9번 출구!!", Vector3(0, 6.6, 0), Color("#ffd166"), 60)
-
-static func _build_building(parent: Node3D, node_name: String, pos: Vector3, rot_deg: Vector3, size: Vector3, wall_col: Color, roof_col: Color, sign_text: String) -> Node3D:
-	var n := Node3D.new()
-	n.name = node_name
-	n.position = pos
-	n.rotation_degrees = rot_deg
-	parent.add_child(n)
-
-	var wall_mat := ToonFactory.make_toon_mat(wall_col, 0.04)
-	var roof_mat := ToonFactory.make_toon_mat(roof_col, 0.04)
-	var win_mat := ToonFactory.make_toon_mat(Color("#fff3b0"), 0.02)
-
-	_box(n, size, wall_mat, Vector3(0, size.y * 0.5, 0))
-	_box(n, Vector3(size.x + 0.6, 0.65, size.z + 0.6), roof_mat, Vector3(0, size.y + 0.3, 0))
-	for wx in [-size.x * 0.26, size.x * 0.26]:
-		_box(n, Vector3(1.5, 1.4, 0.2), win_mat, Vector3(wx, size.y * 0.55, size.z * 0.5 + 0.06))
-	_add_sign(n, sign_text, Vector3(0, size.y + 1.85, 0), Color("#ffffff"), 54)
-	return n
+				_rename_sign(refs["hongdae_exit"],"구구역 9번출구")
 
 static func _build_tree(parent: Node3D, pos: Vector3) -> void:
 	var trunk_mat := ToonFactory.make_toon_mat(Color("#5a3a24"), 0.03)
@@ -526,21 +313,43 @@ static func _cyl(parent: Node3D, top_r: float, bot_r: float, h: float, mat: Mate
 	parent.add_child(mi)
 	return mi
 
-static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fsize: int) -> Label3D:
-	var lbl := Label3D.new()
-	lbl.text = text
-	lbl.position = pos
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.font_size = fsize
-	lbl.outline_size = 12
-	lbl.modulate = col
-	lbl.pixel_size = 0.015
-	ToonFactory.apply_kr_label3d(lbl)
-	parent.add_child(lbl)
-	return lbl
+static func _rename_sign(node: Node3D, text: String) -> void:
+	var label: Label3D = node.get_node("Signboard/Name")
+	label.text = text
+	label.modulate = Color("#ffe083")
+	var original: String = label.get_meta("original")
+	label.pixel_size = float(label.get_meta("letter_size")) * minf(1.0, float(original.length())/text.length())
+
+static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fsize: int) -> void:
+	var board := Node3D.new()
+	board.name = "Signboard"
+	board.position = pos
+	parent.add_child(board)
+	var label := Label3D.new()
+	label.name = "Name"
+	label.font = preload("res://assets/fonts/Jua-Regular.ttf")
+	label.text = text
+	label.font_size = 64
+	label.pixel_size = .013*fsize/64.0
+	label.outline_size = 0
+	label.modulate = col
+	label.position.z = .071
+	label.set_meta("original",text)
+	label.set_meta("ink",col)
+	label.set_meta("letter_size",label.pixel_size)
+	var w := label.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,64).x*label.pixel_size+.48
+	var h := fsize*.018
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("#233f50")
+	_box(board,Vector3(w,h,.12),mat,Vector3.ZERO)
+	if text.begins_with("구트럴"):
+		for side in [-1,1]:
+			_box(board,Vector3(.075,1,.075),mat,Vector3(side*(w/2-.18),-.50,0))
+	board.add_child(label)
 
 ## ============================================================================
-## 김구구의 구포구 원룸 복도(302호) + 1인칭 탐험용 자취방 3D 디오라마 (Z = +80.0 영역)
+## 🏠 김구구의 구포구 원룸 복도(302호) + 1인칭 탐험용 자취방 3D 디오라마 (Z = +80.0 영역)
 ## - 복도(Z_local +4.0..+9.2)에서 시작 → 302호 문 앞 택배 확인 & 집어들고 문 열어 방 입장!
 ## - 방 안(Z_local -3.6..+3.6): 책상 택배 · 먹이 가방 · 벽 시위 작전판 · 옷걸이 · 침대!
 ## ============================================================================
@@ -651,15 +460,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	for side in [-1,1]:
 		Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,-78+side*8,Vector2(.37,.78))
 
-	var ramen_prop := Node3D.new()
-	ramen_prop.position = Vector3(.32,1.03,-2.71)
-	_cyl(ramen_prop,.154,.112,.272,ToonFactory.make_toon_mat(Color("#b23b2b"),.007),Vector3(0,.136,0))
-	_cyl(ramen_prop,.162,.162,.022,ToonFactory.make_toon_mat(Color("#ffdd86"),.004),Vector3(0,.28,0))
-	_cyl(ramen_prop,.145,.138,.049,ToonFactory.make_toon_mat(Color("#f5c879"),0),Vector3(0,.16,0))
-	for side in [-1,1]:
-		_box(ramen_prop,Vector3(.37,.014,.014),ToonFactory.make_toon_mat(Color("#ba844a"),.002),Vector3(.025,.294,side*.021),Vector3(0,22,0))
-	room.add_child(ramen_prop)
-	Props.shadow(ramen_prop,Vector3.ZERO,Vector2(.45,.42))
+	var ramen_prop := Props.place(room,"ramen_cup",Vector3(.252,1.03,-2.71),.485,-9,Vector2(.43,.41))
 
 	# 3) 책상 위 벽면: 월세 마감 빨간 동그라미 달력
 	var cal_prop := Node3D.new()
@@ -724,7 +525,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 			"room_bag": (room.position + bag.position) + Vector3.UP*.49,
 			"room_rack": (room.position + rack.position) + Vector3.UP*1.37,
 			"room_bed": (room.position + bed.position) + Vector3.UP*.75,
-			"prop_ramen": (room.position + ramen_prop.position) + Vector3.UP*.15,
+			"prop_ramen": (room.position + ramen_prop.position) + Vector3.UP*.125,
 			"prop_laptop": (room.position + laptop.position) + Vector3.UP*.28,
 			"prop_calendar": room.position + cal_prop.position,
 			"prop_trash": (room.position + bin.position) + Vector3.UP*.44,

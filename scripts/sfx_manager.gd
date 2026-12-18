@@ -57,6 +57,8 @@ func _ready() -> void:
 		if st != null:
 			_bgm_streams[key] = st
 
+	if DisplayServer.get_name() == "headless":
+		return
 	_switch_bgm_for_phase(GameState.phase, false)
 	if GameState.has_signal("phase_changed"):
 		GameState.phase_changed.connect(_on_phase_changed)
@@ -145,7 +147,7 @@ func _on_fever_changed(active: bool, _progress: float) -> void:
 	_bgm_player.pitch_scale = 1.13 if active else 1.0
 
 func _play(wav: AudioStreamWAV, vol_db: float = -4.0, pitch: float = 1.0) -> void:
-	if muted or wav == null:
+	if muted or wav == null or DisplayServer.get_name() == "headless":
 		return
 	var p: AudioStreamPlayer = _sfx_pool[_pool_idx]
 	_pool_idx = (_pool_idx + 1) % _sfx_pool.size()
@@ -358,6 +360,7 @@ func _generate_all_sounds() -> void:
 
 var _rustle: AudioStreamWAV
 var _foot: AudioStreamWAV
+var _slice_swish: AudioStreamWAV
 
 func play_pocket() -> void:
 	if not _rustle:
@@ -384,6 +387,27 @@ func _cloth_or_step(cloth: bool) -> AudioStreamWAV:
 			samples[i] = (noise + 0.48 * sin(TAU * t * (112 - 185 * t))) * exp(-32 * t)
 	return _make_wav(samples)
 
+# One soft stereo sweep, starting with the first crumb. Use a local RNG so
+# synthesising it cannot affect gameplay rolls.
+func play_slice_sweep(duration: float) -> void:
+	if not _slice_swish:
+		var frames := int(SAMPLE_RATE * duration)
+		var samples := PackedFloat32Array()
+		samples.resize(frames * 2)
+		var rng := RandomNumberGenerator.new()
+		var air := 0.0
+		for i in frames:
+			var u := float(i) / frames
+			var speed := sin(PI * u)
+			air = lerpf(air, rng.randf_range(-1, 1), .22 + .23 * speed)
+			var v := air * speed * .58
+			var pan := lerpf(.14, .86, smoothstep(.1, .9, u))
+			samples[2*i] = v * sqrt(1 - pan)
+			samples[2*i+1] = v * sqrt(pan)
+		_slice_swish = _make_wav(samples)
+		_slice_swish.stereo = true
+	_play(_slice_swish, -7.0)
+
 func play_scatter(family: String, size_index: int) -> void:
 	if not _rustle:
 		_rustle = _cloth_or_step(true)
@@ -396,6 +420,40 @@ func play_bait_land(family: String, size_index: int) -> void:
 		play_step(1.4-size_index*.16)
 	else:
 		_play(_wav_bread,-6.0,(1.58 if family=="snack" else 1.12)-.10*size_index)
+
+var _music_fade: Tween
+var _sms_alert: AudioStreamWAV
+
+func set_sms_focus(reading: bool) -> void:
+	if _music_fade:
+		_music_fade.kill()
+	_music_fade = create_tween()
+	_music_fade.tween_property(_bgm_player,"volume_db",-40.0 if reading else -15.0,.25 if reading else .48)
+
+
+func play_sms_alert() -> void:
+	if not _sms_alert:
+		var samples := PackedFloat32Array()
+		for i in int(SAMPLE_RATE*.98):
+			var t := float(i)/SAMPLE_RATE
+			var v := fmod(t,.23)
+			var amp := 0.
+			if t<.41 and v<.18:
+				amp = (.38*sin(TAU*125*t)+.16*sin(TAU*250*t))*sin(PI*v/.18)
+			for j in 2:
+				var a := t-.42-.115*j
+				if a>0:
+					amp += .32*sin(TAU*(988+330*j)*a)*exp(-10*a)*smoothstep(0,.006,a)
+			samples.append(amp)
+		_sms_alert = _make_wav(samples)
+	_play(_sms_alert,-3)
+
+func play_wingbeats() -> void:
+	if not _rustle:
+		_rustle = _cloth_or_step(true)
+	_play(_rustle,-7,1.85)
+	get_tree().create_timer(.14).timeout.connect(_play.bind(_rustle,-10,2.0))
+	get_tree().create_timer(.28).timeout.connect(_play.bind(_rustle,-14,1.92))
 
 ## --- ADR-026~028 paper / phone / desk sounds (synthesized, cached) ---------
 var _paper_wavs: Dictionary = {}

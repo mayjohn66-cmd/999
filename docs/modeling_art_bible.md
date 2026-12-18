@@ -1,4 +1,4 @@
-# 🎨 《구구단》 3D 로우폴리 & 2D 아트 바이블 (v2.6 — 30종 · `302호` 원화 · `ADR-021`/`ADR-022` 압도적 군집 & 한울시 구포구청)
+# 🎨 《구구단》 3D 로우폴리 & 2D 아트 바이블 (v2.7 — 30종 · 빵 12종 3D 규격 · `302호` · 한울시 구포구청)
 
 > **브랜치**: `design` (연출/애니메이션 AI `[JUICE]` 및 3D 제작 공용 레퍼런스)
 > **핵심 스타일**: **Style C — 로우폴리 플랫 셰이딩 카툰 + 굵은 검정 외곽선(`#1e1e24`, Inverted-Hull)**
@@ -34,12 +34,15 @@
 
 ---
 
-## 3. 🍽️ 먹이 9종 (`1~3칸`) 2D 일러스트 & 3D 투척 조각
-- **2D UI 일러스트 (`scripts/food_art.gd` · SVG)**:
-  - `1칸` (`64×56`): `🍞 식빵`, `🦐 새우깡`, `🥫 길냥이 사료`
-  - `2칸` (`120×56`): `🥐 소금빵`, `✨ 감자칩 봉지`, `🧀 치즈 덩어리`
-  - `3칸` (`184×56`): `🥖 긴 바게트`, `🍿 대용량 팝콘통`, `🐟 대용량 참치캔`
-- **3D 투척 조각**: 먹이 계열별 컬러·크기(`1~3칸`)로 포물선 투척 후 착지 시 부스러기 파티클 생성.
+## 3. 🥖 먹이 18종 (빵 12종 + 과자 3종 + 사료 3종) 3D 모델링 & `ModelPhoto` 썸네일 규격 (`ADR-029` ✅)
+- **공식 빵 12종 라인업 원화**: [bread_12_lineup.jpg](references/bread_12_lineup.jpg) · **신규 9종 ComfyUI/3D 프롬프트 & 분할 메쉬 가이드**: [bread_modeling_prompts.md](bread_modeling_prompts.md)
+- **UI 썸네일 정책 (`ADR-028`)**: 2D 일러스트 대신 Godot `SubViewport`로 실제 로우폴리 3D 모델(`.glb`)을 촬영·캐시하는 **`ModelPhoto` 실물 사진 썸네일** 사용!
+- **빵 12종 3D 파일 목록 (`assets/models/baits/`)**:
+  - **`1칸` (4종 · 통빵만)**: `bread_white.glb` *(기존)* · `bread_morning.glb` · `bread_croissant.glb` *(강한 C자 초승달)* · `bread_garlic.glb`
+  - **`2칸` (4종 · 통빵 + `_half.glb`)**: `bread_salt.glb` *(기존)* · `bread_soboro.glb` · `bread_redbean.glb` *(구멍 없는 얕은 배꼽 + 검은 깨, 반쪽 팥 단면)* · `bread_twist.glb`
+  - **`3칸` (4종 · 통빵 + `_third.glb` / `_twothird.glb`)**: `bread_baguette.glb` *(기존)* · `bread_castella.glb` · `bread_pizza.glb` · `bread_loaf.glb` *(3봉우리 산형 통식빵)*
+- **과자 3종 & 사료 3종 (`1~3칸`)**: `snack_shrimp`(1) · `snack_chips`(2) · `snack_popcorn`(3) / `feed_cat`(1) · `feed_cheese`(2 · `+ _half.glb`) · `feed_tuna`(3 · 참치캔 3입 묶음 — 캔 1개 `.glb` 재사용 × 3개 배치!)
+- **최소 공수 분할 규칙**: AI/ComfyUI로는 **신규 9종 통빵만 1개씩 생성**하고, `2·3칸` 분할 메쉬(`_half`, `_third`)는 Blender `Bisect` 1~2회 절단으로 제작해 색감·비율 100% 일치 보장!
 
 ---
 

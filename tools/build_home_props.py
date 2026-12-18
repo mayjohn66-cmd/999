@@ -7,8 +7,8 @@ import struct
 import sys
 import numpy as np
 
-NAMES = dict(zip("휴지통 짐들 침대 택배 빨래 먹이가방 슬리퍼 노트북 스탠드 행거 복도_가방 의자".split(),
-                 "trash_bin water_ramen_pack bed parcel_box laundry_basket food_bag slippers_mat laptop desk_lamp hanger hallway_cart chair_jacket".split()))
+NAMES = dict(zip("휴지통 짐들 침대 택배 빨래 먹이가방 슬리퍼 노트북 스탠드 행거 복도_가방 의자 컵라면".split(),
+                 "trash_bin water_ramen_pack bed parcel_box laundry_basket food_bag slippers_mat laptop desk_lamp hanger hallway_cart chair_jacket ramen_cup".split()))
 OUT = Path(__file__).resolve().parents[1] / "assets/models/props"
 
 
@@ -89,7 +89,7 @@ def build(source, name):
         return np.frombuffer(data,'<f',a['count']*3,views[a['bufferView']]['byteOffset']).reshape(-1,3)
     p = array(0)
     tilt, yaw = {
-        'bed': (21,-48), 'chair_jacket': (14,31), 'desk_lamp': (1,0),
+        'ramen_cup': (42,0), 'bed': (21,-48), 'chair_jacket': (14,31), 'desk_lamp': (1,0),
         'food_bag': (18,-33), 'hallway_cart': (15,0), 'hanger': (17,-45),
         'laptop': (18,29), 'laundry_basket': (19,-34), 'parcel_box': (25,-45),
         'slippers_mat': (33,29), 'trash_bin': (25,0), 'water_ramen_pack': (22,0),

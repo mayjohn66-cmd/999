@@ -15,6 +15,7 @@ static var _pigeon_flap_shader: Shader = null
 static var _pigeon_outline_shader: Shader = null
 
 # Local units: one bird height. Cycle length, toe clearance, head thrust, sway.
+const PIGEON_TINT := Color("#a3adbf")
 const GAITS := {
 	"pigeon": Vector4(0.61, 0.085, 0.062, 0.035),
 	"sparrow": Vector4(0.46, 0.069, 0.035, 0.021),
@@ -71,9 +72,9 @@ void vertex() {
 static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float = 0.015, use_instance_tint: bool = false) -> ShaderMaterial:
 	if _pigeon_flap_shader == null:
 		_pigeon_flap_shader = Shader.new()
-		_pigeon_flap_shader.code = "shader_type spatial; render_mode diffuse_toon, specular_disabled;" + BIRD_VERTEX + """
+		_pigeon_flap_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + BIRD_VERTEX + """
 void fragment() {
-	ALBEDO = texture(albedo_tex, UV).rgb * tint;
+	ALBEDO = (UV.x < -1.5 ? vec3(1.) : texture(albedo_tex, UV).rgb) * tint;
 }
 """
 		_pigeon_outline_shader = Shader.new()
@@ -154,6 +155,9 @@ static func _rigged_bird(species: String, golden: bool) -> Node3D:
 			mat.vertex_color_use_as_albedo = true
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		if species == "pigeon" and not golden:
+			mat.albedo_color = PIGEON_TINT
+			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 		mat.next_pass = _get_outline_pass(0.009)
 		mesh.set_surface_override_material(surface, mat)
 	root.set_meta("rig_player", model.get_node("AnimationPlayer"))
@@ -207,28 +211,93 @@ static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0,
 			wing.basis = Basis(Vector3.BACK, side * stroke) * Basis(Vector3.UP, -side * sweep) * Basis.from_scale(Vector3(side * float(action[2]) * spread, spread, spread))
 
 
-## 커스텀 pigeon.glb에서 MultiMesh 군집용 Mesh + Albedo 텍스처 추출!
+# Bake the folded Idle pose once. The crowd keeps its instanced walk shader
+# without a skeleton or AnimationPlayer per pigeon.
+static var _flock_data: Dictionary = {}
+
 static func extract_custom_pigeon_mesh_data() -> Dictionary:
-	var path: String = CUSTOM_MODEL_DIR + "pigeon.glb"
-	if not ResourceLoader.exists(path):
-		return {}
-	var packed: Resource = load(path)
-	if not (packed is PackedScene):
-		return {}
-	var inst: Node = (packed as PackedScene).instantiate()
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(inst, meshes)
-	var result: Dictionary = {}
-	for mi in meshes:
-		if mi.mesh != null:
-			var tex: Texture2D = null
-			var orig: Material = mi.get_active_material(0)
-			if orig is StandardMaterial3D:
-				tex = (orig as StandardMaterial3D).albedo_texture
-			result = {"mesh": mi.mesh, "albedo_tex": tex}
-			break
-	inst.free()
-	return result
+	if not _flock_data.is_empty():
+		return _flock_data
+	var bird: Node = RIGS.pigeon.instantiate()
+	var player := bird.get_node("AnimationPlayer") as AnimationPlayer
+	player.play(&"Idle")
+	player.seek(0,true)
+	var skeleton := bird.get_node("Skeleton3D") as Skeleton3D
+	var src := skeleton.get_node("Pigeon2") as MeshInstance3D
+	var skin := src.skin
+	var transforms: Array[Transform3D] = []
+	for i in skin.get_bind_count():
+		var bone := skin.get_bind_bone(i)
+		if bone<0:
+			bone = skeleton.find_bone(skin.get_bind_name(i))
+		transforms.append(skeleton.get_bone_global_pose(bone)*skin.get_bind_pose(i))
+	var mesh := ArrayMesh.new()
+	var tex: Texture2D
+	for surface in src.mesh.get_surface_count():
+		var a := src.mesh.surface_get_arrays(surface)
+		var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var joints: PackedInt32Array = a[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+		var influences := weights.size()/points.size()
+		for i in points.size():
+			var p := Vector3.ZERO
+			var n := Vector3.ZERO
+			for j in influences:
+				var k := i*influences+j
+				var tr := transforms[joints[k]]
+				p += (tr*points[i])*weights[k]
+				n += (tr.basis*normals[i])*weights[k]
+			points[i] = p
+			normals[i] = n.normalized()
+		a[Mesh.ARRAY_VERTEX] = points
+		a[Mesh.ARRAY_NORMAL] = normals
+		a[Mesh.ARRAY_BONES] = null
+		a[Mesh.ARRAY_WEIGHTS] = null
+		a[Mesh.ARRAY_TANGENT] = null
+		var mat := src.get_active_material(surface) as StandardMaterial3D
+		if mat.albedo_texture:
+			tex = mat.albedo_texture
+		else:
+			# Feather colours come from the vertices rather than the body atlas.
+			var uv := PackedVector2Array()
+			uv.resize(points.size())
+			uv.fill(Vector2(-2,0))
+			a[Mesh.ARRAY_TEX_UV] = uv
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	_flock_data = {"mesh":mesh,"albedo_tex":tex}
+	bird.free()
+	return _flock_data
+
+# Intersect a horizontal line with the side plane at the requested depth.
+# Extra clearance covers the extended wings and the first frame of motion.
+static func outside_view(camera: Camera3D, side: float, y: float, z: float) -> Vector3:
+	if not camera:
+		return Vector3(side*32,y,z)
+	var plane := camera.get_frustum()[2 if side<0 else 4]
+	var point := Vector3(0,y,z)
+	point.x = -plane.distance_to(point)/plane.normal.x + side*3.2
+	return point
+
+static func depart_bird(bird: Node3D, seconds: float) -> void:
+	if seconds < .28:
+		sample_rigged_bird(bird,&"Takeoff",.48*seconds/.28)
+	else:
+		sample_rigged_bird(bird,&"Flight",fmod(seconds-.28,.25))
+
+static func approach_bird(bird: Node3D, start: Vector3, stop: Vector3, yaw: float, f: float, running: bool) -> void:
+	var delta := stop-start
+	var travel := f*(1.32-.32*f) if running else 1.0-pow(1.0-f,1.55)
+	bird.position = start.lerp(stop,travel)
+	bird.rotation.y = lerp_angle(atan2(-delta.x,-delta.z),yaw,smoothstep(.68,1,f))
+	if running:
+		pose_bird(bird,delta.length()*travel,1.0-smoothstep(.94,1,f))
+	else:
+		bird.position.y = lerpf(start.y,stop.y,smoothstep(.04,.91,f))
+		if f<.70:
+			sample_rigged_bird(bird,&"Flight",fmod(f * .75 / .70,.25))
+		else:
+			sample_rigged_bird(bird,&"Landing",.5*(f-.70)/.30)
 
 ## 드롭인 커스텀 로우폴리 3D (.glb / .tscn) 자동 로더!
 ## res://assets/models/<model_name>.glb 를 넣으면 자동으로 키 정규화·지면 정렬·카툰 외곽선 적용!
@@ -400,7 +469,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	else:
 		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
 		v = build_bird_visual(base_sp, false, use_gold)
-		if tier >= 1 and base_sp == "seagull":
+		if tier >= 1 and tier < 4 and base_sp == "seagull":
 			var glasses := BoneAttachment3D.new()
 			var skull := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 			skull.add_child(glasses)
@@ -839,7 +908,7 @@ static func build_rat_visual() -> Node3D:
 
 	var cheese := BoxMesh.new()
 	cheese.size = Vector3(0.38, 0.26, 0.38)
-	_add_mesh(root, cheese, cheese_mat, Vector3(0, 0.64, 0.05), Vector3.ONE, Vector3(0, 22, 8))
+	_add_mesh(root, cheese, cheese_mat, Vector3(0, 0.64, 0.05), Vector3.ONE, Vector3(0, 22, 8)).name = "Cheese"
 	return root
 
 ## 돌발 이벤트: 뚱뚱한 길고양이 치즈태비 보스 모델

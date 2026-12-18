@@ -6,6 +6,8 @@ const NAMES := ["Thumb", "Index", "Middle", "Ring", "Little"]
 const RIGHT := preload("res://assets/models/first_person/right_clean.glb")
 const LEFT := preload("res://assets/models/first_person/left_clean.glb")
 
+var _wrist: int
+var _wrist_rest: Transform3D
 var _right: bool
 var model: Node3D
 var skeleton: Skeleton3D
@@ -15,7 +17,17 @@ var _rest: Array[Quaternion] = []
 func _init(side: int) -> void:
 	_right = side == 1
 	model = (RIGHT if _right else LEFT).instantiate()
+	# A consistent first-person palette for bread, the phone and parcels.
+	for surface: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		var palette: StandardMaterial3D = surface.get_active_material(0)
+		var fabric := ShaderMaterial.new()
+		fabric.shader = preload("res://scripts/first_person_sleeve.gdshader")
+		fabric.set_shader_parameter("palette",palette.albedo_texture)
+		surface.material_override = fabric
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	_wrist = skeleton.find_bone("Wrist")
+	_wrist_rest = skeleton.get_bone_global_rest(_wrist)
 	for digit in NAMES:
 		for joint in range(1, 4):
 			var index := skeleton.find_bone("%s_%d" % [digit, joint])
@@ -35,6 +47,16 @@ func pose(finger: Finger, angles: Vector3, spread := 0.0) -> void:
 	set_joint(finger, 1, angles.x, spread)
 	set_joint(finger, 2, angles.y)
 	set_joint(finger, 3, angles.z)
+
+# Rotate about the skinned wrist, in hand-rig axes. Return the identical
+# pivot transform for loose crumbs, which are outside the skeleton.
+func flick_wrist(degrees: Vector3) -> Transform3D:
+	var pivot := model.transform*_wrist_rest
+	var rotation := Basis.from_euler(degrees*PI/180.0)
+	var local := pivot.basis.inverse()*rotation*pivot.basis
+	var rest := skeleton.get_bone_rest(_wrist).basis
+	skeleton.set_bone_pose_rotation(_wrist,(rest*local).get_rotation_quaternion())
+	return Transform3D(rotation,pivot.origin-rotation*pivot.origin)
 
 func reset() -> void:
 	for k in _bones.size():
@@ -57,6 +79,36 @@ func hold_food(open: float, size_index := 0) -> void:
 	for i in range(1, 5):
 		var amount := smoothstep(0.04*(i-1), 0.84+0.04*(i-1), open)
 		pose(i as Finger, Vector3(3, 5, 3) - Vector3(1, 2, 2)*size_index - Vector3(15, 22, 15)*amount, (i-2.5)*3*amount)
+
+func hold_bread(amount: float) -> void:
+	pose(Finger.THUMB, Vector3(2,5,3)+Vector3(4,4,3)*amount)
+	if _right:
+		pose(Finger.INDEX, Vector3(3,5,3)+Vector3(6,8,4)*amount,3*amount)
+		pose(Finger.MIDDLE, Vector3(3,5,3)+Vector3(10,11,5)*amount)
+	else:
+		# The left mesh starts with a tighter curl. Keep fingertips behind the crust.
+		pose(Finger.INDEX,Vector3(-6,-9,-4)*amount)
+		pose(Finger.MIDDLE,Vector3(-3,-6,-3)*amount)
+	pose(Finger.RING, Vector3(3,5,3)+Vector3(14,14,7)*amount)
+	pose(Finger.LITTLE, Vector3(3,5,3)+Vector3(18,16,9)*amount,-4*amount)
+
+func gather_bread(pinch: float, amount: float) -> void:
+	pose(Finger.THUMB,Vector3(-5,-7,-3)+Vector3(11,14,9)*pinch)
+	pose(Finger.INDEX,Vector3(-6,-9,-5)+Vector3(16,21,10)*pinch)
+	pose(Finger.MIDDLE,Vector3(3,5,3)+Vector3(11,14,8)*amount)
+	pose(Finger.RING,Vector3(3,5,3)+Vector3(20,23,10)*amount)
+	pose(Finger.LITTLE,Vector3(3,5,3)+Vector3(22,24,12)*amount)
+
+# Start in the same curl used to collect the last crumbs, then extend the
+# index finger first and let the ring and little fingers trail the sweep.
+func scatter_bread(open: float, relax: float) -> void:
+	var rest := Vector3(3,5,3)
+	pose(Finger.THUMB,Vector3(3,3,4).lerp(Vector3(-8,-8,-5),open).lerp(Vector3(2,5,3),relax))
+	const CURL := [Vector3(6,7,2),Vector3(14,19,11),Vector3(23,28,13),Vector3(25,29,15)]
+	for j in 4:
+		var bend := smoothstep(j*.065,.68+j*.09,open)
+		var pose_angles: Vector3 = CURL[j].lerp(Vector3(-15,-19,-13),bend)
+		pose((j+1) as Finger,pose_angles.lerp(rest,relax),(j-1.5)*4*bend*(1-relax))
 
 func hold_box() -> void:
 	pose(Finger.THUMB, Vector3(-6, 4, 4))

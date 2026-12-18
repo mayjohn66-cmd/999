@@ -1,4 +1,4 @@
-"""Generate temporary palm-sized food and matching bite meshes in metres."""
+"""Build placeholders except white bread, which uses build_white_bread.py."""
 from math import sin, cos, tau
 from pathlib import Path
 from random import Random
@@ -39,33 +39,73 @@ def puff(p,r,c,aspect=1,h=1):
           [c]*3,aspect,8)
 
 
-def toast():
-    edge=[(-71,-37),(-80,-53),(-74,-72),(-45,-83),(0,-88),(45,-83),(74,-72),(80,-53),(71,-37),(71,66),(61,73),(-61,73),(-71,66)]
-    for k,y,c in [(1,-22,'9e4a20'),(1,15,'c57630'),(.94,22,'e0a055'),(.81,23,'ae5821'),(.8,24,'ffebbf')]:
-        q=[(x*k,y,z*k) for x,z in edge]
-        if y>-22:
-            for i in range(len(q)):
-                face([last[i-1],q[i-1],q[i],last[i]],c)
-        if y in [-22,24]:
-            for i in range(len(q)):
-                face([(0,y,0),q[i-1],q[i]],c)
-        last=q
-    for x,z in [(25,14),(-32,-40),(42,-29),(-19,41)]:
-        puff((x,24,z),3,'ebc28a',1,.25)
-
-
 def corn(p,r):
     x,y,z=p
     for dx,dy,dz,c in [(-.45,0,0,'ffeab0'),(.4,0,.2,'fff5d0'),(0,.6,-.2,'fffbdd')]:
         puff((x+dx*r,y+dy*r,z+dz*r),r*.78,c)
 
 
+def split_loaf(long):
+    # Clip the baked triangles and cap the exposed crumb with a triangle fan.
+    axis,cut=(1,.052) if long else (0,.003)
+    verts,indices=glb.parts['Held']
+    center=(0,cut,0) if long else (cut,0,0)
+    for i in range(0,len(indices),3):
+        tri=[verts[j][0] for j in indices[i:i+3]]
+        for name,sign in [('Left',-1),('Right',1)]:
+            poly,seam=[],[]
+            for a,b in zip(tri[-1:]+tri,tri):
+                da,db=sign*(a[axis]-cut),sign*(b[axis]-cut)
+                if (da<0)!=(db<0):
+                    v=tuple(x+(y-x)*da/(da-db) for x,y in zip(a,b))
+                    poly.append(v)
+                    seam.append(v)
+                if db>=0:
+                    poly.append(b)
+            if len(poly)>=3:
+                glb.face(name,poly,verts[indices[i]][1])
+            if len(seam)==2:
+                glb.face(name,[center,*seam],glb.rgb('ffedc6' if i%2 else 'f9dba9'))
+
+
+def seal():
+    box((0,121,0),(212,28,7),'14636a')
+    for y in [117,122,127]:
+        box((0,y,4),(208,2,2),'61cfc1')
+    box((0,110,4),(210,4,2),'ffbc54')
+
+
+def pouch(opened):
+    for y,w,d,col in [(-112,99,27,''),(-87,94,48,'15555b'),(-66,96,51,'279289'),
+                      (-55,97,52,'ffc560'),(49,97,52,'39b3a3'),(61,98,49,'fff3cd'),
+                      (85,100,43,'21827d'),(108,106,39 if opened else 3,'18696c')]:
+        row=[(x*w,y,z*d) for x,z in [(-1,0),(-.84,1),(0,1.06),(.84,1),(1,0),(.8,-1),(0,-1),(-.8,-1)]]
+        if col:
+            for i in range(8):
+                face([last[i-1],row[i-1],row[i],last[i]],col,[.68,.86,1,.94,.76,.67,.74,.81][i])
+        else:
+            face(row,'174d4b')
+        last=row
+    face(row,'41271f')
+    if opened:
+        for i in range(14):
+            puff(((i%7-3)*23,109,13 if i<7 else -13),11,'aa5a29' if i%2 else 'e59349',1,.65)
+    puff((0,-18,56),31,'fff1c7',.13,.8)
+    for x in [-34,-12,12,34]:
+        puff((x,25-abs(x)*.5,56),10,'fff1c7',.35,1.36)
+
+
+def lid():
+    lathe((0,0,0),[(86,50),(86,64),(76,66)],['9fb8bc','dfeef1'],1,20)
+    lathe((0,0,0),[(69,66),(67,68)],['91a8af'],1,20)
+    lathe((-24,70,0),[(25,0),(25,5)],['e2ecec'],.6)
+    lathe((-29,75,0),[(13,0),(13,1)],['465563'],.65)
+
+
 def make(key):
     global part
     glb.parts.clear()
     part='Held'
-    if key=='bread_white':
-        toast()
     if key=='bread_salt':
         for i in range(-2,3):
             r=51-abs(i)*10
@@ -95,10 +135,12 @@ def make(key):
             r=63*(i/19)**.5
             corn((r*cos(a),104-.34*r,r*sin(a)),20)
     if key=='feed_kibble':
-        lathe((0,0,0),[(47,-48),(54,-36),(71,46),(73,54)],['317477','3ab7aa','c4fff0'])
-        for i in range(24):
-            r=60*(i/24)**.5
-            puff((r*cos(i*2.4),66-.23*r,r*sin(i*2.4)),13,'965128' if i%2 else 'c47a44',1,.72)
+        pouch(False)
+        seal()
+        part='Open'
+        pouch(True)
+        part='Strip'
+        seal()
     if key=='feed_cheese':
         q=[(-72,-56),(73,-53),(77,41),(57,63),(-65,5)]
         for i in range(len(q)):
@@ -116,6 +158,13 @@ def make(key):
         puff((3,-4,83),22,'fff4d5',.16,.67)
         face([(-14,-5,84),(-33,9,78),(-33,-18,78)],'fff4d5')
         puff((13,-2,88),3,'23334c')
+        # Keep an open tin for the pour and a sealed one for idle.
+        glb.parts['Open']=tuple(a.copy() for a in glb.parts[part])
+        lid()
+        part='Lid'
+        lid()
+    if key.startswith('bread'):
+        split_loaf(key=='bread_baguette')
     part='Bite'
     if key.startswith('bread'):
         puff((0,0,0),46,'d7842b',.87,.79)
@@ -136,5 +185,5 @@ def make(key):
 
 if __name__=='__main__':
     OUT.mkdir(exist_ok=True)
-    for key in 'bread_white bread_salt bread_baguette snack_shrimp snack_chips snack_popcorn feed_kibble feed_cheese feed_tuna'.split():
+    for key in 'bread_salt bread_baguette snack_shrimp snack_chips snack_popcorn feed_kibble feed_cheese feed_tuna'.split():
         make(key)
