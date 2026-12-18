@@ -7,9 +7,21 @@ extends Node
 ## ============================================================================
 
 const SAMPLE_RATE := 22050
+const BGM_CROSSFADE_SEC := 0.6
+const BGM_TRACKS := {
+	"park": {"path": "res://assets/audio/bgm/bgm_park_day.ogg", "loop_offset": 11.875271, "vol_db": -10.0},
+	"market": {"path": "res://assets/audio/bgm/bgm_market_evening.ogg", "loop_offset": 11.428750, "vol_db": -11.0},
+	"room": {"path": "res://assets/audio/bgm/bgm_room302_night.ogg", "loop_offset": 0.0, "vol_db": -12.0},
+	"protest": {"path": "res://assets/audio/bgm/bgm_protest_march.ogg", "loop_offset": 0.0, "vol_db": -9.0},
+	"victory": {"path": "res://assets/audio/bgm/bgm_ending_mayor.ogg", "loop_offset": 0.0, "vol_db": -9.0},
+}
 
 var muted: bool = false
 var _bgm_player: AudioStreamPlayer
+var _bgm_player_alt: AudioStreamPlayer
+var _bgm_streams: Dictionary = {}
+var _bgm_current_key: String = ""
+var _bgm_fade_tween: Tween
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
 
@@ -34,15 +46,99 @@ func _ready() -> void:
 	_bgm_player.volume_db = -15.0
 	add_child(_bgm_player)
 
-	_generate_all_sounds()
+	_bgm_player_alt = AudioStreamPlayer.new()
+	_bgm_player_alt.volume_db = -80.0
+	add_child(_bgm_player_alt)
 
-	_bgm_player.stream = _wav_bgm
+	_generate_all_sounds()
+	for key in BGM_TRACKS.keys():
+		var cfg: Dictionary = BGM_TRACKS[key]
+		var st := _load_bgm_ogg(str(cfg["path"]), float(cfg["loop_offset"]))
+		if st != null:
+			_bgm_streams[key] = st
+
+	_switch_bgm_for_phase(GameState.phase, false)
+	if GameState.has_signal("phase_changed"):
+		GameState.phase_changed.connect(_on_phase_changed)
+	if GameState.has_signal("fever_changed"):
+		GameState.fever_changed.connect(_on_fever_changed)
+
+func _load_bgm_ogg(res_path: String, loop_offset: float) -> AudioStream:
+	var stream: AudioStream = null
+	if ResourceLoader.exists(res_path):
+		stream = load(res_path) as AudioStream
+	if stream == null and FileAccess.file_exists(res_path):
+		stream = AudioStreamOggVorbis.load_from_file(ProjectSettings.globalize_path(res_path))
+	if stream is AudioStreamOggVorbis:
+		var ogg := stream as AudioStreamOggVorbis
+		ogg.loop = true
+		ogg.loop_offset = loop_offset
+	return stream
+
+func _resolve_bgm_key_for_phase(phase: int) -> String:
+	match phase:
+		GameState.Phase.PHONE_MARKET:
+			if _bgm_streams.has("market"):
+				return "market"
+		GameState.Phase.HOME_PREP, GameState.Phase.EVENT:
+			if _bgm_streams.has("room"):
+				return "room"
+			if _bgm_streams.has("market"):
+				return "market"
+		GameState.Phase.PROTEST:
+			if _bgm_streams.has("protest"):
+				return "protest"
+		GameState.Phase.VICTORY:
+			if _bgm_streams.has("victory"):
+				return "victory"
+	if _bgm_streams.has("park"):
+		return "park"
+	return "fallback"
+
+func _on_phase_changed(new_phase: int) -> void:
+	_switch_bgm_for_phase(new_phase, true)
+
+func _switch_bgm_for_phase(phase: int, crossfade: bool) -> void:
+	var key := _resolve_bgm_key_for_phase(phase)
+	if key == _bgm_current_key and _bgm_player.playing:
+		return
+	_bgm_current_key = key
+
+	var next_stream: AudioStream = _bgm_streams.get(key, _wav_bgm)
+	var target_vol: float = float(BGM_TRACKS[key]["vol_db"]) if BGM_TRACKS.has(key) else -15.0
+
+	if not crossfade or not _bgm_player.playing:
+		_bgm_player.stream = next_stream
+		_bgm_player.volume_db = target_vol
+		_bgm_player.play()
+		_bgm_player.stream_paused = muted
+		return
+
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+
+	# Swap active/alt so the incoming track plays on _bgm_player while old track fades out cleanly
+	var old_player := _bgm_player
+	_bgm_player = _bgm_player_alt
+	_bgm_player_alt = old_player
+
+	_bgm_player.stream = next_stream
+	_bgm_player.volume_db = -42.0
 	_bgm_player.play()
-	GameState.fever_changed.connect(_on_fever_changed)
+	_bgm_player.stream_paused = muted
+
+	_bgm_fade_tween = create_tween().set_parallel(true)
+	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", target_vol, BGM_CROSSFADE_SEC)
+	_bgm_fade_tween.tween_property(old_player, "volume_db", -50.0, BGM_CROSSFADE_SEC)
+	_bgm_fade_tween.chain().tween_callback(func() -> void:
+		old_player.stop()
+	)
 
 func toggle_mute() -> bool:
 	muted = not muted
 	_bgm_player.stream_paused = muted
+	if _bgm_player_alt != null:
+		_bgm_player_alt.stream_paused = muted
 	return muted
 
 func _on_fever_changed(active: bool, _progress: float) -> void:
