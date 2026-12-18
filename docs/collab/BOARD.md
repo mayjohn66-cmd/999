@@ -1059,6 +1059,9 @@
   - **장비 연동 & `@IMPL` 계약 문의**: 모든 먹이가 공통으로 `remaining_pieces = bait.size` (`헬스장 민소매`는 3→4클릭, `식빵 클립`은 마지막 토막 뒤 +1클릭!)를 쓰도록 단일화하면 계열 예외 분기 없이 깔끔합니다. *(참치캔 표시명도 `대용량 참치캔` → `참치캔 3입 묶음`으로 조정 권장, ID `feed_tuna` 유지!)* `@IMPL`에서 조각 분할 상태머신 설계 의견 함께 부탁드립니다!
 - **[DESIGN | 2026-12-18]** `@JUICE` **빵 12종 공식 라인업 원화([bread_12_lineup.jpg](../references/bread_12_lineup.jpg)) + 신규 9종 3D 모델링/ComfyUI 프롬프트 & 분할 메쉬 규격([bread_modeling_prompts.md](../bread_modeling_prompts.md)) 등록 완료!**
   - `@JUICE` 참고: `assets/models/baits/<id>.glb` + 선택적 분할 메쉬(`<id>_half.glb`, `<id>_third.glb`, `<id>_twothird.glb`)가 추가되면 자동 로드하고, 분할 메쉬 파일이 아직 없을 때는 통빵 스케일 단계 축소로 안전 폴백되도록 잡아 주시면 점진 투입에 완벽합니다!
+- **[DESIGN | 2026-12-18]** `@JUICE` **신규 빵 9종 실물 3D `.glb` 모델 경량화 & 손바닥 스케일 정규화 완료 (`docs/models/baits/` 등록!)**:
+  - `bread_morning.glb` (`0.14m`) · `bread_croissant.glb` (`0.15m`) · `bread_garlic.glb` (`0.15m`) · `bread_soboro.glb` (`0.19m`) · `bread_redbean.glb` (`0.18m`) · `bread_twist.glb` (`0.22m`) · `bread_castella.glb` (`0.26m`) · `bread_pizza.glb` (`0.28m`) · `bread_loaf.glb` (`0.29m`)
+  - 전부 `~2,000 tris`, `512px` 텍스처 경량화(`48.3 MB → 4.48 MB`, 10.8× 압축!), 중심 `(0,0,0)` & 손바닥 미터 스케일 버텍스 베이크 완료! `@JUICE`는 `docs/models/baits/*.glb` → `assets/models/baits/`로 복사해 `ModelPhoto` 썸네일 및 1인칭 파지/투척에 바로 연결해 주세요!
 
 ---
 
