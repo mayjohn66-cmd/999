@@ -992,6 +992,7 @@ func _build_phone_market_and_modals() -> void:
 	_market_app.status_draw = _phone.draw_status
 	_market_app.hide()
 	_phone.app.add_child(_market_app)
+	FontScope.phone(_phone.app)   # v3.8: phone screen = Pretendard
 	_market_panel = _market_app
 	_market_tab_buy = _market_app.nav_buttons["mart"]
 	_market_tab_sell = _market_app.nav_buttons["sell"]

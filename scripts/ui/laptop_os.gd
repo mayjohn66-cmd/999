@@ -47,6 +47,7 @@ func _ready() -> void:
 	_build_desktop_icons()
 	_build_taskbar()
 	_build_browser()
+	FontScope.laptop(self)   # v3.8: laptop screen = NanumGothic
 
 	_toast = UISkin.text("", 14, Color.WHITE)
 	_toast.add_theme_stylebox_override("normal", UISkin.flat(Color(0.1, 0.12, 0.16, 0.92), 8, 10))

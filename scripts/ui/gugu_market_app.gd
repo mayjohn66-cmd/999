@@ -70,7 +70,7 @@ func _ready() -> void:
 	bar.custom_minimum_size.y = 30
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.draw.connect(func():
-		bar.draw_string(UISkin.BODY, Vector2(26, 21), "19:42", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+		bar.draw_string(FontScope.PHONE_BOLD, Vector2(26, 21), "19:42", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
 		if status_draw.is_valid():
 			bar.draw_set_transform(Vector2(0, 6))
 			status_draw.call(bar)

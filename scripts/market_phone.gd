@@ -190,7 +190,7 @@ void fragment(){
 func draw_status(bar: Control) -> void:
 	var ink := Color("#24242c")
 	var x := bar.size.x - 34
-	bar.draw_string(preload("res://assets/fonts/Jua-Regular.ttf"), Vector2(x-49,15), "5G  14%", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	bar.draw_string(preload("res://assets/fonts/Pretendard-Bold.otf"), Vector2(x-49,15), "5G  14%", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
 	for i in 4:
 		bar.draw_rect(Rect2(x-68+i*4, 13-i*2, 3, i*2+3), ink)
 	bar.draw_rect(Rect2(x, 6, 19, 10), ink, false, 1.5)

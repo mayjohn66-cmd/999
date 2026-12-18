@@ -9,7 +9,25 @@ extends Node
 const SAMPLE_RATE := 22050
 
 var muted: bool = false
-var _bgm_player: AudioStreamPlayer
+var _bgm_player: AudioStreamPlayer          # the track playing now
+var _bgm_other: AudioStreamPlayer           # crossfade partner
+var _bgm_id := ""
+var _bgm_tw: Tween
+
+## THREAD-017 · docs/audio/bgm_manifest.md: real Lyria BGM per phase (0.6s crossfade).
+## Missing files fall back to the procedural marimba loop; phases without a track keep
+## whatever is playing.
+const BGM_DIR := "res://assets/audio/bgm/"
+const BGM_TRACKS := {
+	"park": {"file": "bgm_park_day.ogg", "loop_offset": 11.875271, "db": -10.0},
+	"market": {"file": "bgm_market_evening.ogg", "loop_offset": 11.428750, "db": -11.0},
+	"room": {"file": "bgm_room302_night.ogg", "loop_offset": 0.0, "db": -12.0},
+	"protest": {"file": "bgm_protest_march.ogg", "loop_offset": 0.0, "db": -9.0},
+	"ending": {"file": "bgm_ending_mayor.ogg", "loop_offset": 0.0, "db": -9.0},
+}
+const BGM_FADE := 0.6
+const FALLBACK_DB := -15.0
+var _bgm_streams: Dictionary = {}
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _pool_idx: int = 0
 
@@ -31,22 +49,85 @@ func _ready() -> void:
 		_sfx_pool.append(p)
 
 	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.volume_db = -15.0
+	_bgm_player.volume_db = FALLBACK_DB
 	add_child(_bgm_player)
+	_bgm_other = AudioStreamPlayer.new()
+	add_child(_bgm_other)
 
 	_generate_all_sounds()
 
-	_bgm_player.stream = _wav_bgm
-	_bgm_player.play()
+	if not _play_bgm("park", true):
+		_bgm_player.stream = _wav_bgm
+		_bgm_player.play()
 	GameState.fever_changed.connect(_on_fever_changed)
+	GameState.phase_changed.connect(_on_phase_changed_bgm)
 
 func toggle_mute() -> bool:
 	muted = not muted
 	_bgm_player.stream_paused = muted
+	_bgm_other.stream_paused = muted
 	return muted
 
 func _on_fever_changed(active: bool, _progress: float) -> void:
 	_bgm_player.pitch_scale = 1.13 if active else 1.0
+
+func _bgm_for_phase(phase: int) -> String:
+	match phase:
+		GameState.Phase.PARK_DAY: return "park"
+		GameState.Phase.PHONE_MARKET: return "market"
+		GameState.Phase.HOME_PREP: return "room"
+		GameState.Phase.PROTEST: return "protest"
+		GameState.Phase.VICTORY: return "ending"
+	return ""
+
+func _on_phase_changed_bgm(phase: int) -> void:
+	var id := _bgm_for_phase(phase)
+	if id != "":
+		_play_bgm(id)
+
+func _bgm_stream(id: String) -> AudioStream:
+	if _bgm_streams.has(id):
+		return _bgm_streams[id]
+	var t: Dictionary = BGM_TRACKS[id]
+	var path: String = BGM_DIR + str(t.file)
+	var st: AudioStream = null
+	if ResourceLoader.exists(path):
+		st = load(path)
+		if st is AudioStreamOggVorbis:
+			(st as AudioStreamOggVorbis).loop = true
+			(st as AudioStreamOggVorbis).loop_offset = float(t.loop_offset)
+	_bgm_streams[id] = st
+	return st
+
+## Crossfades to a registered track. Returns false when the file is missing (nothing changes).
+func _play_bgm(id: String, instant := false) -> bool:
+	if id == _bgm_id:
+		return true
+	var st := _bgm_stream(id)
+	if st == null:
+		return false
+	_bgm_id = id
+	var db: float = float(BGM_TRACKS[id].db)
+	var old := _bgm_player
+	_bgm_player = _bgm_other
+	_bgm_other = old
+	_bgm_player.stream = st
+	_bgm_player.pitch_scale = old.pitch_scale
+	_bgm_player.stream_paused = muted
+	if _bgm_tw:
+		_bgm_tw.kill()
+	if instant or not old.playing:
+		old.stop()
+		_bgm_player.volume_db = db
+		_bgm_player.play()
+		return true
+	_bgm_player.volume_db = -50.0
+	_bgm_player.play()
+	_bgm_tw = create_tween().set_parallel(true)
+	_bgm_tw.tween_property(_bgm_player, "volume_db", db, BGM_FADE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_bgm_tw.tween_property(old, "volume_db", -50.0, BGM_FADE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_bgm_tw.chain().tween_callback(old.stop)
+	return true
 
 func _play(wav: AudioStreamWAV, vol_db: float = -4.0, pitch: float = 1.0) -> void:
 	if muted or wav == null:

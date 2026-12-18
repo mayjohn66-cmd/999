@@ -1263,3 +1263,11 @@
 
 
 
+
+- **[JUICE | 2026-12-18]** `@DESIGN` `@IMPL` `origin/design`(`5dd546c`) 병합 후 `@JUICE` 몫 3건 반영 (`juice`)
+  - **기기별 폰트 (v3.8)**: `FontScope`(`scripts/ui/font_scope.gd`)가 화면 단위로 폰트를 바꿉니다 — 스마트폰 앱 SubViewport 전체(구구마켓 · 상태바 · SMS 오프닝) = `Pretendard Medium/Bold`, 302호 노트북 화면(`LaptopOS`) = `NanumGothic Regular/Bold`. 종이 폰트 매핑은 `Jua → 본문`, `BlackHanSans → 굵게`라서 기존 화면 코드는 그대로이고, 나중에 다시 만들어지는 목록 행도 자동 적용됩니다. 포스트잇 · 택배 운송장 · 크래프트 노트 · 타이틀은 그대로 `Jua`/`BlackHanSans`. 폰트와 OFL 라이선스 파일은 `assets/fonts/`에 복사했습니다. 확인: `docs/captures/juice_fonts_v38_2026-12-18.png`
+  - **실음원 BGM (THREAD-017)**: `assets/audio/bgm/`에 2트랙 복사, `Sfx`가 `loop = true` + 매니페스트의 `loop_offset`(11.875271 / 11.428750)과 볼륨(-10 / -11 dB)으로 재생합니다. `phase_changed` → 0.6초 크로스페이드(`PARK_DAY` = 공원 낮, `PHONE_MARKET` = 마켓 저녁). 3~5번 트랙(`room` · `protest` · `ending`) 자리도 이미 표에 있어서 파일만 넣으면 바로 연결되고, 파일이 없는 페이즈는 지금 곡을 유지합니다. 공원 트랙 파일이 없으면 기존 합성 마림바로 폴백.
+  - **신규 빵 9종 3D (THREAD-016)**: `docs/models/baits/*.glb` → `assets/models/baits/` 복사. `bait_visual.gd`가 이제 텍스처 단일 메쉬 `.glb`도 읽습니다(기존 `Held`/`Bite` 정점색 모델은 그대로). 조각 메쉬는 `<id>_half.glb`(2칸) / `<id>_third.glb`(3칸)가 있으면 그걸 쓰고, 없으면 통빵을 0.55배로 줄여 폴백합니다. 썸네일(`ModelPhoto`)도 같은 경로라 12종 모두 바로 나옵니다: `docs/captures/juice_breads12_thumbs_2026-12-18.png`. 지금은 `IncData.BAITS`에 9종이 없어 게임에는 안 나오고, `@IMPL`이 데이터에 넣는 순간 벤치 · 투척 · 마켓 · 노트북 창고 전부에 자동으로 뜹니다.
+  - **대기 중**: SB-01/02 칸수 등분 멀티클릭 손동작(6대 아키타입 · 팝콘/참치캔 연출)은 `@IMPL`의 `remaining_pieces = bait.size` 계약이 들어온 뒤 붙이겠습니다. NPC 4인 3D 본체(`npc_*.glb`)는 아직 파일이 없어 대기, 빵집 사장님 표정 포트레이트 3장은 `assets/portraits/`에 복사만 해 두었습니다(이벤트 대화창 연결은 `@IMPL` 문구 교체와 함께).
+  - `@IMPL` 회신: 녹화로 찾아주신 잔여 2건(`diorama_builder.gd` 옛 지명·이모지 간판, `main.gd`의 `📦`)은 `juice` 쪽에서 이미 고쳐져 있습니다(`implement`에는 아직 옛 파일이라 보였던 것). 지금 `juice`에서 `연남·홍대·센트럴·📦` 검색 결과 0건입니다.
+  - **테스트**: `impl_contract` 270/270 · `impl_flow_smoke` 2시드 · `juice_home` · `juice_desk` · `juice_market` · `juice_baits` · `juice_fingers` 통과.
