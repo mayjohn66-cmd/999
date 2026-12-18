@@ -36,6 +36,7 @@ var _time: float = 0.0
 
 var _fx_parent: Node3D
 var _flying_baits: Array[Dictionary] = []
+var _held_pieces: Array[Dictionary] = []
 var _crumbs: Array[Dictionary] = []
 var _visitors: Array[Dictionary] = []   # 먹이 먹으러 달려오는 3D 생물 액터들!
 var _popups: Array[Dictionary] = []     # 3D 머리 위 효과 배너 팝업!
@@ -142,10 +143,23 @@ func _sync_flock_size() -> void:
 const Bait = preload("res://scripts/bait_visual.gd")
 var _landing_points: Array[Vector3] = []
 
-func launch_intro_throw(start_pos: Vector3) -> void:
-	launch_bait_throw({"bait_def":IncData.BAITS[0],"pieces":1,"intro":true},start_pos)
+func launch_intro_throw(start_pos: Vector3, hold_last := false) -> void:
+	launch_bait_throw({"bait_def":IncData.BAITS[0],"pieces":1,"intro":true},start_pos,hold_last)
 
-func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
+## SB-01 v1.7: the left hand keeps the torn-off remainder and flicks it a beat later.
+## With hold_last the last piece (or, for a 1-piece bait, a cosmetic second half)
+## waits in _held_pieces until release_held() is called from the left hand.
+func release_held(start_pos: Vector3) -> void:
+	for fb in _held_pieces:
+		fb.start = start_pos
+		fb.node.position = start_pos
+		_flying_baits.append(fb)
+	_held_pieces.clear()
+
+func has_held() -> bool:
+	return not _held_pieces.is_empty()
+
+func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, hold_last := false) -> void:
 	var food: Dictionary = ctx.bait_def
 	var family: String = food.family
 	var k := int(food.size)-1
@@ -177,11 +191,28 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 		var delay := i*.05
 		if ctx.get("clip",false) and i==count-1:
 			delay = (i-1)*.05+.12
-		_flying_baits.append({
-			"node":node,"start":start_pos,"end":end,"t":-delay,
+		var held := hold_last and count > 1 and i == count-1
+		var fb := {
+			"node":node,"start":start_pos,"end":end,"t":0.0 if held else -delay,
 			"dur":Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
 			"index":i,"ctx":ctx,"points":points,"landed":false,"trail":0.0,
 			"gold":i==3 and ctx.get("tank",false),
+		}
+		if held:
+			node.visible = false
+			_held_pieces.append(fb)
+		else:
+			_flying_baits.append(fb)
+	if hold_last and count == 1:
+		# 1칸 빵: 반으로 찢은 왼손 반쪽도 휙! — 정산 없는 연출용 조각
+		var half := MeshInstance3D.new()
+		Bait.apply(half,food.id,true)
+		half.visible = false
+		_fx_parent.add_child(half)
+		_held_pieces.append({
+			"node":half,"start":start_pos,"end":points[0]+Vector3(randf_range(-.5,.5),0,randf_range(.2,.5)),"t":0.0,
+			"dur":Bait.FLIGHT[k]*.92,"arc":Bait.ARC[k]*.8,
+			"index":1,"ctx":ctx,"points":points,"landed":false,"trail":0.0,"gold":false,"cosmetic":true,
 		})
 
 func _advance_bait(fb: Dictionary, delta: float) -> bool:
@@ -342,7 +373,7 @@ func play_protest_march() -> void:
 	Sfx.play_charge()
 
 func clear_park_fx() -> void:
-	for list in [_flying_baits,_crumbs]:
+	for list in [_flying_baits,_crumbs,_held_pieces]:
 		for fx in list:
 			fx.node.queue_free()
 		list.clear()

@@ -51,7 +51,16 @@ func _ready() -> void:
 		assert(absf(ticks/60.0 - [.24,.30,.36][int(food.size)-1])<.035)
 		assert(GameState.throw_in_flight)
 		assert(GameState._settled_mask().count(true)==results.size())
-		var pieces: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
+		# SB-01 v1.7: bread keeps its last piece (or a cosmetic half) in the left hand for one beat
+		var flying: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
+		var held: Array = main._swarm._held_pieces.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
+		if food.family=="bread":
+			assert(held.size()==1 and main._left_rig.visible and main._left_bait.visible)
+			assert(flying.size()==ctx.pieces-(0 if held[0].get("cosmetic",false) else 1))
+		else:
+			assert(held.is_empty())
+		var pieces: Array = (flying+held).filter(func(f):return not f.get("cosmetic",false))
+		pieces.sort_custom(func(a,b):return a.index<b.index)
 		assert(pieces.size()==ctx.pieces)
 		if ctx.tank:
 			assert(pieces[3].gold)

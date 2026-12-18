@@ -319,6 +319,33 @@ static func build_fp_hand_rig() -> Dictionary:
 
 	return {"root": rig, "bait": bait_mi, "fingers": fingers}
 
+## SB-01 v1.7: the left hand cradles the bread while the right hand pinches pieces off.
+## Mirror of the right throwing arm (same sleeve extension, mirrored transform).
+static func build_fp_left_hand_rig() -> Dictionary:
+	var rig := Node3D.new()
+	rig.name = "FirstPersonLeftHandRig"
+	var fingers := _player_arm(0)
+	var arm := fingers.model
+	for sleeve: MeshInstance3D in arm.find_children("*", "MeshInstance3D", true, false):
+		var arrays := sleeve.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in vertices.size():
+			var v := vertices[i]
+			var amount := smoothstep(.29,.54,-v.x-v.z)
+			vertices[i] += Vector3(-.67,-.11,-.18)*amount
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		var extended := ArrayMesh.new()
+		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		extended.surface_set_material(0,sleeve.mesh.surface_get_material(0))
+		sleeve.mesh = extended
+	arm.basis = Basis(Vector3.BACK, 0.46) * Basis(Vector3.UP, 0.82)
+	arm.position = -(arm.basis * Vector3(0.25, 0, 0.14))
+	rig.add_child(arm)
+	var bait_mi := MeshInstance3D.new()
+	bait_mi.name = "HeldBaitLeft"
+	rig.add_child(bait_mi)
+	return {"root": rig, "bait": bait_mi, "fingers": fingers}
+
 ## 벤치 밑 오프닝 연출용: 김구구의 츄리닝 양다리 + 흰 양말 + 주황 삼선 슬리퍼 (좌/우 독립 보행 관절!)
 static func build_hero_legs_rig() -> Dictionary:
 	var root := Node3D.new()

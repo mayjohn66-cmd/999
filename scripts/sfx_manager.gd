@@ -428,6 +428,10 @@ func _paper_wav(kind: String) -> AudioStreamWAV:
 func play_paper_tear() -> void:
 	_play(_paper_wav("tear"), -5.0, randf_range(0.92, 1.1))
 
+## SB-01 v1.7 빵 찢기: 종이 찢김보다 부드럽고 짧은 '푹'
+func play_bread_tear() -> void:
+	_play(_paper_wav("tear"), -13.0, randf_range(1.45, 1.7))
+
 func play_pen() -> void:
 	_play(_paper_wav("pen"), -9.0, randf_range(0.9, 1.15))
 

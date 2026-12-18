@@ -64,3 +64,22 @@ func hold_box() -> void:
 	pose(Finger.MIDDLE, Vector3(-4, -7, 3))
 	pose(Finger.RING, Vector3(-3, -4, 4))
 	pose(Finger.LITTLE, Vector3(-1, -2, 5))
+
+## Fingertip in world space: distal joint pushed past its knuckle by one phalanx.
+func tip(finger: Finger) -> Vector3:
+	var k := int(finger)*3
+	var mid := skeleton.get_bone_global_pose(_bones[k + 1]).origin
+	var end := skeleton.get_bone_global_pose(_bones[k + 2]).origin
+	return skeleton.global_transform * (end + (end - mid)*0.9)
+
+## Thumb/index meeting point (SB-01 v1.7 overgrip pinch).
+func pinch_point() -> Vector3:
+	return (tip(Finger.THUMB) + tip(Finger.INDEX))*0.5
+
+## Overgrip pinch: thumb and index close from `open`=1 (spread) to 0 (pinched),
+## the rear three fingers stay loosely curled out of the way.
+func pinch(open: float, curl := 1.0) -> void:
+	pose(Finger.THUMB, Vector3(-4, 8, 10) - Vector3(16, 14, 12)*open, -6*open)
+	pose(Finger.INDEX, Vector3(22, 26, 14) - Vector3(26, 30, 16)*open, 4*open)
+	for i in range(2, 5):
+		pose(i as Finger, Vector3(30, 38, 22)*curl + Vector3(6, 6, 4)*(i - 2) - Vector3(10, 12, 8)*open, (i - 2.5)*2*open)

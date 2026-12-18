@@ -49,6 +49,19 @@ var _feed_follow := 0.0
 var _hand_lag := Vector2.ZERO
 var _parcel_rig: Node3D
 var _hand_base_pos: Vector3 = Vector3(0.56, -0.255, -1.05)
+# SB-01 v1.7 빵 2박자: 왼손 받침 + 오른손 오버그립 꼬집기 → 오른손 휙 → 0.14s 뒤 왼손 휙
+var _left_rig: Node3D
+var _left_fingers: DioramaBuilder.Fingers
+var _left_bait: MeshInstance3D
+var _tear_split := false
+var _left_released := false
+var _tear_crumbs: Array[Dictionary] = []
+var _tear_crumb_mesh: SphereMesh
+const TEAR_L_REST := Vector3(-0.2, -0.5, -1.06)
+const TEAR_L_ROT := Vector3(-6.0, 6.0, 12.0)
+const TEAR_R_ROT := Vector3(72.0, -62.0, -8.0)
+const TEAR_R_HOVER := Vector3(0.17, 0.035, 0.02)
+const TEAR_L_GAP := 0.14
 
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
 var _lone_pigeon: Node3D = null
@@ -187,6 +200,12 @@ func _setup_camera_and_hand() -> void:
 	_held_bait = rig_dict["bait"]
 	GameState.bait_throw_started.connect(_start_swing)
 	_camera.add_child(_hand_rig)
+	var left_dict: Dictionary = DioramaBuilder.build_fp_left_hand_rig()
+	_left_rig = left_dict["root"]
+	_left_fingers = left_dict["fingers"]
+	_left_bait = left_dict["bait"]
+	_left_rig.visible = false
+	_camera.add_child(_left_rig)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
 	_camera.add_child(_parcel_rig)
@@ -507,6 +526,13 @@ func _show_food(food: Dictionary) -> void:
 	_held_bait.rotation_degrees = Vector3(27 if flat else 10,-15,-6)
 	_held_bait.position = Vector3(0,.045 if flat else .07,.01)
 	_held_bait.scale = Vector3.ONE * 1.12
+	if food.family == "bread" and _left_bait != null:
+		# 통빵은 왼손이 감싸 받친다; 오른손은 찢는 순간 조각을 받는다
+		Bait.apply(_left_bait,food.id)
+		_left_bait.rotation_degrees = Vector3(18 if flat else 6,-70,-4)
+		_left_bait.position = Vector3(.01,.05 if flat else .062,.0)
+		_left_bait.scale = Vector3.ONE * 1.12
+		_tear_split = false
 
 func _sync_visuals() -> void:
 	if _held_bait != null:
@@ -514,6 +540,8 @@ func _sync_visuals() -> void:
 			_show_food(IncData.BAITS[0] if GameState.intro_throw_pending else GameState.get_selected_bait_def())
 			_held_bait.visible = not _intro_throw_in_flight and (GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
 		_hand_rig.visible = GameState.phase == GameState.Phase.PARK_DAY and not GameState.title_active and not _hud.is_modal_blocking()
+		if _left_rig != null and not _hand_rig.visible:
+			_left_rig.visible = false
 
 	if _parcel_rig != null:
 		_parcel_rig.visible = (GameState.phase == GameState.Phase.HOME_PREP and _home_carrying_parcel)
@@ -741,6 +769,10 @@ func _attempt_park_throw() -> void:
 	GameState.begin_park_throw()
 
 func _start_swing(ctx: Dictionary) -> void:
+	if _swarm.has_held():
+		_swarm.release_held(_left_bait.global_position)
+	_tear_split = false
+	_left_released = false
 	_throw = ctx
 	_elapsed = 0.0
 	_released = false
@@ -749,11 +781,184 @@ func _start_swing(ctx: Dictionary) -> void:
 	_show_food(ctx.bait_def)
 	_held_bait.visible = true
 
+## SB-01 v1.7 빵 2박자 — ① 오른손 오버그립으로 왼손 빵을 꼬집어 찢기(양쪽 다 손에 남음)
+## ② 오른손 손목 휙! 방출 → TEAR_L_GAP 뒤 왼손 남은 반쪽도 휙! (증발 없음)
+## extra: 인트로처럼 화면 밖에서 손을 들어 올리는 오프셋.
+func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO) -> void:
+	var active := not _throw.is_empty()
+	var sc := 1.0 + .15*k
+	var t_reach := .05*sc
+	var t_pull := .07*sc
+	var t_wind := .05*sc
+	var t_snap := .085*sc
+	var t0 := t_reach
+	var t1 := t0 + t_pull
+	var t2 := t1 + .03
+	var t3 := t2 + t_wind
+	var t_rel := t3 + .6*t_snap
+	var t4 := t3 + t_snap
+	var t_lrel := t_rel + TEAR_L_GAP
+	var t_end := t_lrel + .1
+	var e := 0.0
+	if active:
+		_elapsed += delta
+		e = _elapsed
+	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
+	var offset := _look_offset - _hand_lag
+	var sway := Vector3(-offset.x*.06, sin(_time*2.0)*.008 + offset.y*.05 - k*.012, 0) + extra
+	# --- 왼손: 빵을 감싸 받친다 ---
+	var lpos := TEAR_L_REST + sway
+	var lrot := TEAR_L_ROT + Vector3(0,0,-_look_offset.x*3)
+	var lopen := 0.0
+	var pull := clampf((e-t0)/t_pull,0,1) if active else 0.0
+	var pe := 1.0-pow(1.0-pull,3)
+	lrot.z -= 11.0*sin(PI*pull)
+	lpos.x -= .018*pe
+	if active:
+		var lw := smoothstep(t_lrel-.1,t_lrel-.02,e)*(1.0-smoothstep(t_lrel-.02,t_lrel,e))
+		var ls := smoothstep(t_lrel-.035,t_lrel+.06,e)
+		var lback := smoothstep(t_lrel+.06,t_end+.2,e)
+		lpos += Vector3(.0,-.025,.04)*lw + Vector3(.06,.1,-.2)*ls*(1.0-lback)
+		lrot += Vector3(-14,0,0)*lw + Vector3(34,-8,-10)*ls*(1.0-lback)
+		lopen = smoothstep(t_lrel-.02,t_lrel+.03,e)*(1.0-lback)
+	# --- 오른손: 손등 위(오버그립) 엄지·검지 꼬집기 ---
+	_left_rig.position = lpos
+	_left_rig.rotation_degrees = lrot
+	var anchor := lpos + _left_rig.basis*(_left_bait.position + Vector3(0,.028,0))
+	var grab := anchor + Vector3(.018,.03,0)
+	var hover := anchor + TEAR_R_HOVER
+	var target := hover
+	var rrot := TEAR_R_ROT + Vector3(0,0,-_look_offset.x*3)
+	var ropen := .75
+	if active:
+		var reach := 1.0-pow(1.0-clampf(e/t_reach,0,1),2)
+		target = hover.lerp(grab,reach)
+		ropen = lerpf(.75,.0,smoothstep(.45,1.0,reach))
+		var pulled := grab + Vector3(.1,.045,.025)
+		target = target.lerp(pulled,pe)
+		rrot.z += 26.0*pe
+		var wind := smoothstep(t2,t3,e)
+		var snap := clampf((e-t3)/t_snap,0,1)
+		var se := 1.0-pow(1.0-snap,3)
+		var wound := pulled + Vector3(.025,.055,.07)
+		var flung := pulled + Vector3(-.03,.1,-.26)
+		if snap <= 0:
+			target = target.lerp(wound,wind)
+			rrot.x -= 28.0*wind
+		else:
+			target = wound.lerp(flung,se)
+			rrot.x += lerpf(-28.0,38.0,se)
+			rrot.z -= 14.0*se
+			ropen = smoothstep(.5,.75,snap)
+		var back := smoothstep(t4,t_end+.22,e)
+		if back > 0:
+			target = target.lerp(hover,back)
+			rrot = rrot.lerp(TEAR_R_ROT,back)
+			ropen = lerpf(ropen,.75,back)
+	# 장전: 양손이 화면 아래로 내려갔다가 새 빵을 들고 올라온다
+	var reload_t := clampf((e-t_end)/.26,0,1) if active else 0.0
+	if reload_t > 0:
+		var last := bool(_throw.get("is_last",false))
+		var dip := sin(PI*reload_t) if not last else smoothstep(0,1,reload_t)
+		var drop := Vector3(0,-(.65 if last else .3)*dip,.05*dip)
+		_left_rig.position += drop
+		target += drop
+		if reload_t >= .5 and not _reloaded:
+			_reloaded = true
+			_show_food(GameState.get_selected_bait_def())
+			_tear_split = false
+			_left_released = false
+	_left_fingers.hold_food(lopen,mini(k,1))
+	_fingers.pinch(ropen)
+	_hand_rig.rotation_degrees = rrot
+	var pinch_local := _hand_rig.to_local(_fingers.pinch_point())
+	_hand_rig.position = target - _hand_rig.basis*pinch_local
+	# --- 찢김 순간: 메쉬 스왑(왼손 반쪽 생존 · 오른손 조각 쥠) ---
+	if active and not _tear_split and pull >= .35:
+		_tear_split = true
+		Bait.apply(_held_bait,food.id,true)
+		Bait.apply(_left_bait,food.id,true)
+		_left_bait.scale = Vector3.ONE*1.3
+		Sfx.play_bread_tear()
+		_spawn_tear_crumbs(anchor + Vector3(.02,.01,0),food.color)
+	_held_bait.position = pinch_local + _hand_rig.basis.inverse()*Vector3(0,-.016,0)
+	_held_bait.rotation_degrees = Vector3(20,0,30)
+	_held_bait.scale = Vector3.ONE*1.05
+	# --- 방출 ---
+	var release_now := false
+	if active and not _released and e >= t_rel:
+		release_now = true
+		_released = true
+		Sfx.play_scatter("bread",k)
+		var origin := _held_bait.global_position
+		if _throw.get("intro",false):
+			_swarm.launch_intro_throw(origin,true)
+		else:
+			_swarm.launch_bait_throw(_throw,origin,true)
+	if active and _released and not _left_released and e >= t_lrel:
+		_left_released = true
+		Sfx.play_scatter("bread",maxi(k-1,0))
+		_swarm.release_held(_left_bait.global_position)
+	if active:
+		var kick := clampf((e-t_rel)/.18,0,1)
+		var rise := smoothstep(t2,t3,e)*(1.0-smoothstep(t3,t4,e))
+		_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(.8*rise-Bait.PUNCH[k]*sin(PI*kick)*(1-kick)*1.3))
+		if not _unlocked and _released and e >= Bait.LOCK[k]:
+			_unlocked = true
+			if _throw.has("throw_id"):
+				GameState.unlock_park_throw(_throw.throw_id)
+	_update_tear_crumbs(delta)
+	var show := not _hud.is_modal_blocking() and (active or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
+	_hand_rig.visible = show
+	_left_rig.visible = show
+	_held_bait.visible = active and _tear_split and not _released
+	_left_bait.visible = not (active and _left_released and not _reloaded) and not (_reloaded and (bool(_throw.get("is_last",false)) or GameState.get_remaining_baits_count()<=0))
+	if active and reload_t >= 1 and not release_now:
+		_throw = {}
+		_sync_visuals()
+
+func _spawn_tear_crumbs(at: Vector3, col: Color) -> void:
+	if _tear_crumb_mesh == null:
+		_tear_crumb_mesh = SphereMesh.new()
+		_tear_crumb_mesh.radius = .0045
+		_tear_crumb_mesh.height = .009
+		_tear_crumb_mesh.radial_segments = 5
+		_tear_crumb_mesh.rings = 2
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = col.lightened(.3)
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _tear_crumb_mesh
+		mi.material_override = mat
+		mi.position = at
+		_camera.add_child(mi)
+		_tear_crumbs.append({"node":mi,"vel":Vector3(randf_range(-.25,.3),randf_range(.1,.4),randf_range(-.15,.1)),"life":.42})
+
+func _update_tear_crumbs(delta: float) -> void:
+	for i in range(_tear_crumbs.size()-1,-1,-1):
+		var c: Dictionary = _tear_crumbs[i]
+		c.life -= delta
+		c.vel.y -= 2.6*delta
+		c.node.position += c.vel*delta
+		if c.life <= 0:
+			c.node.queue_free()
+			_tear_crumbs.remove_at(i)
+
+func _hide_hands() -> void:
+	_hand_rig.visible = false
+	if _left_rig != null:
+		_left_rig.visible = false
+
 func _animate_throw(delta: float) -> void:
 	var active := not _throw.is_empty()
 	var food: Dictionary = _throw.bait_def if active else GameState.get_selected_bait_def()
 	var family: String = food.family
 	var k := int(food.size) - 1
+	if family == "bread":
+		_animate_tear(delta, food, k)
+		return
+	_left_rig.visible = false
 	var wind: float = Bait.WIND[k]
 	var swing: float = Bait.SWING[k]
 	var size_pitch := -8.0 if k == 2 else 0.0
@@ -863,12 +1068,12 @@ func _process(delta: float) -> void:
 			_camera.position = UNDER_BENCH_CAM_POS
 			var idle_look: Vector3 = UNDER_BENCH_CAM_LOOK + Vector3(sin(_time * 0.22) * 0.25, cos(_time * 0.18) * 0.06, 0.0)
 			_camera.look_at(idle_look, Vector3.UP)
-			_hand_rig.visible = false
+			_hide_hands()
 		return
 
 	# === B. 302호 복도 → 3D 자취방 1인칭 자유 이동 & 상호작용 ===
 	if GameState.phase == GameState.Phase.HOME_PREP:
-		_hand_rig.visible = false
+		_hide_hands()
 		_update_home_first_person(delta)
 		return
 
@@ -908,7 +1113,7 @@ func _process(delta: float) -> void:
 	if GameState.phase == GameState.Phase.PARK_DAY:
 		_animate_throw(delta)
 	else:
-		_hand_rig.visible = false
+		_hide_hands()
 
 func _hall_eye_height(z: float) -> float:
 	return 1.68 - maxf(0.0, z - 86.24) * (0.095 / 0.36)
@@ -1209,7 +1414,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_hud.set_cinematic_fade(0.0)
 		_hud.set_rejection_phone(0.0)
 		_hud.set_cinematic_subtitle("")
-		_hand_rig.visible = false
+		_hide_hands()
 
 	elif t < 2.05:
 		var turn_p: float = smoothstep(0.0, 1.0, clampf((t - 1.30) / 0.35, 0.0, 1.0))
@@ -1231,7 +1436,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), 0.45), Vector3.UP)
 		_hud.set_cinematic_fade(0.0)
 		_hud.set_cinematic_subtitle("\"휴—\"" if sit_p > 0.65 else "")
-		_hand_rig.visible = false
+		_hide_hands()
 
 	elif t < 2.75:
 		var p: float = (t - 2.05) / 0.70
@@ -1251,7 +1456,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 				GameState.finish_title_transition()
 				return
 		_hud.set_cinematic_subtitle("")
-		_hand_rig.visible = false
+		_hide_hands()
 
 	elif t < 3.80:
 		_hud.set_cinematic_fade(0.0)
@@ -1268,7 +1473,7 @@ func _update_sms_punch_intro(delta: float) -> void:
 			_intro_sigh_sfx = true
 			Sfx.play_citizen_yelp()
 		_hud.set_cinematic_subtitle("\"하아... 또 서류 탈락... (47연속)\"" if sub_t >= 0.28 else "")
-		_hand_rig.visible = false
+		_hide_hands()
 
 	elif t < SMS_INTRO_DURATION:
 		if not _intro_drop_sfx:
@@ -1280,10 +1485,9 @@ func _update_sms_punch_intro(delta: float) -> void:
 		_hud.set_cinematic_subtitle("")
 		_camera.position = CAM_BASE_POS + Vector3(0.0, lerpf(-0.08, 0.0, p), 0.0)
 		_camera.look_at(CAM_BASE_LOOK + Vector3(0.0, lerpf(-2.4, 0.0, p), 0.0), Vector3.UP)
+		_animate_tear(0.0, IncData.BAITS[0], 0, Vector3(0.0, lerpf(-0.52, 0.0, reach), lerpf(0.18, 0.0, reach)))
 		_hand_rig.visible = reach > 0.0
-		_held_bait.visible = true
-		_hand_rig.position = _hand_base_pos + Vector3(0.0, lerpf(-0.52, 0.0, reach), lerpf(0.18, 0.0, reach))
-		_hand_rig.rotation_degrees = Vector3(lerpf(22.0, 0.0, reach), 0.0, 0.0)
+		_left_rig.visible = reach > 0.0
 
 	else:
 		_hud.set_cinematic_fade(0.0)
