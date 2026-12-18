@@ -66,8 +66,7 @@ func _ready() -> void:
 	main._swarm.flock.preview(1)
 	await frames(8)
 	await shot("day1")
-	var score := hud._score
-	assert(score.seal.text=="1차\nD-2" and score.gauge.value==0)
+	assert(hud._kraft_note.visible and hud._kraft_note._head.text.contains("1차"))
 	GameState.base_bag_capacity = 6
 	GameState.bag_baits.assign(["bread_white","snack_chips","bread_baguette"])
 	GameState._reset_day_throw_flags()
@@ -80,8 +79,9 @@ func _ready() -> void:
 	hud._displayed_army = GameState.get_total_army()
 	hud._refresh_all()
 	await shot("hud")
-	assert(hud._bag_hbox.get_child(2).size.x > hud._bag_hbox.get_child(0).size.x*2.9)
-	assert(score.army.text==IncData.fmt_num(7620) and score.seal.text=="4차\nD-2")
+	main._bench_baits.refresh()
+	assert(main._bench_baits._items[2].id == "bread_baguette")
+	assert(hud._kraft_note._shown_army == 7620 and hud._kraft_note._head.text.contains("4차"))
 	click(Vector2(1143,62))
 	await shot("gear")
 	assert(hud._equip_popover.visible)
@@ -99,10 +99,11 @@ func _ready() -> void:
 	hud._displayed_army = GameState.get_total_army()
 	hud._refresh_all()
 	await shot("limit")
-	assert(score.funds.size.x<=239)
-	assert(score.target.position.x+score.target.size.x<320)
-	assert(score.seal.text=="9차\nD-DAY")
-	assert(hud._bag_hbox.get_child_count()==10)
+	assert(hud._kraft_note._army.max_width <= 250)
+	assert(hud._kraft_note._target.max_width <= 170)
+	assert(hud._kraft_note._head.text.contains("9차") and hud._kraft_note._head.text.contains("D-DAY"))
+	main._bench_baits.refresh()
+	assert(main._bench_baits._items[0].label.text == "×10")
 	GameState.base_bag_capacity = 5
 	GameState._setup_fresh_run(true)
 	GameState.title_active = false
@@ -114,19 +115,20 @@ func _ready() -> void:
 	GameState._enter_phone_market()
 	await frames(42)
 	await shot("market")
-	assert(score.get_parent()==hud._market_stats and score.wallet.visible)
-	var app := hud._market_panel
-	app.feed.get_node("gear0/Details").pressed.emit()
-	await frames(14)
+	assert(hud._kraft_note.visible and hud._market_done_btn.visible)
+	var app: GuguMarketApp = hud._market_app
+	app.open_detail("equip", GameState.get_market_shop_model().equips[0])
 	await shot("detail")
-	app.handle_input(_escape(),hud._phone.screen_transform)
-	app.sell_tab.pressed.emit()
+	app.close_detail()
+	app.set_tab("sell")
 	await shot("sell-list")
-	app.feed.find_child("pigeon_base",true,false).get_node("Sell").pressed.emit()
+	var row: Dictionary = GameState.get_market_sell_model().rows[0]
+	app.open_detail("sell", row)
 	await frames(18)
-	app.slider.value = 31
+	(app._sell_preview_widgets.slider as HSlider).value = 31
 	await shot("sell")
-	assert(app.quantity.text=="31")
+	assert((app._sell_preview_widgets.edit as LineEdit).text == "31")
+	GameState.home_use_hallway_cutscene = true
 	_phase(GameState.Phase.HOME_PREP)
 	await frames(30)
 	assert(main._focused_target_id == "hall_door")
