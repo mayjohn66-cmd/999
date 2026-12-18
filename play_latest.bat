@@ -1,8 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-git branch --show-current | findstr /x "juice-local" >nul
-if not errorlevel 1 goto launch
+for /f "delims=" %%B in ('git branch --show-current') do if "%%B"=="juice-local" goto launch
 echo ========================================================
 echo   🕊️ 구구단 — 3-AI 최신 통합 빌드 동기화 및 실행
 echo ========================================================

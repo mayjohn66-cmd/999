@@ -233,6 +233,11 @@ func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
 func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_rare_pop: bool, delay: float, target := Vector3.INF, rat_bonus := false) -> void:
 	var visual: Node3D = residents.actors.get(cid)
 	if visual:
+		# A resident owns one rig and one morsel until it returns to its perch.
+		if visual.get_meta("visiting", false):
+			if not headline.is_empty():
+				_spawn_popup_label(visual.global_position, headline, Color("#ffd166"), true)
+			return
 		visual.set_meta("visiting",true)
 		visual.scale = Vector3.ONE*float(IncData.get_creature(cid).scale)
 		is_rare_pop = true
