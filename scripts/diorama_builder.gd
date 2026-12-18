@@ -12,6 +12,10 @@ const Layout = preload("res://scripts/plaza_layout.gd")
 const ParkProps = preload("res://scripts/park_props.gd")
 
 static func build_plaza(parent: Node3D) -> Dictionary:
+	## ADR-018 · ADR-022: 한울시 구포구청 신청사 & 앞마당 석재 광장 (원화 gupo_office_plaza_fpv.jpg)
+	## 플레이어 벤치(Z≈+8.8)에서 -Z를 보면: 테라코타 줄눈 크림 석재 광장 → 정면 구포구청(수직 루버 타워 + 4단 옥상 테라스)
+	## 좌측 일렬 화단·벤치·가로수 / 우측 곡선 계단식 잔디 스탠드(구포 버스킹 광장)·가로등 / 원경 한울시 스카이라인
+	## 반복 소품은 assets/models/park/park_*.glb가 있으면 자동 교체 (없으면 절차적 지오메트리)
 	var refs: Dictionary = {}
 	var root := Node3D.new()
 	root.name = "MapoVistaDiorama"
@@ -106,7 +110,7 @@ static func build_fp_hand_rig(side := 1) -> Dictionary:
 
 	return {"root": rig, "bait": bait_mi, "fingers": fingers}
 
-## 🩴 벤치 밑 오프닝 연출용: 김구구의 츄리닝 양다리 + 흰 양말 + 주황 삼선 슬리퍼 (좌/우 독립 보행 관절!)
+## 벤치 밑 오프닝 연출용: 김구구의 츄리닝 양다리 + 흰 양말 + 주황 삼선 슬리퍼 (좌/우 독립 보행 관절!)
 static func build_hero_legs_rig() -> Dictionary:
 	var root := Node3D.new()
 	root.name = "HeroSlipperLegsRig"
@@ -131,7 +135,7 @@ static func build_hero_legs_rig() -> Dictionary:
 
 	return {"root": root, "leg_l": legs[0], "leg_r": legs[1], "hip": hip}
 
-## 🏛️ 시위 승리 시 랜드마크를 구구단 황금 버전으로 눈앞에서 변신!
+## 시위 승리 시 랜드마크를 구구단 황금 버전으로 눈앞에서 변신!
 static func reset_landmarks(refs: Dictionary) -> void:
 	for k in refs.keys():
 		var node: Node3D = refs[k]
@@ -272,8 +276,8 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 				_rename_sign(refs["hongdae_exit"],"구구역 9번출구")
 
 static func _build_tree(parent: Node3D, pos: Vector3) -> void:
-	var trunk_mat := ToonFactory.make_toon_mat(Color("#7f5539"), 0.03)
-	var leaf_mat := ToonFactory.make_toon_mat(Color("#4ea84f"), 0.04)
+	var trunk_mat := ToonFactory.make_toon_mat(Color("#5a3a24"), 0.03)
+	var leaf_mat := ToonFactory.make_toon_mat(Color("#375925"), 0.04)
 	_cyl(parent, 0.32, 0.42, 2.6, trunk_mat, pos + Vector3(0, 1.3, 0))
 	var s := SphereMesh.new()
 	s.radius = 1.85
@@ -435,9 +439,15 @@ void fragment() { ALBEDO = COLOR.rgb; }
 			Props.shadow(room,Vector3(lx,0,lz),Vector2(.37,.35))
 	Props.shadow(room,Vector3(1.16,0,-2.93),Vector2(4.12,2.01))
 	Props.place(room,"desk_lamp",Vector3(-.125,1.03,-3.18),1.03,106,Vector2(.52,.51))
-	var laptop := Props.place(room,"laptop",Vector3(1.05,1.03,-2.94),1.28,-7,Vector2(1.13,1.01))
-	var bag := Props.place(room,"food_bag",Vector3(2.16,1.03,-3.02),1.22,-18,Vector2(.97,.72))
-	Props.place(room,"chair_jacket",Vector3(1.59,0,-1.66),1.77,142,Vector2(1.29,1.16))
+	# ADR-028 rev. A: a real 3D laptop whose display is a live SubViewport (DeskLaptop).
+	var laptop := DeskLaptop.new()
+	laptop.name = "DeskLaptop"
+	laptop.position = Vector3(1.05,1.03,-2.9)
+	laptop.rotation_degrees.y = -7
+	room.add_child(laptop)
+	Props.shadow(laptop,Vector3(0,.004,0),Vector2(1.05,.74))
+	var bag := Props.place(room,"food_bag",Vector3(2.62,1.03,-3.1),1.08,-18,Vector2(.86,.64))
+	var chair := Props.place(room,"chair_jacket",Vector3(1.59,0,-1.66),1.77,142,Vector2(1.29,1.16))
 	Props.place(room,"water_ramen_pack",Vector3(3.48,0,-3.06),1.24,-7,Vector2(1.68,1.22))
 	var bin := Props.place(room,"trash_bin",Vector3(-1.105,0,-2.97),1.09,-12,Vector2(.94,.88))
 	var bed := Props.place(room,"bed",Vector3(-3.04,0,-1.48),4.16,0,Vector2(2.99,4.32))
@@ -481,8 +491,31 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	_box(cal_prop,Vector3(.18,.153,.013),ToonFactory.make_toon_mat(Color("#e68c78"),.003),Vector3(.64,-.19,.01),Vector3(0,0,-8))
 	room.add_child(cal_prop)
 
+	# ADR-028: tonight's ordered parcels wait as one real 3D box right of the laptop.
+	var desk_box := Props.place(room,"parcel_box",Vector3(1.86,1.03,-2.62),.44,-24,Vector2(.5,.46))
+	desk_box.visible = false
+	var badge := Label3D.new()
+	badge.font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
+	badge.font_size = 64
+	badge.pixel_size = .0034
+	badge.outline_size = 28
+	badge.modulate = Color.WHITE
+	badge.outline_modulate = Color("#e03131")
+	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	badge.no_depth_test = true
+	badge.position = Vector3(.2,.66,.12)
+	desk_box.add_child(badge)
+
 	return {
 		"root": room,
+		"desk_box": desk_box,
+		"desk_box_badge": badge,
+		"desk_laptop": laptop,
+		"desk_chair": chair,
+		"desk_bag": bag,
+		"desk_bed": bed,
+		"desk_ramen": ramen_prop,
+		"desk_calendar": cal_prop,
 		"door_hinge": door_hinge,
 		"hall_parcels": hall_parcels,
 		"desk_parcels": desk_parcels,
@@ -499,7 +532,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 		},
 	}
 
-## 📦 1인칭 양손에 들고 들어오는 3D 택배 상자 리깅 (카메라 자식 부착!)
+## 1인칭 양손에 들고 들어오는 3D 택배 상자 리깅 (카메라 자식 부착!)
 static func build_fp_parcel_rig() -> Node3D:
 	var rig := Node3D.new()
 	rig.name = "HeldParcelRig"

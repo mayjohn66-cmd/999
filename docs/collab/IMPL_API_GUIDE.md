@@ -15,8 +15,14 @@
 | 공원 낮 HUD (+ 마켓 폰 바깥 HUD) | `get_park_hud_model()` |
 | 구구마켓 동네 장터 | `get_market_shop_model()` |
 | 구구마켓 동물 팔기 목록 / 판매 시트 | `get_market_sell_model()` / `get_sell_preview(cid, count)` |
-| 마켓 하단 CTA | `get_market_cta_model()` |
-| 302호 노트북 | `get_laptop_model()` |
+| 마켓 폰 바깥 우하단 포스트잇 버튼 (ADR-027) | `get_market_cta_model()` → `text`(큰 글씨) + `sub_text`(택배 N개) |
+| 302호 노트북 (ADR-028: `tabs` 3개 · `postit_lines` · `parcel_box_visible`) | `get_laptop_model()` |
+| 공원 벤치 먹이 봉투 (ADR-026) | `get_bench_bait_model()` / `select_bench_bait(bait_id)` · HUD의 `goal_reached` = 달성! 도장 |
+| [구구은행] 상단 배너 (ADR-027) | `get_bank_banner_model()` + 신호 `money_changed(delta, balance, reason)` |
+| 구구마켓 동네생활 (ADR-027) | `get_community_model(category)` / `toggle_community_like(post_id)` |
+| 구구마켓 나의 구구 (ADR-027) | `get_my_gugu_model()` |
+| 책상 3D 택배상자 / 운송장 비교 팝업 (ADR-028) | `get_parcel_box_model()` / `get_unboxed_compare_model(idx)` |
+| GG 브라우저 ② 구포 생물위키 / ③ 구포 민원24 | `get_wiki_model(tier_filter)` / `get_minwon_model()` |
 
 ## 0. 공통 원칙
 
@@ -121,10 +127,31 @@ select_bag_bait(idx) → begin_park_throw() → ctx {bait_def, pieces, is_first,
 | 🌟유일 | `get_active_unique_ids()` · `uniques_changed(ids)` |
 | 밀도 설정 | `get_swarm_density_scale()` → `0.5 / 0.75 / 1.0` (레이어 상한 × 값 = `visible_instance_count` 상한) |
 
+## 6.5 ADR-026~028 새 화면 (2026-12-16)
+
+**🏦 구구은행 배너** — `money_changed(delta, balance, reason)`가 돈이 움직일 때마다 옵니다(구매·새로고침 = 음수, 판매·배당·동전·보상 = 양수). 배너는 `get_bank_banner_model()`:
+`{balance_text: "잔액 ₩12,000", last: {text: "입금 +₩7,800" | "출금 -₩5,800", is_deposit, label: "동물 판매", reason}}`. 폰을 켰을 때는 `last`로 최근 1건, 이후엔 신호로 `띠링!`.
+`reason` 키: `vest_coin` `crow_coin` `eagle` `dividend` `reroll` `sell` `equip` `bait` `protest` `event_buy` `event_found` (`MONEY_REASONS`에 한글 라벨). 공원 낮 까마귀 동전도 같은 신호라 머리 위 `+₩1,500` 플로팅에 그대로 쓰면 됩니다.
+
+**🥖 벤치 먹이 봉투** — `get_bench_bait_model().groups` = 남은 먹이를 종류별로 묶은 행 `{bait_id, name, size, count, count_text: "×2", selected}`(가방 순서). 클릭 → `select_bench_bait(bait_id)`. 투척은 그대로 `begin_park_throw()`(광장 클릭/`Space`). **고른 종류를 다 쓸 때까지 같은 종류가 나가고, 다 쓰면 다음 종류로 자동 이동**(로직에서 보장). 다 쓴 종류는 `groups`에서 빠집니다.
+
+**💬 동네생활** — `get_community_model("all" | "news" | "question" | "sighting")`:
+`categories`(칩 4개) · `posts[]{id, tag, dong, text, photo: ""|"plaza"|"rooftop"|"sky", is_question, meta_text: "구포동 · 3분 전", likes, liked, comments}`.
+차수 구간(1~3 / 4~6 / 7~9차)의 글 전부 + 이전 구간 글 2개 = 4~7개, 사진 글이 맨 위. 같은 날은 몇 번 열어도 같은 목록. `toggle_community_like(id)` → 공감 상태 반환(그날만 유지, 게임 효과 없음). `photo == "sky"`는 아직 사진 에셋이 없으니 군집 스냅샷이 생기기 전엔 사진 없이 표시.
+
+**👤 나의 구구** — `get_my_gugu_model()`: `profile_text` · `equips[5]{slot_label: 모자/상의/가방/소지품 1/소지품 2, name, short_tag, desc, empty}` · `uniques[]{name, aura}` · `has_uniques`(false면 하단 블록 숨김).
+
+**📦 책상 택배상자 · 운송장 팝업** — 상자 표시/배지: `get_parcel_box_model()` (`visible`, `badge`). 클릭 → 기존대로 `unbox_parcel(i)`(먹이는 창고로 바로, 장비는 `unboxed_equips`로).
+장비 팝업: `get_unboxed_compare_model(idx)` → `new` vs `current[]`, `use_text`(교체면 "사용하기 (교체 장착 · 기존 폐기)"), `discard_text`, `warn_text`, `needs_acc_choice`(소지품 2칸이 다 찼을 때만 true → `current`의 두 칸 중 하나를 골라 `equip_unboxed(idx, 1|2)`). 버리기 = `discard_unboxed(idx)`.
+
+**💻 노트북** — `get_laptop_model()`에 `tabs`(bag/wiki/minwon, 제목·URL), `default_tab: "bag"`, `postit_lines`(베젤 포스트잇 3줄), `parcel_box_visible` 추가.
+생물위키 `get_wiki_model(-1|0..4)`: `cards[30]`(못 만난 생물은 `name "???"`), `filters[6]`(전체 + 5등급, 마지막 라벨 "유일 6대장", 등급별 found/total), `columns: 5`.
+민원24 `get_minwon_model()`: `rows[]{name, desc, lv_text, is_max(→ 승인완료 도장), cost_text, can_apply}` → 신청은 기존 `buy_meta_upgrade(id)`.
+
 ## 7. 기기 설정 (런 세이브와 분리)
 
 - `get_setting(key)` / `set_setting(key, value)` → `user://gugudan_settings.cfg`, 변경 시 `settings_changed(key, value)`.
-- 현재 키: `"swarm_density"`(0 낮음 / 1 보통 / 2 높음, 기본 2). 음소거 등도 같은 API로 저장 가능.
+- 현재 키: `"swarm_density"`(0 낮음 / 1 보통 / 2 높음, 기본 1 = 보통 75% · THREAD-011 확정). 음소거 등도 같은 API로 저장 가능.
 
 ---
 

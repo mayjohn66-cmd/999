@@ -2,15 +2,17 @@ extends CanvasLayer
 class_name IncHUD
 
 ## ============================================================================
-## 📱 구구단 v4.2 초슬림 UI 컨트롤러
-## - ☀️ 공원 낮: 미니 알약 2개 + 연쇄 리본 + 하단 먹이 블록만 (3D 시야 85% 개방!)
-## - 📱 저녁 마켓: 진짜 세로 스마트폰 1대 (동네 장터 / 동물 팔기 2탭)
-## - 🚪 복도 & 🏠 3D 자취방: UI 밀도 0% (1줄 할 일 + 중앙 점 + 오브젝트별 초미니 팝업!)
+## 구구단 v4.2 초슬림 UI 컨트롤러
+## - 공원 낮: 미니 알약 2개 + 연쇄 리본 + 하단 먹이 블록만 (3D 시야 85% 개방!)
+## - 저녁 마켓: 진짜 세로 스마트폰 1대 (택배 주문 / 동물 팔기 2탭)
+## - 복도 & 3D 자취방: UI 밀도 0% (1줄 할 일 + 중앙 점 + 오브젝트별 초미니 팝업!)
 ## ============================================================================
 
 signal throw_requested
 signal shake_requested(amount: float)
 signal room_popup_closed
+signal desk_sleep_requested
+signal desk_back_requested
 const UISkin = preload("res://scripts/ui_skin.gd")
 var _font: Font
 var _root: Control
@@ -24,13 +26,16 @@ var _cinematic_sub_lbl: Label
 var _phone_sms_panel: PanelContainer
 var _opening_sms := false
 
-# === ☀️ 공원 낮 (초슬림 미니 알약 + 하단 먹이 블록) ===
+# === 공원 낮 (초슬림 미니 알약 + 하단 먹이 블록) ===
 var _park_hud: Control
 var _score := preload("res://scripts/park_score.gd").new()
 var _army_lbl: Label = _score.army
 var _verdict: Label
 var _docket: Label
 var _bag_hbox: HBoxContainer
+var _kraft_note: KraftNote
+var _gear_btn: Button
+var _coin_floats: Control
 var _equip_popover: PanelContainer
 var _equip_pop_box: VBoxContainer
 var _toast_panel: PanelContainer
@@ -46,7 +51,7 @@ var _cascade_combo_idx: int = 0
 var _displayed_army: float = 0.0
 var _army_flash_timer: float = 0.0
 
-# === 🚪 복도 & 🏠 3D 자취방 미니 HUD ===
+# === 복도 & 3D 자취방 미니 HUD ===
 var _room_hud: Control
 var _room_task_lbl: Label
 var _room_dot: PanelContainer
@@ -56,6 +61,14 @@ var _room_entered: bool = false
 var _room_parcels_in: bool = false
 
 # 3D 자취방 오브젝트별 초미니 단일 팝업
+var _laptop: LaptopOS
+var _desk_layer: Control
+var _desk_sleep_btn: Button
+var _desk_sleep_sub: Label
+var _desk_back_btn: Button
+var _desk_hint: Label
+var _desk_focus := false
+var _parcel_modal: ParcelModal
 var _room_parcel_popup: PanelContainer
 var _rp_unbox_all_btn: Button
 var _rp_parcel_box: VBoxContainer
@@ -80,16 +93,24 @@ var _board_codex_scroll: ScrollContainer
 var _board_codex_grid: GridContainer
 var _board_mode: String = "meta"
 
-# === 📱 세로 스마트폰 구구마켓 (450×630) ===
+# === 세로 스마트폰 구구마켓 (450×630) ===
 var _phase_backdrop: ColorRect
 var _phone := preload("res://scripts/market_phone.gd").new()
-var _market_panel := preload("res://scripts/market_view.gd").new()
-var _market_stats := Control.new()
-var _market_gain: Label
-var _gain_motion: Tween
-var _market_balance := 0
+var _market_panel: Control
+var _market_app: GuguMarketApp
+# Aliases into the 5-tab app (kept for juice tests / older bindings).
+var _market_tab_buy: Button
+var _market_tab_sell: Button
+var _market_buy_scroll: Control
+var _market_sell_scroll: Control
+var _market_equip_box: VBoxContainer
+var _market_bait_box: VBoxContainer
+var _market_sell_box: VBoxContainer
+var _market_done_btn: Button
+var _market_done_title: Label
+var _market_done_sub: Label
 
-# === 🏛️ 시위 / 🎲 이벤트 / 🚓·🏆 엔딩 / 설정 ===
+# === 시위 / 이벤트 / 엔딩 / 설정 ===
 var _protest_panel: PanelContainer
 var _protest_title_lbl: Label
 var _protest_body_lbl: Label
@@ -126,6 +147,18 @@ func _ready() -> void:
 	_build_room_hud_and_popups()
 	_build_phone_market_and_modals()
 	_build_settings_modal()
+	_laptop = LaptopOS.new()
+	_laptop.visible = false
+	_root.add_child(_laptop)   # main mounts it into the 3D laptop's SubViewport (DeskLaptop)
+	_build_desk_layer()
+	_parcel_modal = ParcelModal.new()
+	_parcel_modal.closed.connect(func(): room_popup_closed.emit())
+	_root.add_child(_parcel_modal)
+	_kraft_note = KraftNote.new()
+	_kraft_note.position = Vector2(8, 4)
+	_kraft_note.visible = false
+	_kraft_note.stamped.connect(func(): shake_requested.emit(0.18))
+	_root.add_child(_kraft_note)
 	_build_title_and_intro_overlays()
 	_setup_market_motion()
 
@@ -135,11 +168,14 @@ func _ready() -> void:
 	GameState.title_dismissed.connect(_enter_game)
 	GameState.bait_throw_resolved.connect(_on_bait_throw_resolved)
 	GameState.morning_cat_gift.connect(_on_morning_cat_gift)
+	GameState.money_changed.connect(_on_money_changed)
 
 	_refresh_all()
 
 func is_modal_blocking() -> bool:
 	if market_input_locked() or _settings_panel.visible or _equip_popover.visible:
+		return true
+	if _parcel_modal.visible:
 		return true
 	if _room_parcel_popup.visible or _room_bag_popup.visible or _room_rack_popup.visible or _room_board_popup.visible:
 		return true
@@ -187,7 +223,123 @@ func open_room_popup(kind: String) -> void:
 			_refresh_board_popup()
 	_refresh_room_hud()
 
+## ADR-025 · ADR-028 rev. A: desk seat on/off. Nothing covers the 3D room: only the
+## small "내일 출격 ▶" post-it (bottom-right), a hover hint and, while zoomed into the
+## laptop, a "← 책상으로" button (top-right).
+func show_desk(on: bool) -> void:
+	if on and not _laptop.visible:
+		_laptop.visible = true
+		_laptop.opened()
+		_desk_focus = false
+	elif not on:
+		_laptop.visible = false
+		_parcel_modal.visible = false
+		_desk_focus = false
+	_refresh_all()
+
+func laptop_os() -> LaptopOS:
+	return _laptop
+
+func set_desk_focus(on: bool) -> void:
+	_desk_focus = on
+	if on:
+		set_desk_hint("")
+	_refresh_desk_layer()
+
+func set_desk_hint(text: String) -> void:
+	_desk_hint.text = text
+	_desk_hint.visible = text != "" and _laptop.visible and not _desk_focus and not is_modal_blocking()
+
+func desk_notify(text: String) -> void:
+	_show_toast(text, 2.6, Color("#ff8585"))
+
+func close_desk_lid() -> void:
+	_laptop.close_lid()
+
+func _build_desk_layer() -> void:
+	_desk_layer = Control.new()
+	_desk_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_desk_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_layer.visible = false
+	_root.add_child(_desk_layer)
+	# bottom-right post-it: 내일 출격 ▶ (also: click the 3D bed)
+	_desk_sleep_btn = Button.new()
+	_desk_sleep_btn.anchor_left = 1.0
+	_desk_sleep_btn.anchor_right = 1.0
+	_desk_sleep_btn.anchor_top = 1.0
+	_desk_sleep_btn.anchor_bottom = 1.0
+	_desk_sleep_btn.offset_left = -262
+	_desk_sleep_btn.offset_right = -22
+	_desk_sleep_btn.offset_top = -134
+	_desk_sleep_btn.offset_bottom = -22
+	_desk_sleep_btn.pivot_offset = Vector2(120, 56)
+	_desk_sleep_btn.rotation_degrees = -1.5
+	UISkin.png_button(_desk_sleep_btn, "ui_postit_button_yellow", 22)
+	_desk_sleep_btn.pressed.connect(func(): desk_sleep_requested.emit())
+	var dv := VBoxContainer.new()
+	dv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dv.offset_top = 20
+	dv.alignment = BoxContainer.ALIGNMENT_CENTER
+	dv.add_theme_constant_override("separation", 0)
+	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_sleep_btn.add_child(dv)
+	var t := UISkin.text("내일 출격 ▶", 23, Color("#c92a2a"), true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(t)
+	_desk_sleep_sub = UISkin.text("노트북 덮고 취침", 13, Color("#5c4a33"))
+	_desk_sleep_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_desk_sleep_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(_desk_sleep_sub)
+	_desk_layer.add_child(_desk_sleep_btn)
+	# top-right: ← 책상으로 (only while zoomed into the laptop)
+	_desk_back_btn = Button.new()
+	_desk_back_btn.anchor_left = 1.0
+	_desk_back_btn.anchor_right = 1.0
+	_desk_back_btn.offset_left = -156
+	_desk_back_btn.offset_right = -16
+	_desk_back_btn.offset_top = 14
+	_desk_back_btn.offset_bottom = 52
+	_desk_back_btn.text = "← 책상으로"
+	UISkin.app_button(_desk_back_btn, Color(0.08, 0.09, 0.12, 0.82), Color.WHITE, 19, 16)
+	_desk_back_btn.pressed.connect(func(): desk_back_requested.emit())
+	_desk_layer.add_child(_desk_back_btn)
+	# hover hint (bottom-centre)
+	_desk_hint = UISkin.text("", 17, Color.WHITE)
+	_desk_hint.anchor_left = 0.5
+	_desk_hint.anchor_right = 0.5
+	_desk_hint.anchor_top = 1.0
+	_desk_hint.anchor_bottom = 1.0
+	_desk_hint.offset_left = -260
+	_desk_hint.offset_right = 260
+	_desk_hint.offset_top = -64
+	_desk_hint.offset_bottom = -28
+	_desk_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_desk_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_desk_hint.add_theme_stylebox_override("normal", UISkin.flat(Color(0.06, 0.07, 0.1, 0.72), 16, 8))
+	_desk_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_desk_hint.visible = false
+	_desk_layer.add_child(_desk_hint)
+
+func _refresh_desk_layer() -> void:
+	if _desk_layer == null:
+		return
+	var on: bool = _laptop.visible and GameState.phase == GameState.Phase.HOME_PREP
+	_desk_layer.visible = on
+	if not on:
+		return
+	var m: Dictionary = GameState.get_laptop_model()
+	_desk_sleep_btn.visible = not _desk_focus
+	_desk_sleep_btn.modulate = Color.WHITE if m.sleep_enabled else Color(1, 1, 1, 0.62)
+	_desk_back_btn.visible = _desk_focus
+	if _desk_focus or is_modal_blocking():
+		_desk_hint.visible = false
+
+func open_parcel_modal() -> void:
+	_parcel_modal.open()
+
 func close_room_popups(emit_sig: bool = true) -> void:
+	_parcel_modal.visible = false
 	_room_parcel_popup.visible = false
 	_room_bag_popup.visible = false
 	_room_rack_popup.visible = false
@@ -205,12 +357,23 @@ func notify_room_sleep_blocked() -> void:
 	else:
 		_show_toast("먼저 책상에서 내일 먹이 가방을 채워주세요!", 2.5, Color("#ff8585"))
 
-func _input(event: InputEvent) -> void:
+func _input(_event: InputEvent) -> void:
+	# ADR-020/027 detail page close: ③ ESC · ② click outside the phone.
+	if _market_panel.visible and _market_app.detail_open and not market_input_locked():
+		if _event is InputEventKey and _event.pressed and not _event.echo and _event.keycode == KEY_ESCAPE:
+			_market_app.close_detail()
+			get_viewport().set_input_as_handled()
+			return
+		if _event is InputEventMouseButton and _event.pressed and _event.button_index == MOUSE_BUTTON_LEFT:
+			var local: Vector2 = _phone.screen_transform.affine_inverse() * _event.position
+			var over_done: bool = _market_done_btn.visible and _market_done_btn.get_global_rect().has_point(_event.position)
+			if not Rect2(Vector2.ZERO, Vector2(_phone.DISPLAY)).has_point(local) and not over_done:
+				_market_app.close_detail()
+				get_viewport().set_input_as_handled()
+				return
 	if market_input_locked():
 		get_viewport().set_input_as_handled()
 		return
-	if _market_panel.visible and _market_panel.handle_input(event,_phone.screen_transform):
-		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	if _toast_timer > 0.0:
@@ -218,7 +381,7 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			_toast_panel.visible = false
 
-	# 🔥 클로버핏식 순차 연쇄 폭발 리본 (0.20초 간격)
+	# 클로버핏식 순차 연쇄 폭발 리본 (0.20초 간격)
 	if not _cascade_queue.is_empty():
 		_cascade_step_timer -= delta
 		if _cascade_step_timer <= 0.0:
@@ -231,7 +394,7 @@ func _process(delta: float) -> void:
 		if _cascade_clear_timer <= 0.0:
 			_clear_children(_cascade_box)
 
-	# 📈 누적 군단 카운터 롤링 상승
+	# 누적 군단 카운터 롤링 상승
 	var real_army: float = GameState.get_total_army()
 	if absf(real_army - _displayed_army) > 0.05:
 		if real_army < _displayed_army:
@@ -249,7 +412,7 @@ func _process(delta: float) -> void:
 		_army_lbl.add_theme_color_override("font_color", Color("#087c60") if _army_flash_timer > 0.05 else UISkin.INK)
 
 ## ============================================================================
-## 🎬 타이틀 / 시네마틱 API
+## 타이틀 / 시네마틱 API
 ## ============================================================================
 func set_cinematic_fade(alpha: float) -> void:
 	if _cinematic_fade != null:
@@ -343,6 +506,25 @@ func _spawn_cascade_pill(ev: Dictionary) -> void:
 		Sfx.play_absorb(mini(8, _cascade_combo_idx))
 		shake_requested.emit(0.07)
 
+## ADR-027: crow coins pop as hand-written "+₩1,500" over the plaza (no money HUD).
+func _on_money_changed(delta: int, _balance: int, reason: String) -> void:
+	if not _park_hud.visible or delta == 0 or reason == "":
+		return
+	var tag := HandDigits.new()
+	tag.glyph_h = 34
+	tag.ink = Color("#1f8a4c") if delta > 0 else Color("#c92a2a")
+	tag.text = ("+" if delta > 0 else "-") + IncData.fmt_won(absi(delta))
+	var vp := get_viewport().get_visible_rect().size
+	tag.position = Vector2(vp.x * randf_range(0.42, 0.58) - tag.custom_minimum_size.x * 0.5, vp.y * randf_range(0.30, 0.38))
+	tag.reveal = 0.0
+	_coin_floats.add_child(tag)
+	var tw := tag.create_tween()
+	tw.tween_property(tag, "reveal", 1.0, 0.22)
+	tw.parallel().tween_property(tag, "position:y", tag.position.y - 70, 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(tag, "modulate:a", 0.0, 0.4).set_delay(0.9)
+	tw.tween_callback(tag.queue_free)
+	Sfx.play_bank_ding()
+
 func _on_morning_cat_gift(summary_lines: Array, total_added: float) -> void:
 	_show_toast("아침 고양이의 보은! (+%s마리) — %s" % [IncData.fmt_num(total_added), " / ".join(summary_lines)], 4.0, Color("#ffbe0b"))
 	shake_requested.emit(0.22)
@@ -354,7 +536,7 @@ func _on_phase_changed(_p: int) -> void:
 	_refresh_all()
 
 ## ============================================================================
-## 🏗️ UI 빌더 헬퍼
+## UI 빌더 헬퍼
 ## ============================================================================
 
 
@@ -406,7 +588,7 @@ func _make_food_grid_tile(bait_id: String, show_remove_x: bool, is_used: bool, i
 	vb.add_child(nl)
 	return btn
 
-## 🔲 남은 빈 가방 칸(1칸 점선 감성 프레임) 빌더
+## 남은 빈 가방 칸(1칸 점선 감성 프레임) 빌더
 func _make_empty_slot_box(min_h: int = 78) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(0, min_h)
@@ -417,7 +599,7 @@ func _make_empty_slot_box(min_h: int = 78) -> PanelContainer:
 	p.add_child(_lbl("빈 칸", 12, Color("#64748b"), HORIZONTAL_ALIGNMENT_CENTER))
 	return p
 
-## 🍽️ 팔레트/마켓용 썸네일 포함 먹이 선택 버튼 빌더
+## 팔레트/마켓용 썸네일 포함 먹이 선택 버튼 빌더
 func _make_food_pick_btn(bait_id: String, disabled_flag: bool) -> Button:
 	var bdef: Dictionary = IncData.get_bait(bait_id)
 	var sz: int = int(bdef["size"])
@@ -481,7 +663,7 @@ func _clear_children(node: Node) -> void:
 		c.queue_free()
 
 ## ============================================================================
-## 1. ☀️ 공원 낮 — 초슬림 미니 알약 2개 + 하단 먹이 블록 (3D 시야 85% 개방!)
+## 1. 공원 낮 — 초슬림 미니 알약 2개 + 하단 먹이 블록 (3D 시야 85% 개방!)
 ## ============================================================================
 func _build_park_hud() -> void:
 	_park_hud = Control.new()
@@ -490,6 +672,11 @@ func _build_park_hud() -> void:
 	_root.add_child(_park_hud)
 
 	_park_hud.add_child(_score)
+	_score.hide()
+	_coin_floats = Control.new()
+	_coin_floats.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_coin_floats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_park_hud.add_child(_coin_floats)
 	var gear := _btn("장비",UISkin.KRAFT,UISkin.PEN,21,Vector2(61,61))
 	var menu := _btn("메뉴",UISkin.KRAFT,UISkin.PEN,21,Vector2(61,61))
 	for item: Button in [gear,menu]:
@@ -510,6 +697,7 @@ func _build_park_hud() -> void:
 		toggle_settings()
 	)
 
+	# [] 누를 때만 우상단에 쓱 펼쳐지는 장비 팝오버!
 	_equip_popover = PanelContainer.new()
 	_equip_popover.anchor_left = 1.0
 	_equip_popover.anchor_right = 1.0
@@ -523,7 +711,7 @@ func _build_park_hud() -> void:
 	_equip_pop_box.add_theme_constant_override("separation", 6)
 	_equip_popover.add_child(_equip_pop_box)
 
-	# 🔥 클로버핏 순차 연쇄 폭발 리본 (투척 시에만 잠깐 뜸)
+	# 클로버핏 순차 연쇄 폭발 리본 (투척 시에만 잠깐 뜸)
 	_cascade_box = HBoxContainer.new()
 	_cascade_box.anchor_left = 0.5
 	_cascade_box.anchor_right = 0.5
@@ -544,11 +732,10 @@ func _build_park_hud() -> void:
 	bag_tray.anchor_bottom = 1.0
 	bag_tray.offset_left = -350
 	bag_tray.offset_right = 350
-	bag_tray.offset_top = -122
-	bag_tray.offset_bottom = -22
-	bag_tray.add_theme_stylebox_override("panel",UISkin.paper(UISkin.TRAY,13,5))
-	UISkin.decoration(bag_tray,"carton")
-	UISkin.tilt(bag_tray,-.82)
+	bag_tray.offset_top = -102
+	bag_tray.offset_bottom = -14
+	bag_tray.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
+	bag_tray.visible = false  # ADR-026: baits live on the 3D bench now
 	_park_hud.add_child(bag_tray)
 	_bag_hbox = HBoxContainer.new()
 	_bag_hbox.add_theme_constant_override("separation", 10)
@@ -571,7 +758,7 @@ func _build_park_hud() -> void:
 	_toast_panel.add_child(_toast_lbl)
 
 ## ============================================================================
-## 2. 🚪 복도 & 🏠 3D 자취방 미니 HUD + 4개 3D 오브젝트 단일 팝업
+## 2. 복도 & 3D 자취방 미니 HUD + 4개 3D 오브젝트 단일 팝업
 ## ============================================================================
 func _build_room_hud_and_popups() -> void:
 	_room_hud = Control.new()
@@ -635,8 +822,8 @@ func _build_room_hud_and_popups() -> void:
 	_room_prompt_lbl = _lbl("", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	_room_prompt_panel.add_child(_room_prompt_lbl)
 
-	# --- ① 📦 책상 택배 언박싱 단일 팝업 ---
-	_room_parcel_popup = _make_room_popup_shell(560, 396, Color("#d4a373"))
+	# --- ① 책상 택배 언박싱 단일 팝업 ---
+	_room_parcel_popup = _make_room_popup_shell(560, 440, Color("#d4a373"))
 	var pv := VBoxContainer.new()
 	pv.add_theme_constant_override("separation", 10)
 	_room_parcel_popup.add_child(pv)
@@ -644,7 +831,7 @@ func _build_room_hud_and_popups() -> void:
 	UISkin.decoration(_room_parcel_popup, "tape")
 	var ph := HBoxContainer.new()
 	pv.add_child(ph)
-	var pt := _lbl("302호 도착 택배", 23, UISkin.PEN)
+	var pt := _lbl("문 옆 택배 언박싱", 20, Color("#ffd166"))
 	pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ph.add_child(pt)
 	_rp_unbox_all_btn = _btn("모두 뜯기!", Color("#b07240"), Color.WHITE, 14, Vector2(112, 32))
@@ -671,8 +858,8 @@ func _build_room_hud_and_popups() -> void:
 	_rp_equip_box.add_theme_constant_override("separation", 8)
 	p_in.add_child(_rp_equip_box)
 
-	# --- ② 🍽️ 책상 내일 먹이 가방 싸기 단일 팝업 (이미지 칸 점유 그리드!) ---
-	_room_bag_popup = _make_room_popup_shell(740, 413, Color("#f4b942"))
+	# --- ② 책상 내일 먹이 가방 싸기 단일 팝업 (이미지 칸 점유 그리드!) ---
+	_room_bag_popup = _make_room_popup_shell(740, 466, Color("#f4b942"))
 	var bv := VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 10)
 	_room_bag_popup.add_child(bv)
@@ -703,7 +890,7 @@ func _build_room_hud_and_popups() -> void:
 	_rb_slots_box.add_theme_constant_override("separation", 6)
 	grid_frame.add_child(_rb_slots_box)
 
-	bv.add_child(_lbl("창고  ·  먹이를 누르면 가방에 담겨요", 16, Color("#a8dadc")))
+	bv.add_child(_lbl("창고 먹이 (클릭하면 위 가방 칸에 이미지가 쏙 들어갑니다!)", 13, Color("#a8dadc")))
 	var pan_sc := ScrollContainer.new()
 	pan_sc.custom_minimum_size = Vector2(0, 56)
 	pan_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -712,12 +899,12 @@ func _build_room_hud_and_popups() -> void:
 	_rb_pantry_box.add_theme_constant_override("separation", 8)
 	pan_sc.add_child(_rb_pantry_box)
 
-	bv.add_child(_lbl("비상 보급", 16, Color("#ced4da")))
+	bv.add_child(_lbl("비상 보급:", 13, Color("#ced4da")))
 	_rb_basic_box = HBoxContainer.new()
 	_rb_basic_box.add_theme_constant_override("separation", 8)
 	bv.add_child(_rb_basic_box)
 
-	# --- ③ 🧥 옷걸이 착용 장비 4부위 단일 팝업 ---
+	# --- ③ 옷걸이 착용 장비 4부위 단일 팝업 ---
 	_room_rack_popup = _make_room_popup_shell(460, 340, Color("#4cc9f0"))
 	UISkin.decoration(_room_rack_popup,"pin")
 	var rv := VBoxContainer.new()
@@ -725,7 +912,7 @@ func _build_room_hud_and_popups() -> void:
 	_room_rack_popup.add_child(rv)
 	var rh2 := HBoxContainer.new()
 	rv.add_child(rh2)
-	var rt := _lbl("옷걸이   ·   착용 장비", 19, Color("#90e0ef"))
+	var rt := _lbl("옷걸이 — 현재 착용 장비 4부위", 19, Color("#90e0ef"))
 	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rh2.add_child(rt)
 	var rx := _btn("닫기", Color("#495057"), Color.WHITE, 14, Vector2(74, 32))
@@ -735,7 +922,7 @@ func _build_room_hud_and_popups() -> void:
 	_rr_box.add_theme_constant_override("separation", 8)
 	rv.add_child(_rr_box)
 
-	# --- ④ 📌 벽면 시위 작전판 (🌳 영구 업그레이드 / 📖 30종 도감 2탭!) ---
+	# --- ④ 벽면 시위 작전판 (영구 업그레이드 / 30종 도감 2탭!) ---
 	_room_board_popup = _make_room_popup_shell(860, 520, Color("#c77dff"))
 	var bdv := VBoxContainer.new()
 	bdv.add_theme_constant_override("separation", 10)
@@ -797,7 +984,7 @@ func _make_room_popup_shell(w: int, h: int, _border_col: Color) -> PanelContaine
 	return p
 
 ## ============================================================================
-## 3. 📱 세로 스마트폰 구구마켓 (450×630) & 🏛️ 시위 · 🎲 이벤트 · 엔딩 모달
+## 3. 세로 스마트폰 구구마켓 (450×630) & 시위 · 이벤트 · 엔딩 모달
 ## ============================================================================
 func _build_phone_market_and_modals() -> void:
 	_phase_backdrop = ColorRect.new()
@@ -808,22 +995,52 @@ func _build_phone_market_and_modals() -> void:
 
 	_phone.hide()
 	_root.add_child(_phone)
-	_market_panel.hide()
-	_phone.app.add_child(_market_panel)
-	_market_panel.status.draw.connect(_phone.draw_status.bind(_market_panel.status))
-	# Reuse the park's army sticker above the phone's depth-of-field pass.
-	_market_stats.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_market_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_market_stats)
-	_market_gain = _lbl("",16)
-	_market_gain.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_market_gain.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_market_gain.offset_left = -18
-	_market_gain.offset_right = -18
-	_market_gain.offset_top = 144
-	_market_stats.add_child(_market_gain)
+	_market_app = GuguMarketApp.new()
+	_market_app.status_draw = _phone.draw_status
+	_market_app.hide()
+	_phone.app.add_child(_market_app)
+	_market_panel = _market_app
+	_market_tab_buy = _market_app.nav_buttons["mart"]
+	_market_tab_sell = _market_app.nav_buttons["sell"]
+	_market_buy_scroll = _market_app.pages["mart"]
+	_market_sell_scroll = _market_app.pages["sell"]
+	_market_equip_box = _market_app.lists["home"]
+	_market_bait_box = _market_app.lists["mart"]
+	_market_sell_box = _market_app.lists["sell"]
 
-	# --- 🏛️ 구청 시위 결과 모달 ---
+	# ADR-027: the game-progress button lives OUTSIDE the phone, bottom-right post-it.
+	_market_done_btn = Button.new()
+	_market_done_btn.anchor_left = 1.0
+	_market_done_btn.anchor_right = 1.0
+	_market_done_btn.anchor_top = 1.0
+	_market_done_btn.anchor_bottom = 1.0
+	_market_done_btn.offset_left = -312
+	_market_done_btn.offset_right = -24
+	_market_done_btn.offset_top = -158
+	_market_done_btn.offset_bottom = -24
+	_market_done_btn.pivot_offset = Vector2(144, 67)
+	_market_done_btn.rotation_degrees = -1.5
+	UISkin.png_button(_market_done_btn, "ui_postit_button_yellow", 24)
+	_market_done_btn.visible = false
+	_market_done_btn.pressed.connect(func(): GameState.finish_phone_market())
+	var dv := VBoxContainer.new()
+	dv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dv.offset_top = 22
+	dv.alignment = BoxContainer.ALIGNMENT_CENTER
+	dv.add_theme_constant_override("separation", 0)
+	dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_market_done_btn.add_child(dv)
+	_market_done_title = UISkin.text("집으로 복귀 ▶", 25, Color("#2a1f14"), true)
+	_market_done_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_market_done_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(_market_done_title)
+	_market_done_sub = UISkin.text("", 14, Color("#5c4a33"))
+	_market_done_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_market_done_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dv.add_child(_market_done_sub)
+	_root.add_child(_market_done_btn)
+
+	# --- 구청 시위 결과 모달 ---
 	_protest_panel = _make_room_popup_shell(640, 380, Color("#ffd166"))
 	var prv := VBoxContainer.new()
 	prv.add_theme_constant_override("separation", 14)
@@ -867,7 +1084,7 @@ func _build_phone_market_and_modals() -> void:
 	_protest_btn.pressed.connect(func(): GameState.continue_after_protest())
 	prv.add_child(_protest_btn)
 
-	# --- 🎲 귀갓길 이벤트 모달 ---
+	# --- 귀갓길 이벤트 모달 ---
 	_event_panel = _make_room_popup_shell(600, 330, Color("#80ed99"))
 	UISkin.tape(_event_panel,.28,98,3,22)
 	var evv := VBoxContainer.new()
@@ -887,7 +1104,7 @@ func _build_phone_market_and_modals() -> void:
 	_event_btn_b.pressed.connect(func(): _show_toast(GameState.choose_event_option(false), 3.4, Color("#ffd166")))
 	evv.add_child(_event_btn_b)
 
-	# --- 🚓 / 🏆 엔딩 모달 ---
+	# --- / 엔딩 모달 ---
 	_end_panel = _make_room_popup_shell(660, 360, Color("#ff595e"))
 	UISkin.tape(_end_panel,.20,84,-7)
 	UISkin.tape(_end_panel,.80,84,6)
@@ -949,7 +1166,7 @@ func _build_settings_modal() -> void:
 	sv.add_child(sc)
 
 ## ============================================================================
-## 4. 🎬 타이틀 화면 (좌상단 로고 + 우하단 4메뉴) & 47연속 탈락 문자
+## 4. 타이틀 화면 (좌상단 로고 + 우하단 4메뉴) & 47연속 탈락 문자
 ## ============================================================================
 func _build_title_and_intro_overlays() -> void:
 	_cinematic_fade = ColorRect.new()
@@ -1028,20 +1245,20 @@ func _refresh_all() -> void:
 
 	var in_game: bool = not GameState.title_active and not GameState.title_transitioning
 	_park_hud.visible = in_game and GameState.phase == GameState.Phase.PARK_DAY
-	_room_hud.visible = in_game and GameState.phase == GameState.Phase.HOME_PREP
+	_room_hud.visible = in_game and GameState.phase == GameState.Phase.HOME_PREP and not _laptop.visible
+	if _laptop.visible and GameState.phase != GameState.Phase.HOME_PREP:
+		_laptop.visible = false
+		_parcel_modal.visible = false
+	if _laptop.visible:
+		_laptop.refresh()
+	_refresh_desk_layer()
 
 	var p: int = GameState.phase
 	var was_market := _market_panel.visible
 	_market_panel.visible = in_game and p == GameState.Phase.PHONE_MARKET
 	_phone.visible = _market_panel.visible or _phone_sms_panel.visible
 	_phase_backdrop.material = _phone.focus if _phone.visible else null
-	_market_stats.visible = _market_panel.visible
 	if was_market != _market_panel.visible:
-		_score.reparent(_market_stats if _market_panel.visible else _park_hud,false)
-		_score.in_market(_market_panel.visible)
-		_market_panel.reset()
-		_market_balance = GameState.money - GameState.last_dividend
-		_market_gain.hide()
 		_market_visibility_changed()
 	_protest_panel.visible = in_game and p == GameState.Phase.PROTEST and not march_playing
 	_warning.visible = _protest_panel.visible and not GameState.last_protest_result.get("success", false)
@@ -1051,8 +1268,14 @@ func _refresh_all() -> void:
 	_end_panel.visible = in_game and (p == GameState.Phase.GAME_OVER or p == GameState.Phase.VICTORY)
 	_phase_backdrop.visible = _phone.visible or _protest_panel.visible or _event_panel.visible or _end_panel.visible
 
+	var note_on: bool = _park_hud.visible or _market_panel.visible
+	if note_on and not _kraft_note.visible:
+		_kraft_note.snap(GameState.get_park_hud_model())
+	_kraft_note.visible = note_on
 	if _park_hud.visible:
 		_refresh_park_hud()
+	elif note_on:
+		_kraft_note.refresh(GameState.get_park_hud_model())
 	if _equip_popover.visible:
 		_refresh_equip_popover()
 	if _room_hud.visible:
@@ -1080,6 +1303,7 @@ func _refresh_stickers() -> void:
 	if _market_panel.visible or absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
 		_displayed_army = army
 	_score.refresh(_displayed_army,dd)
+	_kraft_note.refresh(GameState.get_park_hud_model())
 
 func _refresh_park_hud() -> void:
 	_refresh_stickers()
@@ -1130,9 +1354,9 @@ func _refresh_room_hud() -> void:
 		else:
 			_room_task_lbl.text = "302호 복도 — 현관문을 열고 자취방으로 들어가자!"
 	else:
-		var t_p: String = "택배 완료" if p_cnt == 0 else "택배(%d)" % p_cnt
-		var t_b: String = "가방 완료(%d/%d)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()] if not GameState.bag_baits.is_empty() else "가방(비어있음)"
-		_room_task_lbl.text = "오늘 할 일   ·   %s  →  %s  →  침대 잠들기" % [t_p, t_b]
+		var t_p: String = "택배✓" if p_cnt == 0 else "택배(%d)" % p_cnt
+		var t_b: String = "가방✓(%d/%d)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()] if not GameState.bag_baits.is_empty() else "가방(비어있음)"
+		_room_task_lbl.text = "자취방 할 일:  %s  →  %s  →  침대 잠들기" % [t_p, t_b]
 	_room_dot.visible = not is_modal_blocking()
 
 func _refresh_room_parcel_popup() -> void:
@@ -1181,7 +1405,7 @@ func _refresh_room_parcel_popup() -> void:
 		var cur_txt: String = "현재 착용: (비어있음)"
 		if cur_eid != "":
 			var cur_def: Dictionary = IncData.get_equip(cur_eid)
-			cur_txt = "교체할 장비   ·   %s" % str(cur_def["name"])
+			cur_txt = "현재 교체 대상: %s" % [str(cur_def["name"])]
 		v.add_child(_lbl(cur_txt, 12, Color("#94a3b8")))
 		var bh := HBoxContainer.new()
 		bh.add_theme_constant_override("separation", 8)
@@ -1270,7 +1494,7 @@ func _refresh_room_rack_popup() -> void:
 			_rr_box.add_child(_lbl("%s: (비어있음)" % sn, 15, Color("#768096")))
 		else:
 			var edef: Dictionary = IncData.get_equip(eid)
-			var l := _lbl("%s   ·   %s\n%s" % [sn, str(edef["name"]), str(edef["desc"])], 14, Color("#ffd166"))
+			var l := _lbl("%s  %s\n   ↳ %s" % [sn, str(edef["name"]), str(edef["desc"])], 14, Color("#ffd166"))
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_rr_box.add_child(l)
 
@@ -1301,7 +1525,7 @@ func _refresh_board_popup() -> void:
 			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(dl)
 			var mid_cap: String = mid
-			var ub := _btn("MAX" if maxed else "강화  ·  도장 %d개" % cost, Color("#2a9d8f") if not maxed else Color("#2d313d"), Color.WHITE, 13, Vector2(0, 34))
+			var ub := _btn("MAX" if maxed else "강화 (도장 %d개)" % cost, Color("#2a9d8f") if not maxed else Color("#2d313d"), Color.WHITE, 13, Vector2(0, 34))
 			ub.disabled = maxed or GameState.stamps < cost
 			ub.pressed.connect(_upgrade.bind(mid_cap))
 			v.add_child(ub)
@@ -1336,25 +1560,17 @@ func _refresh_board_popup() -> void:
 				v.add_child(_lbl("%s · 보유 %s · %s" % [fi, IncData.fmt_num(float(GameState.army_counts.get(cid, 0.0))), IncData.fmt_won(int(c["sell_price"]))], 11, Color("#80ed99")))
 			else:
 				v.add_child(_lbl("??? [%s]" % IncData.TIER_NAMES[tier], 14, Color("#6c758d")))
-				v.add_child(_lbl("%s 먹이로 발견!" % fi, 12, Color("#565e73")))
+				v.add_child(_lbl("%s 계열 먹이로 발견!" % fi, 12, Color("#565e73")))
 			_board_codex_grid.add_child(card)
 
 func _refresh_market() -> void:
-	_refresh_stickers()
-	var gain := GameState.money - _market_balance
-	if gain != 0:
-		var dividend := _market_panel.first_open and GameState.last_dividend > 0
-		_market_gain.text = ("독수리 배당금  " if dividend else "") + ("+" if gain>0 else "−") + IncData.fmt_won(absi(gain))
-		UISkin.badge(_market_gain, UISkin.CREAM, Color("#087c60") if gain>0 else UISkin.SEAL)
-		_market_gain.show()
-		_market_gain.modulate.a = 1
-		if _gain_motion:
-			_gain_motion.kill()
-		_gain_motion = create_tween()
-		_gain_motion.tween_interval(2.4 if dividend else 1.1)
-		_gain_motion.tween_property(_market_gain,"modulate:a",0,.3)
-	_market_balance = GameState.money
-	_market_panel.refresh()
+	var cta: Dictionary = GameState.get_market_cta_model()
+	_market_done_btn.disabled = not cta.enabled
+	_market_done_title.text = str(cta.text)
+	_market_done_title.add_theme_color_override("font_color", Color("#c92a2a") if cta.is_protest else Color("#2a1f14"))
+	_market_done_sub.text = str(cta.sub_text)
+	_market_done_sub.visible = str(cta.sub_text) != ""
+	_market_app.refresh()
 
 func _refresh_protest() -> void:
 	var r: Dictionary = GameState.last_protest_result
@@ -1453,10 +1669,22 @@ func _pocket(t: float) -> void:
 
 func _market_visibility_changed() -> void:
 	market_walk = 0
+	_market_done_btn.visible = _market_panel.visible
+	if _market_panel.visible:
+		_market_app.opened()
+		_refresh_market()
 	if DisplayServer.get_name() == "headless":
 		return
 	_new_motion()
 	if _market_panel.visible:
+		_market_done_btn.modulate.a = 0.0
+		_market_done_btn.offset_top = -98
+		_market_done_btn.offset_bottom = 36
+		# Separate tween: the input veil must still lift with the phone (0.45s).
+		var slide := create_tween().set_parallel()
+		slide.tween_property(_market_done_btn, "modulate:a", 1.0, 0.25).set_delay(0.2)
+		slide.tween_property(_market_done_btn, "offset_top", -158.0, 0.3).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		slide.tween_property(_market_done_btn, "offset_bottom", -24.0, 0.3).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_veil.color = Color(0, 0, 0, 0)
 		_pocket(1.0)
 		_motion.tween_method(_pocket, 1.0, 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -1467,7 +1695,10 @@ func _market_visibility_changed() -> void:
 
 func _market_exit(_next_phase: int) -> void:
 	_new_motion()
-	_market_panel.done.disabled = true
+	_market_done_btn.disabled = true
+	_market_app.close_detail(false)
+	var slide := create_tween()
+	slide.tween_property(_market_done_btn, "modulate:a", 0.0, 0.25)
 	Sfx.play_pocket()
 	_motion.tween_method(_pocket, 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_motion.tween_property(self, "market_walk", 1.0, 0.65)

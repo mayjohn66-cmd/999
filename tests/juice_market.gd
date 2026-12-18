@@ -20,6 +20,14 @@ func _press(point: Vector2, which := MOUSE_BUTTON_LEFT) -> void:
 		click.pressed = pressed
 		get_viewport().push_input(click, true)
 
+func _click_screen(button: Button) -> void:
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = button.get_global_rect().get_center()
+		click.pressed = pressed
+		get_viewport().push_input(click, true)
+
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		push_error("Market motion test needs a display.")
@@ -42,24 +50,35 @@ func _ready() -> void:
 		await _frames(32)
 		assert(not hud.market_input_locked())
 		assert(hud._market_panel.size.is_equal_approx(Vector2(hud._phone.app.size)))
-		_click(hud, m.sell_tab)
+		var app: GuguMarketApp = hud._market_app
+		_click(hud, hud._market_tab_sell)
 		await _frames(3)
-		assert(m.selling)
-		_click(hud, m.buy_tab)
+		assert(hud._market_sell_scroll.visible and app.tab == "sell")
+		_click(hud, hud._market_tab_buy)
 		await _frames(3)
-		assert(not m.selling)
+		assert(hud._market_buy_scroll.visible and app.tab == "mart")
 		GameState.money = 90000
 		hud._refresh_market()
 		await _frames(3)
-		if day == 1:
-			await _sheets(hud)
-		var purchase: Button = m.feed.get_node("food0/Quick")
-		_click(hud, purchase)
+		# Row tap opens the detail page; ESC closes it; tap again and buy (auto return).
+		_click(hud, hud._market_bait_box.get_child(0))
+		await _frames(3)
+		assert(app.detail_open and app.detail_kind == "bait")
+		var esc := InputEventKey.new()
+		esc.keycode = KEY_ESCAPE
+		esc.pressed = true
+		get_viewport().push_input(esc)
+		await _frames(2)
+		assert(not app.detail_open)
+		_click(hud, hud._market_bait_box.get_child(0))
+		await _frames(3)
+		_click(hud, app.detail_action_btn)
 		await _frames(3)
 		assert(GameState.market_baits[0] == "")
-		assert(not m.done.disabled)
-		_click(hud, m.done)
-		_click(hud, m.done)
+		assert(not app.detail_open)
+		assert(not hud._market_done_btn.disabled)
+		_click_screen(hud._market_done_btn)
+		_click_screen(hud._market_done_btn)
 		assert(exits == day)
 		await _frames(34)
 		assert(GameState.market_exit_pending and hud.market_input_locked())
