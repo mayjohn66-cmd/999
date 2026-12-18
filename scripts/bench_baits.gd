@@ -79,7 +79,7 @@ func _ready() -> void:
 		glow.position.y = 0.006
 		holder.add_child(glow)
 		var mesh := MeshInstance3D.new()
-		mesh.scale = Vector3.ONE * 2.2
+		mesh.scale = Vector3.ONE
 		holder.add_child(mesh)
 		var label := Label3D.new()
 		label.font = preload("res://assets/fonts/Jua-Regular.ttf")
@@ -89,8 +89,8 @@ func _ready() -> void:
 		label.modulate = Color("#20283c")
 		label.outline_modulate = Color("#fff8eb")
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.no_depth_test = true
-		label.position = Vector3(0.16, 0.02, 0.22)
+		label.no_depth_test = false
+		label.position = Vector3(0.07, 0.045, 0.25)
 		holder.add_child(label)
 		holder.visible = false
 		_items.append({"holder": holder, "mesh": mesh, "glow": glow, "label": label, "id": "", "lift": 0.0})
@@ -110,7 +110,7 @@ func _add_box(sz: Vector3, mat: Material, pos: Vector3) -> void:
 
 func refresh() -> void:
 	var park: bool = GameState.phase == GameState.Phase.PARK_DAY and not GameState.title_active
-	visible = park or GameState.title_active
+	visible = park and not GameState.title_transitioning
 	var model: Dictionary = GameState.get_bench_bait_model()
 	var groups: Array = model.groups if park else []
 	for i in MAX_KINDS:
@@ -125,9 +125,17 @@ func refresh() -> void:
 		if it.id != g.bait_id:
 			it.id = g.bait_id
 			Bait.apply(it.mesh, g.bait_id)
-			var flat: bool = g.bait_id in ["bread_white", "snack_chips", "snack_shrimp", "feed_cheese"]
-			(it.mesh as Node3D).rotation_degrees = Vector3(0 if flat else 0, -20 + i * 13, 0)
-			(it.mesh as Node3D).position.y = 0.03 if flat else 0.06
+			var mesh: MeshInstance3D = it.mesh
+			mesh.rotation_degrees = Vector3(0, -12 + i * 7, 0)
+			var bounds := Transform3D(Basis(mesh.quaternion), Vector3.ZERO) * mesh.get_aabb()
+			var factor := minf(2.2, (ITEM_GAP - .07) / maxf(.001, bounds.size.x))
+			factor = minf(factor, .39 / maxf(.001, bounds.size.y))
+			mesh.scale = Vector3.ONE * factor
+			var base := bounds.get_center()
+			base.y = bounds.position.y
+			mesh.position = -base * factor
+			it.base_height = mesh.position.y + .015
+			it.lift = 0.0
 		(it.label as Label3D).text = str(g.count_text)
 		it["selected"] = bool(g.selected)
 
@@ -144,10 +152,10 @@ func _process(delta: float) -> void:
 		if it.id == "":
 			continue
 		var sel: bool = it.get("selected", false)
-		var target := 0.11 if sel else (0.06 if it.id == _hover_id else 0.0)
+		var target := 0.055 if sel else (0.06 if it.id == _hover_id else 0.0)
 		it.lift = lerpf(it.lift, target, clampf(delta * 14.0, 0.0, 1.0))
 		var mesh: Node3D = it.mesh
-		mesh.position.y = (0.03 if it.id in ["bread_white", "snack_chips", "snack_shrimp", "feed_cheese"] else 0.06) + it.lift + (sin(_t * 5.0) * 0.012 if sel else 0.0)
+		mesh.position.y = it.base_height + it.lift + (sin(_t * 5.0) * 0.012 if sel else 0.0)
 		var glow: MeshInstance3D = it.glow
 		glow.visible = sel or it.id == _hover_id
 		glow.transparency = 0.0 if sel else 0.55
