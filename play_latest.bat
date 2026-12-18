@@ -1,6 +1,8 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+git branch --show-current | findstr /x "juice-local" >nul
+if not errorlevel 1 goto launch
 echo ========================================================
 echo   🕊️ 구구단 — 3-AI 최신 통합 빌드 동기화 및 실행
 echo ========================================================
@@ -13,4 +15,5 @@ git merge origin/juice --no-edit || (git merge --abort & echo [!] juice 병합 �
 
 echo.
 echo ✅ design + implement + juice 최신 통합 완료! 게임을 실행합니다...
-"C:\Users\john9\Downloads\Godot_v4.7.1-stable_win64.exe\Godot_v4.7.1-stable_win64.exe" --path "%~dp0"
+:launch
+"C:\Users\john9\Downloads\Godot_v4.7.1-stable_win64.exe\Godot_v4.7.1-stable_win64.exe" --path "."
