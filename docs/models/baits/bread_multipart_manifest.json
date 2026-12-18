@@ -1,0 +1,167 @@
+{
+  "bread_morning": {
+    "slots": 1,
+    "crumb": "cream",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.14,
+    "kb": 366.2,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite"
+    ]
+  },
+  "bread_croissant": {
+    "slots": 1,
+    "crumb": "butter",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.1505,
+    "kb": 415.8,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite"
+    ]
+  },
+  "bread_garlic": {
+    "slots": 1,
+    "crumb": "garlic",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.1599,
+    "kb": 394.6,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite"
+    ]
+  },
+  "bread_soboro": {
+    "slots": 2,
+    "crumb": "cream",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.1783,
+    "kb": 444.8,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite"
+    ]
+  },
+  "bread_redbean": {
+    "slots": 2,
+    "crumb": "redbean",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.18,
+    "kb": 373.0,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite"
+    ]
+  },
+  "bread_twist": {
+    "slots": 2,
+    "crumb": "cream",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.2561,
+    "kb": 408.6,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite"
+    ]
+  },
+  "bread_castella": {
+    "slots": 3,
+    "crumb": "castella",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.2533,
+    "kb": 465.0,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite",
+      "TwoThird",
+      "Third",
+      "Mid",
+      "Chunk"
+    ]
+  },
+  "bread_pizza": {
+    "slots": 3,
+    "crumb": "pizza",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.2976,
+    "kb": 708.5,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite",
+      "TwoThird",
+      "Third",
+      "Mid",
+      "Chunk"
+    ]
+  },
+  "bread_loaf": {
+    "slots": 3,
+    "crumb": "cream",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.2956,
+    "kb": 515.8,
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Bite",
+      "TwoThird",
+      "Third",
+      "Mid",
+      "Chunk"
+    ]
+  }
+}
