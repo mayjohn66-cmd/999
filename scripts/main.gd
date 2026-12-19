@@ -53,8 +53,14 @@ var _hand_base_pos: Vector3 = Vector3(0.56, -0.255, -1.05)
 var _left_rig: Node3D
 var _left_fingers: DioramaBuilder.Fingers
 var _left_bait: MeshInstance3D
-var _tear_split := false
 var _left_released := false
+var _plan: Array = []          # 빵 클릭 단계 (_bread_plan)
+var _click := 0                # 현재 클릭 번호
+var _click_on := false         # 이번 클릭 동작이 재생 중
+var _click_idle := 0.0
+var _splits := 0
+var _left_part := "Held"       # 왼손이 지금 쥔 파츠
+var _right_extra: Array[MeshInstance3D] = []   # 1칸 3연속 꼬집기에서 모이는 조각
 var _tear_crumbs: Array[Dictionary] = []
 var _tear_crumb_mesh: SphereMesh
 const TEAR_L_REST := Vector3(-0.2, -0.5, -1.06)
@@ -206,6 +212,11 @@ func _setup_camera_and_hand() -> void:
 	_left_bait = left_dict["bait"]
 	_left_rig.visible = false
 	_camera.add_child(_left_rig)
+	for i in 2:
+		var extra_mi := MeshInstance3D.new()
+		extra_mi.visible = false
+		_hand_rig.add_child(extra_mi)
+		_right_extra.append(extra_mi)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
 	_camera.add_child(_parcel_rig)
@@ -527,12 +538,13 @@ func _show_food(food: Dictionary) -> void:
 	_held_bait.position = Vector3(0,.045 if flat else .07,.01)
 	_held_bait.scale = Vector3.ONE * 1.12
 	if food.family == "bread" and _left_bait != null:
-		# 통빵은 왼손이 감싸 받친다; 오른손은 찢는 순간 조각을 받는다
-		Bait.apply(_left_bait,food.id)
-		_left_bait.rotation_degrees = Vector3(18 if flat else 6,-70,-4)
-		_left_bait.position = Vector3(.01,.05 if flat else .062,.0)
-		_left_bait.scale = Vector3.ONE * 1.12
-		_tear_split = false
+		# 통빵(Held)은 왼손이 감싸 받친다. 찢기 축 +X(Right/Chunk 쪽)가 오른손을 향한다
+		Bait.apply_part(_left_bait,food.id,"Held")
+		_left_part = "Held"
+		_left_bait.visible = true
+		_left_bait.rotation_degrees = Vector3(8,14,-4)
+		_left_bait.position = Vector3(.01,.06,.0)
+		_left_bait.scale = Vector3.ONE * 1.25
 
 func _sync_visuals() -> void:
 	if _held_bait != null:
@@ -763,6 +775,9 @@ func _attempt_intro_bread_throw() -> void:
 	_start_swing({"bait_def": IncData.BAITS[0], "is_last": false, "intro": true})
 
 func _attempt_park_throw() -> void:
+	# 칸수만큼 클릭: 왼손에 토막이 남아 있으면 새 빵을 꺼내지 않고 다음 토막을 뜯는다
+	if _next_bread_click():
+		return
 	if GameState.intro_throw_pending:
 		_attempt_intro_bread_throw()
 		return
@@ -771,38 +786,101 @@ func _attempt_park_throw() -> void:
 func _start_swing(ctx: Dictionary) -> void:
 	if _swarm.has_held():
 		_swarm.release_held(_left_bait.global_position)
-	_tear_split = false
 	_left_released = false
 	_throw = ctx
+	_plan = []
+	if ctx.bait_def.family == "bread":
+		_plan = _bread_plan(ctx.bait_def, int(ctx.get("pieces",1)))
+		_click = 0
+		_begin_click()
 	_elapsed = 0.0
 	_released = false
 	_unlocked = false
 	_reloaded = false
 	_show_food(ctx.bait_def)
-	_held_bait.visible = true
+	# 빵은 왼손이 통빵을 들고 오른손은 찢는 순간에만 조각을 쥔다
+	_held_bait.visible = ctx.bait_def.family != "bread"
 
-## SB-01 v1.7 빵 2박자 — ① 오른손 오버그립으로 왼손 빵을 꼬집어 찢기(양쪽 다 손에 남음)
-## ② 오른손 손목 휙! 방출 → TEAR_L_GAP 뒤 왼손 남은 반쪽도 휙! (증발 없음)
-## extra: 인트로처럼 화면 밖에서 손을 들어 올리는 오프셋.
+## ADR-029 · SB-01 §1.1 빵 클릭 분할 — 1칸=1클릭 · 2칸=2클릭 · 3칸=3클릭.
+## 클릭 단계(step): mode = series(1칸 3연속 꼬집기) · tear(반/토막 찢기) · take(왼손 잔여 통째로 집기)
+## left = 찢은 뒤 왼손에 남는 파츠, right = 오른손이 쥐는 파츠, pinch = series의 Pinch1~3.
+func _bread_plan(food: Dictionary, pieces: int) -> Array:
+	var size := int(food.size)
+	var steps: Array = []
+	if size <= 1:
+		steps.append({"mode":"series","left":"Remainder","right":"Pinch3","pinch":["Pinch1","Pinch2","Pinch3"],"after":["Torn","TornTwice","Remainder"]})
+	elif size == 2:
+		steps.append({"mode":"tear","left":"Left","right":"Right"})
+	else:
+		steps.append({"mode":"tear","left":"TwoThird","right":"Chunk"})
+		steps.append({"mode":"tear","left":"Third","right":"Mid"})
+	# 헬스장 민소매·식빵 클립의 덤 조각: 왼손 파츠는 그대로, 오른손이 Bite를 뜯는다
+	while steps.size() < pieces - 1:
+		steps.append({"mode":"tear","left":steps[-1].left,"right":"Bite"})
+	if steps.size() < pieces:
+		steps.append({"mode":"take","left":"","right":steps[-1].left})
+	elif pieces <= 1:
+		steps[0]["left_flick"] = true   # 1칸: 왼손 Remainder도 0.14s 뒤 휙!
+	return steps.slice(0, maxi(pieces, 1))
+
+func _bread_step() -> Dictionary:
+	return _plan[_click] if _click < _plan.size() else {}
+
+func _bread_clicks_left() -> int:
+	if _throw.is_empty() or _plan.is_empty():
+		return 0
+	return _plan.size() - 1 - _click
+
+func _begin_click() -> void:
+	_elapsed = 0.0
+	_released = false
+	_left_released = false
+	_splits = 0
+	_click_on = true
+	_click_idle = 0.0
+	_reloaded = false
+
+## 왼손 파츠 위의 한 점(파츠 중심 윗면)을 카메라 로컬 좌표로
+func _left_point(id: String, part: String, up := .02) -> Vector3:
+	var c := Bait.part_center(id, part if part != "" else "Held")
+	return _left_rig.transform * (_left_bait.transform * c) + Vector3(0, up, 0)
+
+## 찢김 순간: 왼손이 쥔 파츠를 그 자리 그대로(팝 0%) 오른손으로 넘긴다
+func _hand_over(id: String, part: String, node: MeshInstance3D) -> void:
+	Bait.apply_part(node, id, part)
+	node.visible = true
+	node.transform = _hand_rig.global_transform.affine_inverse() * _left_bait.global_transform
+
+func _right_nodes() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = [_held_bait]
+	out.append_array(_right_extra)
+	return out
+
 func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO) -> void:
-	var active := not _throw.is_empty()
+	var active := not _throw.is_empty() and not _plan.is_empty()
+	var step := _bread_step() if active else {}
+	var running := active and _click_on
 	var sc := 1.0 + .15*k
-	var t_reach := .05*sc
-	var t_pull := .07*sc
-	var t_wind := .05*sc
-	var t_snap := .085*sc
+	var mode: String = step.get("mode","tear")
+	var t_reach := (.04 if mode == "series" else .05)*sc
+	var t_grab := (.18 if mode == "series" else (.06 if mode == "take" else .07))*sc
 	var t0 := t_reach
-	var t1 := t0 + t_pull
+	var t1 := t0 + t_grab
 	var t2 := t1 + .03
-	var t3 := t2 + t_wind
+	var t3 := t2 + .05*sc
+	var t_snap := .085*sc
 	var t_rel := t3 + .6*t_snap
 	var t4 := t3 + t_snap
+	var left_flick := bool(step.get("left_flick", false))
 	var t_lrel := t_rel + TEAR_L_GAP
-	var t_end := t_lrel + .1
+	var final := active and _click >= _plan.size() - 1
+	var t_end := (t_lrel if left_flick else t_rel) + .1
 	var e := 0.0
-	if active:
+	if running:
 		_elapsed += delta
 		e = _elapsed
+	elif active:
+		_click_idle += delta
 	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
 	var offset := _look_offset - _hand_lag
 	var sway := Vector3(-offset.x*.06, sin(_time*2.0)*.008 + offset.y*.05 - k*.012, 0) + extra
@@ -810,38 +888,60 @@ func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO
 	var lpos := TEAR_L_REST + sway
 	var lrot := TEAR_L_ROT + Vector3(0,0,-_look_offset.x*3)
 	var lopen := 0.0
-	var pull := clampf((e-t0)/t_pull,0,1) if active else 0.0
+	var pull := clampf((e-t0)/t_grab,0,1) if running else 0.0
 	var pe := 1.0-pow(1.0-pull,3)
-	lrot.z -= 11.0*sin(PI*pull)
-	lpos.x -= .018*pe
-	if active:
+	if mode != "take":
+		lrot.z -= 11.0*sin(PI*pull)
+		lpos.x -= .018*pe
+	if running and left_flick:
 		var lw := smoothstep(t_lrel-.1,t_lrel-.02,e)*(1.0-smoothstep(t_lrel-.02,t_lrel,e))
 		var ls := smoothstep(t_lrel-.035,t_lrel+.06,e)
 		var lback := smoothstep(t_lrel+.06,t_end+.2,e)
 		lpos += Vector3(.0,-.025,.04)*lw + Vector3(.06,.1,-.2)*ls*(1.0-lback)
 		lrot += Vector3(-14,0,0)*lw + Vector3(34,-8,-10)*ls*(1.0-lback)
 		lopen = smoothstep(t_lrel-.02,t_lrel+.03,e)*(1.0-lback)
-	# --- 오른손: 손등 위(오버그립) 엄지·검지 꼬집기 ---
+	if running and final and mode == "take":
+		# 마지막 토막을 넘겨준 왼손은 살짝 펴진다
+		lopen = .45*smoothstep(t0+.3*t_grab, t1, e)
 	_left_rig.position = lpos
 	_left_rig.rotation_degrees = lrot
-	var anchor := lpos + _left_rig.basis*(_left_bait.position + Vector3(0,.028,0))
-	var grab := anchor + Vector3(.018,.03,0)
-	var hover := anchor + TEAR_R_HOVER
+	# --- 오른손: 손등 위(오버그립) 엄지·검지 꼬집기 ---
+	var id: String = food.id
+	var next_part: String = step.get("right","Right") if active else ("Pinch1" if int(food.size) <= 1 else ("Right" if int(food.size) == 2 else "Chunk"))
+	if mode == "series" and active:
+		next_part = step.pinch[mini(_splits,2)]
+	var grab := _left_point(id, next_part, .03) + Vector3(.012,0,0)
+	var hover := grab + TEAR_R_HOVER - Vector3(.02,.028,0)
 	var target := hover
 	var rrot := TEAR_R_ROT + Vector3(0,0,-_look_offset.x*3)
 	var ropen := .75
-	if active:
+	if running:
 		var reach := 1.0-pow(1.0-clampf(e/t_reach,0,1),2)
 		target = hover.lerp(grab,reach)
 		ropen = lerpf(.75,.0,smoothstep(.45,1.0,reach))
 		var pulled := grab + Vector3(.1,.045,.025)
-		target = target.lerp(pulled,pe)
-		rrot.z += 26.0*pe
+		if mode == "series":
+			# 톡톡톡: 꼬집어 당겼다가 다음 자리로 돌아오기 ×3
+			var sub := pull*3.0
+			var j := mini(int(sub),2)
+			var u := sub - j if pull < 1.0 else 1.0
+			var tug := sin(PI*clampf(u/.8,0,1)) if j < 2 else 1.0-pow(1.0-u,3)
+			var tug_to := grab + Vector3(.06,.035,.02)*(1.0 + j*.25)
+			target = target.lerp(tug_to, tug if e >= t0 else 0.0)
+			ropen = lerpf(ropen, .35, (1.0-tug)*float(j<2 and e>=t0)) if e >= t0 else ropen
+			pulled = tug_to if pull >= 1.0 else pulled
+			rrot.z += 14.0*tug
+			if pull >= 1.0:
+				target = tug_to
+		else:
+			target = target.lerp(pulled,pe)
+			rrot.z += (10.0 if mode == "take" else 26.0)*pe
 		var wind := smoothstep(t2,t3,e)
 		var snap := clampf((e-t3)/t_snap,0,1)
 		var se := 1.0-pow(1.0-snap,3)
-		var wound := pulled + Vector3(.025,.055,.07)
-		var flung := pulled + Vector3(-.03,.1,-.26)
+		var base_pull := target if mode == "series" else pulled
+		var wound := base_pull + Vector3(.025,.055,.07)
+		var flung := base_pull + Vector3(-.03,.1,-.26)
 		if snap <= 0:
 			target = target.lerp(wound,wind)
 			rrot.x -= 28.0*wind
@@ -855,8 +955,8 @@ func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO
 			target = target.lerp(hover,back)
 			rrot = rrot.lerp(TEAR_R_ROT,back)
 			ropen = lerpf(ropen,.75,back)
-	# 장전: 양손이 화면 아래로 내려갔다가 새 빵을 들고 올라온다
-	var reload_t := clampf((e-t_end)/.26,0,1) if active else 0.0
+	# 장전(마지막 클릭 뒤): 양손이 화면 아래로 내려갔다가 새 빵을 들고 올라온다
+	var reload_t := clampf((e-t_end)/.26,0,1) if running and final else 0.0
 	if reload_t > 0:
 		var last := bool(_throw.get("is_last",false))
 		var dip := sin(PI*reload_t) if not last else smoothstep(0,1,reload_t)
@@ -865,45 +965,55 @@ func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO
 		target += drop
 		if reload_t >= .5 and not _reloaded:
 			_reloaded = true
+			_left_part = "Held"
 			_show_food(GameState.get_selected_bait_def())
-			_tear_split = false
-			_left_released = false
 	_left_fingers.hold_food(lopen,mini(k,1))
 	_fingers.pinch(ropen)
 	_hand_rig.rotation_degrees = rrot
 	var pinch_local := _hand_rig.to_local(_fingers.pinch_point())
 	_hand_rig.position = target - _hand_rig.basis*pinch_local
-	# --- 찢김 순간: 메쉬 스왑(왼손 반쪽 생존 · 오른손 조각 쥠) ---
-	if active and not _tear_split and pull >= .35:
-		_tear_split = true
-		Bait.apply(_held_bait,food.id,true)
-		Bait.apply(_left_bait,food.id,true)
-		_left_bait.scale = Vector3.ONE*1.3
-		Sfx.play_bread_tear()
-		_spawn_tear_crumbs(anchor + Vector3(.02,.01,0),food.color)
-	_held_bait.position = pinch_local + _hand_rig.basis.inverse()*Vector3(0,-.016,0)
-	_held_bait.rotation_degrees = Vector3(20,0,30)
-	_held_bait.scale = Vector3.ONE*1.05
+	# --- 찢김 순간: 왼손 파츠 스왑 + 오른손이 그 자리 그대로 받아 쥔다 (증발 0) ---
+	if running:
+		var marks: Array = [.2,.53,.86] if mode == "series" else ([.3] if mode == "take" else [.35])
+		while _splits < marks.size() and pull >= marks[_splits]:
+			var right_part: String = step.pinch[_splits] if mode == "series" else str(step.right)
+			var node: MeshInstance3D = _right_nodes()[mini(_splits,2)]
+			_hand_over(id, right_part, node)
+			_left_part = str(step.after[_splits]) if mode == "series" else str(step.left)
+			if _left_part != "":
+				Bait.apply_part(_left_bait, id, _left_part)
+			if mode != "take":
+				Sfx.play_bread_tear()
+				_spawn_tear_crumbs(id, grab + Vector3(.015,.0,0), food.color)
+			_splits += 1
 	# --- 방출 ---
 	var release_now := false
-	if active and not _released and e >= t_rel:
+	if running and not _released and e >= t_rel:
 		release_now = true
 		_released = true
 		Sfx.play_scatter("bread",k)
-		var origin := _held_bait.global_position
-		if _throw.get("intro",false):
-			_swarm.launch_intro_throw(origin,true)
+		var origin := _held_bait.global_transform * Bait.part_center(id, "Bite")
+		for n in _right_nodes():
+			if n.visible:
+				origin = n.global_transform * Bait.part_center(id, str(step.right))
+				break
+		if _click == 0:
+			if _throw.get("intro",false):
+				_swarm.launch_intro_throw(origin,true)
+			else:
+				_swarm.launch_bait_throw(_throw,origin,true)
 		else:
-			_swarm.launch_bait_throw(_throw,origin,true)
-	if active and _released and not _left_released and e >= t_lrel:
+			_swarm.release_next(origin)
+	if running and left_flick and _released and not _left_released and e >= t_lrel:
 		_left_released = true
 		Sfx.play_scatter("bread",maxi(k-1,0))
-		_swarm.release_held(_left_bait.global_position)
-	if active:
+		_swarm.release_next(_left_bait.global_transform * Bait.part_center(id, _left_part))
+		_left_part = ""
+	if running:
 		var kick := clampf((e-t_rel)/.18,0,1)
 		var rise := smoothstep(t2,t3,e)*(1.0-smoothstep(t3,t4,e))
 		_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(.8*rise-Bait.PUNCH[k]*sin(PI*kick)*(1-kick)*1.3))
-		if not _unlocked and _released and e >= Bait.LOCK[k]:
+		if _click == 0 and not _unlocked and _released and e >= Bait.LOCK[k]:
 			_unlocked = true
 			if _throw.has("throw_id"):
 				GameState.unlock_park_throw(_throw.throw_id)
@@ -911,29 +1021,61 @@ func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO
 	var show := not _hud.is_modal_blocking() and (active or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
 	_hand_rig.visible = show
 	_left_rig.visible = show
-	_held_bait.visible = active and _tear_split and not _released
-	_left_bait.visible = not (active and _left_released and not _reloaded) and not (_reloaded and (bool(_throw.get("is_last",false)) or GameState.get_remaining_baits_count()<=0))
-	if active and reload_t >= 1 and not release_now:
+	if _released or not running:
+		for n in _right_nodes():
+			n.visible = false
+	if not running and _left_part == "Held":
+		Bait.apply_part(_left_bait, id, "Held")
+	_left_bait.visible = _left_part != "" and not (_reloaded and (bool(_throw.get("is_last",false)) or GameState.get_remaining_baits_count()<=0))
+	if running and not final and e >= t_end + .22 and not release_now:
+		_click_on = false   # 다음 클릭까지 왼손 잔여 토막을 쥔 채 대기
+	if running and final and reload_t >= 1 and not release_now:
 		_throw = {}
+		_plan = []
+		_click_on = false
 		_sync_visuals()
+	# 하루 마지막 먹이: 정산이 끝났는데 손에 토막이 남아 있으면 손이 알아서 마저 뿌린다
+	if active and not _click_on and _bread_clicks_left() > 0 and GameState.day_finish_pending and _click_idle > .6:
+		_next_bread_click()
 
-func _spawn_tear_crumbs(at: Vector3, col: Color) -> void:
-	if _tear_crumb_mesh == null:
-		_tear_crumb_mesh = SphereMesh.new()
-		_tear_crumb_mesh.radius = .0045
-		_tear_crumb_mesh.height = .009
-		_tear_crumb_mesh.radial_segments = 5
-		_tear_crumb_mesh.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = col.lightened(.3)
-	for i in 5:
+func _next_bread_click() -> bool:
+	if _bread_clicks_left() <= 0:
+		return false
+	if _click_on:
+		var k := int(_throw.bait_def.size) - 1
+		if not _released or _elapsed < Bait.LOCK[k]:
+			return true   # 아직 이번 토막을 던지는 중: 입력만 삼킨다
+	_click += 1
+	_begin_click()
+	return true
+
+func _reset_bread_hold() -> void:
+	if _throw.is_empty() or _plan.is_empty():
+		return
+	_throw = {}
+	_plan = []
+	_click_on = false
+	_left_part = "Held"
+	for n in _right_nodes():
+		n.visible = false
+
+func _spawn_tear_crumbs(id: String, at: Vector3, col: Color) -> void:
+	for i in 4:
 		var mi := MeshInstance3D.new()
-		mi.mesh = _tear_crumb_mesh
-		mi.material_override = mat
+		if not Bait.apply_part(mi, id, Bait.random_crumb(id)):
+			mi.mesh = SphereMesh.new()
+			(mi.mesh as SphereMesh).radius = .0045
+			(mi.mesh as SphereMesh).height = .009
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color = col.lightened(.3)
+			mi.material_override = mat
+		else:
+			mi.scale = Vector3.ONE*randf_range(.35,.6)
 		mi.position = at
+		mi.rotation = Vector3(randf()*TAU, randf()*TAU, 0)
 		_camera.add_child(mi)
-		_tear_crumbs.append({"node":mi,"vel":Vector3(randf_range(-.25,.3),randf_range(.1,.4),randf_range(-.15,.1)),"life":.42})
+		_tear_crumbs.append({"node":mi,"vel":Vector3(randf_range(-.25,.3),randf_range(.1,.4),randf_range(-.15,.1)),"life":.42,"spin":randf_range(-9,9)})
 
 func _update_tear_crumbs(delta: float) -> void:
 	for i in range(_tear_crumbs.size()-1,-1,-1):
@@ -941,6 +1083,7 @@ func _update_tear_crumbs(delta: float) -> void:
 		c.life -= delta
 		c.vel.y -= 2.6*delta
 		c.node.position += c.vel*delta
+		c.node.rotation.x += c.get("spin",0.0)*delta
 		if c.life <= 0:
 			c.node.queue_free()
 			_tear_crumbs.remove_at(i)
@@ -1113,6 +1256,7 @@ func _process(delta: float) -> void:
 	if GameState.phase == GameState.Phase.PARK_DAY:
 		_animate_throw(delta)
 	else:
+		_reset_bread_hold()
 		_hide_hands()
 
 func _hall_eye_height(z: float) -> float:

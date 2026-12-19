@@ -31,7 +31,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	main._attempt_park_throw()
 	main._attempt_park_throw()
-	for tick in 34:
+	for tick in 50:   # 1칸 빵: 3연속 꼬집기 → 휙 (≈0.35s) + 비행
 		await get_tree().process_frame
 	assert(not GameState.intro_throw_pending and not main._intro_throw_in_flight)
 	assert(started.is_empty() and GameState.get_remaining_baits_count()==9)
@@ -42,27 +42,53 @@ func _ready() -> void:
 		assert(GameState.begin_park_throw().is_empty())
 		var ctx: Dictionary = started[i]
 		assert(ctx.pieces==int(food.size)+int(ctx.tank)+int(ctx.clip))
-		assert(main._held_bait.visible)
+		assert(main._left_bait.visible if food.family=="bread" else main._held_bait.visible)
 		var ticks := 0
 		while GameState.throw_input_locked:
 			await get_tree().process_frame
 			ticks += 1
 			assert(ticks < 26)
-		assert(absf(ticks/60.0 - [.24,.30,.36][int(food.size)-1])<.035)
+		var lock: float = [.24,.30,.36][int(food.size)-1]
+		if food.family=="bread":
+			# 빵은 첫 토막이 손을 떠난 뒤에만 다음 입력이 풀린다
+			assert(ticks/60.0 > lock-.035 and ticks/60.0 < .42)
+		else:
+			assert(absf(ticks/60.0 - lock)<.035)
 		assert(GameState.throw_in_flight)
 		assert(GameState._settled_mask().count(true)==results.size())
-		# SB-01 v1.7: bread keeps its last piece (or a cosmetic half) in the left hand for one beat
-		var flying: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
+		# ADR-029 §1.1: 빵은 칸수만큼 클릭 — 첫 클릭엔 0번 조각만 날고 나머지는 왼손에 남는다
+		var flying: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id and not f.get("crumb",false))
 		var held: Array = main._swarm._held_pieces.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
 		if food.family=="bread":
-			assert(held.size()==1 and main._left_rig.visible and main._left_bait.visible)
-			assert(flying.size()==ctx.pieces-(0 if held[0].get("cosmetic",false) else 1))
+			assert(flying.size()==1 and main._left_rig.visible and main._left_bait.visible)
+			assert(held.size()==maxi(1,ctx.pieces-1))
+			assert(main._plan.size()==ctx.pieces)
+			for c in range(1,ctx.pieces):
+				var before: int = main._swarm.held_count()
+				main._attempt_park_throw()
+				assert(started.size()==i+1)   # 새 빵을 꺼내지 않는다
+				assert(main._click==c)
+				var guard := 0
+				while not main._released:
+					await get_tree().process_frame
+					guard += 1
+					assert(guard < 40)
+				assert(main._swarm.held_count()==before-1)
+				var w := 0
+				while main._elapsed < [.24,.30,.36][int(food.size)-1]:
+					await get_tree().process_frame
+					w += 1
+					assert(w < 40)
+			flying = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id and not f.get("crumb",false))
+			held = main._swarm._held_pieces.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
+			assert(main._bread_clicks_left()==0)
 		else:
 			assert(held.is_empty())
 		var pieces: Array = (flying+held).filter(func(f):return not f.get("cosmetic",false))
 		pieces.sort_custom(func(a,b):return a.index<b.index)
-		assert(pieces.size()==ctx.pieces)
-		if ctx.tank:
+		# 빵은 앞 토막이 이미 착지해 사라졌을 수 있어 위의 클릭별 held 감소로 검증했다
+		assert(pieces.size()==ctx.pieces or food.family=="bread")
+		if ctx.tank and food.family!="bread":
 			assert(pieces[3].gold)
 		if ctx.clip:
 			assert(pieces.size()==5 and pieces[4].t<0)

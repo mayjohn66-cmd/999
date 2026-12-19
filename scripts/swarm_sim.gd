@@ -37,6 +37,9 @@ var _time: float = 0.0
 var _fx_parent: Node3D
 var _flying_baits: Array[Dictionary] = []
 var _held_pieces: Array[Dictionary] = []
+var _landed := {}      # throw_id → {piece_idx: true}
+var _deferred := {}    # throw_id → {piece_idx: [visitor spawn args]}
+var _resolving_tid := -1
 var _crumbs: Array[Dictionary] = []
 var _visitors: Array[Dictionary] = []   # 먹이 먹으러 달려오는 3D 생물 액터들!
 var _popups: Array[Dictionary] = []     # 3D 머리 위 효과 배너 팝업!
@@ -143,23 +146,58 @@ func _sync_flock_size() -> void:
 const Bait = preload("res://scripts/bait_visual.gd")
 var _landing_points: Array[Vector3] = []
 
-func launch_intro_throw(start_pos: Vector3, hold_last := false) -> void:
-	launch_bait_throw({"bait_def":IncData.BAITS[0],"pieces":1,"intro":true},start_pos,hold_last)
+func launch_intro_throw(start_pos: Vector3, per_click := false) -> void:
+	launch_bait_throw({"bait_def":IncData.BAITS[0],"pieces":1,"intro":true},start_pos,per_click)
 
-## SB-01 v1.7: the left hand keeps the torn-off remainder and flicks it a beat later.
-## With hold_last the last piece (or, for a 1-piece bait, a cosmetic second half)
-## waits in _held_pieces until release_held() is called from the left hand.
+## ADR-029 · SB-01 §1.1 — 빵은 칸수만큼 클릭: per_click이면 0번 조각만 바로 날고
+## 나머지 조각은 왼손에 남아 _held_pieces에서 기다리다 클릭마다 release_next()로 1개씩 난다.
+## 1칸 빵(1조각)은 왼손 Remainder가 휙 따라가는 정산 없는 연출용 조각을 하나 더 든다.
+## 정산은 그대로 0번 조각 착지 1회(IMPL 계약 불변); 조각별 방문 동물만 그 조각이 착지할 때 나타난다.
+func release_next(start_pos: Vector3) -> bool:
+	if _held_pieces.is_empty():
+		return false
+	var fb: Dictionary = _held_pieces.pop_front()
+	_launch_held(fb,start_pos)
+	return true
+
 func release_held(start_pos: Vector3) -> void:
-	for fb in _held_pieces:
-		fb.start = start_pos
-		fb.node.position = start_pos
-		_flying_baits.append(fb)
-	_held_pieces.clear()
+	while not _held_pieces.is_empty():
+		_launch_held(_held_pieces.pop_front(),start_pos)
 
 func has_held() -> bool:
 	return not _held_pieces.is_empty()
 
-func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, hold_last := false) -> void:
+func held_count() -> int:
+	return _held_pieces.size()
+
+func _launch_held(fb: Dictionary, start_pos: Vector3) -> void:
+	fb.start = start_pos
+	fb.t = 0.0
+	fb.node.position = start_pos
+	_flying_baits.append(fb)
+	_spawn_crumb_flyers(fb)
+
+## Bite와 함께 Crumb1~3 부스러기가 부채꼴로 흩어진다 (정산 없음, 착지 시 작은 톡).
+func _spawn_crumb_flyers(fb: Dictionary) -> void:
+	var food: Dictionary = fb.ctx.bait_def
+	if food.family != "bread" or not Bait.has_part(food.id,"Crumb1"):
+		return
+	var k := int(food.size)-1
+	for i in 2+k:
+		var node := MeshInstance3D.new()
+		Bait.apply_part(node,food.id,Bait.CRUMBS_PARTS[i%3])
+		node.position = fb.start
+		node.visible = false
+		_fx_parent.add_child(node)
+		var end: Vector3 = fb.end + Vector3(randf_range(-.75,.75),0,randf_range(-.35,.55))
+		_flying_baits.append({
+			"node":node,"start":fb.start,"end":end,"t":-randf_range(0,.07),
+			"dur":fb.dur*randf_range(.82,1.0),"arc":fb.arc*randf_range(.6,1.05),
+			"index":2+i,"ctx":fb.ctx,"points":fb.points,"landed":false,"trail":0.0,
+			"gold":false,"cosmetic":true,"crumb":true,
+		})
+
+func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, per_click := false) -> void:
 	var food: Dictionary = ctx.bait_def
 	var family: String = food.family
 	var k := int(food.size)-1
@@ -176,6 +214,8 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, hold_last := false) 
 		center = Vector3(randf_range(-.38,.38),.205,5.14)
 	var points: Array[Vector3] = []
 	var count: int = ctx.pieces
+	var tid := int(ctx.get("throw_id",-1))
+	_landed[tid] = {}
 	for i in count:
 		var fan := (float(i)/(count-1)-.5)*2 if count>1 else 0.0
 		var end := center + Vector3(fan*spread,0,absf(fan)*.45)
@@ -191,7 +231,7 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, hold_last := false) 
 		var delay := i*.05
 		if ctx.get("clip",false) and i==count-1:
 			delay = (i-1)*.05+.12
-		var held := hold_last and count > 1 and i == count-1
+		var held := per_click and i > 0
 		var fb := {
 			"node":node,"start":start_pos,"end":end,"t":0.0 if held else -delay,
 			"dur":Bait.FLIGHT[k],"arc":Bait.ARC[k]*(.36 if family=="feed" else 1.0),
@@ -203,8 +243,10 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, hold_last := false) 
 			_held_pieces.append(fb)
 		else:
 			_flying_baits.append(fb)
-	if hold_last and count == 1:
-		# 1칸 빵: 반으로 찢은 왼손 반쪽도 휙! — 정산 없는 연출용 조각
+			if per_click:
+				_spawn_crumb_flyers(fb)
+	if per_click and count == 1:
+		# 1칸 빵: 왼손 Remainder도 0.14s 뒤 휙! — 정산 없는 연출용 조각
 		var half := MeshInstance3D.new()
 		Bait.apply(half,food.id,true)
 		half.visible = false
@@ -214,6 +256,20 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, hold_last := false) 
 			"dur":Bait.FLIGHT[k]*.92,"arc":Bait.ARC[k]*.8,
 			"index":1,"ctx":ctx,"points":points,"landed":false,"trail":0.0,"gold":false,"cosmetic":true,
 		})
+
+func _on_piece_landed(tid: int, idx: int) -> void:
+	if not _landed.has(tid):
+		return
+	_landed[tid][idx] = true
+	if _deferred.has(tid) and _deferred[tid].has(idx):
+		for args in _deferred[tid][idx]:
+			_spawn_visitor_animal.callv(args)
+		_deferred[tid].erase(idx)
+	if not _deferred.has(tid) or _deferred[tid].is_empty():
+		_deferred.erase(tid)
+	for old in _landed.keys():
+		if old < tid - 4:
+			_landed.erase(old)
 
 func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	var node: MeshInstance3D = fb.node
@@ -229,19 +285,24 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	var u := minf(1,age/fb.dur)
 	var dst: Vector3 = fb.end
 	var start: Vector3 = fb.start
-	var scale_end := 1.95 if feed else 3.65
+	var scale_end := 1.95 if feed else (2.6 if fb.get("crumb",false) else 3.65)
 	node.scale = Vector3.ONE*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
 	if u < 1:
 		node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)
-		if (fb.gold or food.family=="bread") and age>=fb.trail:
+		if (fb.gold or food.family=="bread") and age>=fb.trail and not fb.get("crumb",false):
 			fb.trail = age+.035
 			_spawn_impact_burst(node.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)
 		return false
 	if not fb.landed:
 		fb.landed = true
-		_spawn_impact_burst(dst,Color("#ffd144") if fb.gold else food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
-		Sfx.play_bait_land(food.family,k)
+		if fb.get("crumb",false):
+			_spawn_impact_burst(dst,food.color,1)
+		else:
+			_spawn_impact_burst(dst,Color("#ffd144") if fb.gold else food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
+			Sfx.play_bait_land(food.family,k)
+		if not fb.get("cosmetic",false):
+			_on_piece_landed(int(ctx.get("throw_id",-1)),fb.index)
 		if fb.index == 0:
 			_attract_point = dst
 			_attract_timer = 0.0 if feed else 2.6
@@ -249,7 +310,9 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 				intro_bread_landed.emit()
 			else:
 				_landing_points = fb.points
+				_resolving_tid = int(ctx.get("throw_id",-1))
 				GameState.resolve_park_throw(ctx)
+				_resolving_tid = -1
 				_landing_points = []
 	var ground: float = age-fb.dur
 	var bounces := 2 if food.family=="snack" or k==1 else 1
@@ -285,7 +348,18 @@ func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
 		var offset := Vector3(cos(angle),0,sin(angle))
 		var eat_pos := target + offset*.41
 		eat_pos.y = .16
-		_spawn_visitor_animal(cid,eat_pos,"",is_dbl,i*.2,target,ev.get("source_id","")=="acc_cheese")
+		var args := [cid,eat_pos,"",is_dbl,i*.2,target,ev.get("source_id","")=="acc_cheese"]
+		# 클릭 분할 빵: 아직 왼손에 남은 조각 몫의 손님은 그 조각이 착지할 때 온다
+		var tid := _resolving_tid
+		if idx > 0 and _landed.has(tid) and not _landed[tid].has(idx):
+			if not _deferred.has(tid):
+				_deferred[tid] = {}
+			if not _deferred[tid].has(idx):
+				_deferred[tid][idx] = []
+			args[4] = (_deferred[tid][idx] as Array).size()*.2
+			_deferred[tid][idx].append(args)
+			continue
+		_spawn_visitor_animal.callv(args)
 
 
 	# 마지막 먹이였다면 식사 & 효과 팝업을 충분히 보여준 뒤 자동으로 스마트폰 중고마켓 전환!
@@ -377,6 +451,8 @@ func clear_park_fx() -> void:
 		for fx in list:
 			fx.node.queue_free()
 		list.clear()
+	_landed.clear()
+	_deferred.clear()
 	for v in _visitors:
 		var n: Node3D = v["node"]
 		if is_instance_valid(n):
@@ -516,7 +592,7 @@ func _process(delta: float) -> void:
 			lbl.modulate.a = clampf(life * 1.4, 0.0, 1.0)
 
 	# 5. 마지막 먹이 자동 종료 타이머
-	if _pending_auto_finish_timer > 0.0 and GameState.day_finish_pending:
+	if _pending_auto_finish_timer > 0.0 and GameState.day_finish_pending and _held_pieces.is_empty() and _deferred.is_empty():
 		_pending_auto_finish_timer -= delta
 		if _pending_auto_finish_timer <= 0.0:
 			_pending_auto_finish_timer = -1.0
