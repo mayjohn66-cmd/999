@@ -1,4 +1,48 @@
 {
+  "bread_white": {
+    "format": "vertex_color",
+    "slots": 1,
+    "crumb": "vc_white_bread",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.337,
+    "kb": 1715.6,
+    "pinch_anchors": {
+      "Pinch1": [
+        0.106,
+        0.109,
+        0.014
+      ],
+      "Pinch2": [
+        0.112,
+        0.056,
+        0.012
+      ],
+      "Pinch3": [
+        0.108,
+        -0.028,
+        0.011
+      ]
+    },
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Torn",
+      "Pinch1",
+      "TornTwice",
+      "Pinch2",
+      "Remainder",
+      "Pinch3",
+      "Bite",
+      "Crumb1",
+      "Crumb2",
+      "Crumb3"
+    ]
+  },
   "bread_morning": {
     "format": "textured_pbr",
     "slots": 1,
@@ -9,7 +53,7 @@
       0.0
     ],
     "length_m": 0.14,
-    "kb": 1126.5,
+    "kb": 1126.6,
     "pinch_anchors": {
       "Pinch1": [
         0.037,
@@ -53,7 +97,7 @@
       0.0
     ],
     "length_m": 0.1505,
-    "kb": 1148.2,
+    "kb": 1148.3,
     "pinch_anchors": {
       "Pinch1": [
         0.0468,
@@ -97,7 +141,7 @@
       0.0
     ],
     "length_m": 0.1599,
-    "kb": 1172.4,
+    "kb": 1152.4,
     "pinch_anchors": {
       "Pinch1": [
         0.0165,
@@ -131,6 +175,50 @@
       "Crumb3"
     ]
   },
+  "bread_salt": {
+    "format": "textured_pbr",
+    "slots": 2,
+    "crumb": "butter",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.185,
+    "kb": 1675.1,
+    "pinch_anchors": {
+      "Pinch1": [
+        0.0433,
+        0.0046,
+        0.0081
+      ],
+      "Pinch2": [
+        0.0182,
+        -0.0083,
+        -0.0003
+      ],
+      "Pinch3": [
+        -0.0065,
+        0.0095,
+        0.0054
+      ]
+    },
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Torn",
+      "Pinch1",
+      "TornTwice",
+      "Pinch2",
+      "Remainder",
+      "Pinch3",
+      "Bite",
+      "Crumb1",
+      "Crumb2",
+      "Crumb3"
+    ]
+  },
   "bread_soboro": {
     "format": "textured_pbr",
     "slots": 2,
@@ -141,7 +229,7 @@
       0.0
     ],
     "length_m": 0.1783,
-    "kb": 1289.4,
+    "kb": 1322.4,
     "pinch_anchors": {
       "Pinch1": [
         0.046,
@@ -185,7 +273,7 @@
       0.0
     ],
     "length_m": 0.18,
-    "kb": 1086.0,
+    "kb": 1018.1,
     "pinch_anchors": {
       "Pinch1": [
         0.0143,
@@ -229,7 +317,7 @@
       0.0
     ],
     "length_m": 0.2561,
-    "kb": 1050.7,
+    "kb": 1054.9,
     "pinch_anchors": {
       "Pinch1": [
         0.0644,
@@ -263,6 +351,54 @@
       "Crumb3"
     ]
   },
+  "bread_baguette": {
+    "format": "textured_pbr",
+    "slots": 3,
+    "crumb": "baguette",
+    "tear_axis": [
+      1.0,
+      0.0,
+      0.0
+    ],
+    "length_m": 0.315,
+    "kb": 1972.0,
+    "pinch_anchors": {
+      "Pinch1": [
+        0.0968,
+        0.0099,
+        0.0068
+      ],
+      "Pinch2": [
+        0.0534,
+        -0.0065,
+        0.0063
+      ],
+      "Pinch3": [
+        0.0071,
+        0.0114,
+        0.0123
+      ]
+    },
+    "nodes": [
+      "Held",
+      "Left",
+      "Right",
+      "Torn",
+      "Pinch1",
+      "TornTwice",
+      "Pinch2",
+      "Remainder",
+      "Pinch3",
+      "Bite",
+      "Crumb1",
+      "Crumb2",
+      "Crumb3",
+      "TwoThird",
+      "Third",
+      "Mid",
+      "Chunk"
+    ]
+  },
   "bread_castella": {
     "format": "textured_pbr",
     "slots": 3,
@@ -273,7 +409,7 @@
       0.0
     ],
     "length_m": 0.2533,
-    "kb": 1166.1,
+    "kb": 1125.7,
     "pinch_anchors": {
       "Pinch1": [
         0.0872,
@@ -321,7 +457,7 @@
       0.0
     ],
     "length_m": 0.2976,
-    "kb": 1533.3,
+    "kb": 1476.3,
     "pinch_anchors": {
       "Pinch1": [
         0.0685,
@@ -369,7 +505,7 @@
       0.0
     ],
     "length_m": 0.2956,
-    "kb": 1187.2,
+    "kb": 1218.7,
     "pinch_anchors": {
       "Pinch1": [
         0.0814,
@@ -385,98 +521,6 @@
         0.0094,
         -0.0014,
         0.0004
-      ]
-    },
-    "nodes": [
-      "Held",
-      "Left",
-      "Right",
-      "Torn",
-      "Pinch1",
-      "TornTwice",
-      "Pinch2",
-      "Remainder",
-      "Pinch3",
-      "Bite",
-      "Crumb1",
-      "Crumb2",
-      "Crumb3",
-      "TwoThird",
-      "Third",
-      "Mid",
-      "Chunk"
-    ]
-  },
-  "bread_salt": {
-    "format": "vertex_color",
-    "slots": 2,
-    "crumb": "vc_cream",
-    "tear_axis": [
-      1.0,
-      0.0,
-      0.0
-    ],
-    "length_m": 0.194,
-    "kb": 262.4,
-    "pinch_anchors": {
-      "Pinch1": [
-        0.0498,
-        0.0124,
-        0.0185
-      ],
-      "Pinch2": [
-        0.029,
-        0.0109,
-        0.0105
-      ],
-      "Pinch3": [
-        0.0094,
-        0.0219,
-        0.0056
-      ]
-    },
-    "nodes": [
-      "Held",
-      "Left",
-      "Right",
-      "Torn",
-      "Pinch1",
-      "TornTwice",
-      "Pinch2",
-      "Remainder",
-      "Pinch3",
-      "Bite",
-      "Crumb1",
-      "Crumb2",
-      "Crumb3"
-    ]
-  },
-  "bread_baguette": {
-    "format": "vertex_color",
-    "slots": 3,
-    "crumb": "vc_cream",
-    "tear_axis": [
-      0.0,
-      1.0,
-      0.0
-    ],
-    "length_m": 0.297,
-    "kb": 252.8,
-    "pinch_anchors": {
-      "Pinch1": [
-        0.0042,
-        0.1765,
-        0.0051
-      ],
-      "Pinch2": [
-        -0.0022,
-        0.1509,
-        0.0056
-      ],
-      "Pinch3": [
-        0.0033,
-        0.0971,
-        0.0107
       ]
     },
     "nodes": [

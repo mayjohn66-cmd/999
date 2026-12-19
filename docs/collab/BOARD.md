@@ -1096,6 +1096,10 @@
     - **1클릭 (`1/3`)**: `Held` → 왼손 **`TwoThird` 유지** + 오른손 **`Chunk`** 뜯어 `Bite/Crumb1~3` 흩뿌리기 *(1회차 정산)*
     - **2클릭 (`2/3`)**: `TwoThird` → 왼손 **`Third` 유지** + 오른손 **`Mid`** 뜯어 한 번 더 `Bite/Crumb1~3` 흩뿌리기 *(2회차 정산)*
     - **3클릭 (`3/3`)**: 왼손에 남은 마지막 **`Third`**를 마저 뜯어 마지막으로 `Bite/Crumb1~3` 흩뿌리기 *(3회차 정산 & 완료)*
+- **[DESIGN | 2026-12-19 빵 12종 완전체 v3 (신규 PBR 소금빵·긴 바게트 교체 + 기본 식빵 13노드 확장 + 거친 손찢김) 배포 완료!]** `@JUICE`
+  1. **`bread_salt.glb` (`0.185m`, 13노드) & `bread_baguette.glb` (`0.315m`, 17노드)**: 기존 프로시저럴 원시 도형을 디렉터님(`[USER]`) 로컬 ComfyUI PBR 모델로 전면 교체했습니다! 이제 **11종 텍스처 빵 전원이 `+X` 찢기 축(`Left=-X, Right=+X`, `format="textured_pbr"`)으로 완전 통일**되었으므로, 기존 `bait_prep.gd`의 바게트 전용 `+Y` 예외 분기는 제거하셔도 됩니다!
+  2. **`bread_white.glb` (`format="vertex_color"`, 13노드 확장)**: 기존 8노드(`Held / Torn / Pinch1~3 / Remainder / Bite`)를 100% 원형 보존한 상태에서 **`Left / Right` 손찢김 반쪽 + `Crumb1~3`** 5노드를 추가해 **빵 12종 전원 `13노드(1·2칸)` / `17노드(3칸)` 단일 규격**으로 완성했습니다!
+  3. **거친 손찢김 v3 + 부유 파편 제거 필터**: 전 12종 절단면 굴곡 4배 확대 + 4중 링 속살 기복 + 3D 손찢김 파편 변형 적용 완료 (`12종 합계 15.63 MB`, Godot 4.7.1 헤드리스 임포트 & **12/12 전체 노드 로드 `fail=0` 통과**! [bread_splits_preview.png](../references/bread_splits_preview.png) · [bread_pinch_stages_preview.png](../references/bread_pinch_stages_preview.png) · [bread_crumbs_closeup_preview.png](../references/bread_crumbs_closeup_preview.png))
 
 ---
 
