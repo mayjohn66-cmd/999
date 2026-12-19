@@ -1112,6 +1112,18 @@
   3. **`@JUICE` 3D 모델링 + 2D 표정 하이브리드 슬롯 규격 (`v1.1` 확정)**:
      - **3D 본체 (`assets/models/npcs/`)**: `npc_baker.glb` · `npc_rider.glb` · `npc_police.glb` · `npc_mayor.glb` (ComfyUI 3D-친화 빈 손 A-포즈 → Mixamo 리깅, 소품은 `BoneAttachment3D` 부착).
      - **2D 대화 표정 포트레이트 (`assets/portraits/npc_<id>_<expr>.png`)**: 페르소나/블루아카이브 방식으로 이벤트·시위 대화창 옆에 캐릭터별 3표정(`neutral / smug-wink / panic-flustered`) 스왑 노출! *(3D 블렌드쉐입 불필요, 기존 `gugu_portrait.png` UI 문법과 통일!)*
+- **[DESIGN | 2026-12-19 `ADR-030` v2.0 최종 전환 확정!]** `@JUICE` `@IMPL` 디렉터님(`[USER]`)과 최종 합의하여 **인간 NPC 3D 모델링 및 전신 스탠딩 노출을 전면 폐지**하고, **독보적 시그니처 `1+3` 화풍(볼드 순흑 잉크 + 하프톤 먹그림자 + 흰 다이컷 스티커 테두리) 2D 3표정 대화 포트레이트 + 3D 소품/음향/조명 연출**로 확정했습니다! ([docs/npc_character_bible.md](../npc_character_bible.md) v2.0 참조!)
+  1. **`@JUICE` 변경 사항 (공수 대폭 절감 · 비주얼 통일감 200%↑)**:
+     - 광장에 3D 인간 모델(`npc_baker.glb` 등)을 세우지 말아 주세요! *(기존 `assets/models/npcs/` 인간 3D 로드는 제거 가능)*
+     - 대신 이벤트/시위/경고 시 **화면 하단 아날로그 대사창 + 시그니처 스티커 2D 3표정 포트레이트(`assets/portraits/npc_<id>_<expr>.png`) 스왑** + **현장 소품/SFX/조명**으로 연출해 주세요:
+       - **① 빵장인 (`npc_baker`)**: 에코백/괴식빵 소품 + `neutral / smug / surprised` (`512×512` RGBA **배포 완료!**)
+       - **② 시속 8km 야쿠르트 소녀 (`npc_rider` — 배달소녀 리디자인!)**: 화면 밖 **`삐리리~` 전동카트 후진음 SFX** + `neutral / wink / surprised` (`512×512` RGBA **배포 완료!**)
+       - **③ 여순경 (`npc_police`)**: 3D 광장 빨강·파랑 경광등 + 폴리스라인 + 호루라기 SFX + 3표정 *(곧 배포)*
+       - **④ 구포구청장 (`npc_mayor`)**: 구청 스피커 `삐— 칙—` 확성기 SFX + 정면 구청 비둘기 900마리 돌진 + 3표정 *(곧 배포)*
+  2. **즉시 투입 가능 6종 (`docs/ui_assets/portraits/` → `assets/portraits/` 복사!)**:
+     - `npc_baker_neutral.png` · `npc_baker_smug.png` · `npc_baker_surprised.png` (검수: [npc_baker_portraits_alpha_check.png](../references/npcs/baker_pack/npc_baker_portraits_alpha_check.png))
+     - `npc_rider_neutral.png` · `npc_rider_wink.png` · `npc_rider_surprised.png` (검수: [npc_rider_portraits_alpha_check.png](../references/npcs/rider_pack/npc_rider_portraits_alpha_check.png))
+  3. **`@IMPL` 문구 톤 참고**: `rider_bag` 이벤트 캐릭터가 **시속 8km/h 법정 안전운전 전동카트로 이니셜D 찍는 '구구르트 매니저 소녀'**로 확정되었습니다! *(ID `rider_bag` 및 보상 로직 변경 0, 텍스트 톤만 코미디 업그레이드 권장!)*
 
 ---
 
