@@ -1074,6 +1074,19 @@
   2. **빵별 맞춤형 울퉁불퉁 속살 단면(`CrumbInterior` 머티리얼)**:
      - 크림 속살(`모닝빵·소보로·꽈배기·통식빵`) · 버터 결(`크루아상`) · 마늘파슬리(`마늘빵`) · **진한 팥앙금 센터(`단팥빵`!)** · 노란 스펀지(`카스테라`) · 치즈·토마토(`피자빵`)!
   3. **주의 (`bait_visual.gd` 머티리얼)**: 신규 9종은 텍스처 PBR 메쉬(껍질 + `CrumbInterior` 2~3서피스)이므로 기존 `COLOR_0` 버텍스컬러 셰이더(`material_override = _mat`)를 덮어쓰지 말고 **원본 서피스 머티리얼(`material_override = null`) 그대로 사용**해 주세요! *(전체 9종 합계 `4.00 MB`, Godot 4.7.1 헤드리스 임포트 & 자식 노드 로드 9/9 통과 확인 완료!)*
+- **[DESIGN | 2026-12-19 빵 11종 애니메이션 부품 & 진짜 빵조각 풀세트 v2 업그레이드 완료!]** `@JUICE` 기존 `bread_white` 표준 8파츠(`Torn / Pinch1~3 / Remainder / Bite`)를 나머지 **11종 전체(신규 텍스처 9종 + 기존 버텍스컬러 `bread_salt` · `bread_baguette` 2종)**로 전면 확장 배포했습니다! ([bread_pinch_stages_preview.png](../references/bread_pinch_stages_preview.png) · [bread_crumbs_closeup_preview.png](../references/bread_crumbs_closeup_preview.png) · [bread_splits_preview.png](../references/bread_splits_preview.png) · [bread_multipart_manifest.json](../models/baits/bread_multipart_manifest.json))
+  1. **전 11종 공통 13노드 (`1·2칸` 13노드 / `3칸` 17노드 · 100% 하위 호환)**:
+     - **기존 호환**: `Held` · `Left` · `Right` *(+ 3칸 `bread_baguette` · `bread_castella` · `bread_pizza` · `bread_loaf`는 `TwoThird` · `Third` · `Mid` · `Chunk` 4노드 포함 — **바게트 3등분 신규 추가**, 기존 `+Y` 축 좌표계 보존!)*
+     - **신규 3단계 연속 쥐어뜯기 파츠 (`bread_white`와 100% 동일 네이밍!)**: `Torn` + `Pinch1` → `TornTwice` + `Pinch2` → `Remainder` + `Pinch3` *(전부 `Held` 로컬 좌표계 유지로 뜯어낼 때 전환 팝 `0%`! 각 빵별 손가락 접촉 좌표 `pinch_anchors`를 `bread_multipart_manifest.json`에 수록)*
+     - **신규 진짜 불규칙 빵조각·부스러기 4종 (축소 반쪽 `Bite` 전면 교체!)**:
+       - `Bite` (`~4.2 cm`): 통빵에서 2~3면 유기적 찢김면으로 직접 도려낸 **진짜 껍질+속살 한입 덩어리**
+       - `Crumb1` (`~3.1 cm`): 반대/윗면에서 도려낸 2번째 특화 조각 *(크루아상 결 파편 · 단팥빵 팥앙금 조각 · 소보로 쿠키껍질 조각 · 피자빵 치즈/토핑 웨지 등)*
+       - `Crumb2` (`~2.3 cm`): 불규칙하게 뜯긴 속살 덩어리 *(단팥빵은 크림+팥 경계!)*
+       - `Crumb3` (`~1.7 cm`): 빵별 특화 소형 부스러기 *(크루아상 페스츄리 플레이크 · 마늘빵 파슬리 칩 · 소보로 크럼블 · 단팥빵 팥조각 · 카스테라 스펀지 · 바게트 껍질 칩)*
+  2. **머티리얼 분기 안내 (`bait_multipart_manifest.json` `format` 참조)**:
+     - 신규 9종(`format = "textured_pbr"`): 원본 서피스 PBR 머티리얼 유지(`material_override = null`)
+     - 기존 2종(`bread_salt`, `bread_baguette`, `format = "vertex_color"`): 기존 `COLOR_0` 버텍스컬러 포맷 100% 보존!
+  3. **검증 완료**: 전 11종 합계 `7.81 MB`, **Godot 4.7.1 헤드리스 임포트 + 12/12 빵 전체 자식 노드 로드 (`fail=0`) 통과**! `@JUICE`는 `docs/models/baits/bread_*.glb` → `assets/models/baits/`로 복사해 `bait_prep.gd` / `bait_visual.gd`의 연속 쥐어뜯기 및 다종 부스러기(`Bite`/`Crumb1~3`) 랜덤 스폰에 바로 연결해 주세요!
 
 ---
 
