@@ -433,7 +433,7 @@ const DEADLINES: Array[Dictionary] = [
 		"sky_top": Color("#4399dd"), "sky_hor": Color("#cbeeff"),
 	},
 	{
-		"num": 3, "target": 999.0, "reward": 7500, "hype": 20, "landmark": "hongdae_stage",
+		"num": 3, "target": 999.0, "reward": 7500, "hype": 26, "landmark": "hongdae_stage",
 		"title": "3차 구포구청 시위", "quote": "민원실장: \"민원 창구가 새 소리로 안 들립니다!!\"",
 		"sky_top": Color("#3b8ad4"), "sky_hor": Color("#c4e4ff"),
 	},
@@ -443,17 +443,17 @@ const DEADLINES: Array[Dictionary] = [
 		"sky_top": Color("#5578c7"), "sky_hor": Color("#f5d7b3"),
 	},
 	{
-		"num": 5, "target": 99999.0, "reward": 14000, "hype": 1200, "landmark": "hongdae_exit",
+		"num": 5, "target": 99999.0, "reward": 14000, "hype": 1350, "landmark": "hongdae_exit",
 		"title": "5차 구포구청 시위 (보름)", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 99,999마리?!\"",
 		"sky_top": Color("#5d6ab8"), "sky_hor": Color("#f4c29f"),
 	},
 	{
-		"num": 6, "target": 999999.0, "reward": 20000, "hype": 8000, "landmark": "",
+		"num": 6, "target": 999999.0, "reward": 20000, "hype": 8600, "landmark": "",
 		"title": "6차 구포구청 시위", "quote": "재난문자: \"[한울시] 구포구 일대 999,999마리 조류 집회 주의\"",
 		"sky_top": Color("#635aa8"), "sky_hor": Color("#ffaa85"),
 	},
 	{
-		"num": 7, "target": 9999999.0, "reward": 30000, "hype": 60000, "landmark": "",
+		"num": 7, "target": 9999999.0, "reward": 30000, "hype": 54000, "landmark": "",
 		"title": "7차 구포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 조례 써드릴게!!\"",
 		"sky_top": Color("#564592"), "sky_hor": Color("#ff8c6b"),
 	},

@@ -261,15 +261,15 @@ func _test_protest_reload() -> void:
 func _test_adr013() -> void:
 	GS._setup_fresh_run(true)
 	GS._init_empty_army()
-	GS.deadline_idx = 2   # 3차: 입소문 ×20
-	_check(is_equal_approx(GS.get_hype_mult(), 20.0), "3차 입소문 ×20")
+	GS.deadline_idx = 2   # 3차: 입소문 ×26
+	_check(is_equal_approx(GS.get_hype_mult(), 26.0), "3차 입소문 ×26")
 	var ev: Dictionary = GS._apply_creature_effect("pigeon_base", "bread_white")
-	_check(is_equal_approx(float(ev["added"]), 40.0), "일반 비둘기 (1+1)×20 = 40 (got %s)" % ev["added"])
+	_check(is_equal_approx(float(ev["added"]), 52.0), "일반 비둘기 (1+1)×26 = 52 (got %s)" % ev["added"])
 	GS._init_empty_army()
 	GS._throw_boosts.clear()
 	GS._apply_creature_effect("pigeon_mecha", "bread_white")
 	_check(is_equal_approx(float(GS.army_counts["pigeon_mecha"]), 1.0), "메카비둘기 판매용 개체는 등장 1회당 1마리")
-	_check(is_equal_approx(GS.get_species_count("pigeon"), 80.0), "메카비둘기 기본 +4×20 = 80 (got %s)" % GS.get_species_count("pigeon"))
+	_check(is_equal_approx(GS.get_species_count("pigeon"), 104.0), "메카비둘기 기본 +4×26 = 104 (got %s)" % GS.get_species_count("pigeon"))
 
 	# 투척: 일반 비둘기 + 메카비둘기 + 일반 비둘기 (바게트 3조각) → 이번 투척 비둘기 추가분 ×3
 	_fresh_park_day(["bread_baguette", "bread_white"])
@@ -352,7 +352,7 @@ func _test_adr014() -> void:
 				grid_ok = false
 	_check(grid_ok, "6계열 × 5등급 각 1종")
 	_check(IncData.TIER_NAMES.size() == 5 and IncData.TIER_COLORS.size() == 5, "등급 이름·색 5개")
-	_check(int(IncData.DEADLINES[5]["hype"]) == 8000 and int(IncData.DEADLINES[6]["hype"]) == 60000 and int(IncData.DEADLINES[7]["hype"]) == 450000, "6~8차 입소문 ×8,000/×60,000/×450,000")
+	_check(int(IncData.DEADLINES[5]["hype"]) == 8600 and int(IncData.DEADLINES[6]["hype"]) == 54000 and int(IncData.DEADLINES[7]["hype"]) == 450000, "6~8차 입소문 ×8,600/×54,000/×450,000")
 	GS.meta_levels = {}
 	GS._setup_fresh_run(true)
 	_check(GS.money == 2000, "시작 자금 ₩2,000 (got %d)" % GS.money)
@@ -448,14 +448,14 @@ func _test_adr014() -> void:
 	# 판매 이탈: 등급별 비율 + 최소 하한 (×입소문), 유일 판매 = 영구 상실
 	GS._setup_fresh_run(true)
 	GS._init_empty_army()
-	GS.deadline_idx = 2   # ×20
+	GS.deadline_idx = 2   # ×26
 	GS.add_creature("pigeon_base", 100.0)
 	GS.add_creature("pigeon_hen", 1.0)
-	_check(is_equal_approx(GS.preview_sell_departure("pigeon_hen", 1.0), 40.0), "희귀 판매 최소 2×입소문=40 (10%=10보다 큼)")
+	_check(is_equal_approx(GS.preview_sell_departure("pigeon_hen", 1.0), 52.0), "희귀 판매 최소 2×입소문=52 (10%=10보다 큼)")
 	GS.sell_creature_on_market("pigeon_hen", 1.0)
-	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 60.0), "희귀 판매 후 60")
+	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 48.0), "희귀 판매 후 48")
 	GS.add_creature("pigeon_mecha", 1.0)
-	_check(is_equal_approx(GS.preview_sell_departure("pigeon_mecha", 1.0), 60.0), "영웅 최소 4×입소문=80 → 보유량 60 이내")
+	_check(is_equal_approx(GS.preview_sell_departure("pigeon_mecha", 1.0), 48.0), "영웅 최소 4×입소문=104 → 보유량 48 이내")
 	GS._init_empty_army()
 	GS.add_creature("pigeon_base", 10.0)
 	GS.add_creature("pigeon_chicken", 1.0)
@@ -599,7 +599,7 @@ func _test_adr017() -> void:
 	var D: Array[Dictionary] = IncData.DEADLINES
 	_check(D.size() == 9, "시위 총 9차 (got %d)" % D.size())
 	var tg: Array = [19, 99, 999, 9999, 99999, 999999, 9999999, 99999999, 999999999]
-	var hy: Array = [1, 3, 20, 150, 1200, 8000, 60000, 450000, 3200000]
+	var hy: Array = [1, 3, 26, 150, 1350, 8600, 54000, 450000, 3200000]
 	var rw: Array = [3000, 5000, 7500, 9500, 14000, 20000, 30000, 45000, 999999]
 	var st: Array = [1, 1, 2, 2, 3, 3, 4, 4, 5]
 	var ok_t := true
