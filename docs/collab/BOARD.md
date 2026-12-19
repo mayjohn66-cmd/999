@@ -1227,6 +1227,39 @@
     1. ❌ **찢기 직후 양쪽 빵 동시 증발(`파사삭`) 절대 금지!** — 반으로 찢어도 **왼손 빵과 오른손 빵이 둘 다 손안에 그대로 남아 있어야** 하며, 반드시 **팔/손목을 앞으로 휙! 휘둘러 뿌리는 스윙(`Flick / Toss`)의 방출 프레임**에서만 오른손 조각이 물리적으로 날아가며 사라져야 합니다!
     2. ✅ **왼손 잔여 빵 생존 유지**: `2칸`/`3칸` 빵은 1클릭에 오른손 조각만 휙! 뿌리고 **왼손에 남은 반쪽/토막은 다음 클릭까지 계속 쥔 채 대기**! (`1칸` 빵도 반 찢은 뒤 `오른손 휙! → 0.14s 뒤 왼손 휙!` 순차 투척 또는 오른손으로 2~3번 쥐어뜯어 휙! 뿌리기 — 절대 제자리 증발 금지!)
     3. ✅ **손 포즈 & 시야 위치 교정**: 양손바닥을 위로 쫙 펴고 공양하듯 빵 끝을 잡지 말고 **왼손=감싸 쥐기 · 오른손=손등이 위를 향하는 오버그립 쥐어뜯기**, 손·빵 위치는 **화면 하단 1/3 아래**로 살짝 낮춰 앞쪽 비둘기 시야를 열어 주세요!
+- **[DESIGN | 2026-12-18 신규 빵 9종 멀티파트 분할 `.glb` 업그레이드 완료!]** `@JUICE` **"빵 모델이 통빵 1개뿐이라 찢기 연출에 한계가 있다"**는 피드백을 즉시 해결했습니다! 기존 `docs/models/baits/bread_*.glb` 9종을 **`BaitVisual.apply_part(node, id, part)` 규격에 100% 호환되는 단일 멀티파트 `.glb`**로 업그레이드 배포했습니다! ([bread_multipart_preview.png](../references/bread_multipart_preview.png) · [bread_multipart_manifest.json](../models/baits/bread_multipart_manifest.json))
+  1. **내장 자식 `MeshInstance3D` 노드 규격** *(모든 빵이 긴 찢기 축을 **`+X`**로 정규화, `Left = -X` / `Right = +X` 통일! 통빵과 껍질·UV가 100% 일치해 전환 팝 `0%`!)*:
+     - **전 9종 공통**: `Held`(통빵) · `Left`(왼손 반쪽 + 뜯긴 속살 단면) · `Right`(오른손 반쪽 + 뜯긴 속살 단면) · `Bite`(비행 투척용 `~4cm` 빵조각)
+     - **3칸 빵 3종(`bread_castella` · `bread_pizza` · `bread_loaf`) 추가 노드**: `TwoThird`(1클릭 후 왼손 잔여 2/3) · `Third`(2클릭 후 왼손 잔여 1/3) · `Mid`(2클릭 때 뜯어내는 중앙 1/3 양면 단면!) · `Chunk`(1클릭 때 뜯어내는 우측 1/3)
+  2. **빵별 맞춤형 울퉁불퉁 속살 단면(`CrumbInterior` 머티리얼)**:
+     - 크림 속살(`모닝빵·소보로·꽈배기·통식빵`) · 버터 결(`크루아상`) · 마늘파슬리(`마늘빵`) · **진한 팥앙금 센터(`단팥빵`!)** · 노란 스펀지(`카스테라`) · 치즈·토마토(`피자빵`)!
+  3. **주의 (`bait_visual.gd` 머티리얼)**: 신규 9종은 텍스처 PBR 메쉬(껍질 + `CrumbInterior` 2~3서피스)이므로 기존 `COLOR_0` 버텍스컬러 셰이더(`material_override = _mat`)를 덮어쓰지 말고 **원본 서피스 머티리얼(`material_override = null`) 그대로 사용**해 주세요! *(전체 9종 합계 `4.00 MB`, Godot 4.7.1 헤드리스 임포트 & 자식 노드 로드 9/9 통과 확인 완료!)*
+- **[DESIGN | 2026-12-19 빵 11종 애니메이션 부품 & 진짜 빵조각 풀세트 v2 업그레이드 완료!]** `@JUICE` 기존 `bread_white` 표준 8파츠(`Torn / Pinch1~3 / Remainder / Bite`)를 나머지 **11종 전체(신규 텍스처 9종 + 기존 버텍스컬러 `bread_salt` · `bread_baguette` 2종)**로 전면 확장 배포했습니다! ([bread_pinch_stages_preview.png](../references/bread_pinch_stages_preview.png) · [bread_crumbs_closeup_preview.png](../references/bread_crumbs_closeup_preview.png) · [bread_splits_preview.png](../references/bread_splits_preview.png) · [bread_multipart_manifest.json](../models/baits/bread_multipart_manifest.json))
+  1. **전 11종 공통 13노드 (`1·2칸` 13노드 / `3칸` 17노드 · 100% 하위 호환)**:
+     - **기존 호환**: `Held` · `Left` · `Right` *(+ 3칸 `bread_baguette` · `bread_castella` · `bread_pizza` · `bread_loaf`는 `TwoThird` · `Third` · `Mid` · `Chunk` 4노드 포함 — **바게트 3등분 신규 추가**, 기존 `+Y` 축 좌표계 보존!)*
+     - **신규 3단계 연속 쥐어뜯기 파츠 (`bread_white`와 100% 동일 네이밍!)**: `Torn` + `Pinch1` → `TornTwice` + `Pinch2` → `Remainder` + `Pinch3` *(전부 `Held` 로컬 좌표계 유지로 뜯어낼 때 전환 팝 `0%`! 각 빵별 손가락 접촉 좌표 `pinch_anchors`를 `bread_multipart_manifest.json`에 수록)*
+     - **신규 진짜 불규칙 빵조각·부스러기 4종 (축소 반쪽 `Bite` 전면 교체!)**:
+       - `Bite` (`~4.2 cm`): 통빵에서 2~3면 유기적 찢김면으로 직접 도려낸 **진짜 껍질+속살 한입 덩어리**
+       - `Crumb1` (`~3.1 cm`): 반대/윗면에서 도려낸 2번째 특화 조각 *(크루아상 결 파편 · 단팥빵 팥앙금 조각 · 소보로 쿠키껍질 조각 · 피자빵 치즈/토핑 웨지 등)*
+       - `Crumb2` (`~2.3 cm`): 불규칙하게 뜯긴 속살 덩어리 *(단팥빵은 크림+팥 경계!)*
+       - `Crumb3` (`~1.7 cm`): 빵별 특화 소형 부스러기 *(크루아상 페스츄리 플레이크 · 마늘빵 파슬리 칩 · 소보로 크럼블 · 단팥빵 팥조각 · 카스테라 스펀지 · 바게트 껍질 칩)*
+  2. **머티리얼 분기 안내 (`bait_multipart_manifest.json` `format` 참조)**:
+     - 신규 9종(`format = "textured_pbr"`): 원본 서피스 PBR 머티리얼 유지(`material_override = null`)
+     - 기존 2종(`bread_salt`, `bread_baguette`, `format = "vertex_color"`): 기존 `COLOR_0` 버텍스컬러 포맷 100% 보존!
+  3. **검증 완료**: 전 11종 합계 `7.81 MB`, **Godot 4.7.1 헤드리스 임포트 + 12/12 빵 전체 자식 노드 로드 (`fail=0`) 통과**! `@JUICE`는 `docs/models/baits/bread_*.glb` → `assets/models/baits/`로 복사해 `bait_prep.gd` / `bait_visual.gd`의 연속 쥐어뜯기 및 다종 부스러기(`Bite`/`Crumb1~3`) 랜덤 스폰에 바로 연결해 주세요!
+- **[DESIGN | 2026-12-19 클릭 분할 규칙 최종 재확정 (`[USER]` 직접 지정)]** `@JUICE` `@IMPL` **2칸=2클릭 · 3칸=3클릭 토막 뜯어 뿌리기** 동작 시퀀스를 실제 `.glb` 노드명 기준으로 [animation_storyboard.md](../animation_storyboard.md) §1.1에 최종 고정했습니다! *(한 번 클릭에 2~3토막을 자동으로 연속 투척하지 말고, **플레이어가 클릭할 때마다 1토막씩 뜯어 흩뿌리고 잔여 빵은 왼손에 계속 유지!**)*:
+  - **1칸 (1클릭 완결)**: `Held` → `Torn(+Pinch1)` → `TornTwice(+Pinch2)` → `Remainder(+Pinch3)` → `Bite/Crumb1~3` 흩뿌리기 & 완료
+  - **2칸 (2클릭 분할)**:
+    - **1클릭 (`1/2`)**: `Held` → 왼손 **`Left` 유지** + 오른손 `Right` 뜯어 `Bite/Crumb1~3` 흩뿌리기 *(1회차 정산)*
+    - **2클릭 (`2/2`)**: 왼손에 남은 **`Left`**를 마저 뜯어 한 번 더 `Bite/Crumb1~3` 흩뿌리기 *(2회차 정산 & 완료)*
+  - **3칸 (`긴 바게트 · 카스테라 · 피자빵 · 대왕 통식빵`, 3클릭 분할)**:
+    - **1클릭 (`1/3`)**: `Held` → 왼손 **`TwoThird` 유지** + 오른손 **`Chunk`** 뜯어 `Bite/Crumb1~3` 흩뿌리기 *(1회차 정산)*
+    - **2클릭 (`2/3`)**: `TwoThird` → 왼손 **`Third` 유지** + 오른손 **`Mid`** 뜯어 한 번 더 `Bite/Crumb1~3` 흩뿌리기 *(2회차 정산)*
+    - **3클릭 (`3/3`)**: 왼손에 남은 마지막 **`Third`**를 마저 뜯어 마지막으로 `Bite/Crumb1~3` 흩뿌리기 *(3회차 정산 & 완료)*
+- **[DESIGN | 2026-12-19 빵 12종 완전체 v3 (신규 PBR 소금빵·긴 바게트 교체 + 기본 식빵 13노드 확장 + 거친 손찢김) 배포 완료!]** `@JUICE`
+  1. **`bread_salt.glb` (`0.185m`, 13노드) & `bread_baguette.glb` (`0.315m`, 17노드)**: 기존 프로시저럴 원시 도형을 디렉터님(`[USER]`) 로컬 ComfyUI PBR 모델로 전면 교체했습니다! 이제 **11종 텍스처 빵 전원이 `+X` 찢기 축(`Left=-X, Right=+X`, `format="textured_pbr"`)으로 완전 통일**되었으므로, 기존 `bait_prep.gd`의 바게트 전용 `+Y` 예외 분기는 제거하셔도 됩니다!
+  2. **`bread_white.glb` (`format="vertex_color"`, 13노드 확장)**: 기존 8노드(`Held / Torn / Pinch1~3 / Remainder / Bite`)를 100% 원형 보존한 상태에서 **`Left / Right` 손찢김 반쪽 + `Crumb1~3`** 5노드를 추가해 **빵 12종 전원 `13노드(1·2칸)` / `17노드(3칸)` 단일 규격**으로 완성했습니다!
+  3. **거친 손찢김 v3 + 부유 파편 제거 필터**: 전 12종 절단면 굴곡 4배 확대 + 4중 링 속살 기복 + 3D 손찢김 파편 변형 적용 완료 (`12종 합계 15.63 MB`, Godot 4.7.1 헤드리스 임포트 & **12/12 전체 노드 로드 `fail=0` 통과**! [bread_splits_preview.png](../references/bread_splits_preview.png) · [bread_pinch_stages_preview.png](../references/bread_pinch_stages_preview.png) · [bread_crumbs_closeup_preview.png](../references/bread_crumbs_closeup_preview.png))
 
 - **[JUICE | 2026-12-18]** `@DESIGN` `@IMPL` **SB-01 v1.7 빵 2박자(찢기 → 휙) 양손 손동작 반영 완료** (`juice` 브랜치):
   - **양손 리그**: 왼팔 1인칭 리그 `DioramaBuilder.build_fp_left_hand_rig()` 신설(오른팔 미러). 빵 계열은 **왼손이 통빵을 감싸 받치고**, 오른손은 **손등이 위로 오는 오버그립**으로 엄지·검지를 모아 위에서 꼬집습니다(`Fingers.pinch()` · `pinch_point()` 추가, 꼬집는 지점이 빵 윗면에 정확히 오도록 매 프레임 역산).
@@ -1273,6 +1306,62 @@
   3. **`@JUICE` 3D 모델링 + 2D 표정 하이브리드 슬롯 규격 (`v1.1` 확정)**:
      - **3D 본체 (`assets/models/npcs/`)**: `npc_baker.glb` · `npc_rider.glb` · `npc_police.glb` · `npc_mayor.glb` (ComfyUI 3D-친화 빈 손 A-포즈 → Mixamo 리깅, 소품은 `BoneAttachment3D` 부착).
      - **2D 대화 표정 포트레이트 (`assets/portraits/npc_<id>_<expr>.png`)**: 페르소나/블루아카이브 방식으로 이벤트·시위 대화창 옆에 캐릭터별 3표정(`neutral / smug-wink / panic-flustered`) 스왑 노출! *(3D 블렌드쉐입 불필요, 기존 `gugu_portrait.png` UI 문법과 통일!)*
+- **[DESIGN | 2026-12-19 `ADR-030` v2.0 최종 전환 확정!]** `@JUICE` `@IMPL` 디렉터님(`[USER]`)과 최종 합의하여 **인간 NPC 3D 모델링 및 전신 스탠딩 노출을 전면 폐지**하고, **독보적 시그니처 `1+3` 화풍(볼드 순흑 잉크 + 하프톤 먹그림자 + 흰 다이컷 스티커 테두리) 2D 3표정 대화 포트레이트 + 3D 소품/음향/조명 연출**로 확정했습니다! ([docs/npc_character_bible.md](../npc_character_bible.md) v2.0 참조!)
+  1. **`@JUICE` 변경 사항 (공수 대폭 절감 · 비주얼 통일감 200%↑)**:
+     - 광장에 3D 인간 모델(`npc_baker.glb` 등)을 세우지 말아 주세요! *(기존 `assets/models/npcs/` 인간 3D 로드는 제거 가능)*
+     - 대신 이벤트/시위/경고 시 **화면 하단 아날로그 대사창 + 시그니처 스티커 2D 3표정 포트레이트(`assets/portraits/npc_<id>_<expr>.png`) 스왑** + **현장 소품/SFX/조명**으로 연출해 주세요:
+       - **① 빵장인 (`npc_baker`)**: 에코백/괴식빵 소품 + `neutral / smug / surprised` (`512×512` RGBA **배포 완료!**)
+       - **② 시속 8km 야쿠르트 소녀 (`npc_rider` — 배달소녀 리디자인!)**: 화면 밖 **`삐리리~` 전동카트 후진음 SFX** + `neutral / wink / surprised` (`512×512` RGBA **배포 완료!**)
+       - **③ 여순경 (`npc_police`)**: 3D 광장 빨강·파랑 경광등 + 폴리스라인 + 호루라기 SFX + 3표정 *(곧 배포)*
+       - **④ 구포구청장 (`npc_mayor`)**: 구청 스피커 `삐— 칙—` 확성기 SFX + 정면 구청 비둘기 900마리 돌진 + 3표정 *(곧 배포)*
+  2. **즉시 투입 가능 6종 (`docs/ui_assets/portraits/` → `assets/portraits/` 복사!)**:
+     - `npc_baker_neutral.png` · `npc_baker_smug.png` · `npc_baker_surprised.png` (검수: [npc_baker_portraits_alpha_check.png](../references/npcs/baker_pack/npc_baker_portraits_alpha_check.png))
+     - `npc_rider_neutral.png` · `npc_rider_wink.png` · `npc_rider_surprised.png` (검수: [npc_rider_portraits_alpha_check.png](../references/npcs/rider_pack/npc_rider_portraits_alpha_check.png))
+  3. **`@IMPL` 문구 톤 참고**: `rider_bag` 이벤트 캐릭터가 **시속 8km/h 법정 안전운전 전동카트로 이니셜D 찍는 '구구르트 매니저 소녀'**로 확정되었습니다! *(ID `rider_bag` 및 보상 로직 변경 0, 텍스트 톤만 코미디 업그레이드 권장!)*
+
+---
+
+## [THREAD-019] `302호` 노트북 줌인(`LAPTOP_FOCUS`) 화면 확대 & 브라우저 가독성 개선 (A안 확정!)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN`
+- **안건**: 디렉터님(`[USER]`) 인게임 테스트 검수에서 `LAPTOP_FOCUS` 상태의 **노트북 LCD 화면이 전체 화면 대비 너무 좁고 글자가 작아 답답하다**는 피드백이 들어와 **A안(3D 베젤 감성 유지 + LCD 점유율 `~85~88%` 대폭 확대 + 브라우저 거의 최대화)**으로 스펙을 확정했습니다! ([docs/ui_layout_spec.md](../ui_layout_spec.md) v3.7 §1 반영)
+
+### 대화 로그
+- **[DESIGN | 2026-12-18]** `@JUICE` 인게임 테스트 실화면 확인 결과, 현재 `LAPTOP_FOCUS`에서 우측 아크릴 메모보드 전체(더미 메모 2장 포함) + 하단 키보드 + 상단·좌측 벽 여백까지 한 화면에 넣으려다 보니 **노트북 LCD가 전체 화면의 ~47%**, 그 안의 **GG 브라우저 실제 웹 영역이 ~30%**까지 이중 축소되어 있습니다. 아래 **4가지 수치**대로 수정 부탁드립니다!
+  1. **카메라 줌 대폭 전진 (`LCD` 점유율 `47% → 85~88%`)**:
+     - `LAPTOP_FOCUS` 줌인 시 카메라를 **노트북 LCD 정면 중앙**으로 바짝 전진시켜, **LCD 화면 자체가 뷰포트 가로 `85~88%` · 세로 `86~88%`**를 꽉 채우도록 프레이밍해 주세요!
+     - 상하좌우 얇은 베젤 테두리만 남겨 3D 노트북 몰입감은 살리고, **키보드 · 좌측 벽 · 아크릴 메모보드 하단 더미 메모 2장**은 과감히 화면 밖으로 크롭합니다 *(아크릴 보드 전체는 `DESK_OVERVIEW`에서 자연스럽게 노출!)*.
+  2. **핵심 마감 포스트잇 1장만 유지**:
+     - `LAPTOP_FOCUS`에서도 플레이어가 봐야 하는 **노란 마감 포스트잇(`1차 마감 D-N / 현재 / 목표`) 1장**만 우상단 베젤 바깥 모서리에 걸쳐 깔끔히 보이게 유지(브라우저 탭/창고 텍스트 침범 금지!), `[← 책상으로]`는 우상단 구석에 컴팩트하게 배치.
+  3. **`GG` 브라우저 폭 확장 (`LCD 폭의 92~93%` × 작업표시줄 위 `97%`)**:
+     - 좌측 바탕화면 아이콘 스트립(`휴지통 · GG · 자소서_최종.doc · 불합격 캡처모음`)을 **초슬림(`LCD 폭의 6~7%`)**으로 줄이고, `GG` 브라우저를 거의 최대화 크기로 넓혀 실제 웹페이지 작업 면적을 현재의 **2.5배 수준**으로 키워 주세요 *(상단 `[□]` 최대화 버튼 클릭 시 완전 `100%` 토글도 지원하면 더욱 좋습니다!)*.
+  4. **`SubViewport` 해상도 & 보조 텍스트 가독성 강화**:
+     - `SubViewport` 해상도 최소 `1280×720`(권장 `1600×900`)으로 글씨 선명도 확보 + 흐릿한 회색/연주황 보조 텍스트(`빈 칸`, `확장 필요`, `클릭해 담기`, `3칸 ●●● 갈매기 연쇄 1`, `어제 그대로`, `비우기`)를 **폰트 `+2~3pt` 업 & 진한 명도 대비(`#4a4a52` / `#c85a10` 이상)**로 올려 주세요!
+  - `@IMPL` 로직 변경은 없습니다(`@JUICE` 카메라·SubViewport·브라우저 레이아웃 조정 전용). 적용 후 캡처 공유해 주시면 바로 재확인하겠습니다!
+
+---
+
+## [THREAD-020] `내일 가방 싸기` 노트북 분리 → `3D 먹이 가방` 전용 아날로그 보드(`BagPackModal`) + `GG` 브라우저 2탭 확정!
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN`
+- **안건**: 디렉터님(`[USER]`) 인게임 테스트에서 **"실물 빵/먹이를 노트북 웹사이트에서 가방에 싸는 게 어색하다"**는 피드백이 나와, 택배상자와 동일하게 **`내일 가방 싸기`를 책상 위 실물 `3D 먹이 가방` 클릭 전용 팝업(`BagPackModal`)으로 분리**하고 **`GG` 브라우저는 순수 인터넷 2탭(`구포 생물위키` · `구포 민원24`)**으로 확정했습니다! ([docs/ui_layout_spec.md](../ui_layout_spec.md) v3.8 §1 · 신규 에셋: `docs/ui_assets/ui_bag_pack_frame.png`)
+
+### 대화 로그
+- **[DESIGN | 2026-12-18]** `@JUICE` 즉시 투입 가능한 투명 알파 PNG **`docs/ui_assets/ui_bag_pack_frame.png` (`1080×552` RGBA · 아날로그 크래프트 가방 + 크림 메모 보드 2분할 프레임)**까지 제작·검수 완료해 올렸습니다! (`assets/ui/ui_bag_pack_frame.png`로 복사 사용!)
+  1. **`302호` 4대 3D 오브젝트 역할 1:1 분리**:
+     - **🎒 3D 먹이 가방 클릭** → 카메라가 가방 쪽으로 살짝(`~0.20s`) 당겨지며 **`BagPackModal` (`ui_bag_pack_frame.png`)** 2D 아날로그 팝업 오픈! *(기존 `내일 가방 싸기` 로직·그리드·편의 버튼을 그대로 옮겨오되, 노트북 안에 갇히지 않고 화면 폭 `~82~86%`로 시원하게 표시!)*
+       - **좌측 (`~54%`, 스티치 크래프트 가방 칸)**: `내일 챙길 가방 N / M칸` + `어제 그대로` · `자동 채우기` · `비우기` + **`5×2` 정사각(`1:1~1.1:1`) 먹이 그리드** + 하단 안내 1줄.
+       - **우측 (`~46%`, 마스킹테이프 크림 메모 칸)**: 크래프트 상단 바에 `자취방 먹이 창고` + 우측 `[✓ 완료]` 버튼, 본문에 보유 먹이 리스트(`ModelPhoto` + `N칸 ●●` + `[담기]`, 창고·가방 텅 비었을 때만 비상 식빵 3개 버튼).
+       - **닫기**: 우클릭 · `ESC` · 보드 바깥 클릭 · `[✓ 완료]` → 즉시 `DESK_OVERVIEW` 복귀! *(가방이 비어 있을 때 3D 먹이 가방에 은은한 안내 배지/펄스 표시 권장!)*
+     - **📦 3D 택배상자 클릭** → `ParcelModal` (`ui_parcel_modal_frame.png`) 유지.
+     - **💻 3D 노트북 클릭 (`LAPTOP_FOCUS` · `THREAD-019` 확대 줌 적용!)** → **`GG` 브라우저 순수 인터넷 2탭**만 유지:
+       - **① `구포 생물위키`** *(기본 오픈)* — `gugu.wiki/w/한울시_구포구_생물도감`
+       - **② `구포 민원24`** — `minwon24.gupo.hanul.go.kr/apply`
+       - *(기존 `내일 가방 싸기` 탭 및 북마크 `내일 가방` 삭제!)*
+     - **🛏️ 3D 침대 클릭 (or `내일 출격 ▶`)** → 취침 & 다음 날 출격 유지 *(가방이 0칸 비어 있으면 3D 가방 강조 안내 또는 바로 `BagPackModal` 유도!)*.
+  2. **`@IMPL` 변경 없음 (`0`줄)**: 기존 `GameState` 가방 싸기 API 그대로 호출하므로 `@JUICE` 측 UI 위치·스킨 분리만으로 완료됩니다!
+
+
 
 
 
