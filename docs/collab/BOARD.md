@@ -1087,6 +1087,15 @@
      - 신규 9종(`format = "textured_pbr"`): 원본 서피스 PBR 머티리얼 유지(`material_override = null`)
      - 기존 2종(`bread_salt`, `bread_baguette`, `format = "vertex_color"`): 기존 `COLOR_0` 버텍스컬러 포맷 100% 보존!
   3. **검증 완료**: 전 11종 합계 `7.81 MB`, **Godot 4.7.1 헤드리스 임포트 + 12/12 빵 전체 자식 노드 로드 (`fail=0`) 통과**! `@JUICE`는 `docs/models/baits/bread_*.glb` → `assets/models/baits/`로 복사해 `bait_prep.gd` / `bait_visual.gd`의 연속 쥐어뜯기 및 다종 부스러기(`Bite`/`Crumb1~3`) 랜덤 스폰에 바로 연결해 주세요!
+- **[DESIGN | 2026-12-19 클릭 분할 규칙 최종 재확정 (`[USER]` 직접 지정)]** `@JUICE` `@IMPL` **2칸=2클릭 · 3칸=3클릭 토막 뜯어 뿌리기** 동작 시퀀스를 실제 `.glb` 노드명 기준으로 [animation_storyboard.md](../animation_storyboard.md) §1.1에 최종 고정했습니다! *(한 번 클릭에 2~3토막을 자동으로 연속 투척하지 말고, **플레이어가 클릭할 때마다 1토막씩 뜯어 흩뿌리고 잔여 빵은 왼손에 계속 유지!**)*:
+  - **1칸 (1클릭 완결)**: `Held` → `Torn(+Pinch1)` → `TornTwice(+Pinch2)` → `Remainder(+Pinch3)` → `Bite/Crumb1~3` 흩뿌리기 & 완료
+  - **2칸 (2클릭 분할)**:
+    - **1클릭 (`1/2`)**: `Held` → 왼손 **`Left` 유지** + 오른손 `Right` 뜯어 `Bite/Crumb1~3` 흩뿌리기 *(1회차 정산)*
+    - **2클릭 (`2/2`)**: 왼손에 남은 **`Left`**를 마저 뜯어 한 번 더 `Bite/Crumb1~3` 흩뿌리기 *(2회차 정산 & 완료)*
+  - **3칸 (`긴 바게트 · 카스테라 · 피자빵 · 대왕 통식빵`, 3클릭 분할)**:
+    - **1클릭 (`1/3`)**: `Held` → 왼손 **`TwoThird` 유지** + 오른손 **`Chunk`** 뜯어 `Bite/Crumb1~3` 흩뿌리기 *(1회차 정산)*
+    - **2클릭 (`2/3`)**: `TwoThird` → 왼손 **`Third` 유지** + 오른손 **`Mid`** 뜯어 한 번 더 `Bite/Crumb1~3` 흩뿌리기 *(2회차 정산)*
+    - **3클릭 (`3/3`)**: 왼손에 남은 마지막 **`Third`**를 마저 뜯어 마지막으로 `Bite/Crumb1~3` 흩뿌리기 *(3회차 정산 & 완료)*
 
 ---
 
