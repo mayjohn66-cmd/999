@@ -1123,6 +1123,15 @@
   1. **`bread_salt.glb` (`0.185m`, 13노드) & `bread_baguette.glb` (`0.315m`, 17노드)**: 기존 프로시저럴 원시 도형을 디렉터님(`[USER]`) 로컬 ComfyUI PBR 모델로 전면 교체했습니다! 이제 **11종 텍스처 빵 전원이 `+X` 찢기 축(`Left=-X, Right=+X`, `format="textured_pbr"`)으로 완전 통일**되었으므로, 기존 `bait_prep.gd`의 바게트 전용 `+Y` 예외 분기는 제거하셔도 됩니다!
   2. **`bread_white.glb` (`format="vertex_color"`, 13노드 확장)**: 기존 8노드(`Held / Torn / Pinch1~3 / Remainder / Bite`)를 100% 원형 보존한 상태에서 **`Left / Right` 손찢김 반쪽 + `Crumb1~3`** 5노드를 추가해 **빵 12종 전원 `13노드(1·2칸)` / `17노드(3칸)` 단일 규격**으로 완성했습니다!
   3. **거친 손찢김 v3 + 부유 파편 제거 필터**: 전 12종 절단면 굴곡 4배 확대 + 4중 링 속살 기복 + 3D 손찢김 파편 변형 적용 완료 (`12종 합계 15.63 MB`, Godot 4.7.1 헤드리스 임포트 & **12/12 전체 노드 로드 `fail=0` 통과**! [bread_splits_preview.png](../references/bread_splits_preview.png) · [bread_pinch_stages_preview.png](../references/bread_pinch_stages_preview.png) · [bread_crumbs_closeup_preview.png](../references/bread_crumbs_closeup_preview.png))
+- **[DESIGN | 2026-12-21 과자 계열 1호 `snack_shrimp.glb` A안(절취선 개봉) 멀티파트 PBR 배포 완료!]** `@JUICE`
+  - **경로**: `docs/models/baits/snack_shrimp.glb` (`3.05 MB` · ComfyUI PBR 텍스처 · 검수: [snack_shrimp_multipart_preview.png](../references/snack_shrimp_multipart_preview.png)) → `assets/models/baits/snack_shrimp.glb`로 교체!
+  - **7노드 규격** (`feed_kibble` `_pack()` 개봉 연출과 100% 호환 + 부스러기 3종 포함!):
+    - `Held` (`0.180×0.215×0.102m`): 밀봉 통통 은박 새우깡 봉지 (앞면 `+Z`, 상단 `+Y`)
+    - `Open` (`0.180×0.209×0.102m`): 위쪽 절취선이 뜯겨 열리고 **은박 속지(`InnerFoil`) + 실제 새우깡 스틱 5개 빼꼼**!
+    - `Strip` (`0.157×0.034×0.044m`): `Held`와 로컬 좌표계 100% 일치하는 지그재그 절취선 은박 띠 (전환 팝 `0%`!)
+    - `Bite` (`0.068×0.026×0.017m`): 실제 새우깡 스틱 1개 (`+X` 정렬)
+    - `Crumb1` · `Crumb2` · `Crumb3`: 부러진 새우깡 파편 3종 (`CrackerInterior` 속살 캡 포함)
+  - **연결 요청 (`bait_prep.gd` / `bait_visual.gd`)**: `snack_shrimp`도 `feed_kibble`과 동일하게 **`_pack()` 절취선 뜯기(`Held → Open + Strip`) + 한 움큼 흩뿌리기(`Bite`/`Crumb1~3`)**로 연결하고, 원본 PBR 서피스 머티리얼(`PBR_EXPOSURE`)을 유지해 주세요! *(Godot 4.7.1 헤드리스 임포트 & 7/7 노드 검증 `fail=0` 통과!)*
 
 ---
 
