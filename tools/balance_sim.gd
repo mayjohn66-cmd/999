@@ -290,6 +290,8 @@ func _buy_market_items() -> void:
 			continue
 		if focus == "sparrow" and bid == "bread_salt":
 			continue
+		if focus == "pigeon" and bid == "bread_soboro":
+			continue
 		if GS.order_market_bait(i):
 			have_slots += int(IncData.get_bait(bid)["size"])
 	# 장비: 우선순위표 기준 업그레이드만
@@ -301,6 +303,8 @@ func _buy_market_items() -> void:
 func _bait_key(bid: String) -> int:
 	var k: int = int(IncData.get_bait(bid)["size"])
 	if focus == "pigeon" and bid == "bread_salt":
+		k += 10
+	if focus == "sparrow" and bid == "bread_soboro":
 		k += 10
 	return k
 

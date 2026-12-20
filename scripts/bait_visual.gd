@@ -3,6 +3,7 @@ extends RefCounted
 const MODELS := {
 	"bread_white": preload("res://assets/models/baits/bread_white.glb"),
 	"bread_salt": preload("res://assets/models/baits/bread_salt.glb"),
+	"bread_soboro": preload("res://assets/models/baits/bread_soboro.glb"),
 	"bread_baguette": preload("res://assets/models/baits/bread_baguette.glb"),
 	"snack_shrimp": preload("res://assets/models/baits/snack_shrimp.glb"),
 	"snack_chips": preload("res://assets/models/baits/snack_chips.glb"),

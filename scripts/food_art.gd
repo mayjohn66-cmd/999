@@ -11,6 +11,7 @@ static var _cache: Dictionary = {}
 const FOOD_BG_COLORS: Dictionary = {
 	"bread_white": Color("#3b2f21"),
 	"bread_salt": Color("#42311b"),
+	"bread_soboro": Color("#44301a"),
 	"bread_baguette": Color("#472c18"),
 	"snack_shrimp": Color("#3f2420"),
 	"snack_chips": Color("#3d351a"),
@@ -22,6 +23,7 @@ const FOOD_BG_COLORS: Dictionary = {
 
 const FOOD_SVGS: Dictionary = {
 	"bread_white": '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="64" viewBox="0 0 64 56"><rect x="10" y="15" width="44" height="33" rx="8" fill="#d48c46" stroke="#1e1e24" stroke-width="3.2"/><rect x="14" y="19" width="36" height="25" rx="5" fill="#f7e7c6"/><path d="M12 17 Q32 4 52 17" fill="#d48c46" stroke="#1e1e24" stroke-width="3.2"/></svg>',
+	"bread_soboro": '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="64" viewBox="0 0 120 56"><ellipse cx="60" cy="32" rx="46" ry="18" fill="#e8b46a" stroke="#1e1e24" stroke-width="3.2"/><path d="M18 30 Q60 6 102 30" fill="#c7813a" stroke="#1e1e24" stroke-width="3.2"/><circle cx="40" cy="22" r="4" fill="#a8652a"/><circle cx="56" cy="17" r="4.5" fill="#a8652a"/><circle cx="72" cy="19" r="4" fill="#a8652a"/><circle cx="86" cy="25" r="3.5" fill="#a8652a"/><circle cx="30" cy="28" r="3" fill="#a8652a"/></svg>',
 	"bread_salt": '<svg xmlns="http://www.w3.org/2000/svg" width="150" height="64" viewBox="0 0 120 56"><ellipse cx="60" cy="30" rx="48" ry="18" fill="#e6a13a" stroke="#1e1e24" stroke-width="3.2"/><path d="M36 15 Q42 30 36 45 M60 12 Q66 30 60 48 M84 15 Q90 30 84 45" stroke="#b36b16" stroke-width="3.2" fill="none"/><circle cx="52" cy="23" r="2.8" fill="#ffffff"/><circle cx="67" cy="26" r="2.8" fill="#ffffff"/><circle cx="75" cy="21" r="2.4" fill="#ffffff"/></svg>',
 	"bread_baguette": '<svg xmlns="http://www.w3.org/2000/svg" width="230" height="64" viewBox="0 0 184 56"><rect x="8" y="14" width="168" height="28" rx="14" fill="#d9822b" stroke="#1e1e24" stroke-width="3.2"/><path d="M36 17 L52 39 M72 17 L88 39 M108 17 L124 39 M144 17 L160 39" stroke="#f7d794" stroke-width="4.2" stroke-linecap="round"/></svg>',
 	"snack_shrimp": '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="64" viewBox="0 0 64 56"><rect x="14" y="8" width="36" height="40" rx="5" fill="#e76f51" stroke="#1e1e24" stroke-width="3.2"/><rect x="18" y="18" width="28" height="18" rx="3" fill="#ffd166"/><path d="M23 27 L41 27" stroke="#c92a2a" stroke-width="3.8" stroke-linecap="round"/></svg>',

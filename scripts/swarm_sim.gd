@@ -29,6 +29,24 @@ var _phase: PackedFloat32Array = PackedFloat32Array()
 var _scale_f: PackedFloat32Array = PackedFloat32Array()
 var _active_count: int = 10
 
+## ADR-032 군집 개체별 마이크로 상태 (추가 드로우콜 0 · 상태는 CPU, 자세는 셰이더)
+enum B { WANDER, IDLE, PREEN, NAP, LOOK, SQUABBLE, FLEE, HOP }
+const B_WEIGHTS := [[B.WANDER, 40.0], [B.IDLE, 16.0], [B.PREEN, 7.0], [B.NAP, 3.5], [B.LOOK, 11.0], [B.SQUABBLE, 12.0], [B.HOP, 9.0]]
+const CAM_POS := Vector3(0.0, 2.0, 9.0)
+var _bst := PackedInt32Array()          # 상태
+var _bt := PackedFloat32Array()         # 상태 남은 시간 (HOP은 출발 전 대기 포함)
+var _bdur := PackedFloat32Array()       # 상태 전체 길이 (HOP 비행 진행률용)
+var _goal := PackedVector3Array()       # 산책 목표 · 홉 도착점 · 다툼 상대 위치
+var _hop_from := PackedVector3Array()
+var _spd := PackedFloat32Array()        # 개체별 걸음 빠르기
+var _look := PackedFloat32Array()       # 현재 고개 (-1~1)
+var _look_to := PackedFloat32Array()    # 목표 고개
+var _look_sent := PackedFloat32Array()  # 마지막으로 셰이더(COLOR.a)에 보낸 고개
+var _crouch := PackedFloat32Array()
+var _tint := PackedColorArray()
+var _was_attract := false
+var _sep: FlockSeparation = null
+
 var _attract_point: Vector3 = Vector3(0, 0.2, -2.5)
 var _attract_timer: float = 0.0
 var _protest_march_timer: float = 0.0
@@ -64,6 +82,24 @@ func _init_multimesh_flock() -> void:
 	_cycles.resize(MAX_PIGEONS)
 	_yaw.resize(MAX_PIGEONS)
 	_scale_f.resize(MAX_PIGEONS)
+	_bt.resize(MAX_PIGEONS)
+	_bdur.resize(MAX_PIGEONS)
+	_spd.resize(MAX_PIGEONS)
+	_look.resize(MAX_PIGEONS)
+	_look_to.resize(MAX_PIGEONS)
+	_look_sent.resize(MAX_PIGEONS)
+	_crouch.resize(MAX_PIGEONS)
+	_bst.resize(MAX_PIGEONS)
+	_goal.resize(MAX_PIGEONS)
+	_hop_from.resize(MAX_PIGEONS)
+	_tint.resize(MAX_PIGEONS)
+	for i in range(MAX_PIGEONS):
+		_bst[i] = B.WANDER
+		_bt[i] = randf_range(0.2, 4.0)
+		_spd[i] = randf_range(0.55, 1.35)
+	_sep = FlockSeparation.new(Rect2(LAWN_X_MIN - 3.0, LAWN_Z_MIN - 5.0, LAWN_X_MAX - LAWN_X_MIN + 6.0, LAWN_Z_MAX - LAWN_Z_MIN + 7.0))
+	_sep.budget = 220      # 프레임당 220마리씩 돌아가며 (900마리 ≈ 4프레임에 한 바퀴)
+	_sep.grid_every = 3
 
 	var custom_data: Dictionary = ToonFactory.extract_custom_pigeon_mesh_data()
 	if not custom_data.is_empty():
@@ -83,7 +119,9 @@ func _init_multimesh_flock() -> void:
 			_phase[i] = randf() * TAU
 			_scale_f[i] = randf_range(0.68, 0.96)
 			var c: Color = tints[5] if (i % 23 == 0) else tints[i % 5]
-			_mm_custom.multimesh.set_instance_color(i, c)
+			_tint[i] = c
+			_goal[i] = _pos[i]
+			_mm_custom.multimesh.set_instance_color(i, Color(c, 0.5))
 		return
 
 	var body_mesh := SphereMesh.new()
@@ -624,6 +662,9 @@ func _update_flock(delta: float) -> void:
 
 	var zero_xform := Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0))
 	var marching: bool = _protest_march_timer > 0.0
+	var attract: bool = _attract_timer > 0.0
+	if _use_custom_flock and not marching:
+		_tick_behaviours(delta, attract)
 
 	for i in range(MAX_PIGEONS):
 		if i >= _active_count:
@@ -641,6 +682,7 @@ func _update_flock(delta: float) -> void:
 		var sc: float = _scale_f[i]
 
 		var target: Vector3
+		var idle_drive := false   # ADR-032 개체별 상태가 이동을 맡는 경우
 		if marching:
 			var angle: float = ph + _time * 1.2
 			target = Vector3(cos(angle) * 7.5, 1.5 + sin(angle * 2.0) * 1.8, -22.5 + sin(angle) * 3.0)
@@ -648,12 +690,37 @@ func _update_flock(delta: float) -> void:
 			var ring_r: float = 0.8 + fmod(ph * 1.7, 3.4)
 			target = _attract_point + Vector3(cos(ph * 3.0) * ring_r, 0.16, sin(ph * 3.0) * ring_r)
 		else:
-			target = Vector3(sin(_time * 0.45 + ph) * 9.2, 0.16, -3.0 + cos(_time * 0.38 + ph * 1.3) * 5.6)
+			idle_drive = true
+			target = _goal[i]
 
 		var dir: Vector3 = target - p
+		dir.y = 0.0 if not marching else dir.y
 		var dist: float = dir.length()
-		var speed: float = 12.5 if marching else (8.8 if _attract_timer > 0.0 else 2.6)
-		if dist > 0.25:
+		var speed: float = 12.5 if marching else (8.8 if _attract_timer > 0.0 else 0.95 * _spd[i])
+		var hop_y := -1.0
+		var stroke_override := -1.0
+		if idle_drive:
+			var st: int = _bst[i]
+			if st == B.HOP:
+				var wait: float = _bt[i] - _bdur[i]
+				if wait > 0.0:
+					v = v.lerp(Vector3.ZERO, clampf(delta * 8.0, 0.0, 1.0))
+				else:
+					var k: float = clampf(1.0 - _bt[i] / maxf(0.01, _bdur[i]), 0.0, 1.0)
+					var from: Vector3 = _hop_from[i]
+					var nxt: Vector3 = from.lerp(_goal[i], smoothstep(0.0, 1.0, k))
+					v = (nxt - p) / maxf(delta, 0.0001)
+					v.y = 0.0
+					hop_y = sin(PI * k) * 0.55
+					stroke_override = 0.5 + 0.5 * sin(_time * 30.0 + ph)
+			elif st == B.FLEE:
+				speed = 3.6
+				v = v.lerp(dir.normalized() * speed if dist > 0.2 else Vector3.ZERO, clampf(delta * 9.0, 0.0, 1.0))
+			elif st == B.WANDER and dist > 0.25:
+				v = v.lerp(dir.normalized() * speed, clampf(delta * 3.0, 0.0, 1.0))
+			else:
+				v = v.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+		elif dist > 0.25:
 			v = v.lerp(dir.normalized() * speed, clampf(delta * 4.5, 0.0, 1.0))
 		else:
 			v = v.lerp(Vector3.ZERO, clampf(delta * 6.0, 0.0, 1.0))
@@ -664,12 +731,11 @@ func _update_flock(delta: float) -> void:
 			p.x = clampf(p.x, LAWN_X_MIN - 2.0, LAWN_X_MAX + 2.0)
 			p.z = clampf(p.z, LAWN_Z_MIN - 4.0, LAWN_Z_MAX + 1.2)
 			if _use_custom_flock:
-				p.y = 0.15
+				p.y = 0.15 + maxf(hop_y, 0.0)
 			else:
 				p.y = 0.22 + absf(sin(_time * (10.5 if _attract_timer > 0.0 else 5.8) + ph)) * 0.20
 		else:
 			p.y = maxf(0.4, p.y + sin(_time * 14.0 + ph) * 0.14)
-
 		_pos[i] = p
 		_vel[i] = v
 
@@ -687,7 +753,30 @@ func _update_flock(delta: float) -> void:
 			var stroke := 0.0
 			if marching or pace > 3.0:
 				stroke = 0.5 + 0.5 * sin(_time * 24.0 + ph)
-			_mm_custom.multimesh.set_instance_custom_data(i, Color(_cycles[i], weight, peck, stroke))
+			var crouch_to := 0.0
+			if idle_drive:
+				var pose: Vector3 = _idle_pose(i, delta, weight)
+				peck = maxf(peck, pose.x)
+				crouch_to = pose.y
+				if pose.z >= 0.0:
+					stroke = pose.z
+				if stroke_override >= 0.0:
+					stroke = stroke_override
+					weight = 0.0
+				var bs: int = _bst[i]
+				if bs != B.WANDER and bs != B.FLEE and bs != B.HOP and pace < 0.2:
+					_yaw[i] = _face_yaw(i)
+			else:
+				_look_to[i] = 0.0
+			if _crouch[i] != crouch_to:
+				_crouch[i] = move_toward(_crouch[i], crouch_to, delta * 2.0)
+			if _look[i] != _look_to[i]:
+				_look[i] = move_toward(_look[i], _look_to[i], delta * (9.0 if _bst[i] == B.LOOK else 2.5))
+			var w_out: float = weight if _crouch[i] < 0.02 else -_crouch[i]
+			_mm_custom.multimesh.set_instance_custom_data(i, Color(_cycles[i], w_out, peck, stroke))
+			if absf(_look[i] - _look_sent[i]) > 0.008:
+				_look_sent[i] = _look[i]
+				_mm_custom.multimesh.set_instance_color(i, Color(_tint[i], clampf(0.5 + 0.5 * _look[i], 0.0, 1.0)))
 			var b_c := Basis(Vector3.UP, _yaw[i])
 			b_c = b_c.scaled(Vector3.ONE * sc)
 			_mm_custom.multimesh.set_instance_transform(i, Transform3D(b_c, p))
@@ -699,3 +788,163 @@ func _update_flock(delta: float) -> void:
 			_mm_head.multimesh.set_instance_transform(i, Transform3D(basis, p + Vector3(0, 0.22 * sc, 0) + fwd * (0.18 * sc)))
 			var beak_basis: Basis = basis * Basis(Vector3.RIGHT, PI * 0.5)
 			_mm_beak.multimesh.set_instance_transform(i, Transform3D(beak_basis, p + Vector3(0, 0.20 * sc, 0) + fwd * (0.33 * sc)))
+	if _use_custom_flock and not marching and _sep != null:
+		_sep.solve(_pos, _active_count, Engine.get_process_frames())
+
+## ============================================================================
+## ADR-032 군집 개체별 6종 행동 (쪼기 · 산책 · 깃털 고르기/졸기 · 두리번 · 다툼 · 소그룹 홉)
+## ============================================================================
+func _tick_behaviours(delta: float, attract: bool) -> void:
+	if attract:
+		# 먹이가 뜨면 모두 쪼아먹기(PECK)로 — 끝나면 흩어지며 각자 상태로 돌아간다
+		_was_attract = true
+		return
+	if _was_attract:
+		_was_attract = false
+		for i in range(_active_count):
+			_bst[i] = B.IDLE
+			_bt[i] = randf_range(0.2, 2.2)
+			_goal[i] = _pos[i]
+	for i in range(_active_count):
+		_bt[i] -= delta
+		var st: int = _bst[i]
+		if st == B.WANDER and absf(_goal[i].x - _pos[i].x) + absf(_goal[i].z - _pos[i].z) < 0.35:
+			_bt[i] = minf(_bt[i], 0.0)
+		if _bt[i] > 0.0:
+			continue
+		if st == B.SQUABBLE:
+			# 투닥 끝: 한 마리가 후다닥 도망
+			var j: int = int(_goal[i].y)
+			_goal[i].y = 0.15
+			if randf() < 0.5:
+				var away: Vector3 = (_pos[i] - _pos[j]).slide(Vector3.UP).normalized()
+				if away.is_zero_approx():
+					away = Vector3.RIGHT
+				_set_state(i, B.FLEE, 0.55, _clamp_lawn(_pos[i] + away * 2.0))
+				continue
+		_pick_state(i)
+
+func _pick_state(i: int) -> void:
+	var total := 0.0
+	for w in B_WEIGHTS:
+		total += float(w[1])
+	var r := randf() * total
+	var st: int = B.WANDER
+	for w in B_WEIGHTS:
+		r -= float(w[1])
+		if r <= 0.0:
+			st = int(w[0])
+			break
+	match st:
+		B.WANDER:
+			var ang := randf() * TAU
+			_set_state(i, B.WANDER, randf_range(2.0, 5.0), _clamp_lawn(_pos[i] + Vector3(cos(ang), 0, sin(ang)) * randf_range(0.8, 2.8)))
+		B.IDLE:
+			_set_state(i, B.IDLE, randf_range(0.8, 2.6), _pos[i])
+		B.PREEN:
+			_look_to[i] = (0.85 if randf() < 0.5 else -0.85)
+			_set_state(i, B.PREEN, randf_range(2.0, 4.0), _pos[i])
+		B.NAP:
+			_set_state(i, B.NAP, randf_range(3.0, 6.0), _pos[i])
+		B.LOOK:
+			_set_state(i, B.LOOK, randf_range(1.4, 2.8), _pos[i])
+			_goal[i].y = 1.0 if randf() < 0.35 else 0.0   # 1 = 플레이어 쪽을 빤히
+		B.SQUABBLE:
+			var j: int = _nearest_free(i, 1.5)
+			if j < 0:
+				_set_state(i, B.IDLE, randf_range(0.6, 1.4), _pos[i])
+				return
+			var dur := randf_range(0.5, 0.7)
+			_set_state(i, B.SQUABBLE, dur, _pos[i])
+			_set_state(j, B.SQUABBLE, dur, _pos[j])
+			_goal[i].y = float(j)
+			_goal[j].y = float(i)
+			_bt[j] = dur + 0.6   # 상대는 남아서 씩씩댄 뒤 다시 고른다
+		B.HOP:
+			var ang := randf() * TAU
+			var off := Vector3(cos(ang), 0, sin(ang)) * randf_range(2.0, 3.0)
+			_start_hop(i, off, 0.0)
+			# 근처 2~4마리가 0.1~0.2s 시차로 따라 옮겨 앉기
+			var followers := 0
+			var want := randi_range(2, 4)
+			for k in range(24):
+				var j: int = randi() % maxi(1, _active_count)
+				if j == i or not (_bst[j] in [B.WANDER, B.IDLE, B.LOOK]):
+					continue
+				if _pos[j].distance_to(_pos[i]) > 1.8:
+					continue
+				followers += 1
+				_start_hop(j, off + Vector3(randf_range(-.4, .4), 0, randf_range(-.4, .4)), 0.1 * followers + randf_range(0.0, 0.1))
+				if followers >= want:
+					break
+
+func _set_state(i: int, st: int, dur: float, goal: Vector3) -> void:
+	_bst[i] = st
+	_bt[i] = dur
+	_bdur[i] = dur
+	_goal[i] = Vector3(goal.x, 0.15, goal.z)
+	if st != B.PREEN:
+		_look_to[i] = 0.0
+
+func _start_hop(i: int, off: Vector3, delay: float) -> void:
+	var fly := 0.55
+	_bst[i] = B.HOP
+	_bdur[i] = fly
+	_bt[i] = fly + delay
+	_hop_from[i] = _pos[i]
+	_goal[i] = _clamp_lawn(_pos[i] + off)
+	_yaw[i] = atan2(-off.x, -off.z)
+	_look_to[i] = 0.0
+
+func _nearest_free(i: int, radius: float) -> int:
+	var best := -1
+	var best_d := radius
+	for k in range(32):
+		var j: int = randi() % maxi(1, _active_count)
+		if j == i or not (_bst[j] in [B.WANDER, B.IDLE]):
+			continue
+		var d: float = _pos[j].distance_to(_pos[i])
+		if d < best_d:
+			best_d = d
+			best = j
+	return best
+
+func _clamp_lawn(p: Vector3) -> Vector3:
+	return Vector3(clampf(p.x, LAWN_X_MIN, LAWN_X_MAX), 0.15, clampf(p.z, LAWN_Z_MIN, LAWN_Z_MAX))
+
+## 상태별 자세: x = 쪼기, y = 웅크림 목표, z = 날갯짓(-1 = 그대로)
+func _idle_pose(i: int, _delta: float, weight: float) -> Vector3:
+	var ph: float = _phase[i]
+	match _bst[i]:
+		B.IDLE:
+			return Vector3(ToonFactory.peck_pulse(fposmod(_time * 0.8 + ph, 1.3)) * (1.0 - weight), 0.0, -1.0)
+		B.PREEN:
+			# 등 뒤로 고개를 돌려 부리로 콕콕 고르기
+			_look_to[i] = signf(_look_to[i] if _look_to[i] != 0.0 else 1.0) * (0.82 + 0.08 * sin(_time * 7.0 + ph))
+			return Vector3(0.25 + 0.2 * sin(_time * 11.0 + ph), 0.25, -1.0)
+		B.NAP:
+			_look_to[i] = 0.35
+			return Vector3(0.18 + 0.06 * sin(_time * 1.6 + ph), 1.0, -1.0)
+		B.LOOK:
+			# 홱-홱-: 0.35~0.6s마다 좌/정면/우로 고개를 꺾는다
+			var slot := int(floor((_time + ph) / (0.35 + 0.25 * fposmod(ph, 1.0))))
+			var q: int = posmod(slot + i, 4)
+			_look_to[i] = 0.0 if (q & 1) == 1 else (-0.32 if q == 0 else 0.32)
+			return Vector3.ZERO
+		B.SQUABBLE:
+			return Vector3(0.0, 0.0, 0.5 + 0.5 * sin(_time * 34.0 + ph))
+	return Vector3(0.0, 0.0, -1.0)
+
+func _face_yaw(i: int) -> float:
+	var st: int = _bst[i]
+	var to := Vector3.ZERO
+	if st == B.SQUABBLE:
+		to = _pos[int(_goal[i].y)] - _pos[i]
+	elif st == B.LOOK and _goal[i].y > 0.5:
+		to = CAM_POS - _pos[i]
+	else:
+		return _yaw[i]
+	if to.length_squared() < 0.0001:
+		return _yaw[i]
+	var want := atan2(-to.x, -to.z)
+	return lerp_angle(_yaw[i], want, 0.25)

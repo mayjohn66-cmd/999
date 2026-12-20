@@ -36,7 +36,10 @@ varying vec3 tint;
 void vertex() {
 	vec2 state = flock ? INSTANCE_CUSTOM.xy : step_state;
 	float cycle = state.x;
-	float weight = state.y;
+	// ADR-032 군집: weight 음수 = 웅크림(낮잠), COLOR.a = 고개 좌우(0.5 정면)
+	float weight = max(state.y, 0.0);
+	float crouch = flock ? clamp(-state.y, 0.0, 1.0) : 0.0;
+	float look = flock ? COLOR.a * 2.0 - 1.0 : 0.0;
 	vec3 p = VERTEX;
 	float leg = (1.0 - smoothstep(0.085, 0.235, p.y)) * (1.0 - smoothstep(0.29, 0.45, p.z));
 	float head = smoothstep(0.54, 0.82, p.y);
@@ -63,6 +66,13 @@ void vertex() {
 	vec2 pivot = vec2(0.24, 0.0);
 	p.yz = pivot + pitch * (p.yz - pivot);
 	NORMAL.yz = pitch * NORMAL.yz;
+	// 두리번 · 깃털 고르기: 목부터 위를 세로축으로 비튼다 (등 뒤까지 ~150°)
+	float twist = look * 2.6 * smoothstep(0.44, 0.66, VERTEX.y);
+	mat2 yawm = mat2(vec2(cos(twist), -sin(twist)), vec2(sin(twist), cos(twist)));
+	p.xz = yawm * p.xz;
+	NORMAL.xz = yawm * NORMAL.xz;
+	// 웅크려 졸기: 다리를 몸 속으로 접고 고개를 묻는다
+	p.y = p.y * (1.0 - 0.32 * crouch) - crouch * 0.05 * smoothstep(0.44, 0.7, VERTEX.y);
 	VERTEX = p + NORMAL * outline_grow;
 	tint = flock ? COLOR.rgb : vec3(1.0);
 }

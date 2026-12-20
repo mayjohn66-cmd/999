@@ -647,12 +647,14 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 			sparrow_came = true
 
 	# === 장비 추가 트리거 (먹이 계열 / 크기) — 각각 독립 스텝 (kind = "equip") ===
-	if bait_size == 1 and has_equip("top_hoodie"):
+	# ADR-032: 빵 계열 +1 · 1칸 먹이 +2 (1칸 과자·사료는 기존처럼 +1)
+	var hoodie_n: float = get_hoodie_bonus(family, bait_size)
+	if hoodie_n > 0.0:
 		var was_new_sp: bool = not discovered.has("sparrow_base")
-		add_creature("sparrow_base", 1.0 * hype)
+		add_creature("sparrow_base", hoodie_n * hype)
 		events.append(_finish_event({
-			"creature_id": "sparrow_base", "headline": "후드티 덤! 참새 +%s마리" % IncData.fmt_num(1.0 * hype),
-			"added": 1.0 * hype, "money": 0, "bait_found": "", "is_double": false,
+			"creature_id": "sparrow_base", "headline": "후드티 덤! 참새 +%s마리" % IncData.fmt_num(hoodie_n * hype),
+			"added": hoodie_n * hype, "money": 0, "bait_found": "", "is_double": false,
 		}, "equip", "top_hoodie", -1, was_new_sp))
 	if family == "bread" and has_equip("top_apron"):
 		var was_new_pg: bool = not discovered.has("pigeon_base")
@@ -814,6 +816,8 @@ func _roll_creature_for_bait(bait_def: Dictionary) -> String:
 			var pigeon_w: float = 0.52
 			if bait_id == "bread_salt":
 				pigeon_w = 0.78
+			elif bait_id == "bread_soboro":
+				pigeon_w = 0.22
 			base_species = "pigeon" if randf() < pigeon_w else "sparrow"
 		"snack":
 			var crow_w: float = 0.50
@@ -837,6 +841,14 @@ func _roll_creature_for_bait(bait_def: Dictionary) -> String:
 	if tier == UNIQUE_TIER and (is_unique_summoned(base_species) or not is_unique_cycle_open()):
 		tier = 3  # 이번 런에 이미 소환한 계열 유일(보유·판매 무관) 또는 이번 3일 주기에 유일이 이미 나옴 → 영웅으로 치환
 	return _species_tier_to_id(base_species, tier)
+
+## 늘어난 회색 후드티 (ADR-032): 빵 1칸 +2 · 빵 2~3칸 +1 · 빵 외 1칸 +1
+func get_hoodie_bonus(family: String, bait_size: int) -> float:
+	if not has_equip("top_hoodie"):
+		return 0.0
+	if family == "bread":
+		return 2.0 if bait_size == 1 else 1.0
+	return 1.0 if bait_size == 1 else 0.0
 
 ## 계열 전용 모자 (+고등급 확률). 까마귀(선글라스)·쥐는 해당 없음
 func _has_family_hat(base_species: String) -> bool:
@@ -934,7 +946,7 @@ func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 					headline = "%s 강림!!! +%s · 비둘기 추가분 상시 +50%%!" % [cname, IncData.fmt_num(added)]
 
 		"sparrow":
-			var extra_sp: float = 1.0 if has_equip("hat_chick") else 0.0
+			var extra_sp: float = (1.0 if bait_id == "bread_soboro" else 0.0) + (1.0 if has_equip("hat_chick") else 0.0)
 			match tier:
 				0:
 					added = (2.0 + extra_sp) * hype
@@ -1114,7 +1126,7 @@ func _roll_market_stock() -> void:
 		market_equips.append(eq_pool[i])
 
 	# 먹이 4종 (2~3칸 특화 먹이 위주로 3개 + 1칸 1개)
-	var special_pool: Array[String] = ["bread_salt", "bread_baguette", "snack_chips", "snack_popcorn", "feed_cheese", "feed_tuna"]
+	var special_pool: Array[String] = ["bread_salt", "bread_soboro", "bread_baguette", "snack_chips", "snack_popcorn", "feed_cheese", "feed_tuna"]
 	var basic_pool: Array[String] = ["bread_white", "snack_shrimp", "feed_kibble"]
 	special_pool.shuffle()
 	basic_pool.shuffle()

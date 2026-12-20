@@ -34,7 +34,7 @@ func _ready() -> void:
 	for tick in 50:   # 1칸 빵: 3연속 꼬집기 → 휙 (≈0.35s) + 비행
 		await get_tree().process_frame
 	assert(not GameState.intro_throw_pending and not main._intro_throw_in_flight)
-	assert(started.is_empty() and GameState.get_remaining_baits_count()==9)
+	assert(started.is_empty() and GameState.get_remaining_baits_count()==IncData.BAITS.size())
 	for i in IncData.BAITS.size():
 		var food: Dictionary = IncData.BAITS[i]
 		main._attempt_park_throw()

@@ -25,7 +25,7 @@ const SLOT_LABELS: Dictionary = {"hat": "모자", "top": "상의", "bag": "가�
 const TIER_COLORS: Array[Color] = [Color("#dce5f2"), Color("#7ee081"), Color("#4cc9f0"), Color("#c77dff"), Color("#ffd60a")]
 
 ## ============================================================================
-## 1. 먹이 9종 (3계열 × 크기 1~3칸 = 차지 칸수 & 동시 투척량)
+## 1. 먹이 10종 (3계열 × 크기 1~3칸 = 차지 칸수 & 동시 투척량)
 ## ============================================================================
 const BAITS: Array[Dictionary] = [
 	# --- 빵 계열 (비둘기 · 참새) ---
@@ -42,6 +42,13 @@ const BAITS: Array[Dictionary] = [
 		"short_tag": "비둘기 +1 호출", "seller": "모이동 소금빵집", "manner_temp": 41.5,
 		"market_flavor": "버터 향 맡고 비둘기가 친구 한 마리 더 데려옵니다!",
 		"desc": "2칸(2개치) · 비둘기가 몰려오고 친구를 1마리 더 부른다!",
+	},
+	{
+		"id": "bread_soboro", "family": "bread", "size": 2, "price": 1500,
+		"name": "소보로빵", "color": Color("#c7813a"),
+		"short_tag": "참새 +1 떼거리", "seller": "모이동 소보로집", "manner_temp": 39.6,
+		"market_flavor": "소보로 가루 털면 참새들이 와글와글 몰려와요!",
+		"desc": "2칸(2개치) · 소보로 부스러기에 참새가 몰려오고 조각당 참새 +1마리 더!",
 	},
 	{
 		"id": "bread_baguette", "family": "bread", "size": 3, "price": 4200,
@@ -312,9 +319,9 @@ const EQUIPMENTS: Array[Dictionary] = [
 	{
 		"id": "top_hoodie", "slot": "top", "price": 3800, "bag_bonus": 0, "no_size1": false,
 		"name": "늘어난 회색 후드티",
-		"short_tag": "1칸 참새 +1", "seller": "구포동 301호", "manner_temp": 36.5,
+		"short_tag": "빵 참새 +1~2", "seller": "구포동 301호", "manner_temp": 36.5,
 		"market_flavor": "목 좀 늘어났는데 공원 마실용으론 최고입니다.",
-		"desc": "1칸 먹이를 던질 때마다 참새 1마리가 덤으로 따라온다!",
+		"desc": "빵을 던질 때마다 참새 +1마리 덤! 1칸 먹이면 +2마리!",
 	},
 	{
 		"id": "top_apron", "slot": "top", "price": 4600, "bag_bonus": 0, "no_size1": false,

@@ -689,8 +689,16 @@ func _test_adr019_020() -> void:
 					miss.append("%s.%s" % [d["id"], k])
 			if d.has("short_tag") and str(d["short_tag"]).length() > 10:
 				miss.append("%s 칩 너무 김" % d["id"])
-	_check(miss.is_empty(), "먹이 9 + 장비 20 마켓 키 4종 %s" % str(miss))
-	_check(IncData.BAITS.size() == 9 and IncData.EQUIPMENTS.size() == 20, "먹이 9 · 장비 20")
+	_check(miss.is_empty(), "먹이 10 + 장비 20 마켓 키 4종 %s" % str(miss))
+	_check(IncData.BAITS.size() == 10 and IncData.EQUIPMENTS.size() == 20, "먹이 10 · 장비 20")
+	# ADR-032: 소보로빵(참새 78% · 조각당 참새 +1) + 후드티 상향
+	var sob: Dictionary = IncData.get_bait("bread_soboro")
+	_check(sob.get("family", "") == "bread" and int(sob.get("size", 0)) == 2 and int(sob.get("price", 0)) == 1500, "소보로빵 2칸 ₩1,500")
+	var eq_top: String = str(GS.equipped.get("top", ""))
+	GS.equipped["top"] = "top_hoodie"
+	var hb: Array = [GS.get_hoodie_bonus("bread", 1), GS.get_hoodie_bonus("bread", 2), GS.get_hoodie_bonus("bread", 3), GS.get_hoodie_bonus("snack", 1), GS.get_hoodie_bonus("feed", 2)]
+	GS.equipped["top"] = eq_top
+	_check(hb == [2.0, 1.0, 1.0, 1.0, 0.0], "후드티 빵1칸 +2 · 빵 +1 · 1칸 +1 (got %s)" % str(hb))
 	_check(str(IncData.get_equip("acc_phone")["short_tag"]) == "동물 판매 +50%", "중고 구구폰 칩")
 	# THREAD-010 A안 축약 6건
 	var a_plan: Dictionary = {"top_vest": "과자 +₩1.5k", "snack_popcorn": "갈매기 연쇄↑", "feed_cheese": "쥐 대형먹이↑", "feed_tuna": "고양이 고등급↑"}
