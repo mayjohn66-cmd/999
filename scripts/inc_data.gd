@@ -30,14 +30,14 @@ const TIER_COLORS: Array[Color] = [Color("#dce5f2"), Color("#7ee081"), Color("#4
 const BAITS: Array[Dictionary] = [
 	# --- 빵 계열 (비둘기 · 참새) ---
 	{
-		"id": "bread_white", "family": "bread", "size": 1, "price": 500,
+		"id": "bread_white", "family": "bread", "size": 1, "price": 400,
 		"name": "식빵", "color": Color("#f3dfb5"),
 		"short_tag": "비둘기·참새", "seller": "모이동 동네마트", "manner_temp": 38.0,
 		"market_flavor": "가장 무난한 공원 국룰 식빵. 가방 1칸 차지.",
 		"desc": "1칸 · 기본 빵. 비둘기·참새가 고르게 찾아온다.",
 	},
 	{
-		"id": "bread_salt", "family": "bread", "size": 2, "price": 1800,
+		"id": "bread_salt", "family": "bread", "size": 2, "price": 1500,
 		"name": "소금빵", "color": Color("#f4b942"),
 		"short_tag": "비둘기 +1 호출", "seller": "모이동 소금빵집", "manner_temp": 41.5,
 		"market_flavor": "버터 향 맡고 비둘기가 친구 한 마리 더 데려옵니다!",
@@ -319,9 +319,9 @@ const EQUIPMENTS: Array[Dictionary] = [
 	{
 		"id": "top_apron", "slot": "top", "price": 4600, "bag_bonus": 0, "no_size1": false,
 		"name": "빵집 앞치마",
-		"short_tag": "빵 비둘기 +2", "seller": "모이동 빵집사장", "manner_temp": 38.9,
+		"short_tag": "빵 비둘기 +1", "seller": "모이동 빵집사장", "manner_temp": 38.9,
 		"market_flavor": "주머니에 빵가루 기본 내장. 세탁 안 하고 드림.",
-		"desc": "빵 계열을 던지면 부스러기가 남아 비둘기 +2마리 추가!",
+		"desc": "빵 계열을 던지면 부스러기가 남아 비둘기 +1마리 추가!",
 	},
 	{
 		"id": "top_vest", "slot": "top", "price": 4400, "bag_bonus": 0, "no_size1": false,
@@ -428,42 +428,42 @@ const DEADLINES: Array[Dictionary] = [
 		"sky_top": Color("#48a9e6"), "sky_hor": Color("#d8f3ff"),
 	},
 	{
-		"num": 2, "target": 99.0, "reward": 5000, "hype": 3, "landmark": "yeonnam_bakery",
+		"num": 2, "target": 99.0, "reward": 5000, "hype": 4, "landmark": "yeonnam_bakery",
 		"title": "2차 구포구청 시위", "quote": "경비실: \"어제보다 늘었네? 정문 바리케이드 쳐!!\"",
 		"sky_top": Color("#4399dd"), "sky_hor": Color("#cbeeff"),
 	},
 	{
-		"num": 3, "target": 999.0, "reward": 7500, "hype": 20, "landmark": "hongdae_stage",
+		"num": 3, "target": 999.0, "reward": 7500, "hype": 22, "landmark": "hongdae_stage",
 		"title": "3차 구포구청 시위", "quote": "민원실장: \"민원 창구가 새 소리로 안 들립니다!!\"",
 		"sky_top": Color("#3b8ad4"), "sky_hor": Color("#c4e4ff"),
 	},
 	{
-		"num": 4, "target": 9999.0, "reward": 9500, "hype": 150, "landmark": "hanriver_ramen",
+		"num": 4, "target": 9999.0, "reward": 9500, "hype": 88, "landmark": "hanriver_ramen",
 		"title": "4차 구포구청 시위", "quote": "뉴스 속보: \"구포구 하늘이 까맣습니다! 9,999마리 집결!\"",
 		"sky_top": Color("#5578c7"), "sky_hor": Color("#f5d7b3"),
 	},
 	{
-		"num": 5, "target": 99999.0, "reward": 14000, "hype": 1200, "landmark": "hongdae_exit",
+		"num": 5, "target": 99999.0, "reward": 14000, "hype": 600, "landmark": "hongdae_exit",
 		"title": "5차 구포구청 시위 (보름)", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 99,999마리?!\"",
 		"sky_top": Color("#5d6ab8"), "sky_hor": Color("#f4c29f"),
 	},
 	{
-		"num": 6, "target": 999999.0, "reward": 20000, "hype": 8000, "landmark": "",
+		"num": 6, "target": 999999.0, "reward": 20000, "hype": 4000, "landmark": "",
 		"title": "6차 구포구청 시위", "quote": "재난문자: \"[한울시] 구포구 일대 999,999마리 조류 집회 주의\"",
 		"sky_top": Color("#635aa8"), "sky_hor": Color("#ffaa85"),
 	},
 	{
-		"num": 7, "target": 9999999.0, "reward": 30000, "hype": 60000, "landmark": "",
+		"num": 7, "target": 9999999.0, "reward": 30000, "hype": 30000, "landmark": "",
 		"title": "7차 구포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 조례 써드릴게!!\"",
 		"sky_top": Color("#564592"), "sky_hor": Color("#ff8c6b"),
 	},
 	{
-		"num": 8, "target": 99999999.0, "reward": 45000, "hype": 450000, "landmark": "",
+		"num": 8, "target": 99999999.0, "reward": 45000, "hype": 280000, "landmark": "",
 		"title": "8차 구포구청 시위 — 결전 전야", "quote": "한울시청: \"한울시 전체가 비둘기 날갯짓 소리로 진동합니다!\"",
 		"sky_top": Color("#4d3c88"), "sky_hor": Color("#ff9a6a"),
 	},
 	{
-		"num": 9, "target": 999999999.0, "reward": 999999, "hype": 3200000, "landmark": "mapo_office",
+		"num": 9, "target": 999999999.0, "reward": 999999, "hype": 2400000, "landmark": "mapo_office",
 		"title": "9차 최종 결전 — 999,999,999마리!", "quote": "초대 《구구구청장》 김구구 취임!! (월세 면제 조례 제정!)",
 		"sky_top": Color("#3c2f74"), "sky_hor": Color("#ffd166"),
 	},

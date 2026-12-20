@@ -2,7 +2,7 @@ extends SceneTree
 
 ## ============================================================================
 ## [IMPL] 헤드리스 밸런스 시뮬레이션 — 실제 GameState 규칙 그대로 자동 플레이
-## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy]
+## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy|greedyall|base] [bread] [intro2]
 ## 출력: 메타 프리셋별 1~10차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
 ##
 ## 봇 정책 ("평균적인 플레이어" 가정 · 의도적으로 단순하게):
@@ -22,6 +22,10 @@ const EQUIP_PRIORITY: Array[String] = [
 	"top_padding", "hat_captain", "top_vest", "bag_carrot", "hat_shades", "top_hoodie",
 	"acc_coin", "bag_costco",
 ]
+const BREAD_PRIORITY: Array[String] = [
+	"hat_baker", "top_apron", "bag_backpack", "acc_coin", "acc_clip", "top_tank", "bag_lunch",
+	"acc_phone", "hat_chick", "bag_plastic", "top_hoodie", "bag_carrot",
+]
 const MAX_DAYS: int = 80
 
 var GS: Node
@@ -30,6 +34,8 @@ var GS: Node
 ## greedyall = greedy + 유일까지 판매 (₩12,000 vs 영구 오라 비교용)
 var intro_bonus: float = 0.0
 var policy: String = "need"
+var bread_only: bool = false
+var bread_rerolls: int = 3
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -43,8 +49,10 @@ func _run() -> void:
 	var base_seed: int = int(args[1]) if args.size() > 1 else 20261213
 	policy = args[2] if args.size() > 2 else "need"
 	# 4번째 인자 "intro2": 실제 게임의 오프닝 단골 비둘기 +2마리(complete_intro_throw)까지 반영
-	intro_bonus = 2.0 if args.size() > 3 and args[3] == "intro2" else 0.0
-	var pol_name: Dictionary = {"need": "돈이 부족할 때만 판매", "nosell": "동물 판매 안 함", "greedy": "변종·희귀·영웅 매일 전부 판매 (유일 보유)", "greedyall": "유일 포함 특수 개체 매일 전부 판매"}
+	intro_bonus = 2.0 if args.has("intro2") else 0.0
+	# "bread": 비둘기·참새(빵 전용) 빌드 — 빵만 구매, 부족하면 새로고침(최대 3회), 쥐 먹이도 빵 우선, 빵 장비 우선
+	bread_only = args.has("bread")
+	var pol_name: Dictionary = {"need": "돈이 부족할 때만 판매", "nosell": "동물 판매 안 함", "greedy": "변종·희귀·영웅 매일 전부 판매 (유일 보유)", "greedyall": "유일 포함 특수 개체 매일 전부 판매", "base": "기본 비둘기·참새만 빵값만큼 소량 판매 (군단 3% 이내 · 권장 기준)"}
 	print("봇 정책: %s" % str(pol_name.get(policy, policy)))
 
 	var presets: Array[Dictionary] = [
@@ -203,6 +211,20 @@ func _play_market() -> void:
 			if GS.get_market_sales_left() <= 0:
 				break
 			GS.sell_creature_on_market(str(cd[1]), float(cd[2]))
+	elif policy == "base":
+		# 빵 빌드 현실 정책: 특수 개체는 보유, 기본 비둘기·참새만 '빵값만큼' 소량 판매 (군단의 SIM_BASE_PCT% 이내)
+		var want_money: float = 12000.0
+		var pct: float = 0.03
+		var cap_n: float = floor(GS.get_total_army() * pct)
+		for cid in ["pigeon_base", "sparrow_base"]:
+			if GS.money >= want_money or GS.get_market_sales_left() <= 0 or cap_n < 1.0:
+				break
+			var have: float = float(GS.army_counts.get(cid, 0.0))
+			var unit: int = GS.get_creature_sell_unit_price(cid)
+			var n_sell: float = minf(minf(have, cap_n), ceil((want_money - float(GS.money)) / float(maxi(1, unit))))
+			if n_sell >= 1.0:
+				GS.sell_creature_on_market(cid, n_sell)
+				cap_n -= n_sell
 	elif policy == "need" and GS.day_in_cycle < 3:
 		# 돈이 ₩6,000 미만이면 변종 → 희귀 → 영웅 → 기본종 순으로, 부족분만큼 한 거래로 묶어 판매 (하루 3건)
 		var floor_army: float = target * 1.3
@@ -225,9 +247,23 @@ func _play_market() -> void:
 			if n_sell >= 1.0:
 				GS.sell_creature_on_market(cid, n_sell)
 	_buy_market_items()
-	if GS.money >= 15000 and GS.reroll_market():
+	if bread_only:
+		var rr: int = 0
+		while rr < bread_rerolls and _bread_slots_short() and GS.money >= 1000 + 1800 and GS.reroll_market():
+			rr += 1
+			_buy_market_items()
+	elif GS.money >= 15000 and GS.reroll_market():
 		_buy_market_items()
 	GS.finish_phone_market()
+
+func _bread_slots_short() -> bool:
+	var have: int = 0
+	for b in GS.pantry_baits:
+		have += int(IncData.get_bait(b)["size"])
+	for p in GS.pending_parcels:
+		if str(p.get("kind", "")) == "bait":
+			have += int(IncData.get_bait(str(p["id"]))["size"])
+	return have < GS.get_bag_capacity() * 2
 
 func _buy_market_items() -> void:
 	# 먹이: 큰 것부터, 내일 가방(+창고)을 채울 만큼만
@@ -247,6 +283,8 @@ func _buy_market_items() -> void:
 		if have_slots >= want_slots:
 			break
 		var bid: String = GS.market_baits[i]
+		if bread_only and str(IncData.get_bait(bid)["family"]) != "bread":
+			continue
 		if GS.order_market_bait(i):
 			have_slots += int(IncData.get_bait(bid)["size"])
 	# 장비: 우선순위표 기준 업그레이드만
@@ -255,8 +293,12 @@ func _buy_market_items() -> void:
 		if eid != "" and _equip_is_upgrade(eid) and GS.money >= int(IncData.get_equip(eid)["price"]) + 1500:
 			GS.order_market_equip(i)
 
+func _rat_score(bid: String) -> int:
+	var b: Dictionary = IncData.get_bait(bid)
+	return int(b["size"]) + (10 if bread_only and str(b["family"]) == "bread" else 0)
+
 func _equip_rank(eid: String) -> int:
-	var r: int = EQUIP_PRIORITY.find(eid)
+	var r: int = (BREAD_PRIORITY if bread_only else EQUIP_PRIORITY).find(eid)
 	return r if r >= 0 else 999
 
 func _equip_is_upgrade(eid: String) -> bool:
@@ -278,7 +320,7 @@ func _play_home() -> bool:
 		if not GS.active_rat_choice.is_empty():
 			var best: int = 0
 			for j in range(GS.active_rat_choice.size()):
-				if int(IncData.get_bait(GS.active_rat_choice[j])["size"]) > int(IncData.get_bait(GS.active_rat_choice[best])["size"]):
+				if _rat_score(GS.active_rat_choice[j]) > _rat_score(GS.active_rat_choice[best]):
 					best = j
 			GS.pick_rat_choice(best)
 		elif not GS.unboxed_equips.is_empty():

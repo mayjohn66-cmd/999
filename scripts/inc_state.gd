@@ -628,10 +628,10 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 		}, "equip", "top_hoodie", -1, was_new_sp))
 	if family == "bread" and has_equip("top_apron"):
 		var was_new_pg: bool = not discovered.has("pigeon_base")
-		add_creature("pigeon_base", 2.0 * hype)
+		add_creature("pigeon_base", 1.0 * hype)
 		events.append(_finish_event({
-			"creature_id": "pigeon_base", "headline": "앞치마 부스러기! 비둘기 +%s마리" % IncData.fmt_num(2.0 * hype),
-			"added": 2.0 * hype, "money": 0, "bait_found": "", "is_double": false,
+			"creature_id": "pigeon_base", "headline": "앞치마 부스러기! 비둘기 +%s마리" % IncData.fmt_num(1.0 * hype),
+			"added": 1.0 * hype, "money": 0, "bait_found": "", "is_double": false,
 		}, "equip", "top_apron", -1, was_new_pg))
 	if family == "snack" and has_equip("top_vest") and randf() < 0.50:
 		_money_delta(1500, "vest_coin")
