@@ -2,7 +2,7 @@ extends SceneTree
 
 ## ============================================================================
 ## [IMPL] 헤드리스 밸런스 시뮬레이션 — 실제 GameState 규칙 그대로 자동 플레이
-## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy|greedyall|base] [bread] [intro2]
+## 실행: HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- [runs] [seed] [need|nosell|greedy|greedyall|base] [bread|pigeon|sparrow] [intro2]
 ## 출력: 메타 프리셋별 1~10차 시위 도달률 / 1차 시도 돌파율 / 시위 시점 군단 중앙값 등
 ##
 ## 봇 정책 ("평균적인 플레이어" 가정 · 의도적으로 단순하게):
@@ -35,6 +35,7 @@ var GS: Node
 var intro_bonus: float = 0.0
 var policy: String = "need"
 var bread_only: bool = false
+var focus: String = ""   # "pigeon" / "sparrow" / "" (빵 빌드 내 비둘기·참새 몰빵)
 var bread_rerolls: int = 3
 
 func _initialize() -> void:
@@ -51,7 +52,9 @@ func _run() -> void:
 	# 4번째 인자 "intro2": 실제 게임의 오프닝 단골 비둘기 +2마리(complete_intro_throw)까지 반영
 	intro_bonus = 2.0 if args.has("intro2") else 0.0
 	# "bread": 비둘기·참새(빵 전용) 빌드 — 빵만 구매, 부족하면 새로고침(최대 3회), 쥐 먹이도 빵 우선, 빵 장비 우선
-	bread_only = args.has("bread")
+	bread_only = args.has("bread") or args.has("pigeon") or args.has("sparrow")
+	# "pigeon": 소금빵 우선 + 비둘기 장비 / "sparrow": 소금빵 안 삼 + 참새 장비 (둘 다 빵 전용)
+	focus = "pigeon" if args.has("pigeon") else ("sparrow" if args.has("sparrow") else "")
 	var pol_name: Dictionary = {"need": "돈이 부족할 때만 판매", "nosell": "동물 판매 안 함", "greedy": "변종·희귀·영웅 매일 전부 판매 (유일 보유)", "greedyall": "유일 포함 특수 개체 매일 전부 판매", "base": "기본 비둘기·참새만 빵값만큼 소량 판매 (군단 3% 이내 · 권장 기준)"}
 	print("봇 정책: %s" % str(pol_name.get(policy, policy)))
 
@@ -278,12 +281,14 @@ func _buy_market_items() -> void:
 	for i in range(GS.market_baits.size()):
 		if str(GS.market_baits[i]) != "":
 			order.append(i)
-	order.sort_custom(func(a, b): return int(IncData.get_bait(GS.market_baits[a])["size"]) > int(IncData.get_bait(GS.market_baits[b])["size"]))
+	order.sort_custom(func(a, b): return _bait_key(GS.market_baits[a]) > _bait_key(GS.market_baits[b]))
 	for i in order:
 		if have_slots >= want_slots:
 			break
 		var bid: String = GS.market_baits[i]
 		if bread_only and str(IncData.get_bait(bid)["family"]) != "bread":
+			continue
+		if focus == "sparrow" and bid == "bread_salt":
 			continue
 		if GS.order_market_bait(i):
 			have_slots += int(IncData.get_bait(bid)["size"])
@@ -293,15 +298,29 @@ func _buy_market_items() -> void:
 		if eid != "" and _equip_is_upgrade(eid) and GS.money >= int(IncData.get_equip(eid)["price"]) + 1500:
 			GS.order_market_equip(i)
 
+func _bait_key(bid: String) -> int:
+	var k: int = int(IncData.get_bait(bid)["size"])
+	if focus == "pigeon" and bid == "bread_salt":
+		k += 10
+	return k
+
+const PIGEON_PRIORITY: Array[String] = ["hat_baker", "top_apron", "bag_backpack", "acc_coin", "acc_clip", "top_tank", "bag_lunch", "acc_phone", "bag_plastic", "bag_carrot"]
+const SPARROW_PRIORITY: Array[String] = ["hat_chick", "top_hoodie", "bag_backpack", "acc_coin", "acc_clip", "top_tank", "acc_phone", "bag_plastic", "bag_carrot"]
+
 func _rat_score(bid: String) -> int:
 	var b: Dictionary = IncData.get_bait(bid)
 	return int(b["size"]) + (10 if bread_only and str(b["family"]) == "bread" else 0)
 
 func _equip_rank(eid: String) -> int:
-	var r: int = (BREAD_PRIORITY if bread_only else EQUIP_PRIORITY).find(eid)
+	var pr: Array[String] = EQUIP_PRIORITY
+	if bread_only:
+		pr = PIGEON_PRIORITY if focus == "pigeon" else (SPARROW_PRIORITY if focus == "sparrow" else BREAD_PRIORITY)
+	var r: int = pr.find(eid)
 	return r if r >= 0 else 999
 
 func _equip_is_upgrade(eid: String) -> bool:
+	if bread_only and _equip_rank(eid) >= 999:
+		return false   # 빵 빌드는 빌드에 안 맞는 장비를 사지 않음
 	var slot: String = str(IncData.get_equip(eid)["slot"])
 	if slot == "acc":
 		var a1: String = str(GS.equipped.get("acc1", ""))
