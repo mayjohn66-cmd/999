@@ -405,7 +405,7 @@ func get_bag_capacity() -> int:
 	return clampi(cap, 3, BAG_CAPACITY_MAX)
 
 func get_max_police_warnings() -> int:
-	return 3 + get_meta_lv("meta_police")
+	return 3   # ADR-031: 동네 순경 인맥 폐지 → 경고 한도 3회 고정
 
 ## 돈 변동은 전부 여기로 (ADR-027 구구은행 배너 신호 + 내역)
 func _money_delta(delta: int, reason: String) -> void:
@@ -418,10 +418,35 @@ func _money_delta(delta: int, reason: String) -> void:
 	money_changed.emit(delta, money, reason)
 
 func get_meta_lv(mid: String) -> int:
-	# ADR-031: 상한이 내려간 메타(가방 3→2 · 순경 2→1)는 예전 세이브 레벨도 새 상한으로 자름
-	var lv: int = int(meta_levels.get(mid, 0))
+	# ADR-031: 상한이 내려간 메타(가방 3→2)는 새 상한으로 자르고, 폐지된 메타(순경 인맥)는 0
 	var mdef: Dictionary = IncData.get_meta_def(mid)
-	return mini(lv, int(mdef["max_lv"])) if not mdef.is_empty() else lv
+	if mdef.is_empty():
+		return 0
+	return mini(int(meta_levels.get(mid, 0)), int(mdef["max_lv"]))
+
+## ADR-031 세이브 이관: 폐지·상한 하향된 메타 레벨에 쓴 도장을 돌려준다 (예전 비용표 기준)
+const RETIRED_META_REFUND: Dictionary = {
+	"meta_police": [4, 9],     # 예전 Lv.1 4개 · Lv.2 누적 9개 → 전액 환급
+	"meta_bag": [0, 0, 0, 9],  # 예전 Lv.3(9개) → 새 상한 Lv.2 초과분 환급
+}
+func _migrate_meta_levels() -> void:
+	for mid in RETIRED_META_REFUND:
+		var lv: int = int(meta_levels.get(mid, 0))
+		var keep: int = get_meta_lv(mid)
+		if lv <= keep:
+			continue
+		var table: Array = RETIRED_META_REFUND[mid]
+		var refund: int = 0
+		if mid == "meta_police":
+			refund = int(table[mini(lv, table.size()) - 1])
+		else:
+			for l in range(keep + 1, lv + 1):
+				refund += int(table[mini(l, table.size() - 1)])
+		stamps += refund
+		if keep <= 0:
+			meta_levels.erase(mid)
+		else:
+			meta_levels[mid] = keep
 
 func get_meta_cost(mid: String) -> int:
 	var mdef: Dictionary = IncData.get_meta_def(mid)
@@ -2253,6 +2278,7 @@ func _load_meta_and_check_save() -> void:
 	discovered = _migrate_discovered(d.get("discovered", {}), int(d.get("data_version", 0)) < 43)
 	stamps = int(d.get("stamps", 0))
 	meta_levels = d.get("meta_levels", {})
+	_migrate_meta_levels()
 	total_runs = int(d.get("total_runs", 0))
 	best_army_ever = float(d.get("best_army_ever", 0.0))
 	has_saved_run = (int(d.get("phase", Phase.PARK_DAY)) != Phase.GAME_OVER)
@@ -2360,6 +2386,7 @@ func load_game() -> bool:
 				cg["tier"] = 3
 	stamps = int(d.get("stamps", 0))
 	meta_levels = d.get("meta_levels", {})
+	_migrate_meta_levels()
 	run_earned_stamps = int(d.get("run_earned_stamps", 0))
 	total_runs = int(d.get("total_runs", 1))
 	best_army_ever = float(d.get("best_army_ever", 0.0))

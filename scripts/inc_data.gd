@@ -517,10 +517,6 @@ const META_UPGRADES: Array[Dictionary] = [
 		"id": "meta_start_army", "name": "단골 비둘기 소집", "max_lv": 5, "base_cost": 2, "cost_step": 3,
 		"desc": "시작부터 단골 비둘기 합류! (1 → 2 → 3 → 4 → 5마리)",
 	},
-	{
-		"id": "meta_police", "name": "동네 순경 인맥", "max_lv": 1, "base_cost": 6, "cost_step": 0,
-		"desc": "경찰 신고 허용 한도 +1회! (기본 3회 → 최대 4회)",
-	},
 ]
 
 static func get_meta_def(mid: String) -> Dictionary:

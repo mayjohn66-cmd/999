@@ -317,7 +317,11 @@ func _test_adr013() -> void:
 
 	# ADR-031: 예전 세이브의 상한 초과 메타는 새 상한으로 잘림
 	GS.meta_levels = {"meta_bag": 3, "meta_police": 2}
-	_check(GS.get_meta_lv("meta_bag") == 2 and GS.get_max_police_warnings() == 4, "메타 상한 하향 → 예전 레벨 클램프")
+	_check(GS.get_meta_lv("meta_bag") == 2 and GS.get_meta_lv("meta_police") == 0 and GS.get_max_police_warnings() == 3, "메타 상한 하향 클램프 · 순경 인맥 폐지 → 경고 3회")
+	var st0: int = GS.stamps
+	GS._migrate_meta_levels()
+	_check(GS.stamps - st0 == 9 + 9 and not GS.meta_levels.has("meta_police") and int(GS.meta_levels["meta_bag"]) == 2, "폐지·초과 메타 도장 환급 (got +%d)" % (GS.stamps - st0))
+	GS.stamps = st0
 	# 단골 비둘기 Lv.3 = 3마리 (입소문 미적용 · ADR-031)
 	GS.meta_levels = {"meta_start_army": 3}
 	GS._setup_fresh_run(true)
@@ -1094,9 +1098,10 @@ func _test_adr026_028() -> void:
 	GS.stamps = 4
 	var mw: Dictionary = GS.get_minwon_model()
 	_check(mw.rows.size() == IncData.META_UPGRADES.size() and mw.rows[0].cost_text == "도장 4개" and mw.rows[0].can_apply and mw.stamps_text == "보유 도장 4개", "민원24 행")
-	GS.meta_levels = {"meta_police": 2}
-	var police: Dictionary = GS.get_minwon_model().rows.filter(func(r): return r.id == "meta_police")[0]
-	_check(police.is_max and police.cost_text == "" and not police.can_apply, "MAX → 승인완료")
+	_check(IncData.get_meta_def("meta_police").is_empty() and mw.rows.size() == 5, "민원24 5종 (순경 인맥 폐지)")
+	GS.meta_levels = {"meta_bag": 2}
+	var bagrow: Dictionary = GS.get_minwon_model().rows.filter(func(r): return r.id == "meta_bag")[0]
+	_check(bagrow.is_max and bagrow.cost_text == "" and not bagrow.can_apply, "MAX → 승인완료")
 	GS.meta_levels = {}
 	_check(not _has_emoji([GS.get_bank_banner_model(), GS.get_bench_bait_model(), GS.get_community_model(), GS.get_my_gugu_model(), GS.get_parcel_box_model(), GS.get_unboxed_compare_model(0), GS.get_wiki_model(), GS.get_minwon_model(), GS.get_laptop_model()]), "새 뷰모델 이모지 없음")
 	GS.unboxed_equips.clear()

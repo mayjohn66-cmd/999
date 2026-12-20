@@ -57,9 +57,9 @@ func _run() -> void:
 
 	var presets: Array[Dictionary] = [
 		{"name": "메타 Lv.0 (첫 판)", "meta": {}},
-		{"name": "메타 중반 (가방2·시드3·희귀3·시세3·단골3·순경1)",
-			"meta": {"meta_bag": 2, "meta_cash": 3, "meta_rare": 3, "meta_gold": 3, "meta_start_army": 3, "meta_police": 1}},
-		{"name": "메타 만렙", "meta": {"meta_bag": 2, "meta_cash": 5, "meta_rare": 5, "meta_gold": 5, "meta_start_army": 5, "meta_police": 1}},
+		{"name": "메타 중반 (가방2·시드3·희귀3·시세3·단골3)",
+			"meta": {"meta_bag": 2, "meta_cash": 3, "meta_rare": 3, "meta_gold": 3, "meta_start_army": 3}},
+		{"name": "메타 만렙", "meta": {"meta_bag": 2, "meta_cash": 5, "meta_rare": 5, "meta_gold": 5, "meta_start_army": 5}},
 	]
 	for preset in presets:
 		_simulate_preset(preset, runs, base_seed)
