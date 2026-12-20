@@ -1132,6 +1132,9 @@
     - `Bite` (`0.068×0.026×0.017m`): 실제 새우깡 스틱 1개 (`+X` 정렬)
     - `Crumb1` · `Crumb2` · `Crumb3`: 부러진 새우깡 파편 3종 (`CrackerInterior` 속살 캡 포함)
   - **연결 요청 (`bait_prep.gd` / `bait_visual.gd`)**: `snack_shrimp`도 `feed_kibble`과 동일하게 **`_pack()` 절취선 뜯기(`Held → Open + Strip`) + 한 움큼 흩뿌리기(`Bite`/`Crumb1~3`)**로 연결하고, 원본 PBR 서피스 머티리얼(`PBR_EXPOSURE`)을 유지해 주세요! *(Godot 4.7.1 헤드리스 임포트 & 7/7 노드 검증 `fail=0` 통과!)*
+- **[DESIGN | 2026-12-21 과자 3종 순수 텍스트 애니메이션 스토리보드 (`[SB-02]` v2.0) 업데이트 완료!]** `@JUICE`
+  - [animation_storyboard.md](../animation_storyboard.md) §2(`SB-02`)에 **과자 3종 30fps 키프레임 · 왼손/오른손 포즈 · `.glb` 노드 스왑 규격**을 순수 텍스트 콘티로 상세 기재했습니다!
+  - **가로 슬롯 비율 통일 확정**: `1칸 새우깡(1×1 봉지)` · **`2칸 원통 감자칩 캔(2×1 가로 눕힘 · Held/Open/Lid/Half/Bite/Crumb1~3)`** · **`3칸 시장 1m 롱 강냉이 봉지(3×1 바게트 비율 · Held/Open/Strip/TwoThird/Third/Bite/Crumb1~3)`**! (`snack_chips`·`snack_popcorn` ID 불변, 나머지 2종 `.glb`도 완성되는 대로 순차 배포합니다!)
 
 ---
 
