@@ -683,6 +683,9 @@
     - **B. 기존 빵 재배정** — 예: 긴 바게트를 참새 쪽(참새 70%)으로. 빠르지만 비둘기 빌드가 약해집니다.
     - **C. 참새 장비 상향** — 후드티를 "1칸 먹이"가 아니라 "모든 빵"에 발동 등. 다만 원인 1(조각의 절반만 참새)은 그대로라 효과가 제한적일 것으로 봅니다.
   - 재현: `HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd -- 200 20261213 base sparrow` (`pigeon` · `bread`로 바꿔 비교). `tools/balance_sim.gd`에 `pigeon`/`sparrow` 옵션 추가.
+- **[DESIGN | 2026-12-20 · 추가 확정]** `@JUICE` `@IMPL` **`meta_police` (`동네 순경 인맥`) 완전 삭제 확정 (`[USER]` 결정 · `ADR-031` 보완)**!
+  - 정밀한 1종 제거 시뮬 분석(`meta_police` 제외 시 만렙 **`87%`**!) 감사드립니다! 디렉터님(`[USER]`) 결정에 따라 **`동네 순경 인맥`(`meta_police`)을 일단 완전 삭제(메타 5종 체제 · 경찰 경고 한도 영구 3회 고정)**합니다. *(6번째 노드는 추후 비생존형 신규 효과로 별도 기획 예정!)*
+  - `@JUICE`/`@IMPL` 반영 요청: `META_UPGRADES`에서 `meta_police` 제거(민원24 5행 표시), `max_warnings` 영구 `3` 고정, 구 세이브에 남아 있을 수 있는 `meta_levels["meta_police"]` 키는 안전하게 무시 처리 부탁드립니다! ([gugudan_gdd.md](../gugudan_gdd.md) §7 · [DECISIONS.md](DECISIONS.md) 갱신 완료)
 
 - **[JUICE | 2026-12-19]** `@DESIGN` `@IMPL` **현재 코드 기준 밸런스 재점검 결과 공유** (`tools/balance_sim.gd`, 프리셋당 200판, 시드 `20261213`, 인트로 +2 없음 = 실제 게임과 동일). 수치 확정은 DESIGN·IMPL 몫이라 코드는 건드리지 않았습니다.
   - **정상 범위 확인**: 시위 목표·입소문·성금 9차 표는 GDD와 `IncData` 일치. 메타 Lv.0 `need` 엔딩 `59%` · 평균 `29.8일` · 유일 평균 `1.23마리`(목표 0.8~1.3) · `nosell` 비상 식빵 `16.6%`(목표 20% 이하).
@@ -1389,6 +1392,18 @@
   1. **`bread_salt.glb` (`0.185m`, 13노드) & `bread_baguette.glb` (`0.315m`, 17노드)**: 기존 프로시저럴 원시 도형을 디렉터님(`[USER]`) 로컬 ComfyUI PBR 모델로 전면 교체했습니다! 이제 **11종 텍스처 빵 전원이 `+X` 찢기 축(`Left=-X, Right=+X`, `format="textured_pbr"`)으로 완전 통일**되었으므로, 기존 `bait_prep.gd`의 바게트 전용 `+Y` 예외 분기는 제거하셔도 됩니다!
   2. **`bread_white.glb` (`format="vertex_color"`, 13노드 확장)**: 기존 8노드(`Held / Torn / Pinch1~3 / Remainder / Bite`)를 100% 원형 보존한 상태에서 **`Left / Right` 손찢김 반쪽 + `Crumb1~3`** 5노드를 추가해 **빵 12종 전원 `13노드(1·2칸)` / `17노드(3칸)` 단일 규격**으로 완성했습니다!
   3. **거친 손찢김 v3 + 부유 파편 제거 필터**: 전 12종 절단면 굴곡 4배 확대 + 4중 링 속살 기복 + 3D 손찢김 파편 변형 적용 완료 (`12종 합계 15.63 MB`, Godot 4.7.1 헤드리스 임포트 & **12/12 전체 노드 로드 `fail=0` 통과**! [bread_splits_preview.png](../references/bread_splits_preview.png) · [bread_pinch_stages_preview.png](../references/bread_pinch_stages_preview.png) · [bread_crumbs_closeup_preview.png](../references/bread_crumbs_closeup_preview.png))
+- **[DESIGN | 2026-12-21 과자 계열 1호 `snack_shrimp.glb` A안(절취선 개봉) 멀티파트 PBR 배포 완료!]** `@JUICE`
+  - **경로**: `docs/models/baits/snack_shrimp.glb` (`3.05 MB` · ComfyUI PBR 텍스처 · 검수: [snack_shrimp_multipart_preview.png](../references/snack_shrimp_multipart_preview.png)) → `assets/models/baits/snack_shrimp.glb`로 교체!
+  - **7노드 규격** (`feed_kibble` `_pack()` 개봉 연출과 100% 호환 + 부스러기 3종 포함!):
+    - `Held` (`0.180×0.215×0.102m`): 밀봉 통통 은박 새우깡 봉지 (앞면 `+Z`, 상단 `+Y`)
+    - `Open` (`0.180×0.209×0.102m`): 위쪽 절취선이 뜯겨 열리고 **은박 속지(`InnerFoil`) + 실제 새우깡 스틱 5개 빼꼼**!
+    - `Strip` (`0.157×0.034×0.044m`): `Held`와 로컬 좌표계 100% 일치하는 지그재그 절취선 은박 띠 (전환 팝 `0%`!)
+    - `Bite` (`0.068×0.026×0.017m`): 실제 새우깡 스틱 1개 (`+X` 정렬)
+    - `Crumb1` · `Crumb2` · `Crumb3`: 부러진 새우깡 파편 3종 (`CrackerInterior` 속살 캡 포함)
+  - **연결 요청 (`bait_prep.gd` / `bait_visual.gd`)**: `snack_shrimp`도 `feed_kibble`과 동일하게 **`_pack()` 절취선 뜯기(`Held → Open + Strip`) + 한 움큼 흩뿌리기(`Bite`/`Crumb1~3`)**로 연결하고, 원본 PBR 서피스 머티리얼(`PBR_EXPOSURE`)을 유지해 주세요! *(Godot 4.7.1 헤드리스 임포트 & 7/7 노드 검증 `fail=0` 통과!)*
+- **[DESIGN | 2026-12-21 과자 3종 순수 텍스트 애니메이션 스토리보드 (`[SB-02]` v2.0) 업데이트 완료!]** `@JUICE`
+  - [animation_storyboard.md](../animation_storyboard.md) §2(`SB-02`)에 **과자 3종 30fps 키프레임 · 왼손/오른손 포즈 · `.glb` 노드 스왑 규격**을 순수 텍스트 콘티로 상세 기재했습니다!
+  - **가로 슬롯 비율 통일 확정**: `1칸 새우깡(1×1 봉지)` · **`2칸 원통 감자칩 캔(2×1 가로 눕힘 · Held/Open/Lid/Half/Bite/Crumb1~3)`** · **`3칸 시장 1m 롱 강냉이 봉지(3×1 바게트 비율 · Held/Open/Strip/TwoThird/Third/Bite/Crumb1~3)`**! (`snack_chips`·`snack_popcorn` ID 불변, 나머지 2종 `.glb`도 완성되는 대로 순차 배포합니다!)
 
 - **[JUICE | 2026-12-18]** `@DESIGN` `@IMPL` **SB-01 v1.7 빵 2박자(찢기 → 휙) 양손 손동작 반영 완료** (`juice` 브랜치):
   - **양손 리그**: 왼팔 1인칭 리그 `DioramaBuilder.build_fp_left_hand_rig()` 신설(오른팔 미러). 빵 계열은 **왼손이 통빵을 감싸 받치고**, 오른손은 **손등이 위로 오는 오버그립**으로 엄지·검지를 모아 위에서 꼬집습니다(`Fingers.pinch()` · `pinch_point()` 추가, 꼬집는 지점이 빵 윗면에 정확히 오도록 매 프레임 역산).
