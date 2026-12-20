@@ -315,10 +315,13 @@ func _test_adr013() -> void:
 	GS.sell_creature_on_market("pigeon_base", 100.0)
 	_check(is_equal_approx(float(GS.army_counts["pigeon_base"]), 708.0), "기본종 판매는 이탈 없음")
 
-	# 단골 비둘기 Lv.3 = 10마리 (입소문 미적용)
+	# ADR-031: 예전 세이브의 상한 초과 메타는 새 상한으로 잘림
+	GS.meta_levels = {"meta_bag": 3, "meta_police": 2}
+	_check(GS.get_meta_lv("meta_bag") == 2 and GS.get_max_police_warnings() == 4, "메타 상한 하향 → 예전 레벨 클램프")
+	# 단골 비둘기 Lv.3 = 3마리 (입소문 미적용 · ADR-031)
 	GS.meta_levels = {"meta_start_army": 3}
 	GS._setup_fresh_run(true)
-	_check(is_equal_approx(GS.get_total_army(), 10.0), "단골 비둘기 Lv.3 = 10마리 (got %s)" % GS.get_total_army())
+	_check(is_equal_approx(GS.get_total_army(), 3.0), "단골 비둘기 Lv.3 = 3마리 (got %s)" % GS.get_total_army())
 	GS.meta_levels = {}
 
 func _throw_forced(bag: Array, forced: Array, deadline: int = 0) -> Array:
@@ -1088,9 +1091,9 @@ func _test_adr026_028() -> void:
 			hidden_ok = false
 	_check(hidden_ok, "못 만난 생물은 이름 숨김")
 	# 민원24
-	GS.stamps = 3
+	GS.stamps = 4
 	var mw: Dictionary = GS.get_minwon_model()
-	_check(mw.rows.size() == IncData.META_UPGRADES.size() and mw.rows[0].cost_text == "도장 3개" and mw.rows[0].can_apply and mw.stamps_text == "보유 도장 3개", "민원24 행")
+	_check(mw.rows.size() == IncData.META_UPGRADES.size() and mw.rows[0].cost_text == "도장 4개" and mw.rows[0].can_apply and mw.stamps_text == "보유 도장 4개", "민원24 행")
 	GS.meta_levels = {"meta_police": 2}
 	var police: Dictionary = GS.get_minwon_model().rows.filter(func(r): return r.id == "meta_police")[0]
 	_check(police.is_max and police.cost_text == "" and not police.can_apply, "MAX → 승인완료")

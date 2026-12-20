@@ -67,7 +67,7 @@ const START_MONEY: int = 2000             # ADR-014: 시작 자금 ₩2,000 (+ �
 ## ADR-014 등급 굴림 (상위부터 순차: tier 4 → 3 → 2 → 1). 인덱스 = tier
 const TIER_P_BASE: Array[float] = [0.0, 0.16, 0.05, 0.015, 0.0015]   # ADR-016: 유일 0.15%
 const TIER_P_PER_DEADLINE: Array[float] = [0.0, 0.025, 0.020, 0.015, 0.0010]
-const TIER_P_PER_META: Array[float] = [0.0, 0.0, 0.015, 0.025, 0.0012]
+const TIER_P_PER_META: Array[float] = [0.0, 0.0, 0.010, 0.010, 0.0006]   # ADR-031 하향
 const TIER_P_BAIT2: Array[float] = [0.0, 0.10, 0.06, 0.03, 0.0015]
 const TIER_P_BAIT3: Array[float] = [0.0, 0.18, 0.14, 0.10, 0.0045]
 const TIER_P_HAT: Array[float] = [0.0, 0.0, 0.04, 0.06, 0.0020]
@@ -86,7 +86,7 @@ const EAGLE_ARRIVAL_WON: int = 12000      # 독수리: 즉시 ₩12,000
 const EAGLE_DIVIDEND_WON: int = 3000      # 독수리: 매일 저녁 ₩3,000
 const PENGUIN_AURA_P: float = 0.20        # 펭귄: 갈매기계 호출·연쇄 확률 +20%
 const LUCKY_CAT_AURA: float = 0.5         # 복고양이: 매일 아침 어제 증가분 +50%
-const START_ARMY_TABLE: Array[float] = [0.0, 3.0, 6.0, 10.0, 14.0, 18.0]  # ADR-013: 단골 비둘기 소집
+const START_ARMY_TABLE: Array[float] = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]  # ADR-013 → ADR-031 하향: 단골 비둘기 소집
 
 ## 페일세이프 (ADR-008). 헤드리스(테스트/시뮬)에서는 0 = 다음 프레임 즉시 처리
 var resolve_failsafe_sec: float = 3.0
@@ -248,7 +248,7 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	day_in_cycle = 1
 	total_day = 1
 	police_warnings = 0
-	money = START_MONEY + get_meta_lv("meta_cash") * 1500
+	money = START_MONEY + get_meta_lv("meta_cash") * 600   # ADR-031
 	bank_log.clear()
 	run_earned_stamps = 0
 	_init_empty_army()
@@ -418,7 +418,10 @@ func _money_delta(delta: int, reason: String) -> void:
 	money_changed.emit(delta, money, reason)
 
 func get_meta_lv(mid: String) -> int:
-	return int(meta_levels.get(mid, 0))
+	# ADR-031: 상한이 내려간 메타(가방 3→2 · 순경 2→1)는 예전 세이브 레벨도 새 상한으로 자름
+	var lv: int = int(meta_levels.get(mid, 0))
+	var mdef: Dictionary = IncData.get_meta_def(mid)
+	return mini(lv, int(mdef["max_lv"])) if not mdef.is_empty() else lv
 
 func get_meta_cost(mid: String) -> int:
 	var mdef: Dictionary = IncData.get_meta_def(mid)
@@ -948,7 +951,7 @@ func _apply_creature_effect(cid: String, bait_id: String) -> Dictionary:
 					base_coin *= 2
 				if has_equip("hat_shades"):
 					base_coin += 1200
-				var gold_mult: float = 1.0 + float(get_meta_lv("meta_gold")) * 0.20
+				var gold_mult: float = 1.0 + float(get_meta_lv("meta_gold")) * 0.10
 				earned = int(round(float(base_coin) * gold_mult))
 				_money_delta(earned, "crow_coin")
 				headline = "%s! +%s 물어옴!" % [cname, IncData.fmt_won(earned)]
@@ -1117,7 +1120,7 @@ func get_creature_sell_unit_price(cid: String) -> int:
 	var base_p: float = float(cdef["sell_price"])
 	if has_equip("acc_phone"):
 		base_p *= 1.5
-	base_p *= (1.0 + float(get_meta_lv("meta_gold")) * 0.20)
+	base_p *= (1.0 + float(get_meta_lv("meta_gold")) * 0.10)
 	return int(round(base_p))
 
 func get_market_sales_left() -> int:
@@ -1582,7 +1585,7 @@ func get_market_sell_model() -> Dictionary:
 		chips.append("구구폰 +50%")
 	var gold_lv: int = get_meta_lv("meta_gold")
 	if gold_lv > 0:
-		chips.append("시세 +%d%%" % (gold_lv * 20))
+		chips.append("시세 +%d%%" % (gold_lv * 10))
 	var rows: Array = []
 	for c in IncData.CREATURES:
 		var cid: String = str(c["id"])

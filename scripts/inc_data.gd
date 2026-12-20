@@ -498,28 +498,28 @@ const EVENTS: Array[Dictionary] = [
 ## ============================================================================
 const META_UPGRADES: Array[Dictionary] = [
 	{
-		"id": "meta_bag", "name": "기본 가방 확장", "max_lv": 3, "base_cost": 3, "cost_step": 3,
-		"desc": "레벨당 영구 기본 가방 용량 +1칸! (최대 +3칸)",
+		"id": "meta_bag", "name": "기본 가방 확장", "max_lv": 2, "base_cost": 4, "cost_step": 4,
+		"desc": "레벨당 영구 기본 가방 용량 +1칸! (최대 +2칸)",
 	},
 	{
 		"id": "meta_cash", "name": "취업준비 시드머니", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 시작 자금 +₩1,500 추가!",
+		"desc": "레벨당 시작 자금 +₩600 추가!",
 	},
 	{
 		"id": "meta_rare", "name": "희귀 변종 자석", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 고등급 출현 확률 UP! (희귀 +1.5% · 영웅 +2.5% · 유일 +0.12%)",
+		"desc": "레벨당 고등급 출현 확률 UP! (희귀 +1.0% · 영웅 +1.0% · 유일 +0.06%)",
 	},
 	{
 		"id": "meta_gold", "name": "반짝이 시세 조작", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 까마귀 동전 & 중고마켓 동물 판매가 +20%!",
+		"desc": "레벨당 까마귀 동전 & 중고마켓 동물 판매가 +10%!",
 	},
 	{
 		"id": "meta_start_army", "name": "단골 비둘기 소집", "max_lv": 5, "base_cost": 2, "cost_step": 3,
-		"desc": "시작부터 단골 비둘기 합류! (3 → 6 → 10 → 14 → 18마리)",
+		"desc": "시작부터 단골 비둘기 합류! (1 → 2 → 3 → 4 → 5마리)",
 	},
 	{
-		"id": "meta_police", "name": "동네 순경 인맥", "max_lv": 2, "base_cost": 4, "cost_step": 5,
-		"desc": "레벨당 경찰 신고 허용 한도 +1회! (기본 3회 → 최대 5회)",
+		"id": "meta_police", "name": "동네 순경 인맥", "max_lv": 1, "base_cost": 6, "cost_step": 0,
+		"desc": "경찰 신고 허용 한도 +1회! (기본 3회 → 최대 4회)",
 	},
 ]
 
