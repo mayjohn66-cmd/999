@@ -1511,6 +1511,66 @@ func get_market_cta_model() -> Dictionary:
 	var sub: String = "" if is_protest else ("302호 문 앞 택배 %d개" % parcels if parcels > 0 else "")
 	return {"text": text, "sub_text": sub, "next_phase": nxt, "is_protest": is_protest, "parcel_count": parcels, "enabled": not market_exit_pending}
 
+## [JUICE] 판매 유도 넛지: "내일 가방 빵값이 ₩X 모자라요 → 이탈 없는 기본종 N마리만 팔면 돼요"
+## budget = 아직 안 산 마트 먹이(큰 것부터)로 내일 가방 빈칸(창고·택배 반영)을 채우는 값.
+## 반환: active · shortfall · budget · need_slots · cid · name · count · money · share(군단 대비 비율) · per_bait(먹이별 필요 마리수)
+func get_market_sell_nudge() -> Dictionary:
+	var off := {"active": false, "shortfall": 0, "budget": 0, "need_slots": 0, "cid": "", "name": "", "count": 0.0, "money": 0, "share": 0.0, "per_bait": {}}
+	if market_exit_pending or phase != Phase.PHONE_MARKET:
+		return off
+	var have: int = 0
+	for bid in pantry_baits:
+		have += int(IncData.get_bait(bid)["size"])
+	for p in pending_parcels:
+		if str(p.get("kind", "")) == "bait":
+			have += int(IncData.get_bait(str(p["id"]))["size"])
+	var need: int = maxi(0, get_bag_capacity() - have)
+	var listed: Array = []
+	for i in range(market_baits.size()):
+		if str(market_baits[i]) != "":
+			listed.append(IncData.get_bait(str(market_baits[i])))
+	listed.sort_custom(func(a, b): return int(a["size"]) > int(b["size"]))
+	var budget: int = 0
+	var slots: int = 0
+	for b in listed:
+		if slots >= need:
+			break
+		budget += int(b["price"])
+		slots += int(b["size"])
+	# 이탈 없는(tier 0) 기본종 중 가장 많이 가진 종을 추천
+	var best: String = ""
+	var best_n: float = 0.0
+	for c in IncData.CREATURES:
+		var cid: String = str(c["id"])
+		if int(c["tier"]) != 0 or preview_sell_departure(cid, 1.0) > 0.0:
+			continue
+		var n: float = floor(float(army_counts.get(cid, 0.0)))
+		if n > best_n:
+			best = cid
+			best_n = n
+	off["budget"] = budget
+	off["need_slots"] = need
+	if best == "" or get_market_sales_left() <= 0:
+		return off
+	var unit: int = maxi(1, get_creature_sell_unit_price(best))
+	var per_bait: Dictionary = {}
+	for b in listed:
+		var gap: int = int(b["price"]) - money
+		if gap > 0 and ceil(float(gap) / unit) <= best_n:
+			per_bait[str(b["id"])] = int(ceil(float(gap) / unit))
+	var short: int = budget - money
+	if short <= 0:
+		off["per_bait"] = per_bait
+		off["cid"] = best
+		off["name"] = str(IncData.get_creature(best)["name"])
+		return off
+	var cnt: float = minf(best_n, ceil(float(short) / unit))
+	return {
+		"active": true, "shortfall": short, "budget": budget, "need_slots": need, "cid": best,
+		"name": str(IncData.get_creature(best)["name"]), "count": cnt, "money": int(cnt) * unit,
+		"share": cnt / maxf(1.0, get_total_army()), "per_bait": per_bait,
+	}
+
 ## 구구마켓 동물 팔기 탭: 도트 한도 바 · 보너스 칩 · 행 목록 (상세 수량은 get_sell_preview)
 func get_market_sell_model() -> Dictionary:
 	var left: int = get_market_sales_left()

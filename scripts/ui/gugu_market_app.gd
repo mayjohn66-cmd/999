@@ -53,6 +53,9 @@ var _my_count: Label
 var _detail_ctx: Dictionary = {}
 var _sell_preview_widgets: Dictionary = {}
 var _rows_dirty := true
+var _sell_badge: Label
+var _badge_tween: Tween
+var _nudge: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -123,6 +126,23 @@ func _ready() -> void:
 		var id: String = t.id
 		b.pressed.connect(func(): set_tab(id))
 		nav_buttons[id] = b
+		if id == "sell":
+			# [JUICE] 판매 유도: 빵값이 모자랄 때 동물팔기 탭에 맥박 뛰는 배지
+			_sell_badge = UISkin.text("!", 11, Color.WHITE, true)
+			_sell_badge.name = "SellBadge"
+			_sell_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_sell_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_sell_badge.add_theme_stylebox_override("normal", UISkin.flat(RED, 9, 0))
+			_sell_badge.anchor_left = 0.5
+			_sell_badge.anchor_right = 0.5
+			_sell_badge.offset_left = 6
+			_sell_badge.offset_right = 24
+			_sell_badge.offset_top = 4
+			_sell_badge.offset_bottom = 22
+			_sell_badge.pivot_offset = Vector2(9, 9)
+			_sell_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_sell_badge.visible = false
+			b.add_child(_sell_badge)
 		_nav.add_child(b)
 	# home indicator bar
 	var home_bar := ColorRect.new()
@@ -152,6 +172,8 @@ func opened() -> void:
 func refresh() -> void:
 	if not is_inside_tree():
 		return
+	_nudge = GameState.get_market_sell_nudge()
+	_refresh_sell_badge()
 	_refresh_banner()
 	for id in pages:
 		(pages[id] as Control).visible = id == tab and not detail_open
@@ -223,6 +245,9 @@ func _refresh_banner() -> void:
 		_bank_note.text = str(m.app_name)
 		_bank_note.add_theme_color_override("font_color", SUB)
 		_bank_icon.texture = UISkin.tex("ui_ico_gugubank")
+		if bool(_nudge.get("active", false)):
+			_bank_note.text = "빵값 %s 부족" % IncData.fmt_won(int(_nudge.shortfall))
+			_bank_note.add_theme_color_override("font_color", RED)
 
 func _on_money_changed(delta: int, _balance: int, _reason: String) -> void:
 	if not is_visible_in_tree() or delta == 0:
@@ -411,6 +436,7 @@ func _refresh_home() -> void:
 	_home_reroll.disabled = not m.can_reroll
 	var list: VBoxContainer = lists.home
 	_clear(list)
+	_add_nudge_card(list)
 	if m.equips.is_empty():
 		list.add_child(_empty("오늘 물건은 다 팔렸어요"))
 	for e in m.equips:
@@ -520,6 +546,7 @@ func _refresh_mart() -> void:
 	_mart_reroll.disabled = not m.can_reroll
 	var list: VBoxContainer = lists.mart
 	_clear(list)
+	_add_nudge_card(list)
 	if m.baits.is_empty():
 		list.add_child(_empty("오늘 물건은 다 팔렸어요"))
 	for b in m.baits:
@@ -527,7 +554,11 @@ func _refresh_mart() -> void:
 		var dots := _dots_row("가방 %d칸" % int(b.size), int(b.size), 3)
 		var price := UISkin.text("거래완료" if b.sold else str(b.price_text).trim_prefix("₩") + "원", 16, SUB if b.sold else (INK if b.affordable else RED), true)
 		var bc: Dictionary = b
-		list.add_child(_row(_photo(ModelPhoto.bait(b.id), 74, b.sold), [title, dots, price], func(): open_detail("bait", bc), b.sold))
+		var lines: Array = [title, dots, price]
+		var pb: Dictionary = _nudge.get("per_bait", {})
+		if not b.sold and not b.affordable and pb.has(str(b.id)):
+			lines.append(UISkin.text("%s %d마리 팔면 살 수 있어요" % [str(_nudge.name), int(pb[str(b.id)])], 11, GREEN))
+		list.add_child(_row(_photo(ModelPhoto.bait(b.id), 74, b.sold), lines, func(): open_detail("bait", bc), b.sold))
 		list.add_child(_line())
 
 func _dots_row(label: String, filled: int, total: int, col := ORANGE) -> HBoxContainer:
@@ -571,12 +602,21 @@ func _refresh_sell() -> void:
 		list.add_child(_empty("아직 팔 친구가 없어요"))
 	elif int(m.sales_left) == 0:
 		list.add_child(_empty("오늘 판매글은 다 올렸어요 (내일 3건)"))
-	for r in m.rows:
+	var rows: Array = (m.rows as Array).duplicate()
+	var rec: String = str(_nudge.get("cid", ""))
+	# [JUICE] 이탈 없는 기본종을 맨 위로 (추천 종이 가장 위)
+	rows.sort_custom(func(a, b):
+		var ka: int = (0 if str(a.cid) == rec else 1) if float(a.depart_one) <= 0.0 and int(a.tier) == 0 else 2
+		var kb: int = (0 if str(b.cid) == rec else 1) if float(b.depart_one) <= 0.0 and int(b.tier) == 0 else 2
+		return ka < kb)
+	for r in rows:
 		var name_l := UISkin.text(str(r.name), 15, INK)
 		var owned := UISkin.text("×" + str(r.owned_text), 12, SUB)
 		var items: Array = [name_l, owned]
 		if str(r.depart_chip) != "":
 			items.append(_chip(str(r.depart_chip), RED, Color("#ffecec"), 10))
+		elif int(r.tier) == 0 and float(r.depart_one) <= 0.0:
+			items.append(_chip("추천" if str(r.cid) == rec else "이탈 없음", Color.WHITE if str(r.cid) == rec else GREEN, ORANGE if str(r.cid) == rec else Color("#e7f8ee"), 10))
 		var dep := UISkin.text(str(r.depart_one_text), 11, SUB)
 		var price := UISkin.text(str(r.unit_price_text).trim_prefix("₩") + "원", 16, INK, true)
 		var photo := VBoxContainer.new()
@@ -977,7 +1017,7 @@ func _detail_sell(r: Dictionary) -> void:
 		if p.can_sell and GameState.sell_creature_on_market(cid, p.count):
 			close_detail(false)
 	)
-	_update_sell_preview(1.0)
+	_update_sell_preview(float(r.get("preset", 1.0)))
 
 func _sum_row(parent: VBoxContainer, label: String, col: Color) -> Label:
 	var h := HBoxContainer.new()
@@ -1055,3 +1095,67 @@ func _show_splash() -> void:
 	tw.tween_interval(0.2)
 	tw.tween_property(_splash, "modulate:a", 0.0, 0.14)
 	tw.tween_callback(func(): _splash.visible = false)
+
+## ================================================================ [JUICE] 판매 유도
+func _add_nudge_card(list: VBoxContainer) -> void:
+	if not bool(_nudge.get("active", false)):
+		return
+	var card := PanelContainer.new()
+	card.name = "SellNudge"
+	card.add_theme_stylebox_override("panel", UISkin.flat(Color("#fff4e8"), 12, 12, Color("#ffcf9f"), 1))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	card.add_child(h)
+	h.add_child(_photo(ModelPhoto.creature(str(_nudge.cid)), 48))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 1)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	var head := UISkin.text("내일 빵값이 %s 모자라요" % IncData.fmt_won(int(_nudge.shortfall)), 13, INK, true)
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(head)
+	var sub := UISkin.text("%s %s마리만 팔면 돼요" % [str(_nudge.name), IncData.fmt_num(float(_nudge.count))], 11, GREEN)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(sub)
+	v.add_child(_hrow([_chip("이탈 없음", GREEN, Color("#e7f8ee"), 10)]))
+	var go := Button.new()
+	go.name = "GoSell"
+	go.text = "팔러 가기 ▶"
+	go.custom_minimum_size = Vector2(0, 34)
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	UISkin.app_button(go, ORANGE, Color.WHITE, 10, 12)
+	go.pressed.connect(func(): go_sell_suggested())
+	h.add_child(go)
+	list.add_child(_pad(card, 12, 10))
+
+## 추천 종 판매 상세를 '필요 마리수'가 미리 채워진 상태로 연다
+func go_sell_suggested() -> void:
+	if not bool(_nudge.get("active", false)):
+		return
+	var cid: String = str(_nudge.cid)
+	var cnt: float = float(_nudge.count)
+	set_tab("sell")
+	for r in GameState.get_market_sell_model().rows:
+		if str(r.cid) == cid:
+			var rc: Dictionary = (r as Dictionary).duplicate()
+			rc["preset"] = cnt
+			open_detail("sell", rc)
+			return
+
+func _refresh_sell_badge() -> void:
+	if _sell_badge == null:
+		return
+	var on: bool = bool(_nudge.get("active", false)) and tab != "sell"
+	if on == _sell_badge.visible:
+		return
+	_sell_badge.visible = on
+	if _badge_tween:
+		_badge_tween.kill()
+		_badge_tween = null
+	_sell_badge.scale = Vector2.ONE
+	if on:
+		_badge_tween = create_tween().set_loops()
+		_badge_tween.tween_property(_sell_badge, "scale", Vector2(1.25, 1.25), 0.35).set_trans(Tween.TRANS_SINE)
+		_badge_tween.tween_property(_sell_badge, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_SINE)
+		_badge_tween.tween_interval(0.8)
