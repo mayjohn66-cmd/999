@@ -42,16 +42,20 @@ func _ready() -> void:
 		assert(GameState.begin_park_throw().is_empty())
 		var ctx: Dictionary = started[i]
 		assert(ctx.pieces==int(food.size)+int(ctx.tank)+int(ctx.clip))
-		assert(main._left_bait.visible if food.family=="bread" else main._held_bait.visible)
+		var pack: bool = main._is_pack(food)
+		assert(main._left_bait.visible if (food.family=="bread" or pack) else main._held_bait.visible)
 		var ticks := 0
 		while GameState.throw_input_locked:
 			await get_tree().process_frame
 			ticks += 1
-			assert(ticks < 26)
+			assert(ticks < (40 if pack else 26))
 		var lock: float = [.24,.30,.36][int(food.size)-1]
 		if food.family=="bread":
 			# 빵은 첫 토막이 손을 떠난 뒤에만 다음 입력이 풀린다
 			assert(ticks/60.0 > lock-.035 and ticks/60.0 < .42)
+		elif pack:
+			# SB-02 ①: 개봉(0~.34s) 뒤 한 움큼을 쥐고 휙(.52s)한 뒤에야 풀린다
+			assert(main._released and main._left_part=="Open" and ticks/60.0 > .5 and ticks/60.0 < .6)
 		else:
 			assert(absf(ticks/60.0 - lock)<.035)
 		assert(GameState.throw_in_flight)
