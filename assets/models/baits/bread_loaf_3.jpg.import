@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://2a828ibkqowu"
+uid="uid://cf1q1i60udqbl"
 path="res://.godot/imported/bread_loaf_3.jpg-4256f7104f63fbb0267a27cede71b425.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "c3d3f479acdc29a9d537cc5ef0589e0c"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -1,0 +1,122 @@
+extends RefCounted
+
+# Shared coordinates in metres. The GLB builder exports the masonry, the game
+# attaches interchangeable props and the flock reads the same contact points.
+const FLOOR := .16
+const PIGEON_SCALE := .64
+const PARK := "res://assets/models/park/"
+const ITEMS := {
+	"bench": 1.16, "tree_round": 3.72, "lamppost": 3.6, "bush_cluster": .85,
+	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "statue_pigeon": 2.55
+}
+
+static func placements(include_street := true) -> Dictionary:
+	var points := {}
+	for id in ITEMS:
+		points[id] = []
+	for side in [-1,1]:
+		for j in 8:
+			var point := Vector3(side*(8.005+floorf(j*.5)*1.42),.498,-2.0-j*2.16)
+			if side==1 and j<2:
+				point = Vector3(16.86,.248,5.96) if j==0 else Vector3(10.34,.248,-1.33)
+			points.tree_round.append([point,side*(27*j+13*(j%2))])
+		for j in 4:
+			var point := Vector3(side*[5.93,7.21,6.48,6.25][j],FLOOR,[-.45,-7.995,-11.825,-18.9][j])
+			points.lamppost.append([point,0])
+		for j in 5:
+			points.bush_cluster.append([Vector3(side*(7.65+j*1.09),.70,-18.72),side*j*8])
+		for j in 4:
+			var edge := Vector3(side*(8.005+j*1.42),.498,-3.08-j*4.32)
+			if side==1 and j==0:
+				edge = Vector3(11.58,.248,-1.68)
+			points.bush_cluster.append([edge,side*j*10])
+		for j in 3:
+			points.bush_cluster.append([Vector3(side*(11.26+2.85*j),7.46,-23.53),0])
+	points.trash_bin.append([Vector3(5.59,FLOOR,2.14),-90])
+	points.emblem_crest.append([Vector3(0,2.57,-21.35),0])
+	for i in [0,2,5,3]:
+		points.car_compact.append([Vector3(-12.37-floorf(i*.5)*1.42,.198,-1.09-i*2.72),90])
+	if include_street:
+		for p in [Vector2(10.84,6.55),Vector2(13.65,-1.34),Vector2(18.26,5.76)]:
+			points.tree_round.append([Vector3(p.x,.248,p.y),37])
+		for p in [Vector2(9.34,8.34),Vector2(11.93,6.1),Vector2(12.16,8.1),Vector2(12.69,-1.66),Vector2(11.18,.26),Vector2(10.01,.92),Vector2(17.82,6.77)]:
+			points.bush_cluster.append([Vector3(p.x,.248,p.y),25])
+		points.bench.append([Vector3(18.05,.314,-2.84),0])
+		points.bench.append([Vector3(20.18,.31,9.62),-90])
+		points.bench.append([Vector3(17.04,.31,11.19),180])
+		points.lamppost.append([Vector3(15.48,.31,11.36),0])
+		for pos in [Vector2(-15,17.2),Vector2(6,19.4),Vector2(17,24.05),Vector2(-7,21.8)]:
+			points.car_compact.append([Vector3(pos.x,.175,pos.y),90 if pos.y>20 else -90])
+		for x in [15.65,19.99]:
+			for z in [-8.39,-15.48]:
+				for dz in [-1.21,1.21]:
+					points.tree_round.append([Vector3(x,.395,z+dz),int(z*7)])
+				points.bush_cluster.append([Vector3(x,.395,z),0])
+		for x in [-21.28,-7.52,-21.16]:
+			for j in 3:
+				var z := (-9.4 if x==-21.16 else 2.65)+3.96*j
+				points.tree_round.append([Vector3(x,.395,z),j*56])
+		for side in [-1,1]:
+			for i in 5:
+				points.tree_round.append([Vector3(side*(6.45+i*3.55),.365,13.92),i*73])
+				points.bush_cluster.append([Vector3(side*(7.85+i*3.45),.365,13.92),i*31])
+		for x in [-21.15,21.15]:
+			for j in 4:
+				points.tree_round.append([Vector3(x,.385,-19.68-j*3.15),j*26])
+		for x in [-1.14,0,1.14]:
+			points.bush_cluster.append([Vector3(x,.385,12.84),0])
+		# Outside the parking stalls and lawn, away from the flock's perch list.
+		for side in [-1,1]:
+			for j in 7:
+				if side<0 and j==1: continue
+				var z := -19.0+j*4.96
+				points.tree_round.append([Vector3(side*24.4,.31,z),side*j*43])
+				points.bush_cluster.append([Vector3(side*24.3,.31,z+1.18),side*17*j])
+				if j%2==0:
+					points.lamppost.append([Vector3(side*23.55,.31,z+2.3),0])
+	return points
+
+static func _row(a: PackedVector3Array, center: Vector3, n: int, step := Vector3(.40,0,0)) -> void:
+	for i in n:
+		a.append(center + step*(i-(n-1)*.5))
+
+static func perches() -> PackedVector3Array:
+	var seats := PackedVector3Array()
+	var p := placements(false)
+	# Spread the first arrivals across the office rooftop gardens.
+	for side in [-1,1]:
+		_row(seats,Vector3(side*14.1,7.46,-24.65),21)
+	# Move former bench perches to the unobstructed upper wing terraces.
+	for side in [-1,1]:
+		_row(seats,Vector3(side*14.1,7.46,-25.32),10)
+	for item in p.lamppost:
+		seats.append(item[0]+Vector3.UP*3.60)
+	_row(seats,Vector3(0,2.46,-21.12),8)
+	for item in p.tree_round:
+		seats.append(item[0]+Vector3(0,3.70,0))
+	_row(seats,Vector3(0,2.46,-20.43),6)
+	# Front terrace and railings.
+	for side in [-1,1]:
+		_row(seats,Vector3(side*5.4,4.595,-23.0),12)
+	_row(seats,Vector3(0,5.08,-21.78),50)
+	for side in [-1,1]:
+		_row(seats,Vector3(side*14.1,8.01,-22.75),25)
+		_row(seats,Vector3(side*19.04,8.01,-25.25),11,Vector3(0,0,.40))
+		_row(seats,Vector3(side*6.25,5.08,-24.10),7)
+	# 200 high seats on the tower, solar panels, roof and garden parapets.
+	for z in [-28.72,-35.28]:
+		_row(seats,Vector3(0,16.47,z),55)
+	for side in [-1,1]:
+		_row(seats,Vector3(side*11.12,16.47,-32),15,Vector3(0,0,.40))
+		_row(seats,Vector3(side*14.1,8.01,-28.71),15)
+	for x in [-5,2]:
+		_row(seats,Vector3(x,17.22,-31),15)
+	# Additional window sills and garden terraces complete the last tier.
+	for h in [8.53,12.73]:
+		for side in [-1,1]:
+			_row(seats,Vector3(side*6.25,h,-28.35),20)
+	for side in [-1,1]:
+		for z in [-26.0,-27.35]:
+			_row(seats,Vector3(side*14.1,7.46,z),15)
+	assert(seats.size()==600)
+	return seats

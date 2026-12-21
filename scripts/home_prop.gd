@@ -1,10 +1,10 @@
 extends RefCounted
 
 const MODELS := {
+	"ramen_cup": preload("res://assets/models/props/prop_ramen_cup.glb"),
 	"trash_bin": preload("res://assets/models/props/prop_trash_bin.glb"),
 	"water_ramen_pack": preload("res://assets/models/props/prop_water_ramen_pack.glb"),
 	"bed": preload("res://assets/models/props/prop_bed.glb"),
-	"parcel_box": preload("res://assets/models/props/prop_parcel_box.glb"),
 	"laundry_basket": preload("res://assets/models/props/prop_laundry_basket.glb"),
 	"food_bag": preload("res://assets/models/props/prop_food_bag.glb"),
 	"slippers_mat": preload("res://assets/models/props/prop_slippers_mat.glb"),
@@ -20,7 +20,7 @@ static var _shadow: ShaderMaterial
 
 # All pivots are at floor level, Y up. Instances share meshes and materials.
 static func place(parent: Node3D, key: String, at: Vector3, scale_factor: float, yaw := 0.0, footprint := Vector2.ZERO) -> Node3D:
-	var prop: Node3D = MODELS[key].instantiate()
+	var prop: Node3D = preload("res://scripts/parcel_model.gd").make() if key == "parcel_box" else MODELS[key].instantiate()
 	prop.name = key
 	parent.add_child(prop, true)
 	prop.position = at

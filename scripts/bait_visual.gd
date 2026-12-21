@@ -170,3 +170,19 @@ static func _exposed(src: Material) -> Material:
 ## A random crumb part (Crumb1~3) for scatter debris.
 static func random_crumb(id: String) -> String:
 	return CRUMBS_PARTS[randi() % 3] if has_part(id, "Crumb1") else "Bite"
+
+## juice-local 벤치 봉투(bench_baits)가 쓰는 빵 칸수 · 조각 파트 이름
+const BREADS := {
+	"bread_white":"식빵", "bread_salt":"소금빵", "bread_baguette":"바게트",
+	"bread_morning":"모닝빵", "bread_croissant":"크루아상", "bread_garlic":"마늘빵",
+	"bread_soboro":"소보로", "bread_redbean":"단팥빵", "bread_twist":"꽈배기",
+	"bread_castella":"카스테라", "bread_pizza":"피자빵", "bread_loaf":"통식빵"
+}
+static func bread_slots(id: String) -> int:
+	var d: Dictionary = IncData.get_bait(id) if IncData.BAITS.any(func(b): return b.id == id) else {}
+	if not d.is_empty():
+		return int(d.size)
+	return int(BREAD_SIZE.get(id, 1))
+
+static func portion_part(slots: int, portion: int) -> String:
+	return ["Third","Mid","Chunk"][portion] if slots==3 else ["Left","Right"][portion]

@@ -9,11 +9,9 @@ extends Node3D
 
 const CAM_BASE_POS: Vector3 = Vector3(0.0, 2.85, 11.75)
 const CAM_BASE_LOOK: Vector3 = Vector3(0.0, 1.35, -10.5)
-const UNDER_BENCH_CAM_POS: Vector3 = Vector3(-1.75, 0.25, 9.05)
-const UNDER_BENCH_CAM_LOOK: Vector3 = Vector3(0.45, 0.56, 1.5)
 const HALLWAY_SPAWN_POS: Vector3 = Vector3(0.36, 1.073, 88.54)
 const ROOM_ENTRY_POS: Vector3 = Vector3(0.0, 1.68, 81.6)
-const SMS_INTRO_DURATION: float = 4.25
+const SMS_INTRO_DURATION := 5.2
 # ADR-025 · ADR-028 rev. A desk seat: DESK_OVERVIEW = seated full-3D view of the desk
 # (laptop · parcel box · food bag · ramen · lamp · calendar) with the mint bed on the left.
 # Eye of the player sitting on the desk chair (chair seat ≈ desk front edge + 0.5).
@@ -75,24 +73,11 @@ const PACK_SCALE := 1.15
 const PACK_T := {"pinch": .14, "tear": .30, "dip": .40, "grab": .46, "rel": .52, "end": .58}
 
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
-var _lone_pigeon: Node3D = null
-var _lone_dir: float = 1.0
-var _walk_distance := 0.0
-var _lone_pause: float = 0.0
-var _lone_action := 0
-var _intro_throw_in_flight: bool = false
-
-var _legs_root: Node3D = null
-var _leg_l: Node3D = null
-var _leg_r: Node3D = null
-var _legs_hip: Node3D = null
-
-var _intro_time: float = 0.0
-var _intro_walk_step: int = -1
-var _intro_sit_sfx: bool = false
-var _intro_sms_sfx: bool = false
-var _intro_sigh_sfx: bool = false
-var _intro_drop_sfx: bool = false
+# THREAD-021 (juice-local): 구포구청 광장 1인칭 타이틀 → 47연속 불합격 문자 → Day 1
+var _title := preload("res://scripts/title_plaza.gd").new()
+var _prep := preload("res://scripts/bait_prep.gd").new()   # 타이틀 광장 심심풀이 빵 전용
+var _intro_time := 0.0
+var _stowing := false
 
 # 1인칭 복도 & 3D 자취방 탐험 상태
 var _fp_pos: Vector3 = HALLWAY_SPAWN_POS
@@ -133,14 +118,13 @@ func _ready() -> void:
 	_setup_camera_and_hand()
 	_bench_baits = BenchBaits.new()
 	_bench_baits.name = "BenchBaits"
-	add_child(_bench_baits)
+	_camera.add_child(_bench_baits)
 
 	_swarm = SwarmSim.new()
 	_swarm.name = "SwarmSim"
 	add_child(_swarm)
-	_swarm.intro_bread_landed.connect(_on_intro_bread_landed)
-
-	_setup_lone_pigeon()
+	add_child(_title)
+	_title.setup(_camera,_prep)
 
 	_hud = IncHUD.new()
 	_hud.name = "IncHUD"
@@ -153,15 +137,11 @@ func _ready() -> void:
 	_desk_laptop = _home_refs.desk_laptop
 	_desk_laptop.mount(_hud.laptop_os())
 
-	for lm_id in GameState.transformed_landmarks.keys():
-		DioramaBuilder.pigeonify_landmark(_landmark_refs, str(lm_id))
-
 	GameState.landmark_transformed.connect(_on_landmark_transformed)
 	GameState.state_changed.connect(_sync_visuals)
 	GameState.phase_changed.connect(_on_phase_changed)
 	GameState.title_pickup_started.connect(_on_title_pickup_started)
 	GameState.title_dismissed.connect(_on_title_dismissed)
-	GameState.intro_throw_completed.connect(_on_intro_throw_completed)
 	GameState.protest_resolved.connect(_on_protest_resolved)
 
 	_sync_visuals()
@@ -222,62 +202,30 @@ func _setup_camera_and_hand() -> void:
 		extra_mi.visible = false
 		_hand_rig.add_child(extra_mi)
 		_right_extra.append(extra_mi)
+	_prep.setup(_camera,rig_dict)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
 	_camera.add_child(_parcel_rig)
 
-func _setup_lone_pigeon() -> void:
-	_lone_pigeon = ToonFactory.build_bird_visual("pigeon", false, false)
-	_lone_pigeon.name = "LoneIntroPigeon"
-	_lone_pigeon.scale = Vector3.ONE * 1.05
-	_lone_pigeon.position = Vector3(-1.5, 0.16, 1.2)
-	_lone_pigeon.rotation_degrees = Vector3(0.0, -90.0, 0.0)
-	add_child(_lone_pigeon)
-
-	var legs_dict: Dictionary = DioramaBuilder.build_hero_legs_rig()
-	_legs_root = legs_dict["root"]
-	_leg_l = legs_dict["leg_l"]
-	_leg_r = legs_dict["leg_r"]
-	_legs_hip = legs_dict["hip"]
-	_legs_root.visible = false
-	add_child(_legs_root)
-
 func _on_title_pickup_started() -> void:
-	_intro_time = 0.0
-	_intro_walk_step = -1
-	_intro_sit_sfx = false
-	_intro_sms_sfx = false
-	_intro_sigh_sfx = false
-	_intro_drop_sfx = false
-	_intro_throw_in_flight = false
-	if _legs_root != null:
-		_legs_root.visible = true
-		_legs_root.position = Vector3(2.8, 0.10, 7.65)
-		_legs_root.rotation_degrees = Vector3(0.0, 90.0, 0.0)
-	if _lone_pigeon != null:
-		_lone_pigeon.visible = GameState.intro_throw_pending
+	_title.cancel()
+	_intro_time = 0
+	_stowing = false
+	if GameState.title_opening_sms:
+		Sfx.set_sms_focus(true)
+	else:
+		GameState.finish_title_transition.call_deferred()
 
 func _on_title_dismissed() -> void:
-	_hud.set_cinematic_fade(0.0)
+	Sfx.set_sms_focus(false)
+	_camera.fov = 60
+	_hand_rig.rotation = Vector3.ZERO
+	_hand_rig.position = _hand_base_pos
+	_title.cancel()
+	_title.knees.hide()
+	_prep.clear()
 	_hud.set_cinematic_subtitle("")
-	_hud.set_rejection_phone(0.0)
-	if _legs_root != null:
-		_legs_root.visible = false
-	if _lone_pigeon != null:
-		_lone_pigeon.visible = GameState.intro_throw_pending
-		if GameState.intro_throw_pending:
-			_lone_pigeon.position = Vector3(0.0, 0.16, -2.2)
-	_sync_visuals()
-
-func _on_intro_bread_landed() -> void:
-	if GameState.intro_throw_pending:
-		GameState.complete_intro_throw()
-
-func _on_intro_throw_completed() -> void:
-	_intro_throw_in_flight = false
-	if _lone_pigeon != null:
-		_lone_pigeon.visible = false
-	_add_camera_shake(0.24)
+	_hud.set_rejection_phone(0)
 	_sync_visuals()
 
 func _enter_hallway_mode() -> void:
@@ -285,6 +233,10 @@ func _enter_hallway_mode() -> void:
 	_fp_pos = HALLWAY_SPAWN_POS
 	_fp_yaw = 0.285
 	_fp_pitch = -0.018
+	# Set the hallway camera under the market fade. A modal can block
+	# movement (and its camera update) while the curtain is still visible.
+	_camera.position = _fp_pos
+	_camera.rotation = Vector3(_fp_pitch,_fp_yaw,0)
 	_camera.fov = 65.0
 	_home_entered_room = false
 	_home_carrying_parcel = false
@@ -562,8 +514,8 @@ func _show_food(food: Dictionary) -> void:
 func _sync_visuals() -> void:
 	if _held_bait != null:
 		if _throw.is_empty():
-			_show_food(IncData.BAITS[0] if GameState.intro_throw_pending else GameState.get_selected_bait_def())
-			_held_bait.visible = not _intro_throw_in_flight and (GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
+			_show_food(GameState.get_selected_bait_def())
+			_held_bait.visible = GameState.get_remaining_baits_count()>0
 		_hand_rig.visible = GameState.phase == GameState.Phase.PARK_DAY and not GameState.title_active and not _hud.is_modal_blocking()
 		if _left_rig != null and not _hand_rig.visible:
 			_left_rig.visible = false
@@ -597,6 +549,7 @@ func _sync_visuals() -> void:
 				dn.visible = _home_parcels_on_desk and (i < p_cnt)
 
 func _on_phase_changed(new_phase: int) -> void:
+	_prep.clear()
 	_throw = {}
 	_feed_follow = 0.0
 	_camera.fov = 60.0
@@ -615,12 +568,19 @@ func _on_phase_changed(new_phase: int) -> void:
 		_hud.set_room_interact_prompt("")
 	if GameState.transformed_landmarks.is_empty():
 		DioramaBuilder.reset_landmarks(_landmark_refs)
+	else:
+		for lm_id in GameState.transformed_landmarks:
+			DioramaBuilder.pigeonify_landmark(_landmark_refs,str(lm_id))
 	_sync_visuals()
 	_apply_sky_for_current_state()
 
 func _apply_sky_for_current_state() -> void:
 	if _sky_mat == null:
 		return
+	var evening := GameState.phase in [GameState.Phase.PHONE_MARKET, GameState.Phase.EVENT]
+	var props := get_node_or_null("MapoVistaDiorama/Plaza/ParkProps")
+	if props:
+		props.set_light(Color("#ffb795") if evening else Color.WHITE)
 	match GameState.phase:
 		GameState.Phase.PHONE_MARKET, GameState.Phase.EVENT:
 			_sky_mat.sky_top_color = Color("#5b4b8a")
@@ -644,23 +604,53 @@ func _on_landmark_transformed(landmark_id: String, _landmark_name: String) -> vo
 	_add_camera_shake(0.35)
 
 func _on_protest_resolved(_success: bool, _warnings: int, _target: float, _army: float) -> void:
-	_protest_zoom = 1.0
+	_hud.march_playing = true
+	_protest_zoom = 0.0
 	_add_camera_shake(0.30)
 	_swarm.play_protest_march()
 
 func _add_camera_shake(amount: float) -> void:
 	_cam_shake = maxf(_cam_shake, amount)
 
+func _input(event: InputEvent) -> void:
+	if _hud and _hud.march_playing:
+		var click: bool = event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+		var skip: bool = event is InputEventKey and event.pressed and event.keycode in [KEY_SPACE,KEY_ESCAPE]
+		if click or skip:
+			get_viewport().set_input_as_handled()
+			_finish_march()
+		return
+	if GameState.title_transitioning:
+		var click: bool = event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+		var skip: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_SPACE
+		if (click or skip) and GameState.title_opening_sms and not _stowing:
+			get_viewport().set_input_as_handled()
+			if _intro_time<1.4:
+				GameState.finish_title_transition()
+			else:
+				_intro_time = 4.2
+		return
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _hud and _hud.market_input_locked():
 		return
 	if GameState.title_transitioning:
-		if (event is InputEventMouseButton and (event as InputEventMouseButton).pressed) or (event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).keycode == KEY_SPACE):
-			GameState.finish_title_transition()
+		return
+	if GameState.title_active:
+		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not _hud.is_modal_blocking():
+			_title.toss(2.0*event.position.x/get_viewport().get_visible_rect().size.x-1.0)
 		return
 
-	if GameState.title_active:
-		return
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and GameState.phase==GameState.Phase.PARK_DAY and not _hud.is_modal_blocking():
+		if event.keycode>=KEY_F1 and event.keycode<=KEY_F5:
+			_swarm.flock.preview(event.keycode-KEY_F1+1)
+			return
+		if event.keycode==KEY_F6:
+			_swarm.play_protest_march()
+			return
+		if event.keycode==KEY_F7:
+			_swarm.flock.preview(0)
+			return
 
 	# === 복도 & 3D 자취방 1인칭 시점 회전 + [클릭 / E] 상호작용! ===
 	if GameState.phase == GameState.Phase.HOME_PREP and _desk_seated:
@@ -731,10 +721,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			trigger_throw = true
 
 	if trigger_throw and GameState.phase == GameState.Phase.PARK_DAY:
-		if GameState.intro_throw_pending:
-			_attempt_intro_bread_throw()
-		else:
-			_attempt_park_throw()
+		_attempt_park_throw()
 
 func _trigger_home_interaction() -> void:
 	if _home_entry_t >= 0.0 or _focused_target_id == "":
@@ -781,18 +768,11 @@ func _trigger_home_interaction() -> void:
 			Sfx.play_ui_click()
 			_hud.show_room_flavor_line("구겨진 자기소개서가 수북하다. '귀사의 무궁한 발전을 기원합니다…'")
 
-func _attempt_intro_bread_throw() -> void:
-	if _intro_throw_in_flight:
-		return
-	_intro_throw_in_flight = true
-	_start_swing({"bait_def": IncData.BAITS[0], "is_last": false, "intro": true})
-
 func _attempt_park_throw() -> void:
 	# 칸수만큼 클릭: 왼손에 토막이 남아 있으면 새 빵을 꺼내지 않고 다음 토막을 뜯는다
 	if _next_bread_click():
 		return
-	if GameState.intro_throw_pending:
-		_attempt_intro_bread_throw()
+	if _bench_baits.busy():
 		return
 	GameState.begin_park_throw()
 
@@ -1373,21 +1353,60 @@ func _animate_throw(delta: float) -> void:
 				_show_food(GameState.get_selected_bait_def())
 				_held_bait.visible = not _throw.is_last and GameState.get_remaining_baits_count()>0
 
+func _finish_march() -> void:
+	_hud.march_playing = false
+	_hud._refresh_all()
+
+func _update_sms_intro(delta: float) -> void:
+	var prev := _intro_time
+	_intro_time += delta
+	var t := _intro_time
+	if prev < .89 and t >= .89:
+		Sfx.play_pocket()
+	if prev < .7 and t >= .7:
+		Sfx.play_sms_alert()
+	if t < .72:
+		_title.hands(smoothstep(.06,.58,t))
+	else:
+		_title.knees.hide()
+		_prep.stage.hide()
+		_hand_rig.hide()
+	if t >= 4.2 and not _stowing:
+		_stowing = true
+		Sfx.play_pocket()
+	var phone := smoothstep(.89,1.40,t)*(1-smoothstep(4.2,4.77,t))
+	_hud.set_rejection_phone(phone)
+	_hud.set_cinematic_subtitle("…47번째 탈락이네. 에라 모르겠다, 구청 앞 비둘기나 먹여서 구청장이나 해야지." if t>=1.65 and t<4.2 else "")
+	var enter := smoothstep(4.25,SMS_INTRO_DURATION,t)
+	_camera.fov = lerpf(46,60,enter)
+	_camera.look_at((CAM_BASE_POS+Vector3.FORWARD*22.25).lerp(CAM_BASE_LOOK,enter),Vector3.UP)
+	if t>=4.74:
+		_hand_rig.show()
+		_held_bait.show()
+		_fingers.hold_bread(.68)
+		_hand_rig.rotation = Vector3.ZERO
+		_hand_rig.position = _hand_base_pos-Vector3.UP*.68*(1-smoothstep(4.74,5.2,t))
+	if t>=SMS_INTRO_DURATION:
+		GameState.finish_title_transition()
+
 func _process(delta: float) -> void:
+	if _hud.march_playing and (GameState.phase!=GameState.Phase.PROTEST or _swarm.flock.march>=_swarm.flock.MARCH_LENGTH):
+		_finish_march()
+	if _swarm.flock.march>=0:
+		_protest_zoom = smoothstep(.0,1.95,_swarm.flock.march)
 	_time += delta
 
-	if _lone_pigeon != null and _lone_pigeon.visible:
-		_update_lone_pigeon(delta)
-
-	# === A. 타이틀 & 삼선 슬리퍼 착석 → 탈락 문자 인트로 ===
+	# === A. 구포구청 광장 1인칭 타이틀 → 불합격 문자 인트로 (juice-local) ===
 	if GameState.title_active:
+		_camera.position = CAM_BASE_POS
+		_camera.fov = 46
+		_camera.look_at(CAM_BASE_POS+Vector3.FORWARD,Vector3.UP)
 		if GameState.title_transitioning:
-			_update_sms_punch_intro(delta)
+			if GameState.title_opening_sms:
+				_update_sms_intro(delta)
 		else:
-			_camera.position = UNDER_BENCH_CAM_POS
-			var idle_look: Vector3 = UNDER_BENCH_CAM_LOOK + Vector3(sin(_time * 0.22) * 0.25, cos(_time * 0.18) * 0.06, 0.0)
-			_camera.look_at(idle_look, Vector3.UP)
-			_hide_hands()
+			_left_rig.visible = false
+			_title.advance(delta)
 		return
 
 	# === B. 302호 복도 → 3D 자취방 1인칭 자유 이동 & 상호작용 ===
@@ -1405,7 +1424,7 @@ func _process(delta: float) -> void:
 		var ny: float = clampf((m_pos.y / vp_size.y) * 2.0 - 1.0, -1.0, 1.0)
 		_look_offset = _look_offset.lerp(Vector2(nx, ny), clampf(delta * 5.0, 0.0, 1.0))
 
-	if _protest_zoom > 0.0 and GameState.phase != GameState.Phase.PROTEST:
+	if _protest_zoom > 0.0 and _swarm.flock.march<0:
 		_protest_zoom = maxf(0.0, _protest_zoom - delta * 0.45)
 
 	var zoom_t: float = smoothstep(0.0, 1.0, _protest_zoom)
@@ -1431,6 +1450,12 @@ func _process(delta: float) -> void:
 
 	if GameState.phase == GameState.Phase.PARK_DAY:
 		_animate_throw(delta)
+		var free := _throw.is_empty() and not _hud.is_modal_blocking() and not GameState.throw_input_locked and _hud.visible
+		var glance := _bench_baits.inspect_bag(delta, m_pos, free)
+		_camera.rotate_object_local(Vector3.RIGHT, -0.85 * glance)
+		_hand_rig.position.y -= .82 * smoothstep(0, .53, glance)
+		if _left_rig.visible:
+			_left_rig.position.y -= .82 * smoothstep(0, .53, glance)
 	else:
 		_reset_bread_hold()
 		_hide_hands()
@@ -1669,148 +1694,3 @@ func _update_home_focus_target() -> void:
 		"prop_trash":
 			_hud.set_room_interact_prompt("[클릭 / E] 휴지통 들여다보기")
 
-func _update_lone_pigeon(delta: float) -> void:
-	if GameState.intro_throw_pending and not GameState.title_active:
-		var to_player: Vector3 = CAM_BASE_POS - _lone_pigeon.position
-		var yaw: float = atan2(-to_player.x, -to_player.z)
-		_lone_pigeon.rotation.y = lerp_angle(_lone_pigeon.rotation.y, yaw, clampf(delta * 5.0, 0.0, 1.0))
-		ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", fposmod(_time, 1.35))
-		return
-
-	var walk_yaw := -PI * 0.5 if _lone_dir > 0.0 else PI * 0.5
-	_lone_pigeon.rotation.y = rotate_toward(_lone_pigeon.rotation.y, walk_yaw, delta * 4.0)
-	if _lone_pause > 0.0:
-		_lone_pause -= delta
-		var t := 1.6 - _lone_pause
-		if t < 0.0:
-			ToonFactory.sample_rigged_bird(_lone_pigeon, &"Idle", t + 0.8)
-		else:
-			match _lone_action:
-				0: ToonFactory.feed_bird(_lone_pigeon, t)
-				1: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Look", t)
-				2: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Preen", t)
-				3: ToonFactory.sample_rigged_bird(_lone_pigeon, &"Shake", t)
-	else:
-		var travel := 1.45 * delta
-		_walk_distance += travel
-		_lone_pigeon.position.x += _lone_dir * travel
-		ToonFactory.pose_bird(_lone_pigeon, _walk_distance, 1.0)
-		if absf(_lone_pigeon.position.x) > 6.5:
-			_lone_dir = -_lone_dir
-			_lone_pigeon.position.x = clampf(_lone_pigeon.position.x, -6.4, 6.4)
-			_lone_pause = 2.4
-			_lone_action = (_lone_action + 1) % 4
-
-func _update_sms_punch_intro(delta: float) -> void:
-	_intro_time += delta
-	var t: float = _intro_time
-
-	if t < 1.30:
-		var walk_t: float = clampf((t - 0.18) / 1.12, 0.0, 1.0)
-		var p: float = walk_t
-		_legs_root.visible = (t >= 0.15)
-		_legs_root.position = Vector3(lerpf(2.85, 0.15, p), 0.088, lerpf(7.55, 7.85, p))
-		_legs_root.rotation_degrees = Vector3(0.0, 90.0, 0.0)
-		# Five alternating landings. Keep the supporting sole fixed in world space.
-		var cycle := minf(walk_t * 5.0, 4.99999)
-		var step := floori(cycle)
-		var u := cycle - step
-		var arc := sin(PI * u)
-		for foot in 2:
-			var leg := _leg_l if foot == 0 else _leg_r
-			var moving := step % 2 == foot
-			var start := clampf((step - 1.5) / 4.0, 0, 1)
-			var end := clampf((step + 0.5) / 4.0, 0, 1)
-			var progress := lerpf(start, end, smoothstep(0, 1, u)) if moving else clampf((step - 0.5) / 4.0, 0, 1)
-			var lift := arc if moving else 0.0
-			leg.position = Vector3((foot*2-1)*0.20 + (p-progress)*0.30, lift*0.095, (p-progress)*2.70)
-			leg.rotation.x = -sin(TAU*u)*0.14 if moving else 0.0
-		if step != _intro_walk_step and u >= 0.88:
-			_intro_walk_step = step
-			Sfx.play_step(0.94 if step % 2 else 1.0)
-		_legs_hip.position = Vector3(0.0, 0.82 + arc*0.035, 0.04)
-		_camera.position = UNDER_BENCH_CAM_POS
-		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), p), Vector3.UP)
-		_hud.set_cinematic_fade(0.0)
-		_hud.set_rejection_phone(0.0)
-		_hud.set_cinematic_subtitle("")
-		_hide_hands()
-
-	elif t < 2.05:
-		var turn_p: float = smoothstep(0.0, 1.0, clampf((t - 1.30) / 0.35, 0.0, 1.0))
-		var sit_p: float = smoothstep(0.0, 1.0, clampf((t - 1.55) / 0.45, 0.0, 1.0))
-		_legs_root.visible = true
-		_legs_root.rotation_degrees = Vector3(0.0, lerpf(90.0, 0.0, turn_p), 0.0)
-		_legs_root.position = Vector3(0.15, 0.088, lerpf(7.85, 8.22, sit_p))
-		_leg_l.position = Vector3(-0.21, 0.0, lerpf(0.0, -0.06, sit_p))
-		_leg_r.position = Vector3(0.21, 0.0, lerpf(0.0, 0.04, sit_p))
-		_leg_l.rotation_degrees = Vector3(lerpf(0.0, -1.0, sit_p), lerpf(0.0, 8.0, sit_p), 0.0)
-		_leg_r.rotation_degrees = Vector3(lerpf(0.0, -0.5, sit_p), lerpf(0.0, -10.0, sit_p), 0.0)
-		_legs_hip.position = Vector3(0.0, lerpf(0.82, 0.66, sit_p), lerpf(0.04, 0.42, sit_p))
-		if sit_p > 0.55 and not _intro_sit_sfx:
-			_intro_sit_sfx = true
-			Sfx.play_bread_pop()
-			_add_camera_shake(0.14)
-		_cam_shake = maxf(0.0, _cam_shake - delta * 2.5)
-		_camera.position = UNDER_BENCH_CAM_POS + Vector3(0.0, randf_range(-1.0, 1.0) * _cam_shake * 0.06, 0.0)
-		_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), 0.45), Vector3.UP)
-		_hud.set_cinematic_fade(0.0)
-		_hud.set_cinematic_subtitle("\"휴—\"" if sit_p > 0.65 else "")
-		_hide_hands()
-
-	elif t < 2.75:
-		var p: float = (t - 2.05) / 0.70
-		if p < 0.5:
-			_hud.set_cinematic_fade(smoothstep(0.0, 1.0, p * 2.0))
-			_camera.position = UNDER_BENCH_CAM_POS
-			_camera.look_at(UNDER_BENCH_CAM_LOOK.lerp(_legs_root.position + Vector3(0.0, 0.25, 0.0), 0.45), Vector3.UP)
-		else:
-			_legs_root.visible = false
-			if _lone_pigeon != null and GameState.intro_throw_pending:
-				_lone_pigeon.position = Vector3(0.0, 0.16, -2.2)
-			_hud.set_cinematic_fade(1.0 - smoothstep(0.0, 1.0, (p - 0.5) * 2.0))
-			_camera.position = CAM_BASE_POS
-			_camera.look_at(CAM_BASE_LOOK, Vector3.UP)
-			if not GameState.intro_throw_pending and p >= 0.96:
-				_hud.set_cinematic_fade(0.0)
-				GameState.finish_title_transition()
-				return
-		_hud.set_cinematic_subtitle("")
-		_hide_hands()
-
-	elif t < 3.80:
-		_hud.set_cinematic_fade(0.0)
-		_legs_root.visible = false
-		if not _intro_sms_sfx:
-			_intro_sms_sfx = true
-			Sfx.play_ui_click()
-		var sub_t: float = t - 2.75
-		var pop_p: float = smoothstep(0.0, 1.0, clampf(sub_t / 0.22, 0.0, 1.0))
-		_hud.set_rejection_phone(pop_p)
-		_camera.position = CAM_BASE_POS + Vector3(0.0, lerpf(0.0, -0.08, pop_p), 0.0)
-		_camera.look_at(CAM_BASE_LOOK + Vector3(0.0, lerpf(0.0, -2.4, pop_p), 0.0), Vector3.UP)
-		if sub_t >= 0.48 and not _intro_sigh_sfx:
-			_intro_sigh_sfx = true
-			Sfx.play_citizen_yelp()
-		_hud.set_cinematic_subtitle("\"하아... 또 서류 탈락... (47연속)\"" if sub_t >= 0.28 else "")
-		_hide_hands()
-
-	elif t < SMS_INTRO_DURATION:
-		if not _intro_drop_sfx:
-			_intro_drop_sfx = true
-			Sfx.play_bread_pop()
-		var p: float = smoothstep(0.0, 1.0, (t - 3.80) / (SMS_INTRO_DURATION - 3.80))
-		_hud.set_rejection_phone(1.0 - smoothstep(0.0, 0.60, p))
-		var reach := smoothstep(0.54, 1.0, p)
-		_hud.set_cinematic_subtitle("")
-		_camera.position = CAM_BASE_POS + Vector3(0.0, lerpf(-0.08, 0.0, p), 0.0)
-		_camera.look_at(CAM_BASE_LOOK + Vector3(0.0, lerpf(-2.4, 0.0, p), 0.0), Vector3.UP)
-		_animate_tear(0.0, IncData.BAITS[0], 0, Vector3(0.0, lerpf(-0.52, 0.0, reach), lerpf(0.18, 0.0, reach)))
-		_hand_rig.visible = reach > 0.0
-		_left_rig.visible = reach > 0.0
-
-	else:
-		_hud.set_cinematic_fade(0.0)
-		_hud.set_rejection_phone(0.0)
-		_hud.set_cinematic_subtitle("")
-		GameState.finish_title_transition()

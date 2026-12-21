@@ -10,7 +10,6 @@ func _ready() -> void:
 	GameState.save_enabled = false
 	GameState._setup_fresh_run(true)
 	GameState.title_active = false
-	GameState.intro_throw_pending = true
 	GameState.phase = GameState.Phase.PARK_DAY
 	# Exercise visual landing callbacks instead of the headless instant fallback.
 	GameState.resolve_failsafe_sec = 3.0
@@ -29,11 +28,7 @@ func _ready() -> void:
 	GameState.day_auto_finish_ready.connect(func(): ready_count += 1)
 	for i in 4:
 		await get_tree().process_frame
-	main._attempt_park_throw()
-	main._attempt_park_throw()
-	for tick in 50:   # 1칸 빵: 3연속 꼬집기 → 휙 (≈0.35s) + 비행
-		await get_tree().process_frame
-	assert(not GameState.intro_throw_pending and not main._intro_throw_in_flight)
+	assert(not GameState.intro_throw_pending)   # ADR-023: 인트로 빵 단계 폐지
 	assert(started.is_empty() and GameState.get_remaining_baits_count()==IncData.BAITS.size())
 	for i in IncData.BAITS.size():
 		var food: Dictionary = IncData.BAITS[i]

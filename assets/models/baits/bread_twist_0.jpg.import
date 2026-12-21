@@ -7,9 +7,6 @@ path="res://.godot/imported/bread_twist_0.jpg-36db8da51c5617346e2273a1bc323f21.c
 metadata={
 "vram_texture": false
 }
-generator_parameters={
-"md5": "970b1b2b6a108243c7560c24c18417f6"
-}
 
 [deps]
 
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

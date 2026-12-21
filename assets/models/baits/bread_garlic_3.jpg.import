@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://be3mct5fhvih4"
+uid="uid://laqumkbifgyw"
 path="res://.godot/imported/bread_garlic_3.jpg-f08869725d65f68ebc5aa1e27668e509.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "1e56294663efe37e68f8e5b3a9a5340a"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

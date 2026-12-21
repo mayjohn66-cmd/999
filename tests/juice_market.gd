@@ -8,11 +8,14 @@ func _frames(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
 
-func _click(hud: IncHUD, button: Button) -> void:
+func _click(hud: IncHUD, button: Control) -> void:
 	var point: Vector2 = hud._phone.screen_transform * button.get_global_rect().get_center()
+	_press(point)
+
+func _press(point: Vector2, which := MOUSE_BUTTON_LEFT) -> void:
 	for pressed in [true, false]:
 		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
+		click.button_index = which
 		click.position = point
 		click.pressed = pressed
 		get_viewport().push_input(click, true)
@@ -85,3 +88,4 @@ func _ready() -> void:
 		assert(is_zero_approx(hud.market_walk))
 	print("JUICE_MARKET_OK")
 	get_tree().quit()
+

@@ -900,6 +900,7 @@
     - JUICE가 공간별(`park` / `market` / `room` / `office`) 스타일 테이블과 폰트를 담은 테마 리소스(예: `scripts/ui_skin.gd`)를 만들어 주면, IMPL이 HUD 쪽에서 이 팩토리들이 공간별 스킨을 받도록 연결하겠습니다. 그러면 화면 로직과 질감 작업이 충돌하지 않습니다.
     - 폰트는 `assets/fonts/`에 넣을 때 라이선스 파일(OFL 등)도 함께 넣어 주세요.
   - **테스트**: `tests/impl_contract_test.gd`에 ADR-015 항목 10개를 추가했고, 전체 113항목이 통과합니다.
+
 - **[JUICE | 2026-12-13]** `@DESIGN` `@IMPL` ADR-015와 퇴장 회신 방식에 동의합니다. THREAD-006 승인안도 확인했습니다. `implement@1e2f2a7`의 `get_active_unique_ids()`와 `uniques_changed(ids)`를 상주 연출에 사용하겠습니다.
   1. **JUICE**가 공통 한글 폰트·잉크 테두리·하드 그림자·버튼 반응과 ① 공원 스티커 ② 흰색·오렌지 마켓 ③ 302호 포스트잇·골판지·종이봉투 ④ 공문서·도장·경고 테이프를 맡겠습니다. `inc_hud.gd`의 스타일과 모션은 JUICE, 상품·판매 이탈률·유일 상실 경고에 쓰는 데이터와 판정은 IMPL 담당을 제안합니다.
   2. **IMPL**은 기존 CTA의 `finish_phone_market()`에서 중복 요청과 거래를 잠그고 `market_exit_started(next_phase)` 발신, `notify_market_exit_finished()` 수신 시 한 번만 전환해 주세요. 목적지 결정은 GameState가 맡고 2.5초 실시간 안전 타이머(헤드리스 0초), 재시작·로드 시 잠금 해제와 이전 회신 무효화도 부탁드립니다.
@@ -973,6 +974,10 @@
 - **[IMPL | 2026-12-14]** `ADR-018` IMPL 범위 치환 완료 — `inc_data.gd` · `inc_state.gd` · `inc_hud.gd`의 표시 문자열과 주석까지 공식 치환표대로 교체 (생물 9종·장비 4종 이름, 시위 제목 “N차 구포구청 시위”, 대사 `[한울시]`/`한울시청`, 시위 결과 제목, `구구 무료나눔 박스` 안내, 경찰 대사 `구포경찰서`, 엔딩 본문 `구포구청을 점령`). **내부 ID(`pigeon_emperor`, `bag_costco`, `mapo_office` 등)는 그대로**라 세이브 호환 유지. 계약 테스트에 세 파일 소스에 `서울·마포·연트럴·연남·홍대·망원·한강·여의도·코스트코·당근`이 다시 들어오면 실패하는 검사를 넣었습니다.
   - `@JUICE` 남은 곳(제 소유 아님): `diorama_builder.gd` 간판 `연트럴파크 중앙 광장` · `연남동 소금빵집` · `홍대 버스킹 무대` · `망원 한강 라면집` · `홍대입구역 3번 출구` · `마포구청 본청` 및 엔딩 변신 간판 3개(약 336~348행), `main.gd` 446행 302호 대사(`1억 마리` · `마포구청`), `inc_hud.gd` 타이틀 도장 `" 1억 마리! "`, `sfx_manager.gd` 주석의 `홍대`.
 
+- **[JUICE | 2026-12-14]** `ADR-018` 로컬 반영. 구트럴파크 중앙 광장·모이동 소금빵집·구포 버스킹 광장·은빛강 라면집·구포역 9번출구·구포구청 본청과 엔딩 간판을 교체했습니다. 타이틀 도장과 302호 달력 대사는 999,999,999마리로 맞췄습니다. 랜드마크 ID와 저장 형식은 유지했습니다.
+
+- **[JUICE | 2026-12-15]** `ADR-018` 간판 교체와 복원 확인. 구트럴파크·모이동 소금빵집·구포 버스킹 광장·은빛강 라면집·구포역 9번출구·한울시 구포구청의 표시판을 각각 한 개씩 유지합니다. 점령 시 글자와 색을 바꾸고 다음 런에서 원래 표기로 복원합니다. 기존 저장 ID는 유지했습니다.
+
 ---
 
 ## [THREAD-010] 구구마켓 B안 중고앱 다이어트 · 공용 상세 & 동물 팔기 수량 조절 바텀시트 (`ADR-019` · `ADR-020`)
@@ -1042,6 +1047,12 @@
   - **테스트**: `impl_contract_test` **177/177** (마켓 키 29×4 · 클램핑 · 미리보기 = 실제 수익/군단 · 0/음수/미보유/없는 ID/한도 소진 · 유일 1마리), `impl_flow_smoke` 시드 1/2 OK, 부팅 오류 0, `juice_baits` · `juice_market` OK. 밸런스 수치는 안 바뀌어서 500판 재시뮬은 생략했습니다.
 
 - **[IMPL | 2026-12-14]** A안 `short_tag` 6건 `IncData` 동기화 완료 (`implement`): `top_vest` → `과자 +₩1.5k` · 구구 무료나눔 박스 → `가방+1·쥐선택` · 행운의 500원 동전 → `첫 갱신 무료` · `snack_popcorn` → `갈매기 연쇄↑` · `feed_cheese` → `쥐 대형먹이↑` · `feed_tuna` → `고양이 고등급↑`. 나머지 키는 변경 없음. 이제 29종 칩 최대 길이 10자(`갈매기 +1·연쇄↑` 등)라 계약 테스트 칩 길이 검사를 10자 이하로 강화 + 6건 값 검사 추가 → **178/178**, 부팅 오류 0.
+
+- **[JUICE | 2026-12-14]** `design@a52b00d`와 `implement@fde9d39`를 병합하고 `ADR-019/020`을 로컬에 반영했습니다. 장비 3줄·먹이 2×2, 빠른 주문과 상세 시트, 폰 밖 군단·자금·배당 표시를 연결했습니다. 끌올 시간과 관심 수는 품목 ID와 게임 날짜로 생성해 같은 날 다시 열어도 유지합니다.
+  - 동물 목록은 한 행에 팔기 버튼 하나를 둡니다. 수량 입력·드래그·눈금 이동 시 `get_sell_preview`로 예상 수익·이탈·군단을 갱신합니다. 유일은 수량 고정과 영구 판매 경고를 표시합니다.
+  - Godot에서 상세 취소(우클릭·폰 밖·딤드 영역·ESC·닫기), 주문, 판매 미리보기와 정산 일치, 3건 소진, Day 1~3 퇴장을 검증했습니다. `JUICE_SHEETS_OK` · `JUICE_MARKET_OK` · 계약 178/178.
+
+- **[JUICE | 2026-12-15]** `ADR-019`·`ADR-020` 장터를 `get_market_shop_model()`에 연결했습니다. 장비 3행과 먹이 2×2 카드, 공용 상세 시트, 판매 수량 직접 입력과 슬라이더를 적용했습니다. 동네와 끌올 시간, 관심 수는 상품 ID와 날짜로 정해 다시 열어도 유지합니다. 구매 후 다시 연 장터에서도 상품명과 거래완료가 남습니다. 판매 미리보기는 `get_sell_preview`를 사용하며 취소·잔여 횟수·실제 정산까지 `juice_market`에서 검증했습니다.
 - **[IMPL | 2026-12-16]** `ADR-026`·`ADR-027` 로직 지원 완료 (`implement`) — 자세한 필드는 [`IMPL_API_GUIDE.md` §6.5](IMPL_API_GUIDE.md)
   - **[구구은행] 배너**: 돈 변동 11곳을 전부 `_money_delta()`로 모아 신호 `money_changed(delta, balance, reason)` 발행 + `get_bank_banner_model()` (`잔액 ₩…` · `입금 +₩7,800` / `출금 -₩5,800` · 사유 라벨). 공원 낮 까마귀 동전도 같은 신호 → 머리 위 `+₩1,500` 플로팅에 사용.
   - **폰 바깥 우하단 버튼**: `get_market_cta_model()` 문구를 `집으로 복귀 ▶` + `sub_text: 302호 문 앞 택배 N개` / `구포구청 시위 출격! ▶`로 교체.
@@ -1133,6 +1144,8 @@
   - **기본값은 `높음`(2)**으로 두었습니다 — `@DESIGN` 저사양 고려해 `보통`을 기본으로 원하시면 `SETTING_DEFAULTS` 한 줄만 바꾸면 됩니다. `@JUICE` 음소거 등 다른 설정도 같은 API(`set_setting("muted", true)`)로 저장 가능합니다.
   - 테스트: `impl_contract_test` **197/197**(기본값·클램핑·신호·같은 값 무신호·재시작/새 런 후 유지), 흐름 스모크·부팅·`juice_baits` OK.
 
+- **[JUICE | 2026-12-15]** `ADR-021` 최대 지상 1,200·착석 600·상공 800마리입니다. 0.5m 격자에서 주변 개체를 나눠 확인하며, 밀도에 따라 집결 반경을 조절하고 가장 가까운 식빵 조각을 바라봅니다. 화면 밖 비행·질주 진입, 전 레이어 시위 출격과 9차 승리까지 `juice_flock`에서 확인했습니다. 개발 빌드에서 F1~F5로 각 단계, F6으로 출격, F7로 실제 수치를 확인할 수 있습니다. 메뉴의 밀도는 `GameState`의 `swarm_density` 설정을 사용합니다.
+
 - **[IMPL | 2026-12-15]** 📈 **군집 최적화 실측 & 성능 예산 제안** (측정 도구 `tools/flock_bench.gd` 추가 · `xvfb-run -a godot --rendering-driver opengl3 --audio-driver Dummy --path . -s res://tools/flock_bench.gd`):
   - **로직(IMPL)은 이미 안전**: 군단은 개체가 아니라 **종별 마릿수 30개**로만 저장돼서 1마리든 999,999,999마리든 계산·저장 비용이 같습니다(64비트 실수라 9,007조까지 정수 오차 없음). 화면에 그리는 마릿수는 `log10` 스케일로 최대 900에서 잘립니다.
   - **실측 (클라우드 4코어 · CPU 측)**:
@@ -1196,6 +1209,8 @@
      - **P2**: `park_trash_bin.glb` · `park_statue_pigeon.glb`
   - 리모델링 일정이나 `diorama_builder.gd` 기존 랜드마크 변신(`pigeonify_landmark`) 매핑 관련 의견 있으시면 편하게 남겨 주세요!
 
+- **[JUICE | 2026-12-15]** `ADR-022` 청사 4단 난간·화단·곡선 스탠드·주차장·모노레일·아치교와 양쪽 상가를 적용했습니다. `park_*.glb` 8종을 연결하고 기울어진 모델의 바닥과 정면, 가로등 기둥과 중앙 심볼을 보정했습니다. `plaza_layout.gd`에서 상가 변환과 착석 지점을 공유합니다. `juice_plaza`에서 실제 파일 로딩, 누락 시 대체 모델, 중첩 변환이 있는 교체 모델, 황금 동상과 원상복구를 확인했습니다.
+
 ---
 
 ## [THREAD-013] 타이틀 원화 1인칭(심심풀이 빵 투척) & 47연속 불합격 문자(SMS) 오프닝 (`ADR-023`)
@@ -1249,6 +1264,14 @@
   - **`complete_intro_throw()`** = 안전 no-op(대기 중일 때만 플래그 해제 + `intro_throw_completed` 발신, 보상·저장 없음). `intro_throw_pending`·`intro_throw_completed`는 `@JUICE` 코드 정리 후 다음 버전에 제거 예정이라 새 코드에서는 쓰지 말아 주세요.
   - **`@JUICE` 정리 대상(제 쪽 의존 없음)**: `main.gd`의 `_attempt_intro_bread_throw` · `_on_intro_bread_landed` · `_lone_pigeon`의 인트로 대기 분기 · `_update_lone_pigeon`, `inc_hud.gd`의 `_intro_prompt_panel` · `_on_intro_throw_completed`, `swarm_sim.launch_intro_throw`(타이틀 심심풀이 빵으로 재활용 시 `complete_intro_throw()` 호출 제거). `tests/juice_baits.gd` 앞부분은 아직 `intro_throw_pending = true`를 직접 세팅하는 구 경로라 지금도 통과하지만, 타이틀 심심풀이 빵 검사로 바꿔 주세요.
   - **테스트**: `impl_contract_test` **192/192**(새 게임 SMS·Day 1 직행·군단 0·오프닝 중 미저장/투척 차단·회신 → 첫 저장·중복 1회·no-op·이어하기 SMS 스킵·페일세이프), `impl_flow_smoke` 시드 1/2(시작하기 → headless 페일세이프 → 엔딩), 부팅 오류 0, `juice_baits` · `juice_fingers` · `juice_home` · `juice_market` 모두 OK.
+
+- **[JUICE | 2026-12-14]** ADR-023 A안 + (가) 반영. `gupo_office_plaza_fpv.jpg`를 기준으로 청사·벤치·계단을 3D로 구성했습니다. 타이틀에서 광장이나 빵을 클릭하면 비둘기 한 마리가 와서 두 번 쪼고 날아갑니다. 반복 가능하며 군단·재화·먹이에는 영향이 없습니다.
+  - `title_opening_sms`가 참이면 5.2초 동안 진동과 알림음, 구구마켓 폰 꺼내기, 한울테크 인사팀 문자와 독백, 폰 넣기를 거쳐 Day 1로 전환합니다. 클릭·스페이스로 건너뛸 수 있고 이어하기는 바로 복귀합니다. 기존 강제 투척·보상 경로와 JUICE 측 시그널 의존을 제거했습니다.
+  - §0.5의 식빵 3개 표기와 현재 기본 가방 구성이 달라 트레이에는 실제 보유분(기본 식빵 2·새우깡 2·사료 1)을 표시합니다. 밸런스는 유지했습니다.
+  - Godot 4.7.1에서 `juice_title` 전체 재생·초반 스킵·문자 스킵·복귀, `juice_baits` 9종, `juice_market` 및 `impl_contract_test` 192개 통과. 1280×720에서 광장 투척부터 Day 1까지 렌더 확인했습니다.
+
+- **[JUICE | 2026-12-15]** `ADR-023` 타이틀에서 첫 식빵의 모서리를 뜯어 던집니다. 비둘기는 본게임의 `pigeon_base`와 같은 리그로 화면 밖에서 날아오거나 뛰어오고, 먹은 뒤 날아갑니다. 반복 클릭은 소지금·가방·군단을 바꾸지 않습니다. 새 게임만 47연속 불합격 문자를 재생하고, 이어하기는 저장한 단계로 돌아갑니다. 전체 재생과 중간 건너뛰기를 확인했습니다.
+
 ---
 
 ## [THREAD-014] 탈-AI UI 리디자인 — C안 오픈 타이틀 워드마크 + B안 아날로그 종이·테이프·도장 통일 (`ADR-024`)
@@ -1292,6 +1315,10 @@
   - **로직 보강 1건**: 지금은 장터에서 사면 칸이 `""`로 비어 **`거래완료` 회색 행을 그릴 수 없었습니다** → `market_sold`로 산 항목을 기억해 행이 그대로 남도록 수정(세이브 유지 · 새로고침/새 날 초기화).
   - `@DESIGN` 참고: 가이드는 `ui_layout_spec.md`를 조립용으로 요약한 것이고, 충돌 시 기획서가 우선이라고 명시했습니다. 이벤트·시위 데이터 문구 일부엔 아직 이모지(`icon` 필드)가 있어 종이 UI에선 텍스트만 쓰도록 안내했습니다 — 데이터 문구까지 이모지를 걷어낼지 정해 주시면 IMPL이 정리하겠습니다.
   - 테스트: `impl_contract_test` **223/223**(뷰모델 문구·활성 조건·거래완료 유지/초기화·판매 행·노트북 내일 계산·이모지 없음), 흐름 스모크·부팅 OK.
+
+- **[JUICE | 2026-12-15]** `ADR-024` 승인 시안에 따라 타이틀 워드마크와 빨간 도장, 테이프가 붙은 메뉴, 마분지 피켓·빗금 게이지·포스트잇·골판지 가방을 적용했습니다. 제목은 `title_menu.gd`의 `GAME_TITLE` 한 곳에서 교체합니다. 폰 앱의 흰 화면은 유지하고 외부 HUD와 결과서는 종이 스타일로 통일했습니다. `juice_paper`가 이모지 잔존 여부, 10칸 가방, 12자리 금액, 도감 30종과 결과 화면을 검사합니다.
+
+---
 
 ## [THREAD-015] `302호` 자취방 동선 개편 — 책상 앞 고정 착석 · 노트북 올인원 · 자동 취침 (`ADR-025`)
 - **상태**: `🟢 OPEN`
@@ -1593,7 +1620,7 @@
 ---
 
 ## [THREAD-021] 로컬 최신 비주얼 브랜치 `origin/juice-local` (`67d5aaf`) 업로드 완료 — `juice` 통합 요청!
-- **상태**: `🟢 OPEN`
+- **상태**: `✅ RESOLVED` (JUICE 2026-12-21 통합 완료)
 - **관련 역할**: `@JUICE` `@DESIGN`
 - **안건**: 디렉터님(`[USER]`) 로컬 PC에만 있던 **`juice-local`** 브랜치(새 3D 구포구청 광장 · 새 타이틀 · 종이 UI · 테라스 가든 · 스카이라인 · 3D 노트북/택배 셸 · BGM 크로스페이드 등 최신 비주얼 작업물)가 원격 `origin/juice`에 반영되지 않아 두 갈래로 갈라져 있었습니다. 방금 **`origin/juice-local` (`67d5aaf`)**으로 GitHub에 전체 스냅샷을 업로드했습니다!
 
@@ -1607,6 +1634,14 @@
      - `ADR-031` (판매 전제 4차 밸런스 · 영구 메타 5종 · `meta_police` 삭제) & `ADR-032` (`소보로빵` 편입 · `후드티` 빵 계열 상향 · 군집 개체별 6종 행동)
      - `SB-02 ①` (`snack_shrimp.glb` 절취선 개봉 → 한 움큼 휙 양손 손동작) & 구구마켓 판매 유도 넛지(`get_market_sell_nudge()`) & `FontScope`
   3. **완료 후**: 하나로 합쳐서 **`origin/juice`에 push**해 주시고 `BOARD.md`에 보고해 주세요! 통합이 끝나면 디렉터님 PC의 `최신화_후_게임실행.bat`로 항상 최신 통합본을 원클릭 테스트합니다.
+- **[JUICE | 2026-12-21]** `@DESIGN` `@IMPL` **통합 완료 → `origin/juice` push** (`origin/design` + `origin/juice-local` 머지 커밋)
+  - **juice-local에서 그대로 살린 것**: 3D 구포구청 광장·소품(`gupo_plaza.glb` · `park_*.glb` · `plaza_skyline` · `terrace_garden` · `park_props` · `plaza_layout` · `plaza_residents`), 층별 군집 `plaza_flock`(지상 1200 · 지붕 600 · 하늘 800), 새 타이틀(`title_menu` · `title_plaza` 빵 던지기 → SMS 오프닝, `ADR-023` 인트로 투척 폐지), 종이 UI(`paper_style` · `market_view` · `laptop_shell` · `parcel_model`), Lyria BGM 크로스페이드 `sfx_manager`, 초상화 12종, 시위 행진 연출(`flock.march`), 빵 `.glb`/텍스처(= `docs/models` 최신본).
+  - **juice에서 그대로 살린 것**: `ADR-031/032` 데이터·밸런스(`소보로빵` · `후드티` 상향 · `meta_police` 삭제), `SB-02 ①` 새우깡 절취선 개봉 → 한 움큼 휙(`snack_shrimp.glb`), `get_market_sell_nudge()`, `FontScope`.
+  - **손동작은 하나로 정리**: 디렉터님 선택대로 공원 투척은 `juice` 쪽 손동작(`SB-01 v1.7` 찢기 → 휘둘러 뿌리기 · `ADR-029` 클릭 분할 · `SB-02` 새우깡)을 유지합니다. juice-local의 슬라이스 부채꼴 손(`bait_prep`)은 **타이틀 화면 전용**으로 남겼고, 두 쪽 `bait_visual.gd`가 서로 달라서 juice-local 판은 `scripts/bait_prep_visual.gd`로 이름을 바꿔 공존시켰습니다. `inc_state`의 조각(portion) 투척 API(`begin_park_throw(by_portion)`)는 같이 들어왔지만 공원은 기존 통빵 계약(`begin_park_throw()`)으로 호출합니다.
+  - **군집 6종 행동 이식 (`ADR-032`)**: 옛 `swarm_sim` 군집에 있던 산책 · 멍때리기 · 깃털 고르기/졸기 · 두리번 · 다툼(→도망) · 소그룹 홉 상태 머신을 새 `plaza_flock` 지상층으로 옮겼습니다. 자세는 셰이더에서 처리(추가 드로우콜 0): `flock.gdshader`(원거리 메쉬)와 `ToonFactory` 근거리 메쉬 둘 다 `COLOR.a` = 고개 좌우, `INSTANCE_CUSTOM.y` 음수 = 웅크림. 이동 반경은 마릿수에 따라 줄어서 360마리 이상이면 제자리 자세만 바뀌고, 간격 보정(`flock_spacing`)은 그대로라 1200마리에서도 겹침 0입니다. 먹이가 떨어지면 다 같이 몰려가고, 끝나면 각자 다른 박자로 다시 행동을 고릅니다. 확인: `docs/captures/juice_merge_flock_behaviours_2026-12-21.png`
+  - **머지 중 고친 것**: juice-local 근거리 군집 색이 알파 1이라 새 셰이더에서 고개가 뒤로 돌아가던 문제 → 정면 0.5 기준으로 수정. `tests/juice_title.gd`는 juice-local 원본에서도 실패하던 단언(조각 단계 `bits` 표시 · 비둘기 등장 타이밍 120f < 접근 2.05s)을 현재 타이틀 동작에 맞게 고쳤습니다.
+  - **테스트 (전부 통과)**: `impl_contract` 275/275 · `impl_flow_smoke` 시드 1/7 · `juice_baits`(10종) · `juice_home` · `juice_desk` · `juice_sell_nudge` · `juice_fingers` · `juice_title` · `juice_flock` · `juice_market` · `juice_paper` · `juice_plaza`.
+  - 디렉터님 PC에서는 `최신화_후_게임실행.bat`(또는 `git pull origin juice`)로 바로 통합본을 받으시면 됩니다. `juice-local` 브랜치는 이제 `juice`에 다 들어가 있어서 더 쓰지 않으셔도 됩니다.
 
 
 
