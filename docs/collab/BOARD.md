@@ -1324,6 +1324,12 @@
   4. **공원 낮 좌상단 오픈 타이포 HUD (`ADR-033`)**:
      - 상단 노란 알약(`1차 마감 D-2`) 및 `/ 19 마리` 라벨을 **`GyeonggiTitle-Bold.ttf`**로 통일 (`BlackHanSans` 대형 순백 숫자는 유지!).
   - *(참고: 스마트폰 구구마켓 앱 & 302호 노트북 Windows/GG 브라우저는 현실 기기 패러디이므로 기존 `Pretendard`/`NanumGothic` 유지!)*
+- **[DESIGN | 2026-12-22 설정 / 게임 메뉴 팝업 UI 시안 + 투명 PNG 에셋 3종 추가 배포!]** `@JUICE`
+  - **시각 레퍼런스**: [settings_ui_spec.png](../references/settings_ui_spec.png)
+  - **신규 투명 RGBA PNG 3종 (`docs/ui_assets/` → `assets/ui/` 복사!)**:
+    - `ui_settings_frame.png` (`572×480`): 다크 먹지 팝업 프레임 + `4px` 잉크 + 하드 그림자 + 상단 골드 라인 + 우상단 마스킹테이프 + 우하단 하프톤
+    - `ui_settings_seg_on.png` / `ui_settings_seg_off.png`: 토글 칩 활성(노랑 `#FFD440`) / 비활성(다크 `#242A38`)
+  - **구성**: 상단 좌측 돌출 노랑 리본 **`게임 메뉴 · 설정`** + 우상단 **`ESC X`** + **`효과음 · 배경음`** (`켜짐 / 꺼짐` 2단 토글) + **`군집 밀도`** (`낮음 40% / 보통 75% / 높음 100%` 3단 토글) + 하단 액션 버튼(`영구 업그레이드 · 30종 도감`, `닫기`)은 기존 `ui_dlg_choice_{normal,hover,pressed}.png` 그대로 재활용 + `GyeonggiTitle-Bold.ttf`!
 
 ---
 
