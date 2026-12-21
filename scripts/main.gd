@@ -71,6 +71,13 @@ const PACK_L_POS := Vector3(0.0, 0.15, -0.01)
 const PACK_L_ROT := Vector3(4.0, -8.0, -6.0)
 const PACK_SCALE := 1.15
 const PACK_T := {"pinch": .14, "tear": .30, "dip": .40, "grab": .46, "rel": .52, "end": .58}
+## SB-02 v2.0 과자 3종: 개봉 파츠(Prep) · 클릭마다 방출 순간 왼손에 남는 파츠 · 왼손 파지 자세
+## (칸수 = 클릭 수: 새우깡 1 · 감자칩 캔 2 · 강냉이 3, 개봉은 첫 클릭에 한 번)
+const PACKS := {
+	"snack_shrimp": {"open": "Strip", "after": ["Open"], "pos": Vector3(0.0, 0.15, -0.01), "rot": Vector3(4.0, -8.0, -6.0)},
+	"snack_chips": {"open": "Lid", "after": ["Half", "Half"], "pos": Vector3(-0.03, 0.12, -0.01), "rot": Vector3(4.0, -10.0, 30.0)},
+	"snack_popcorn": {"open": "Strip", "after": ["TwoThird", "Third", "Third"], "pos": Vector3(-0.07, 0.11, -0.01), "rot": Vector3(4.0, -12.0, 20.0)},
+}
 
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
 # THREAD-021 (juice-local): 구포구청 광장 1인칭 타이틀 → 47연속 불합격 문자 → Day 1
@@ -499,8 +506,8 @@ func _show_food(food: Dictionary) -> void:
 		Bait.apply_part(_left_bait,food.id,"Held")
 		_left_part = "Held"
 		_left_bait.visible = true
-		_left_bait.rotation_degrees = PACK_L_ROT
-		_left_bait.position = PACK_L_POS
+		_left_bait.rotation_degrees = PACKS[food.id].rot
+		_left_bait.position = PACKS[food.id].pos
 		_left_bait.scale = Vector3.ONE * PACK_SCALE
 	elif food.family == "bread" and _left_bait != null:
 		# 통빵(Held)은 왼손이 감싸 받친다. 찢기 축 +X(Right/Chunk 쪽)가 오른손을 향한다
@@ -786,6 +793,12 @@ func _start_swing(ctx: Dictionary) -> void:
 		_plan = _bread_plan(ctx.bait_def, int(ctx.get("pieces",1)))
 		_click = 0
 		_begin_click()
+	elif _is_pack(ctx.bait_def):
+		# SB-02 v2.0: 과자도 1칸 = 1클릭 · 2칸 = 2클릭 · 3칸 = 3클릭
+		for i in int(ctx.bait_def.size):
+			_plan.append({"mode":"pack"})
+		_click = 0
+		_begin_click()
 	_elapsed = 0.0
 	_released = false
 	_unlocked = false
@@ -1033,73 +1046,106 @@ func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO
 		_next_bread_click()
 
 func _is_pack(food: Dictionary) -> bool:
-	return str(food.get("id","")) == "snack_shrimp" and Bait.has_part(str(food.id), "Open")
+	var id := str(food.get("id",""))
+	return PACKS.has(id) and Bait.has_part(id, "Open") and Bait.has_part(id, str(PACKS[id].open))
 
 ## 왼손 봉지(left bait) 로컬 좌표 → 카메라 로컬
 func _left_bait_point(p: Vector3) -> Vector3:
 	return (_hand_rig.get_parent() as Node3D).to_local(_left_bait.to_global(p))
 
-## SB-02 ① snack_shrimp: 1클릭에 개봉(Held→Open+Strip) → 한 움큼 쥐기 → 부채꼴 휙!
+## SB-02 v2.0 과자 3종 (새우깡 1클릭 · 감자칩 캔 2클릭 · 강냉이 3클릭)
+## 첫 클릭: 개봉(Held→Open + Strip/Lid 퇴장) → 한 움큼 → 부채꼴 휙!  (방출 순간 왼손 파츠가 줄어든다)
+## 다음 클릭: 개봉 없이 입구로 손끝 → 한 움큼 → 휙!  마지막 클릭은 탈탈 털어 휙 뒤 빈 용기 퇴장.
 func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 	var active := not _throw.is_empty()
 	var id: String = food.id
+	var spec: Dictionary = PACKS[id]
+	var plan_on := not _plan.is_empty()
+	var running := active and (not plan_on or _click_on)
+	var opening := not plan_on or _click == 0
+	var final := not plan_on or _click >= _plan.size() - 1
 	var e := 0.0
-	if active:
+	if running:
 		_elapsed += delta
-		e = _elapsed
+		# 이미 열린 용기: 개봉 구간을 건너뛰고 입구로 바로 손을 뻗는다
+		e = _elapsed + (0.0 if opening else PACK_T.tear - .07)
+	elif active:
+		_click_idle += delta
 	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
 	var offset := _look_offset - _hand_lag
 	var sway := Vector3(-offset.x*.06, sin(_time*2.0)*.008 + offset.y*.05, 0)
 	var T: Dictionary = PACK_T
-	# --- 왼손: 봉지 파지 → 뜯길 때 반동 4° → 15° 앞으로 기울여 입구를 연다 → 빈 봉지 내리기 ---
+	# --- 왼손: 파지 → 뜯길 때 반동 4° → 앞으로 기울여 입구를 연다 → 빈 용기 내리기 ---
 	var lpos := TEAR_L_REST + sway
 	var lrot := TEAR_L_ROT + Vector3(0,0,-_look_offset.x*3)
-	var tear := clampf((e-T.pinch)/(T.tear-T.pinch),0,1) if active else 0.0
+	var tear := clampf((e-T.pinch)/(T.tear-T.pinch),0,1) if running and opening else 0.0
 	var te := 1.0-pow(1.0-tear,3)
 	lrot.z -= 4.0*sin(PI*tear)
 	lpos.x -= .012*te
-	var tilt := smoothstep(T.tear, T.dip, e) if active else 0.0
-	lrot.x += 15.0*tilt
-	lpos += Vector3(.02,.03,-.02)*tilt
+	var tilt := smoothstep(T.tear, T.dip, e) if running else 0.0
+	var tilt_back := 1.0 - smoothstep(T.end, T.end + .2, e) if running and not final else 1.0
+	lrot.x += 15.0*tilt*tilt_back
+	lpos += Vector3(.02,.03,-.02)*tilt*tilt_back
+	if running and final and plan_on and _plan.size() > 1:
+		# 마지막 클릭: 한 번 더 깊게 기울여 오른손 위로 탈탈 (감자칩 45° · 강냉이 뒤집기)
+		var shake := smoothstep(T.tear - .07, T.dip, e) * (1.0 - smoothstep(T.grab, T.rel, e))
+		lrot.z -= (45.0 if id == "snack_chips" else 30.0) * shake
+		lrot.z += sin(e * 42.0) * 5.0 * shake
+		lpos.y += .015 * absf(sin(e * 42.0)) * shake
+	elif running and not opening:
+		# 강냉이 2클릭: 남은 봉지를 한 뼘 앞으로 밀어 잡는다
+		lpos += Vector3(.02, 0, -.03) * tilt * tilt_back
 	_left_rig.position = lpos
 	_left_rig.rotation_degrees = lrot
-	# --- 오른손: 절취선 모서리 꼬집기 → 우상단으로 찌익 → 입구로 쏙 → 쥐고 휙 ---
-	var top_y := .1075
-	var corner := _left_bait_point(Vector3(.07, top_y - .012, .0))
+	# --- 오른손: 개봉 파츠 꼬집기 → 찌익/뻥 → 입구로 쏙 → 쥐고 휙 ---
+	var corner: Vector3
+	var mouth: Vector3
+	var inside: Vector3
+	if id == "snack_shrimp":
+		var top_y := .1075
+		corner = _left_bait_point(Vector3(.07, top_y - .012, .0))
+		mouth = _left_bait_point(Vector3(.0, top_y - .02, .0))
+		inside = _left_bait_point(Vector3(.0, top_y - .075, .0))
+	else:
+		# 가로 용기(+X 끝이 입구): 뚜껑/매듭 중심을 집고, 입구 → 안쪽으로 손끝을 넣는다
+		var open_c := Bait.part_center(id, str(spec.open))
+		corner = _left_bait_point(open_c)
+		mouth = _left_bait_point(open_c + Vector3(-.012, .02, 0))
+		inside = _left_bait_point(open_c + Vector3(-.06, .0, 0))
 	var hover := corner + Vector3(.05,.04,.0)
-	var mouth := _left_bait_point(Vector3(.0, top_y - .02, .0))
-	var inside := _left_bait_point(Vector3(.0, top_y - .075, .0))
 	var target := hover
 	var rrot := TEAR_R_ROT + Vector3(0,0,-_look_offset.x*3)
 	var ropen := .75
-	if active:
-		var reach := smoothstep(0, T.pinch, e)
-		target = hover.lerp(corner, reach)
-		ropen = lerpf(.75, .0, smoothstep(.5,1.0,reach))
+	var lifted := mouth + Vector3(.03,.08,.0)
+	if running:
 		var torn_to := corner + Vector3(.15,.07,-.02)
-		target = target.lerp(torn_to, te)
-		rrot.z += 22.0*te
-		# 입구로: 뜯은 띠를 놓고(ropen↑) 손끝을 봉지 안으로
+		if opening:
+			var reach := smoothstep(0, T.pinch, e)
+			target = hover.lerp(corner, reach)
+			ropen = lerpf(.75, .0, smoothstep(.5,1.0,reach))
+			target = target.lerp(torn_to, te)
+			rrot.z += 22.0*te
+		var from := torn_to if opening else hover
+		# 입구로: 뜯은 띠/뚜껑을 놓고(ropen↑) 손끝을 용기 안으로
 		var to_mouth := smoothstep(T.tear, T.tear + .05, e)
 		var dip := smoothstep(T.tear + .04, T.dip, e)
 		var up := smoothstep(T.dip, T.grab, e)
 		if to_mouth > 0:
-			target = torn_to.lerp(mouth + Vector3(.0,.04,.0), to_mouth)
+			target = from.lerp(mouth + Vector3(.0,.04,.0), to_mouth)
 			ropen = lerpf(ropen, .7, to_mouth*(1.0-dip))
-			rrot.z -= 22.0*to_mouth
+			if opening:
+				rrot.z -= 22.0*to_mouth
 		if dip > 0:
 			target = target.lerp(inside, dip*(1.0-up))
 			ropen = lerpf(ropen, .0, dip)
 		if up > 0:
-			var lifted := mouth + Vector3(.03,.08,.0)
 			target = inside.lerp(lifted, up)
 			rrot.x -= 26.0*up
 		# 손목 스냅 부채꼴
 		var snap := clampf((e-T.grab)/(T.end-T.grab),0,1)
 		if snap > 0:
 			var se := 1.0-pow(1.0-snap,3)
-			var lifted2 := mouth + Vector3(.03,.08,.0)
-			target = lifted2.lerp(lifted2 + Vector3(-.03,.11,-.28), se)
+			target = lifted.lerp(lifted + Vector3(-.03,.11,-.28), se)
 			rrot.x += lerpf(-26.0, 40.0, se)
 			rrot.z -= 16.0*se
 			ropen = smoothstep(.45,.75,snap)
@@ -1108,8 +1154,8 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 			target = target.lerp(hover, back)
 			rrot = rrot.lerp(TEAR_R_ROT, back)
 			ropen = lerpf(ropen, .75, back)
-	# 장전: 빈 봉지를 아래로 쓱 → 다음 먹이
-	var reload_t := clampf((e-T.end-.04)/.26,0,1) if active else 0.0
+	# 장전: 마지막 클릭 뒤 빈 용기를 아래로 쓱 → 다음 먹이
+	var reload_t := clampf((e-T.end-.04)/.26,0,1) if running and final else 0.0
 	if reload_t > 0:
 		var last := bool(_throw.get("is_last",false))
 		var dip2 := sin(PI*reload_t) if not last else smoothstep(0,1,reload_t)
@@ -1124,52 +1170,66 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 	_hand_rig.rotation_degrees = rrot
 	var pinch_local := _hand_rig.to_local(_fingers.pinch_point())
 	_hand_rig.position = target - _hand_rig.basis*pinch_local
-	# --- 찌익!: 봉지 Open 스왑 + 띠(Strip)는 오른손이 받아 들고 가다 날려 보낸다 ---
+	# --- 개봉!: Open 스왑 + 띠/뚜껑은 오른손이 받아 들고 가다 날려 보낸다 ---
 	var strip: MeshInstance3D = _right_extra[0] if not _right_extra.is_empty() else null
-	if active and _splits == 0 and tear >= .25:
+	var open_part := str(spec.open)
+	if running and opening and _splits == 0 and tear >= .25:
 		_splits = 1
 		_left_part = "Open"
 		Bait.apply_part(_left_bait, id, "Open")
 		if strip != null:
-			_hand_over(id, "Strip", strip)
+			_hand_over(id, open_part, strip)
 			strip.transform = _hand_rig.global_transform.affine_inverse() * _left_bait.global_transform
 		Sfx.play_bread_tear()
 		_spawn_tear_crumbs(id, corner, food.color)
-	if active and _splits == 1 and e >= T.tear + .02 and strip != null and strip.visible:
-		# 다 뜯은 띠: 손에서 놓여 우상단으로 날아가며 사라짐
+	if running and opening and _splits == 1 and e >= T.tear + .02 and strip != null and strip.visible:
+		# 다 뜯은 띠 / 딴 뚜껑: 손에서 놓여 우측 밖으로 포물선을 그리며 사라짐
 		_splits = 2
 		var fly := MeshInstance3D.new()
-		Bait.apply_part(fly, id, "Strip")
+		Bait.apply_part(fly, id, open_part)
 		_camera.add_child(fly)
 		fly.global_transform = strip.global_transform
 		strip.visible = false
-		_tear_crumbs.append({"node":fly,"vel":Vector3(.9,.45,.05),"life":.24,"spin":7.0})
-	# 한 움큼: 손끝에 새우깡 1개가 보이다가 방출 순간 사라진다
+		var lid := open_part == "Lid"
+		_tear_crumbs.append({"node":fly,"vel":Vector3(1.1,.75 if lid else .45,.05),"life":.3 if lid else .24,"spin":11.0 if lid else 7.0})
+	# 한 움큼: 손끝에 과자 1개가 보이다가 방출 순간 사라진다
 	var grab_node: MeshInstance3D = _right_extra[1] if _right_extra.size() > 1 else null
 	if grab_node != null:
-		var showing: bool = active and e >= T.dip and not _released
+		var showing: bool = running and e >= T.dip and not _released
 		if showing and not grab_node.visible:
 			Bait.apply_part(grab_node, id, "Bite")
 			grab_node.transform = Transform3D(Basis.from_euler(Vector3(0, .4, .9)), pinch_local - Bait.part_center(id, "Bite"))
 		grab_node.visible = showing
 	# --- 방출 ---
 	var release_now := false
-	if active and not _released and e >= T.rel:
+	if running and not _released and e >= T.rel:
 		release_now = true
 		_released = true
 		Sfx.play_scatter(food.family, k)
 		var origin := _hand_rig.to_global(pinch_local)
 		if _throw.get("intro",false):
 			_swarm.launch_intro_throw(origin)
-		else:
+		elif _plan.size() <= 1:
 			_swarm.launch_bait_throw(_throw, origin)
+		elif _click == 0:
+			_swarm.launch_bait_throw(_throw, origin, true)
+		elif final:
+			_swarm.release_held(origin)   # 마지막 한 움큼 + 장비 덤 조각까지
+		else:
+			_swarm.release_next(origin)
+		# 방출 프레임에 왼손 잔여량이 줄어든다 (Open → Half / TwoThird → Third)
+		var after: Array = spec.after
+		var left_after := str(after[mini(_click, after.size() - 1)])
+		if left_after != _left_part and Bait.has_part(id, left_after):
+			_left_part = left_after
+			Bait.apply_part(_left_bait, id, left_after)
 		var o_local := _camera.to_local(origin)
 		_spawn_tear_crumbs(id, o_local, food.color)
 		_spawn_tear_crumbs(id, o_local, food.color)
-	if active:
+	if running:
 		var kick := clampf((e-T.rel)/.18,0,1)
 		_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(-Bait.PUNCH[k]*sin(PI*kick)*(1-kick)*1.3))
-		if not _unlocked and _released and e >= Bait.LOCK[k]:
+		if not _unlocked and _released and e >= T.rel + (Bait.LOCK[k] - T.rel) * (1.0 if opening else .0):
 			_unlocked = true
 			if _throw.has("throw_id"):
 				GameState.unlock_park_throw(_throw.throw_id)
@@ -1178,7 +1238,7 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 	_hand_rig.visible = show
 	_left_rig.visible = show
 	_held_bait.visible = false
-	if not active and strip != null:
+	if not running and strip != null:
 		strip.visible = false
 	if not active:
 		_splits = 0
@@ -1186,10 +1246,17 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 			_left_part = "Held"
 			Bait.apply_part(_left_bait, id, "Held")
 	_left_bait.visible = _left_part != "" and not (_reloaded and (bool(_throw.get("is_last",false)) or GameState.get_remaining_baits_count()<=0))
-	if active and reload_t >= 1 and not release_now:
+	if running and not final and e >= T.end + .22 and not release_now:
+		_click_on = false   # 다음 클릭까지 남은 용기를 쥔 채 대기
+	if active and running and final and reload_t >= 1 and not release_now:
 		_throw = {}
+		_plan = []
+		_click_on = false
 		_splits = 0
 		_sync_visuals()
+	# 하루 마지막 먹이: 정산이 끝났는데 용기에 남아 있으면 손이 알아서 마저 뿌린다
+	if active and not _click_on and _bread_clicks_left() > 0 and GameState.day_finish_pending and _click_idle > .6:
+		_next_bread_click()
 
 func _next_bread_click() -> bool:
 	if _bread_clicks_left() <= 0:

@@ -1718,6 +1718,21 @@
     2. **사운드 (기존 켜짐/꺼짐 단발 버튼 → 3단 슬라이더 업그레이드!)**:
        - `master_vol` (`0~100`, 기본 `85`) · `bgm_vol` (`0~100`, 기본 `70`) · `sfx_vol` (`0~100`, 기본 `90`) — 노란 팝-잉크 `HSlider` + 우측 `%` 수치 표기 (`0%`면 음소거!)
     3. **하단 액션 버튼**: `영구 업그레이드 · 30종 도감` + `닫기 (게임으로 돌아가기)` — 기존 `ui_dlg_choice_{normal,hover,pressed}.png` 그대로 재활용 + `GyeonggiTitle-Bold.ttf`!
+- **[JUICE | 2026-12-21]** `@DESIGN` `@IMPL` **설정 UI v3 + 과자 2종(감자칩 캔 2클릭 · 강냉이 3클릭) 반영 완료, `origin/juice` push** (design `f240793` · `26c1bdb` 병합, 확인 화면: `docs/captures/juice_settings_v3_snacks_2026-12-21.png`)
+  1. **설정 / 게임 메뉴 팝업 v3**: `scripts/ui/settings_panel.gd`(`SettingsPanel`)가 기존 크림 설정 모달을 대체합니다. PNG 4종은 `assets/ui/`에 복사했습니다.
+     - `ui_settings_frame.png` 632×588 프레임 + 노란 제목 탭 `게임 메뉴 · 설정` + 우상단 `ESC  X`.
+     - 세그먼트 3줄: `화면 모드`(창모드/전체화면) · `해상도`(1280×720/1600×900/1920×1080) · `군집 밀도`(낮음/보통/높음). `seg_on/off` PNG를 씁니다.
+     - 슬라이더 3줄: `전체 음량` · `배경음 (BGM)` · `효과음 (SFX)` — 노란 노브 PNG + 노란 채움 + 우측 `%`. `Sfx`에 `BGM` · `SFX` 버스를 만들어 `linear_to_db`로 바로 반영하고, `0%`면 그 버스만 음소거됩니다.
+     - 하단: `영구 업그레이드 · 30종 도감`(→ 노트북 게시판 팝업) + `닫기 (게임으로 돌아가기)`. 대화창 선택지 PNG 3상태 + 경기천년제목 Bold입니다.
+     - 화면 모드 · 해상도는 `scripts/ui/display_settings.gd`가 바꿉니다(창모드면 리사이즈 후 화면 중앙). 시작할 때도 한 번 적용합니다.
+  2. **`@IMPL` 데이터 추가 확인 부탁**: 설정 키 5개(`window_mode 0` · `resolution 0` · `master_vol 85` · `bgm_vol 70` · `sfx_vol 90`)를 `inc_state.gd` `SETTING_DEFAULTS`에 넣고, `SETTING_RANGES`로 범위를 고정했습니다(`set_setting` · 로드 시 clamp). 로직 변경은 없습니다. 예전 `muted` 단발 버튼은 UI에서 빠졌고, `Sfx.muted`는 테스트용으로만 남습니다.
+  3. **`@DESIGN` 확인 부탁**: 스펙의 밀도 `낮음 40%`와 달리, 데이터(`ADR-021` `SWARM_DENSITY_SCALE`)는 `0.5`입니다. 패널은 데이터 값을 읽어 `낮음 50%`로 보여 줍니다. 40%로 바꿀지 알려 주세요(한 줄 변경).
+  4. **SB-02 v2.0 과자 멀티클릭**: `snack_chips.glb`(8노드) · `snack_popcorn.glb`(9노드)를 `assets/models/baits/`에 복사하고, `_animate_pack`을 새우깡 전용에서 과자 3종 공용으로 일반화했습니다(`main.gd` `PACKS` 표: 개봉 파츠 · 클릭별 잔여 파츠 · 왼손 파지 자세).
+     - **감자칩 캔(2클릭)**: 첫 클릭에 `Held → Open` + `Lid`가 오른손에서 우측 위로 뻥 날아갑니다. 한 움큼 휙 하는 방출 프레임에 왼손이 `Half`로 바뀝니다. 두 번째 클릭에는 캔을 45° 더 기울여 탈탈 털고, 남은 조각을 전부 던진 뒤 빈 캔이 아래로 빠집니다.
+     - **강냉이(3클릭)**: 첫 클릭에 `Open` + 빨간 매듭 `Strip`이 퇴장하고 → `TwoThird`. 두 번째 클릭에는 봉지를 앞으로 밀어 잡고 → `Third`. 세 번째 클릭에는 뒤집어 털고 빈 봉지가 퇴장합니다.
+     - 개봉은 첫 클릭에만 있고, 다음 클릭부터는 입구로 바로 손이 들어갑니다. 클릭 사이에는 남은 용기를 쥔 채 기다립니다. 하루 마지막 먹이가 용기에 남아 있으면 빵처럼 손이 알아서 마저 뿌립니다.
+     - 정산은 그대로 첫 조각 착지 1회입니다(`IMPL` 계약 불변). 클릭마다 조각이 `release_next`로 1개씩 날고, 마지막 클릭은 `release_held`로 남은 조각(골드 탱크 · 집게 덤 포함)을 전부 던집니다.
+  - **테스트 (전부 통과)**: `juice_baits`에 감자칩 2클릭 · 강냉이 3클릭과 클릭별 왼손 파츠 스왑 검사를 추가했습니다. `juice_paper`에는 설정 v3 검사(프레임 PNG · 세그 2/3/3 · 기본 85/70/90 · 슬라이더 → `SFX` 버스 dB)를, `juice_flock`에는 밀도 세그 3단 검사를 넣었습니다. 그 밖에 `impl_contract` 275/275 · `impl_flow_smoke` 시드 1/7 · `juice_home` · `juice_desk` · `juice_sell_nudge` · `juice_fingers` · `juice_title` · `juice_dialogue` · `juice_market` · `juice_plaza`도 통과했습니다.
 
 ---
 

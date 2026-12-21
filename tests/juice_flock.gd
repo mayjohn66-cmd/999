@@ -88,9 +88,9 @@ func _ready() -> void:
 		await _frames(70)
 		assert(_distance(flock.positions,flock.count.x,.35)==0)
 	for quality in 3:
-		main._hud._density_btn.pressed.emit()
+		main._hud._density_segs[quality].pressed.emit()
 		assert(GameState.get_setting("swarm_density")==quality)
-		assert(main._hud._density_btn.text.contains(GameState.SWARM_DENSITY_NAMES[quality]))
+		assert(main._hud._density_segs[quality].button_pressed and main._hud._density_segs[quality].text.contains(GameState.SWARM_DENSITY_NAMES[quality]))
 		flock.preview(5)
 		_check_counts(Vector3i(600,300,400)+Vector3i(300,150,200)*quality)
 	flock.preview(0)

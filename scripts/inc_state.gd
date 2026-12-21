@@ -12,7 +12,11 @@ const SAVE_PATH := "user://gugudan_v4_save.json"
 const SETTINGS_PATH := "user://gugudan_settings.cfg"
 const SWARM_DENSITY_SCALE: Array[float] = [0.5, 0.75, 1.0]   # ADR-021 군집 밀도: 낮음 / 보통 / 높음
 const SWARM_DENSITY_NAMES: Array[String] = ["낮음", "보통", "높음"]
-const SETTING_DEFAULTS: Dictionary = {"swarm_density": 1}   # THREAD-011 확정: 기본 보통(75%)
+const SETTING_DEFAULTS: Dictionary = {"swarm_density": 1,   # THREAD-011 확정: 기본 보통(75%)
+	# ADR-035 설정 v3: 화면 모드(0 창 / 1 전체) · 해상도(0 720p / 1 900p / 2 1080p) · 볼륨 0~100
+	"window_mode": 0, "resolution": 0, "master_vol": 85, "bgm_vol": 70, "sfx_vol": 90}
+const SETTING_RANGES: Dictionary = {"window_mode": [0, 1], "resolution": [0, 2],
+	"master_vol": [0, 100], "bgm_vol": [0, 100], "sfx_vol": [0, 100]}
 
 enum Phase {
 	PARK_DAY,
@@ -226,6 +230,8 @@ func _load_settings() -> void:
 	for k in cf.get_section_keys("settings") if cf.has_section("settings") else []:
 		settings[k] = cf.get_value("settings", k)
 	settings["swarm_density"] = clampi(int(settings.get("swarm_density", 2)), 0, SWARM_DENSITY_SCALE.size() - 1)
+	for k in SETTING_RANGES:
+		settings[k] = clampi(int(settings.get(k, SETTING_DEFAULTS[k])), SETTING_RANGES[k][0], SETTING_RANGES[k][1])
 
 func get_setting(key: String, default_value: Variant = null) -> Variant:
 	return settings.get(key, SETTING_DEFAULTS.get(key, default_value))
@@ -233,6 +239,8 @@ func get_setting(key: String, default_value: Variant = null) -> Variant:
 func set_setting(key: String, value: Variant) -> void:
 	if key == "swarm_density":
 		value = clampi(int(value), 0, SWARM_DENSITY_SCALE.size() - 1)
+	elif SETTING_RANGES.has(key):
+		value = clampi(int(value), SETTING_RANGES[key][0], SETTING_RANGES[key][1])
 	if settings.get(key) == value:
 		return
 	settings[key] = value

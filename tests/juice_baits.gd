@@ -50,7 +50,10 @@ func _ready() -> void:
 			assert(ticks/60.0 > lock-.035 and ticks/60.0 < .42)
 		elif pack:
 			# SB-02 ①: 개봉(0~.34s) 뒤 한 움큼을 쥐고 휙(.52s)한 뒤에야 풀린다
-			assert(main._released and main._left_part=="Open" and ticks/60.0 > .5 and ticks/60.0 < .6)
+			assert(main._released and ticks/60.0 > .5 and ticks/60.0 < .6)
+			# SB-02 v2.0: 방출 프레임에 왼손 잔여량 스왑 (새우깡 Open · 감자칩 Half · 강냉이 TwoThird)
+			assert(main._left_part==str(main.PACKS[food.id].after[0]))
+			assert(main._plan.size()==int(food.size))
 		else:
 			assert(absf(ticks/60.0 - lock)<.035)
 		assert(GameState.throw_in_flight)
@@ -58,11 +61,12 @@ func _ready() -> void:
 		# ADR-029 §1.1: 빵은 칸수만큼 클릭 — 첫 클릭엔 0번 조각만 날고 나머지는 왼손에 남는다
 		var flying: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id and not f.get("crumb",false))
 		var held: Array = main._swarm._held_pieces.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
-		if food.family=="bread":
+		var multi: bool = food.family=="bread" or (pack and main._plan.size() > 1)
+		if multi:
 			assert(flying.size()==1 and main._left_rig.visible and main._left_bait.visible)
 			assert(held.size()==maxi(1,ctx.pieces-1))
-			assert(main._plan.size()==ctx.pieces)
-			for c in range(1,ctx.pieces):
+			assert(main._plan.size()==(int(food.size) if pack else ctx.pieces))
+			for c in range(1,main._plan.size()):
 				var before: int = main._swarm.held_count()
 				main._attempt_park_throw()
 				assert(started.size()==i+1)   # 새 빵을 꺼내지 않는다
@@ -72,7 +76,11 @@ func _ready() -> void:
 					await get_tree().process_frame
 					guard += 1
 					assert(guard < 40)
-				assert(main._swarm.held_count()==before-1)
+				if pack and c == main._plan.size() - 1:
+					assert(main._swarm.held_count()==0)   # 마지막 클릭: 탈탈 털어 남은 것 전부
+					assert(main._left_part==str(main.PACKS[food.id].after[c]))
+				else:
+					assert(main._swarm.held_count()==before-1)
 				var w := 0
 				while main._elapsed < [.24,.30,.36][int(food.size)-1]:
 					await get_tree().process_frame
@@ -86,10 +94,10 @@ func _ready() -> void:
 		var pieces: Array = (flying+held).filter(func(f):return not f.get("cosmetic",false))
 		pieces.sort_custom(func(a,b):return a.index<b.index)
 		# 빵은 앞 토막이 이미 착지해 사라졌을 수 있어 위의 클릭별 held 감소로 검증했다
-		assert(pieces.size()==ctx.pieces or food.family=="bread")
-		if ctx.tank and food.family!="bread":
+		assert(pieces.size()==ctx.pieces or multi)
+		if ctx.tank and not multi:
 			assert(pieces[3].gold)
-		if ctx.clip:
+		if ctx.clip and not multi:
 			assert(pieces.size()==5 and pieces[4].t<0)
 		if food.family=="feed":
 			for piece in pieces:

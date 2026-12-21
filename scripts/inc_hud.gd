@@ -15,6 +15,7 @@ signal desk_sleep_requested
 signal desk_back_requested
 const InkUI = preload("res://scripts/ui/ink_ui.gd")
 const DialogueCast = preload("res://scripts/ui/dialogue_cast.gd")
+const DisplaySettings = preload("res://scripts/ui/display_settings.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
 var _font: Font
 var _root: Control
@@ -126,13 +127,12 @@ var _end_panel: PanelContainer
 var _end_title_lbl: Label
 var _end_body_lbl: Label
 
-var _settings_panel: PanelContainer
-var _mute_btn: Button
-var _density_btn: Button
+var _settings_panel: SettingsPanel
+var _density_segs: Array = []   # 설정 v3 군집 밀도 세그먼트 (낮음 · 보통 · 높음)
 var march_playing := false
 
-func density_label(index: int) -> void:
-	_density_btn.text = "군집 밀도   ·   %s  %d%%" % [GameState.SWARM_DENSITY_NAMES[index],roundi(GameState.get_swarm_density_scale()*100)]
+func density_label(_index: int) -> void:
+	_settings_panel.sync("swarm_density")
 
 
 func _ready() -> void:
@@ -1130,39 +1130,16 @@ func _build_phone_market_and_modals() -> void:
 	end_h.add_child(end_retry)
 
 func _build_settings_modal() -> void:
-	_settings_panel = _make_room_popup_shell(378, 264, UISkin.PEN)
-	UISkin.tape(_settings_panel,.51,85,-4,18)
-	UISkin.tilt(_settings_panel,-.84)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 10)
-	_settings_panel.add_child(sv)
-	sv.add_child(_lbl("게임 메뉴", 21, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER))
-	_mute_btn = _btn("효과음과 배경음   ·   꺼짐" if Sfx.muted else "효과음과 배경음   ·   켜짐", Color("#2a9d8f"), Color.WHITE, 16, Vector2(0, 40))
-	_mute_btn.pressed.connect(func():
-		var m: bool = Sfx.toggle_mute()
-		_mute_btn.text = "효과음과 배경음   ·   꺼짐" if m else "효과음과 배경음   ·   켜짐"
-	)
-	sv.add_child(_mute_btn)
-	_density_btn = _btn("",UISkin.NOTE,UISkin.INK,16,Vector2(0,42))
-	sv.add_child(_density_btn)
-	density_label(int(GameState.get_setting("swarm_density")))
-	_density_btn.pressed.connect(func():
-		var next := (int(GameState.get_setting("swarm_density"))+1)%GameState.SWARM_DENSITY_NAMES.size()
-		GameState.set_setting("swarm_density",next)
-	)
-	GameState.settings_changed.connect(func(key: String, value: Variant):
-		if key=="swarm_density":
-			density_label(int(value))
-	)
-	var b_meta := _btn("영구 업그레이드 · 30종 도감", Color("#6a2c70"), Color("#ffd166"), 15, Vector2(0, 40))
-	b_meta.pressed.connect(func():
+	# ADR-035 설정 v3: 다크 먹지 프레임 · 화면 모드/해상도/군집 밀도 세그먼트 · 3단 볼륨 슬라이더
+	_settings_panel = SettingsPanel.new()
+	_root.add_child(_settings_panel)
+	_density_segs = _settings_panel.segs["swarm_density"]
+	_settings_panel.board_requested.connect(func():
 		_settings_panel.visible = false
 		open_room_popup("board")
 	)
-	sv.add_child(b_meta)
-	var sc := _btn("닫기", Color("#495057"), Color.WHITE, 15, Vector2(0, 38))
-	sc.pressed.connect(func(): close_room_popups())
-	sv.add_child(sc)
+	_settings_panel.close_requested.connect(func(): close_room_popups())
+	DisplaySettings.apply()
 
 ## ============================================================================
 ## 4. 타이틀 화면 (좌상단 로고 + 우하단 4메뉴) & 47연속 탈락 문자

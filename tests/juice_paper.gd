@@ -61,6 +61,18 @@ func _ready() -> void:
 	click(tickets[2].get_global_rect().get_center())
 	await shot("settings")
 	assert(hud._settings_panel.visible and main._title.elapsed<0)
+	# ADR-035 설정 UI v3: 프레임 PNG · 세그 2/3/3 · 볼륨 85/70/90 → 버스 dB
+	var sp: SettingsPanel = hud._settings_panel
+	assert(sp.get_theme_stylebox("panel").texture.resource_path.ends_with("ui_settings_frame.png"))
+	assert(sp.segs.window_mode.size()==2 and sp.segs.resolution.size()==3 and sp.segs.swarm_density.size()==3)
+	assert(sp.segs.window_mode[0].button_pressed and sp.segs.resolution[0].button_pressed)
+	assert(sp.sliders.master_vol.value==85 and sp.sliders.bgm_vol.value==70 and sp.sliders.sfx_vol.value==90)
+	assert(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("BGM"))-linear_to_db(.7))<.01)
+	sp.sliders.sfx_vol.value = 40
+	assert(GameState.get_setting("sfx_vol")==40 and sp.values.sfx_vol.text=="40%")
+	assert(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX"))-linear_to_db(.4))<.01)
+	sp.sliders.sfx_vol.value = 90
+	assert(sp.board_button.text.contains("30종") and sp.close_button.text.contains("닫기"))
 	click(tickets[0].get_global_rect().get_center())
 	assert(hud._settings_panel.visible and not GameState.title_transitioning)
 	hud.close_room_popups()

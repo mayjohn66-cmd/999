@@ -37,18 +37,27 @@ var _wav_click: AudioStreamWAV
 var _wav_bgm: AudioStreamWAV
 
 func _ready() -> void:
+	_ensure_buses()
 	for _i in range(12):
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		_sfx_pool.append(p)
 
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -15.0
+	_bgm_player.bus = "BGM"
 	add_child(_bgm_player)
 
 	_bgm_player_alt = AudioStreamPlayer.new()
 	_bgm_player_alt.volume_db = -80.0
+	_bgm_player_alt.bus = "BGM"
 	add_child(_bgm_player_alt)
+	apply_volumes()
+	GameState.settings_changed.connect(func(key: String, _v: Variant):
+		if key.ends_with("_vol"):
+			apply_volumes()
+	)
 
 	_generate_all_sounds()
 	for key in BGM_TRACKS.keys():
@@ -135,6 +144,24 @@ func _switch_bgm_for_phase(phase: int, crossfade: bool) -> void:
 	_bgm_fade_tween.chain().tween_callback(func() -> void:
 		old_player.stop()
 	)
+
+## ADR-035 설정 v3: 전체 · 배경음 · 효과음 0~100% → 오디오 버스 볼륨 (0% = 버스 음소거)
+func _ensure_buses() -> void:
+	for name in ["BGM", "SFX"]:
+		if AudioServer.get_bus_index(name) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, name)
+			AudioServer.set_bus_send(i, "Master")
+
+func apply_volumes() -> void:
+	for pair in [["Master", "master_vol"], ["BGM", "bgm_vol"], ["SFX", "sfx_vol"]]:
+		var i := AudioServer.get_bus_index(pair[0])
+		if i < 0:
+			continue
+		var v := clampf(float(GameState.get_setting(pair[1], 100)) / 100.0, 0.0, 1.0)
+		AudioServer.set_bus_mute(i, v <= 0.0)
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
 
 func toggle_mute() -> bool:
 	muted = not muted
