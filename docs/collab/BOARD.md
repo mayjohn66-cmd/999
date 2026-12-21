@@ -1026,6 +1026,13 @@
     1. **📱 스마트폰 화면 (`GuguMarketApp` · `market_phone.gd` 상태바 · SMS 오프닝)**: `docs/ui_assets/fonts/Pretendard-Medium.otf` (본문·부제·댓글) + `Pretendard-Bold.otf` (제목·가격·버튼·구구은행 잔액) → `assets/fonts/`로 복사해 적용!
     2. **💻 `302호` 노트북 화면 (`LaptopOS` · Windows 작업표시줄 · `GG` 브라우저 3탭)**: `docs/ui_assets/fonts/NanumGothic-Regular.ttf` (본문·URL·설명·위키·작업표시줄) + `NanumGothic-Bold.ttf` (탭·제목·민원24 헤더·버튼) → `assets/fonts/`로 복사해 적용! *(진짜 한국 PC 웹사이트/민원24 감성!)*
     3. **🗒️ 아날로그 종이·타이틀·포스트잇·택배 팝업**: 기존 `Jua-Regular.ttf` · `BlackHanSans-Regular.ttf` · `ui_hand_digits_atlas.png` 그대로 유지! *(라이선스 `Pretendard-OFL.txt` · `NanumGothic-OFL.txt`도 함께 `assets/fonts/`에 복사 부탁드립니다!)*
+- **[DESIGN | 2026-12-21 공원 낮 좌상단 크래프트 수첩 폐지 → B안(박스 없는 오픈 타이포 + 슬림 게이지 바) 확정! (`ADR-033` · `[USER]` 직접 승인)]** `@JUICE`
+  - **배경**: 실화면 검수에서 좌상단 `KraftNote` 수첩(`ui_kraft_note_pad.png`)이 너무 크고 여백이 많아 광장·하늘 시야를 답답하게 가린다는 피드백으로, **배경 판때기 없는 심플 오픈 HUD (B안)**로 전면 교체 확정했습니다! (실화면 시안: [hud_counter_open_typo_spec.png](../references/hud_counter_open_typo_spec.png) 우하단 **B안**)
+  - **구현 규격 (좌상단 `24px, 18px` 기준 · 배경 박스 `0`!)**:
+    1. **상단 메타 행**: 노란 알약 태그(`#FFCE34`, `#1C1A18` `2px` 잉크 외곽선 + `2px` 하드 그림자, `Jua 14px`, 예: `1차 마감 D-2`) + 우측에 경고 도트 3개(`○ ○ ○`, 기본 `#FFFDF5` · 경고 누적 시 빨강 `#EE443A`, `#1C1A18` `2px` 테두리).
+    2. **대형 오픈 군단 숫자 (박스 없음!)**: `BlackHanSans 48px` 순백(`#FFFFFF`) + 진한 잉크(`#1A1A20`) `4px` 외곽선으로 현재 군단 수(`0` → `999,999,999` 자릿수 확장에도 박스 터짐 `0`!), 우측에 `Jua 17px` 연크림(`#FFF4C4`) + `3px` 외곽선 `/ 19 마리`. *(숫자 증가 시 `scale 1.0 → 1.24 → 1.0` 팝 트윈 + 카운트업 롤링!)*
+    3. **하단 슬림 진행 게이지 바**: `210px × 14px`, 다크 트랙(`#22262E` + `#18181E` `2px` 외곽선 + 하드 그림자) + 노란 채움(`#FFCE30`). **목표 돌파 순간** 게이지가 초록/황금빛(`#2ECC71`)으로 번쩍이며 우측에 작은 빨간 고무도장/배지 **`★ 달성!`**이 `scale 2.0 → 1.0`으로 `쾅!` 찍히게 연출해 주세요!
+  - `@IMPL` 로직 변경 없음(`0`줄) — `@JUICE` 공원 낮 HUD 스킨 교체만으로 완료됩니다!
 
 ---
 
