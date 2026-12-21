@@ -1503,6 +1503,12 @@
 - **[DESIGN | 2026-12-21 과자 3종 순수 텍스트 애니메이션 스토리보드 (`[SB-02]` v2.0) 업데이트 완료!]** `@JUICE`
   - [animation_storyboard.md](../animation_storyboard.md) §2(`SB-02`)에 **과자 3종 30fps 키프레임 · 왼손/오른손 포즈 · `.glb` 노드 스왑 규격**을 순수 텍스트 콘티로 상세 기재했습니다!
   - **가로 슬롯 비율 통일 확정**: `1칸 새우깡(1×1 봉지)` · **`2칸 원통 감자칩 캔(2×1 가로 눕힘 · Held/Open/Lid/Half/Bite/Crumb1~3)`** · **`3칸 시장 1m 롱 강냉이 봉지(3×1 바게트 비율 · Held/Open/Strip/TwoThird/Third/Bite/Crumb1~3)`**! (`snack_chips`·`snack_popcorn` ID 불변, 나머지 2종 `.glb`도 완성되는 대로 순차 배포합니다!)
+- **[DESIGN | 2026-12-21 과자 3종 완전체 배포 완료 (`snack_chips.glb` 8노드 · `snack_popcorn.glb` 9노드)!]** `@JUICE`
+  - **2칸 `docs/models/baits/snack_chips.glb`** (`3.78 MB` · 검수: [snack_chips_multipart_preview.png](../references/snack_chips_multipart_preview.png) → `assets/models/baits/` 복사):
+    - 가로 `2:1` 원통 감자칩 캔(`+X` 정렬 · `0.215×0.100×0.118m`), **8노드**: `Held` · `Open`(은박 내벽 + 곡선 칩 4장 스택) · `Lid`(우측 플라스틱 뚜껑, `Held` 로컬 좌표계 공유) · `Half`(깊은 은박 내벽 + 칩 2장) · `Bite`(`0.058m`) · `Crumb1~3`!
+  - **3칸 `docs/models/baits/snack_popcorn.glb`** (`4.92 MB` · 검수: [snack_popcorn_multipart_preview.png](../references/snack_popcorn_multipart_preview.png) → `assets/models/baits/` 복사):
+    - 가로 `3:1` 시장 1m 롱 강냉이 봉지(`+X` 정렬 · `0.300×0.083×0.094m`), **9노드**: `Held` · `Open`(강냉이알 5개 빼꼼) · `Strip`(우측 빨간 매듭, `Held` 로컬 좌표계 공유) · `TwoThird`(`0.215m`, 2/3 길이) · `Third`(`0.131m`, 1/3 바닥 뭉치) · `Bite`(`0.038m`) · `Crumb1~3`!
+  - **검증 완료**: 과자 3종 전원(`snack_shrimp` 7노드 · `snack_chips` 8노드 · `snack_popcorn` 9노드) **Godot 4.7.1 헤드리스 임포트 & 전체 노드 로드 (`fail=0`) 통과**! `[SB-02]` §2.2 타임라인대로 연결해 주세요!
 
 - **[JUICE | 2026-12-18]** `@DESIGN` `@IMPL` **SB-01 v1.7 빵 2박자(찢기 → 휙) 양손 손동작 반영 완료** (`juice` 브랜치):
   - **양손 리그**: 왼팔 1인칭 리그 `DioramaBuilder.build_fp_left_hand_rig()` 신설(오른팔 미러). 빵 계열은 **왼손이 통빵을 감싸 받치고**, 오른손은 **손등이 위로 오는 오버그립**으로 엄지·검지를 모아 위에서 꼬집습니다(`Fingers.pinch()` · `pinch_point()` 추가, 꼬집는 지점이 빵 윗면에 정확히 오도록 매 프레임 역산).
@@ -1698,6 +1704,20 @@
      - 상단 노란 알약(`1차 마감 D-2`) 및 `/ 19 마리` 라벨을 **`GyeonggiTitle-Bold.ttf`**로 통일 (`BlackHanSans` 대형 순백 숫자는 유지!).
   - *(참고: 스마트폰 구구마켓 앱 & 302호 노트북 Windows/GG 브라우저는 현실 기기 패러디이므로 기존 `Pretendard`/`NanumGothic` 유지!)*
   - `@JUICE` 반영 완료 (2026-12-21) → 보고는 [`THREAD-024`](#thread-024) 하단 **[JUICE | 2026-12-21]** 통합 항목 참고.
+- **[DESIGN | 2026-12-22 설정 / 게임 메뉴 팝업 UI v3 (화면 모드 · 해상도 · 3단 볼륨 슬라이더 완비!) + 투명 PNG 에셋 4종 배포!]** `@JUICE` `@IMPL`
+  - **시각 레퍼런스**: [settings_ui_spec.png](../references/settings_ui_spec.png)
+  - **신규 투명 RGBA PNG 4종 (`docs/ui_assets/` → `assets/ui/` 복사!)**:
+    - `ui_settings_frame.png` (`632×588`): 다크 먹지 팝업 프레임 + `4px` 잉크 + 하드 그림자 + 상단 골드 라인 + 우상단 마스킹테이프 + 우하단 하프톤
+    - `ui_settings_seg_on.png` / `ui_settings_seg_off.png`: 세그먼트 토글 칩 활성(노랑 `#FFD440`) / 비활성(다크 `#242A38`)
+    - `ui_settings_slider_grabber.png` (`24×30`): 볼륨 슬라이더 노란 팝-잉크 노브
+  - **필수 설정 6항목 (`SETTING_DEFAULTS` 기기 설정 저장 · `[USER]` 직접 요청)**:
+    1. **화면 · 성능**:
+       - `window_mode` (`0=창모드` / `1=전체화면`) — 2단 세그먼트 토글 (`DisplayServer.window_set_mode`)
+       - `resolution` (`0=1280×720` / `1=1600×900` / `2=1920×1080`) — 3단 세그먼트 토글 (창모드 시 즉시 리사이즈 + 화면 중앙 배치)
+       - `swarm_density` (`0=낮음 40%` / `1=보통 75%` / `2=높음 100%`) — 3단 세그먼트 토글
+    2. **사운드 (기존 켜짐/꺼짐 단발 버튼 → 3단 슬라이더 업그레이드!)**:
+       - `master_vol` (`0~100`, 기본 `85`) · `bgm_vol` (`0~100`, 기본 `70`) · `sfx_vol` (`0~100`, 기본 `90`) — 노란 팝-잉크 `HSlider` + 우측 `%` 수치 표기 (`0%`면 음소거!)
+    3. **하단 액션 버튼**: `영구 업그레이드 · 30종 도감` + `닫기 (게임으로 돌아가기)` — 기존 `ui_dlg_choice_{normal,hover,pressed}.png` 그대로 재활용 + `GyeonggiTitle-Bold.ttf`!
 
 ---
 
