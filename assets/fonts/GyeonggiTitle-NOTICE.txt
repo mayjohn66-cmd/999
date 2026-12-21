@@ -7,4 +7,8 @@ Copyright (C) 2017 Gyeonggi and PYJ&TYPOLAB Inc. All rights reserved.
 - GyeonggiTitle-Medium.ttf: 대화창 본문
 - GyeonggiTitle-Bold.ttf: 이름표 · 선택지 · 타이틀 메뉴 · 공원 HUD 버튼 · 알약 라벨
 
-※ 정식 라이선스 전문(txt/pdf)을 받으면 이 폴더에 같이 넣어 주세요.
+사용 조건 (경기도청 안내):
+- 경기천년체(경기천년제목 · 경기천년바탕)는 경기도가 제작한 무료 서체로,
+  별도 허가 없이 상업적 · 비상업적 용도로 자유롭게 사용할 수 있다.
+- 단, 폰트 파일 자체를 유료로 판매하거나 양도하는 행위는 금지.
+  → 게임 안에 넣어 화면 표시용으로 쓰는 것은 허용 범위. 폰트 파일만 따로 팔거나 배포하지 않는다.
