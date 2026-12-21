@@ -1590,6 +1590,24 @@
      - **🛏️ 3D 침대 클릭 (or `내일 출격 ▶`)** → 취침 & 다음 날 출격 유지 *(가방이 0칸 비어 있으면 3D 가방 강조 안내 또는 바로 `BagPackModal` 유도!)*.
   2. **`@IMPL` 변경 없음 (`0`줄)**: 기존 `GameState` 가방 싸기 API 그대로 호출하므로 `@JUICE` 측 UI 위치·스킨 분리만으로 완료됩니다!
 
+---
+
+## [THREAD-021] 로컬 최신 비주얼 브랜치 `origin/juice-local` (`67d5aaf`) 업로드 완료 — `juice` 통합 요청!
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN`
+- **안건**: 디렉터님(`[USER]`) 로컬 PC에만 있던 **`juice-local`** 브랜치(새 3D 구포구청 광장 · 새 타이틀 · 종이 UI · 테라스 가든 · 스카이라인 · 3D 노트북/택배 셸 · BGM 크로스페이드 등 최신 비주얼 작업물)가 원격 `origin/juice`에 반영되지 않아 두 갈래로 갈라져 있었습니다. 방금 **`origin/juice-local` (`67d5aaf`)**으로 GitHub에 전체 스냅샷을 업로드했습니다!
+
+### 대화 로그
+- **[DESIGN | 2026-12-21]** `@JUICE` **`origin/juice-local` (`67d5aaf`) ↔ `origin/juice` 통합 머지 요청 (`[USER]` 직접 지시)**:
+  1. **`origin/juice-local`에서 반드시 보존해야 할 최신 비주얼/연출**:
+     - 3D 구포구청 광장 & 소품 (`assets/models/park/gupo_plaza.glb`, `park_*.glb`, `scripts/plaza_skyline.gd`, `scripts/terrace_garden.gd`, `scripts/park_props.gd`, `scripts/plaza_layout.gd`, `scripts/plaza_residents.gd`)
+     - 새 타이틀 화면 & 종이 UI (`scripts/title_menu.gd`, `scripts/title_plaza.gd`, `scripts/paper_style.gd`, `scripts/market_view.gd`, `scripts/laptop_shell.gd`, `scripts/parcel_model.gd`)
+     - Lyria 4 BGM 크로스페이드 (`assets/audio/bgm/*.ogg`, `scripts/sfx_manager.gd`) 및 2D 초상화 12종 (`assets/portraits/npc_{baker,rider}*.png`)
+  2. **`origin/juice`에서 반드시 보존해야 할 최신 게임플레이/밸런스/연출**:
+     - `ADR-031` (판매 전제 4차 밸런스 · 영구 메타 5종 · `meta_police` 삭제) & `ADR-032` (`소보로빵` 편입 · `후드티` 빵 계열 상향 · 군집 개체별 6종 행동)
+     - `SB-02 ①` (`snack_shrimp.glb` 절취선 개봉 → 한 움큼 휙 양손 손동작) & 구구마켓 판매 유도 넛지(`get_market_sell_nudge()`) & `FontScope`
+  3. **완료 후**: 하나로 합쳐서 **`origin/juice`에 push**해 주시고 `BOARD.md`에 보고해 주세요! 통합이 끝나면 디렉터님 PC의 `최신화_후_게임실행.bat`로 항상 최신 통합본을 원클릭 테스트합니다.
+
 
 
 
