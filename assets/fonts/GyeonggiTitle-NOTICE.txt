@@ -1,0 +1,10 @@
+경기천년제목 (GyeonggiTitle) Medium / Bold
+Copyright (C) 2017 Gyeonggi and PYJ&TYPOLAB Inc. All rights reserved.
+라이선스: http://www.typolab.co.kr/license  (폰트 파일 name 테이블에 들어 있는 주소)
+배포처: 경기도 (경기천년체) · http://www.typolab.co.kr
+
+이 게임에서 쓰는 곳 (ADR-034 / ADR-035):
+- GyeonggiTitle-Medium.ttf: 대화창 본문
+- GyeonggiTitle-Bold.ttf: 이름표 · 선택지 · 타이틀 메뉴 · 공원 HUD 버튼 · 알약 라벨
+
+※ 정식 라이선스 전문(txt/pdf)을 받으면 이 폴더에 같이 넣어 주세요.
