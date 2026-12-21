@@ -97,6 +97,16 @@ var market_exit_pending: bool = false         # (ADR-015) 퇴장 연출 중 → 
 var _market_exit_serial: int = 0
 var _throw_serial: int = 0
 var _pending_throws: Dictionary = {}
+# Only landed portions are persisted. A swing already started reserves its
+# portion for input, even when the previous flight hasn't landed yet.
+var _bread_used: Dictionary = {}
+
+func bread_used(idx: int) -> int:
+	var used := int(_bread_used.get(str(idx),0))
+	for pending in _pending_throws.values():
+		if pending.bag_idx == idx and pending.get("portions",1)>1:
+			used += 1
+	return used
 var throw_input_locked := false
 var day_finish_pending: bool = false
 var home_input_locked: bool = false
@@ -286,6 +296,7 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	state_changed.emit()
 
 func _reset_day_throw_flags() -> void:
+	_bread_used.clear()
 	thrown_mask.clear()
 	for _i in range(bag_baits.size()):
 		thrown_mask.append(false)
@@ -519,7 +530,8 @@ func select_bag_bait(idx: int) -> void:
 ## ============================================================================
 ## 페이즈 1: 공원 벤치 — 노-조준 간편 투척 & 식사 후 효과 정산!
 ## ============================================================================
-func begin_park_throw() -> Dictionary:
+# Simulation callers can still settle a whole bag item in one operation.
+func begin_park_throw(by_portion := false) -> Dictionary:
 	# ADR-023: 타이틀·오프닝(SMS) 중 심심풀이 빵은 순수 연출 — 실제 가방 투척은 절대 소모되지 않게 차단
 	if phase != Phase.PARK_DAY or throw_input_locked or intro_throw_pending or title_active or title_transitioning:
 		return {}
@@ -530,17 +542,21 @@ func begin_park_throw() -> Dictionary:
 	var bait_id: String = bag_baits[idx]
 	var bait_def: Dictionary = IncData.get_bait(bait_id)
 	var is_first: bool = not day_first_throw_done
-	var is_last: bool = (get_remaining_baits_count() == 1)
+	var portion := bread_used(idx)
+	var divided: bool = bait_def.family == "bread" and (by_portion or portion>0)
+	var portions := int(bait_def.size) if divided else 1
+	var finished := portion+1 == portions
+	var is_last := finished and get_remaining_baits_count() == 1
 
-	thrown_mask[idx] = true
+	thrown_mask[idx] = finished
 	throw_in_flight = true
 	throw_input_locked = true
 	day_first_throw_done = true
 	_ensure_valid_selected_idx()
 
 	# 크기 = 투척 조각 수! (헬스장 민소매 3→4, 식빵 클립 마지막 투척 +1)
-	var pieces: int = int(bait_def["size"])
-	var tank := pieces == 3 and has_equip("top_tank")
+	var pieces := 1 if divided else int(bait_def.size)
+	var tank := finished and int(bait_def.size)==3 and has_equip("top_tank")
 	var clip := is_last and has_equip("acc_clip")
 	if tank:
 		pieces += 1
@@ -555,6 +571,8 @@ func begin_park_throw() -> Dictionary:
 		"is_last": is_last,
 		"throw_id": _throw_serial,
 		"bag_idx": idx,
+		"portion": portion,
+		"portions": portions,
 		"tank": tank,
 		"clip": clip,
 	}
@@ -589,6 +607,9 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 		return
 	throw_ctx = _pending_throws[id]
 	_pending_throws.erase(id)
+	if throw_ctx.portions>1:
+		var key := str(throw_ctx.bag_idx)
+		_bread_used[key] = int(_bread_used.get(key,0))+1
 	throw_in_flight = not _pending_throws.is_empty()
 	if id == _throw_serial:
 		throw_input_locked = false
@@ -626,7 +647,7 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 			"creature_id": "sparrow_base", "headline": "후드티 덤! 참새 +%s마리" % IncData.fmt_num(1.0 * hype),
 			"added": 1.0 * hype, "money": 0, "bait_found": "", "is_double": false,
 		}, "equip", "top_hoodie", -1, was_new_sp))
-	if family == "bread" and has_equip("top_apron"):
+	if family == "bread" and throw_ctx.portion==0 and has_equip("top_apron"):
 		var was_new_pg: bool = not discovered.has("pigeon_base")
 		add_creature("pigeon_base", 2.0 * hype)
 		events.append(_finish_event({
@@ -639,7 +660,7 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 			"creature_id": "crow_base", "headline": "알바 조끼! 바닥 동전 +₩1,500",
 			"added": 0.0, "money": 1500, "bait_found": "", "is_double": false,
 		}, "equip", "top_vest", -1, false))
-	if bait_size >= 2 and has_equip("bag_lunch"):
+	if bait_size >= 2 and throw_ctx.portion==0 and has_equip("bag_lunch"):
 		pending_lunchbox_bonus += int(4.0 * hype)
 	if is_first and has_equip("acc_cheese"):
 		var was_new_rat: bool = not discovered.has("rat_base")
@@ -1612,6 +1633,12 @@ func get_bench_bait_model() -> Dictionary:
 		groups[index_of[bid]]["count"] += 1
 	for g in groups:
 		g["count_text"] = "×%d" % int(g["count"])
+		var used := bread_used(g.first_idx)
+		if used>0:
+			g["portion"] = used
+			g["count_text"] = "%d/%d" % [int(g.size)-used,g.size]
+			if g.count>1:
+				g["count_text"] += " +%d" % (g.count-1)
 	return {"groups": groups, "selected_bait_id": sel_id, "remaining": get_remaining_baits_count()}
 
 ## 벤치에서 먹이 종류 클릭 → 그 종류의 남은 첫 먹이 선택. 없으면 false
@@ -1808,6 +1835,7 @@ func _enter_home_prep(hallway_reason: String = "") -> void:
 	home_use_hallway_cutscene = hallway_reason != ""
 	# 전날 공원에서 다 뿌린 가방은 비우고 내일 가방을 새로 싼다!
 	bag_baits.clear()
+	_bread_used.clear()
 	thrown_mask.clear()
 	# 유자 카피바라 (ADR-014): 보유 중이면 매일 밤 3칸 대형 먹이 1개 공짜 택배
 	if has_active_unique("rat"):
@@ -2143,6 +2171,8 @@ func save_game() -> void:
 		"bag_baits": bag_baits,
 		"last_bag_template": last_bag_template,
 		"thrown_mask": _settled_mask(),
+		"bread_used": _bread_used,
+		"selected_bag_idx": selected_bag_idx,
 		"pantry_baits": pantry_baits,
 		"equipped": equipped,
 		"market_equips": market_equips,
@@ -2246,12 +2276,20 @@ func load_game() -> bool:
 		last_bag_template.append(str(lb))
 	if last_bag_template.is_empty():
 		last_bag_template = bag_baits.duplicate()
+	_bread_used.clear()
 	thrown_mask.clear()
 	for m in d.get("thrown_mask", []):
 		thrown_mask.append(bool(m))
 	while thrown_mask.size() < bag_baits.size():
 		thrown_mask.append(false)
-	day_first_throw_done = thrown_mask.has(true)
+	for i in bag_baits.size():
+		var food := IncData.get_bait(bag_baits[i])
+		if not thrown_mask[i] and food.family=="bread":
+			var used := clampi(int(d.get("bread_used",{}).get(str(i),0)),0,int(food.size)-1)
+			if used>0:
+				_bread_used[str(i)] = used
+	selected_bag_idx = int(d.get("selected_bag_idx",0))
+	day_first_throw_done = thrown_mask.has(true) or not _bread_used.is_empty()
 	pantry_baits.clear()
 	for pb in d.get("pantry_baits", []):
 		pantry_baits.append(str(pb))

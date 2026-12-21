@@ -4,12 +4,12 @@ extends Node3D
 ## mesh parts. Embedded cameras, lights and animation players stay out of play.
 const Layout = preload("res://scripts/plaza_layout.gd")
 const DefaultModels = preload("res://assets/models/park/gupo_props.glb")
-const Shadow = preload("res://scripts/home_prop.gd")
+
 const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4")]
 const CONTACT := {
-	"bench": Vector2(2.42,1.05), "car_compact": Vector2(1.94,3.13),
+	"bench": Vector2(2.9,1.54), "car_compact": Vector2(2.20,3.28),
 	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
-	"trash_bin": Vector2(.85,.8), "statue_pigeon": Vector2(2.58,2.58)
+	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "statue_pigeon": Vector2(2.58,2.58)
 }
 
 var _paint: ShaderMaterial
@@ -102,6 +102,9 @@ func _albedo(id: String, material: BaseMaterial3D) -> ShaderMaterial:
 	mat.set_shader_parameter("paint",material.albedo_texture)
 	mat.set_shader_parameter("foliage",id in ["tree_round","bush_cluster"])
 	mat.set_shader_parameter("vehicle",id=="car_compact")
+	mat.set_shader_parameter("tree",id=="tree_round")
+	mat.set_shader_parameter("wood",id=="bench")
+	mat.set_shader_parameter("bin",id=="trash_bin")
 	if _paint.get_shader_parameter("tint") is Color:
 		mat.set_shader_parameter("tint",_paint.get_shader_parameter("tint"))
 	_painted.append(mat)
@@ -138,7 +141,7 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
 		for j in placements.size():
 			batch.set_instance_transform(j,placements[j]*part[1])
 			if batch.use_colors:
-				batch.set_instance_color(j,CAR_COLOURS[j].srgb_to_linear())
+				batch.set_instance_color(j,CAR_COLOURS[j%CAR_COLOURS.size()].srgb_to_linear())
 		var model := MultiMeshInstance3D.new()
 		model.multimesh = batch
 		model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -148,9 +151,28 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
 		if id=="emblem_crest":
 			_crest.append(model)
 	if CONTACT.has(id):
-		for tr in placements:
-			Shadow.shadow(root,tr.origin+Vector3(.04,.005,.04),CONTACT[id])
-			root.get_child(-1).basis = tr.basis
+		_ground_contacts(root,id,placements)
+
+# Keep soft contact patches instanced. Local coordinates follow the seat
+# feet and wheel tracks instead of darkening the whole bounding rectangle.
+func _ground_contacts(root: Node3D, id: String, poses: Array[Transform3D]) -> void:
+	var plane := PlaneMesh.new()
+	plane.size = CONTACT[id]
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/park_contact.gdshader")
+	mat.set_shader_parameter("span",plane.size)
+	mat.set_shader_parameter("feet",Vector2(.99,.33) if id=="bench" else (Vector2(.56,.8) if id=="car_compact" else Vector2.ZERO))
+	plane.material = mat
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = plane
+	batch.instance_count = poses.size()
+	for i in poses.size():
+		batch.set_instance_transform(i,poses[i].translated(Vector3.UP*.009))
+	var patch := MultiMeshInstance3D.new()
+	patch.multimesh = batch
+	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(patch)
 
 func monument(parent: Node3D) -> void:
 	_place(parent,"statue_pigeon",_statue,[[Vector3(0,Layout.FLOOR,0),0]])

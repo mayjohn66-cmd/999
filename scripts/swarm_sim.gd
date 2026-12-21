@@ -7,6 +7,16 @@ class_name SwarmSim
 
 signal throw_sequence_finished
 
+# Reference lengths in cm, divided by each idle rig's beak-to-tail span.
+# Uniform scaling keeps the walk, peck reach and flight silhouette together.
+const BASE_BIRD_RATIO := {
+	"pigeon_base": 1.0,
+	"sparrow_base": (14.5 / 32.5) * (.925496 / 1.221568),
+	"crow_base": (47.5 / 32.5) * (.925496 / 1.237210),
+	"seagull_base": (55.0 / 32.5) * (.925496 / 1.335067),
+}
+const PIGEON_SCALE := preload("res://scripts/plaza_layout.gd").PIGEON_SCALE
+
 var residents := preload("res://scripts/plaza_residents.gd").new()
 var flock := preload("res://scripts/plaza_flock.gd").new()
 var _attract_point := Vector3(0,.2,-2.5)
@@ -42,33 +52,46 @@ const SLICE_FAN := [
 	Vector3(3.08,0,.34), Vector3(4.78,0,1.84), Vector3(6.28,0,2.71)
 ]
 
+# Lane 4 always settles the throw. Other scored lanes carry the original
+# piece indices, so cosmetic fragments never create additional rewards.
+const REWARD_LANES := [Bait.SLICE_MIDDLE,2,6,7]
+
 func slice_targets(ctx: Dictionary) -> Array[Vector3]:
 	var center := Vector3(randf_range(-.65,.65),.205,randf_range(-2.5,-1.45))
-	var targets: Array[Vector3] = [center]
+	var targets: Array[Vector3] = []
+	for slot in (int(ctx.pieces)-int(ctx.get("clip",false))):
+		var lane: int = REWARD_LANES[slot]
+		targets.append(center+SLICE_FAN[lane])
 	if ctx.get("clip",false):
 		targets.append(center + Vector3(3.9,0,1.25))
 	return targets
 
-# Only the centre and optional clip crumb count toward game rewards.
 func launch_slice_crumb(ctx: Dictionary, index: int, origin: Vector3, targets: Array[Vector3], age: float) -> void:
-	var scored := index == Bait.SLICE_MIDDLE or index == Bait.SLICE_COUNT
+	var slot := REWARD_LANES.find(index)
+	if slot >= int(ctx.pieces)-int(ctx.get("clip",false)):
+		slot = -1
+	if index == Bait.SLICE_COUNT:
+		slot = targets.size()-1
 	var bit := MeshInstance3D.new()
-	Bait.apply(bit,"bread_white",true)
+	var size := Bait.apply_crumb(bit,ctx.bait_def.id,Bait.DROP_ORDER[index])
 	_fx_parent.add_child(bit)
 	bit.position = origin
-	if scored:
-		var slot := int(index == Bait.SLICE_COUNT)
-		_flying_baits.append({
-			"node":bit,"start":origin,"end":targets[slot],"t":age,"ctx":ctx,"index":slot,
-			"dur":.42,"arc":Bait.ARC[0],"landed":false,"points":targets,"trail":0.0,"gold":false,
-		})
+	var k := int(ctx.bait_def.size)-1
+	var lane := float(index-Bait.SLICE_MIDDLE)/Bait.SLICE_MIDDLE
+	var flight := {
+		"node":bit,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
+		"dur":.42+.03*k,"arc":.83+.11*k,"index":slot,"points":targets,"trail":0.0,
+		"gold":slot==targets.size()-1-int(ctx.get("clip",false)) and ctx.get("tank",false),
+	}
+	if slot>=0:
+		flight.end = targets[slot]
+		_flying_baits.append(flight)
 	else:
-		var lane := float(index-Bait.SLICE_MIDDLE)/Bait.SLICE_MIDDLE
-		_swept_crumbs.append({
-			"node":bit,"start":origin,"end":targets[0]+SLICE_FAN[index],"t":age,"ctx":ctx,"index":index,
-			"dur":.427-.042*absf(lane)+.012*sin(index*2.4),
-			"arc":.93+.27*sin(index*2.4),"landed":false,
-		})
+		flight.index = index
+		flight.end = targets[0]+SLICE_FAN[index]
+		flight.dur += .007-.042*absf(lane)+.012*sin(index*2.4)
+		flight.arc *= .81+.23*sin(index*2.4)
+		_swept_crumbs.append(flight)
 
 func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 	var food: Dictionary = ctx.bait_def
@@ -97,7 +120,7 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3) -> void:
 		node.visible = i == 0
 		_fx_parent.add_child(node)
 		# Visual crumbs share the parent lifetime and never resolve extra rewards.
-		var scatter := Bait.handful(food.id)
+		var scatter: bool = Bait.handful(food.id) or (food.id=="snack_shrimp" and i==0)
 		if scatter:
 			var extra := 5 if family=="feed" else 3
 			for j in extra:
@@ -130,14 +153,14 @@ func _advance_bait(fb: Dictionary, delta: float, visual := false) -> bool:
 	var dst: Vector3 = fb.end
 	var start: Vector3 = fb.start
 	var scale_end := 1.95 if feed else 3.65
-	if food.id=="bread_white":
-		scale_end = 4.6
-	node.scale = Vector3.ONE*lerpf(1.0,scale_end,smoothstep(0,.7,u))
+	if fb.has("crumb_scale"):
+		scale_end = 6.0
+	node.scale = Vector3.ONE*float(fb.get("crumb_scale",1.0))*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
 	node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)
 	if visual:
 		var j: int = fb.index
-		node.scale *= .52+.057*(j%4)
+		node.scale *= lerpf(1.0,.72+.057*(j%4),smoothstep(0,.4,u))
 		node.rotation *= 1+.09*j
 		var ground: float = age-fb.dur
 		if ground >= 0:
@@ -150,8 +173,7 @@ func _advance_bait(fb: Dictionary, delta: float, visual := false) -> bool:
 				node.queue_free()
 				return true
 		return false
-	if food.id == "bread_white":
-		node.scale *= .65
+
 	if node.get_child_count() > 0:
 		node.scale *= .48 if feed else .65
 		for bit: MeshInstance3D in node.get_children():
@@ -163,7 +185,7 @@ func _advance_bait(fb: Dictionary, delta: float, visual := false) -> bool:
 			bit.rotation = Vector3(a,u*TAU*(1+j*.23),a+u*4)
 			bit.scale = node.scale*(.68+.08*(j%5))*(1-smoothstep(.26,.41,age-fb.dur))
 	if u < 1:
-		if (fb.gold or food.family=="bread") and age>=fb.trail:
+		if (fb.gold or (food.family=="bread" and not fb.has("crumb_scale"))) and age>=fb.trail and u>.26:
 			fb.trail = age+.035
 			_spawn_impact_burst(node.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)
 		return false
@@ -175,7 +197,7 @@ func _advance_bait(fb: Dictionary, delta: float, visual := false) -> bool:
 			_attract_point = dst
 			if not feed:
 				var fan: Array[Vector3] = []
-				if food.id=="bread_white":
+				if fb.has("crumb_scale"):
 					for offset in SLICE_FAN:
 						fan.append(dst+offset)
 				flock.attract(dst,fan)
@@ -246,6 +268,8 @@ func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_r
 		preload("res://scripts/flock_lod.gd").attach_contact(visual)
 	if target == Vector3.INF:
 		target = eat_pos
+	if BASE_BIRD_RATIO.has(cid):
+		visual.scale = Vector3.ONE * (PIGEON_SCALE * float(BASE_BIRD_RATIO[cid]))
 	if target.z>4.:
 		visual.scale *= .49
 	var camera := get_viewport().get_camera_3d()

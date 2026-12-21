@@ -5,22 +5,27 @@ import struct
 import sys
 import numpy as np
 import build_plaza as plaza
+import park_detail
 
 NAMES = {"공원의자":"bench","가로등":"lamppost","나무":"tree_round","덤불":"bush_cluster","공원쓰레기통":"trash_bin","심볼":"emblem_crest","동상":"statue_pigeon","차량":"car_compact"}
 DEST = Path(__file__).resolve().parents[1] / "assets/models/park"
 # The source models were exported in presentation poses.
 POSE = {
-    "bench": ((.021,.966,.256),27),
-    "lamppost": ((0,.972,.235),0),
     "tree_round": ((.012,1,-.013),0),
     "bush_cluster": ((.016,.974,.225),0),
-    "trash_bin": ((.005,.935,.356),30),
-    "emblem_crest": ((0,.994,.11),-9),
     "statue_pigeon": ((-.017,.991,.135),34),
-    "car_compact": ((-.003,.986,.169),40),
 }
 
 def bake(path, key):
+    if key in park_detail.BUILDERS:
+        park_detail.bake(key,DEST)
+        return
+    if key == "lamppost":
+        plaza.glb.parts.clear()
+        plaza.group = key
+        plaza.lamppost()
+        plaza.glb.export(DEST/"park_lamppost.glb")
+        return
     data = path.read_bytes()
     size, = struct.unpack_from("<I", data, 12)
     doc = json.loads(data[20:20+size])
@@ -74,9 +79,6 @@ def bake(path, key):
                extensionsUsed=["KHR_materials_unlit"],textures=[{"source":0}],
                images=[dict(bufferView=png,mimeType="image/png")],accessors=accessors,
                bufferViews=views,buffers=[dict(byteLength=len(buf))])
-    if key in ("lamppost","emblem_crest"):
-        add_trim(obj,key,append)
-        obj["buffers"][0]["byteLength"] = len(buf)
     desc = json.dumps(obj,separators=(",",":")).encode()
     desc += b" "*(-len(desc)%4)
     header = struct.pack("<4sIII4s",b"glTF",2,28+len(desc)+len(buf),len(desc),b"JSON")
@@ -96,53 +98,7 @@ def orient(key,p,normals,faces):
     p -= (p.min(axis=0)+p.max(axis=0))*.5
     p[:,1] -= p[:,1].min()
     p /= np.ptp(p[:,1])
-    if key=="lamppost":
-        # The source shaft collapses to a single point. Retain the lantern
-        # castings, skipping the long spike and the torn transparent panes.
-        tri = p[faces,1]
-        faces = faces[(tri.min(axis=1)>.62) & ((tri.mean(axis=1)<.711)|(tri.mean(axis=1)>.852))]
-        p *= .66
-        p[:,1] += .317
-    elif key=="emblem_crest":
-        # The source contains the outer rim only. Center the enamel insert.
-        p[:,2] *= .42
     return p,normals,faces
-
-def add_trim(obj,key,append):
-    plaza.glb.parts.clear()
-    plaza.group = key
-    steel = "394855"
-    if key=="lamppost":
-        for lower,upper,lo,hi in [(0,.11,.17,.17),(.11,.56,.137,.103),(.56,.68,.104,.061),
-                                  (.68,2.72,.061,.05),(2.68,2.77,.069,.184)]:
-            plaza.post(0,0,lower,upper,lo,hi,steel)
-        for y,r in [(.17,.15),(.55,.119),(2.61,.088)]:
-            plaza.post(0,0,y,y+.049,r,r,'68818b')
-        plaza.post(0,0,2.79,3.205,.169,.218,'fff3c8',6)
-        for k in range(6):
-            a=k*plaza.tau/6
-            plaza.post(.186*plaza.cos(a),.186*plaza.sin(a),2.785,3.204,.017,.019,steel)
-        plaza.post(0,0,3.17,3.226,.265,.27,steel,8)
-        plaza.box(0,3.564,0,1.12,.072,.09,steel)
-        plaza.post(0,0,3.42,3.55,.046,.041,steel)
-        scale,offset=1/3.6,(0,0,0)
-    else:
-        plaza.emblem_crest()
-        scale,offset=.50,(0,.070,0)
-    vertices,indices=plaza.glb.parts[key]
-    xyz,colors=zip(*vertices)
-    pos=(np.asarray(xyz)*scale+offset).astype("<f4")
-    col=((np.asarray(colors)/255.)**2.2).astype("<f4")
-    acc=obj["accessors"]
-    base=len(acc)
-    for arr in [pos,col]:
-        acc.append(dict(bufferView=append(arr.tobytes()),type="VEC3",componentType=5126,
-                        count=len(arr),min=arr.min(axis=0).tolist(),max=arr.max(axis=0).tolist()))
-    acc.append(dict(bufferView=append(np.asarray(indices,dtype="<u4").tobytes()),
-                    type="SCALAR",componentType=5125,count=len(indices)))
-    obj["materials"].append(dict(doubleSided=True,extensions={"KHR_materials_unlit":{}}))
-    obj["meshes"][0]["primitives"].append(dict(
-        attributes=dict(POSITION=base,COLOR_0=base+1),indices=base+2,material=1))
 
 if __name__ == "__main__":
     for name,key in NAMES.items():

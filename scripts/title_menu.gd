@@ -6,7 +6,6 @@ const SUBTITLE := "쉬었음 청년의 한 달 구포구청 정복기"
 
 signal settings_requested
 var continue_button: Button
-var hint: Label
 var _save_label: Label
 
 func _ready() -> void:
@@ -53,16 +52,6 @@ func _ready() -> void:
 	continue_button.pressed.connect(GameState.continue_game_from_title)
 	config.pressed.connect(func(): settings_requested.emit())
 	quit.pressed.connect(func(): get_tree().quit())
-	hint = _text(self,"광장 클릭  ·  심심풀이 빵 던지기",19,Color.WHITE,UISkin.BODY)
-	hint.name = "ThrowHint"
-	hint.set_anchors_and_offsets_preset(PRESET_BOTTOM_LEFT)
-	hint.offset_left = 32
-	hint.offset_right = 337
-	hint.offset_top = -76
-	hint.offset_bottom = -31
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.add_theme_stylebox_override("normal",UISkin.box(Color("#241b17c9"),0,5,0,Color.TRANSPARENT,0))
 	_save_label.text = _save_caption()
 
 func _save_caption() -> String:

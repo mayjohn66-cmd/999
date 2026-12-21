@@ -22,8 +22,12 @@ func _init(color := Color.WHITE, pad := 8, offset := 4, ink := Color("#261e16"),
 	set_content_margin_all(pad)
 	content_margin_top = maxi(0,pad+dy)
 	content_margin_bottom = maxi(0,pad-dy)
+	grain_texture()
+
+static func grain_texture() -> ImageTexture:
 	if not _grain:
 		_grain = _make_grain()
+	return _grain
 
 static func _make_grain() -> ImageTexture:
 	# Tiny stipple, wood-pulp flecks and ink pinholes. Private RNG keeps the

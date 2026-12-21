@@ -157,32 +157,240 @@ def park():
     for side in [-1,1]:
         for j in range(4):
             if side==1 and j==0:
-                bed(14.005,1.02,2.53,4.22,.493)
+                continue
             else:
                 bed(side*(8.005+j*1.42),-3.08-j*4.32,2.53,4.22,.493)
         bed(side*9.86,-18.72,6.05,1.31,.695)
-    # Parking bays and cab stops behind the left row of trees.
-    plane(-18,.164,-8.4,8.5,18,'858885')
-    for j in range(3):
-        x,z=-12.5-j*1.45,-2.35-j*4.4
-        plane(x,.165,z,6.3,4.4,'858885')
-        for dz in [-2.14,2.14]:
-            plane(x,.166,z+dz,6.3,.08,'eee7d9')
-        box(x+2.05,.232,z,.22,.14,1.7,'c3bbab')
-        for dz in [-.4,.4]:
-            box(x+2.05,.235,z+dz,.225,.145,.26,'f4cf6a')
-    # Crescent lawn seating with a stone lip and breaks for the stairs.
-    for i in range(5):
-        r=10-i*.89
-        y=.37+i*.23
-        for k in range(40):
-            def arc(rad,height,n):
-                a=-1.33+n*2.49/40
-                return (15.45-rad*cos(a),height,4.13+rad*sin(a))
-            turf = 'd7cfb8' if k in (14,15,25,26) else ('abbe69' if i%2 else 'b4c977')
-            for r0,y0,r1,y1,c in [(r,y-.25,r,y-.04,'aa9d8f'),(r,y-.04,r+.018,y,'e1d3c0'),
-                                 (r+.018,y,r-.17,y,'efe0c9'),(r-.17,y,r-.91,y,turf)]:
-                face([arc(r0,y0,k),arc(r1,y1,k),arc(r1,y1,k+1),arc(r0,y0,k+1)],c)
+    # Sawtooth edge follows the tree beds. A single drive connects to the west street.
+    plane(-19,.19,-8.4,6.8,18,'777f81')
+    plane(-24,.19,-14.1,3.2,4.8,'777f81')
+    for i in range(6):
+        z = -1.09-i*2.72
+        x = -12.37-(i//2)*1.42
+        plane((x+2.7-16.2)/2,.198,z,x+2.7+16.2,2.72,'777f81')
+        for dz in [-1.325,1.325]:
+            plane(x,.211,z+dz,5.38,.061,'eee8dd')
+        box(x+1.94,.261,z,.19,.115,1.54,'e2daca')
+        for dz in [-.42,.42]:
+            box(x+1.94,.265,z+dz,.195,.12,.25,'efad4b')
+    for i in range(6):
+        plane(-23.45,.211,-15.96+i*.76,1.24,.35,'fff7de')
+    for z in [-11.25,-16.95]:
+        post(-22.9,z,.16,1.09,.095,.095,ink)
+        post(-22.9,z,.81,.94,.099,.099,gold)
+    bed(-21.16,-5.45,1.85,11.32,.39)
+
+    # The square opens onto a zebra crossing. Through traffic stays outside the block.
+    plane(0,.01,0,260,230,'c7c2b8')
+    plane(0,.145,-10,45.4,52,'d3c6b6')
+    plane(0,.175,20.6,51.2,9.2,'727e86')
+    plane(0,.15,27.5,51.2,4.6,'d9d1bf')
+    plane(0,.13,39.9,51.2,20.2,'b8b5ac')
+    plane(0,.17,-39.5,165,6,'849199')
+    # Continue the rear street and define the block across the boulevard.
+    for i in range(-15,16):
+        plane(i*4,.202,-39.5,2.22,.105,'ffefc2')
+    for j in range(7):
+        x = -21.6+j*7.2
+        h = [3.5,4.3,3.8,4.6,3.6,3.1,3.8][j]
+        box(x,h/2,34,6.86,h,7.4,'c4c2b9')
+        box(x,h,34,7.06,.25,7.6,'e6dfd2')
+        box(x-1,h+.39,34.6,2.16,.68,1.86,'d8d3c8')
+        for k in range(4):
+            box(x-2.4+1.6*k,h*.55,30.26,1.22,h*.44,.12,'829ea7')
+    for x in [-21.15,21.15]:
+        bed(x,-24.4,1.75,13,.38)
+    for x in [-14.1,14.1]:
+        for i in range(4):
+            box(x-3.45+i*2.3,7.53,-27,1.94,.15,1.04,'496980')
+        for j in range(5):
+            box(x/abs(x)*19.13,3.25,-23.6-j*1.12,.09,3.9,.89,'7396ad')
+    for x in [-11.04,11.04]:
+        for i in range(6):
+            for j in range(4):
+                box(x,8.2+i*1.14,-29.85-j*1.36,.09,.77,1.1,'7894a4')
+    bed(0,12.84,3.74,.84,.38)
+    for z in [20.48,20.72]:
+        plane(0,.197,z,50.8,.08,'f6c45b')
+    for j in range(-5,6):
+        for z in [18.35,22.85]:
+            plane(j*4,.197,z,2.1,.083,'f5efdf')
+    for side in [-1,1]:
+        for j in range(12):
+            plane(side*23.76,.209,16.58+j*.73,2.45,.39,'f8f4e6')
+        for z in [14.28,26.9]:
+            for j in range(8):
+                plane(side*(26.04+j*.76),.209,z,.38,2.2,'f8f4e6')
+        for z in [16.15,25.07]:
+            plane(side*11,.199,z,22,.085,'f8f4e6')
+        for j in range(6):
+            post(side*(2.2+j*1.69),15.36,.15,.85,.082,.082,ink)
+            post(side*(2.2+j*1.69),15.36,.66,.75,.085,.085,gold)
+        bed(side*13.6,13.92,17.1,1.79,.36)
+        # A paved apron ties the front promenade to the central axis.
+        plane(side*2.45,.178,14.4,4.9,3.18,'e5d7c4')
+    for z in [-11,-4,3,10]:
+        for side in [-1,1]:
+            plane(side*4.4,.179,z,.19,6.98,'ac9481')
+
+    # Secondary garden along the east wing, with a walk between the raised beds.
+    for x,width in [(15.65,2.8),(19.99,2.25)]:
+        for z in [-8.39,-15.48]:
+            bed(x,z,width,5.56,.39)
+    for j in range(20):
+        plane(17.94,.19,-5.52-j*.665,1.66,.628,'c7b7a1')
+
+    # Market court on the west. Keep the aisles open at both ends.
+    plane(-14.34,.19,6.62,15.42,11.72,'c2bba7')
+    for x in [-18.88,-10.12]:
+        for z in [3.1,6.57,10.04]:
+            plane(x+.11,.211,z+.14,3.21,3.18,'aaa494')
+            for sx in [-1,1]:
+                for sz in [-1,1]:
+                    box(x+sx*1.32,1.32,z+sz*1.39,.065,2.27,.065,ink)
+                a,b = x+sx*1.58,x-sx*1.58
+                face([(a,2.51,z+1.62),(a,2.51,z-1.62),(x,3.17,z-.97),(x,3.17,z+.97)],'fffae9' if sx==1 else 'e2e3d9')
+                face([(a,2.51,z+sx*1.62),(b,2.51,z+sx*1.62),(x,3.17,z+sx*.97)],'f2ecdb')
+            box(x,2.434,z,3.16,.15,3.24,'548f8b' if x<-15 else 'ce8353')
+            box(x,.57,z,1.23,.735,2.58,'996140')
+            box(x,.96,z,1.38,.09,2.68,'e0b67c')
+            for k,col in enumerate(['e3a443','91b949','ce6950']):
+                box(x,1.092,z-.86+k*.86,.82,.19,.64,col)
+    for x in [-21.28,-7.52]:
+        bed(x,6.59,1.18,10.94,.39)
+
+
+
+
+def courtyard():
+    """Level boardwalk garden. Keep the main east-west walk clear at z=3.5."""
+    rand = Random(704)
+    soil = .245
+    bed(13.6,4,15,16,.24)
+    plane(13.6,.248,4,14.74,15.74,'96bd56')
+
+    def deck(x,z,w,d,along_x=False):
+        box(x,.264,z,w,.086,d,'764b38')
+        count = round((w if along_x else d)/.17)
+        step = (w if along_x else d)/count
+        for i in range(count):
+            t = (i+.5-count/2)*step
+            col = rand.choice(['bb8257','c48c60','bf875b','ca9365'])
+            if along_x:
+                plane(x+t,.31,z,step-.009,d,col)
+            else:
+                plane(x,.31,z+t,w,step-.009,col)
+
+    deck(13.6,3.5,15,1.8,True)
+    shelter = 18.05
+    deck(shelter,1.35,1.6,2.5)
+    deck(shelter,-1.95,5.2,4.1)
+    deck(14,8.2,1.8,7.6)
+    deck(18,9.65,6.2,4.7)
+    deck(7.05,-.7,1.9,6.6)
+    deck(20.15,5.85,1.9,2.9)
+    # Shaded timber pergola, slatted screens and a cedar back panel.
+    for x in [shelter-2.35,shelter+2.35]:
+        for z in [-3.76,-.72]:
+            box(x,1.58,z,.18,2.55,.18,'684130')
+            box(x,.45,z,.25,.28,.25,ink)
+        box(x,2.85,-2.24,.22,.24,3.7,ink)
+        for i in range(14):
+            box(x,1.56,-3.62+i*.15,.075,2.48,.072,'995934')
+    for z in [-3.76,-.72]:
+        box(shelter,2.88,z,5.25,.22,.19,ink)
+    for i in range(22):
+        box(shelter-2.54+i*.241,3,-2.24,.167,.11,3.65,'926343')
+    box(shelter,1.55,-3.78,4.58,2.48,.085,'563c30')
+    for k in range(24):
+        shade = ['aa7047','b47b52','b88054','ac754d','b87d51'][k%5]
+        box(shelter+(k-11.5)*.19,1.55,-3.701,.179,2.4,.084,shade)
+    for y in [.395,2.688]:
+        box(shelter,y,-3.65,4.59,.155,.112,'754932')
+    plane(shelter,.314,-2.35,4.73,2.8,'986744')
+    # Small garden lights on both sides of the walks.
+    for x,z in [(6.55,4.78),(12.64,4.78),(12.64,10.92),(15.4,6.8),(8.5,2.14),(15.43,2.14),(19.32,2.14)]:
+        box(x,.61,z,.135,.74,.135,ink)
+        box(x,.965,z,.148,.17,.148,'fff2bf')
+        box(x,1.07,z,.186,.052,.186,'43515b')
+
+    def path(points):
+        for i,(x,z) in enumerate(points):
+            angle = rand.uniform(-.2,.2)
+            def stone(y,w,d):
+                return [(x+a*w*cos(angle)-b*d*sin(angle),y,z+a*w*sin(angle)+b*d*cos(angle))
+                        for a,b in [(-1,-.7),(-.74,-1),(.77,-1),(1,-.68),(1,.63),(.7,1),(-.8,1),(-1,.77)]]
+            top = stone(.294,.254,.222)
+            low = stone(.247,.265,.237)
+            face(top,rand.choice(['dedac9','dad5bf','e9e0c7']))
+            for j in range(8):
+                face([top[j-1],top[j],low[j],low[j-1]],'998f7b')
+
+    path([(7.3+.18*cos(i*.57),4.84+i*.625) for i in range(8)]
+         +[(7.65,9.82),(8.09,10.29),(8.69,10.55)]
+         +[(9.36+i*.69,10.55-.12*i+.08*sin(i)) for i in range(6)])
+    path([(14.99-i*.68,-2.99+.11*sin(i)) for i in range(8)]
+         +[(9.57,-2.7),(9.05,-2.24)]
+         +[(8.85-.14*sin(i),-1.64+.63*i) for i in range(7)])
+
+    def mound(x,y,z,r,h,c):
+        # Two staggered rings keep foliage faceted even in unlit mode.
+        col = glb.rgb(c)
+        offset = rand.random()
+        def ring(s,t):
+            return [(x+r*s*cos(offset+j*tau/6),y+t*h,z+r*s*sin(offset+j*tau/6)) for j in range(6)]
+        low,mid = ring(.79,0),ring(1,.47)
+        for j in range(6):
+            face([low[j-1],low[j],mid[j],mid[j-1]],glb.scale(col,.7+.09*sin(j)))
+            face([mid[j-1],mid[j],(x,y+h,z)],glb.scale(col,rand.uniform(.91,1.15)))
+
+    for x,z in [(shelter-2.16,-.27),(shelter+2.16,-.27),(15.4,7.91),(20.53,11.43),(19.69,3.98),(12.42,4.04)]:
+        post(x,z,.31,.82,.225,.325,'b86342')
+        post(x,z,.77,.86,.35,.35,'d68451')
+        mound(x,.85,z,.37,.52,'428447')
+        for k in range(6):
+            mound(x+.22*cos(k*1.047),1.04+rand.uniform(-.08,.08),z+.22*sin(k*1.047),.177,.25,'78ab3d')
+
+    # Mass flowers in winding bands, alternating with low evergreen ground cover.
+    def drift(x,z,w,d,n,color,bend=.16):
+        for i in range(n):
+            t = i/(n-1)
+            cx = x+w*t+sin(t*tau)*bend*(abs(d)>abs(w))
+            cz = z+d*t+sin(t*tau)*bend*(abs(d)<=abs(w))
+            r = rand.uniform(.225,.348)
+            h = rand.uniform(.28,.56)
+            mound(cx,soil,cz,r,h,rand.choice(['589536','699f43','3e8045','7daa37']))
+            if color:
+                for j in range(3):
+                    a = tau*j/3+t
+                    px,pz = cx+.12*cos(a),cz+.12*sin(a)
+                    py = soil+h*.88
+                    for k in range(5):
+                        theta = tau*k/5
+                        u,v = .105*cos(theta),.105*sin(theta)
+                        face([(px,py,pz),(px+.58*u-.33*v,py+.048,pz+.58*v+.33*u),
+                              (px+u,py+.055,pz+v),(px+.58*u+.33*v,py+.048,pz+.58*v-.33*u)],color)
+                    face([(px-.033,py+.026,pz-.028),(px+.039,py+.026,pz-.026),
+                          (px+.025,py+.026,pz+.032),(px-.03,py+.026,pz+.031)],'ffb53f')
+
+    pink,cream,violet,gold = 'ff8992','fffbea','ba94ee','ffda57'
+    drift(6.59,5.31,0,4.69,14,cream,.06)
+    drift(6.74,10.39,5.48,.96,16,pink)
+    drift(8.22,5.04,4.02,.17,13,violet)
+    drift(8.24,5.58,.05,3.62,12,gold)
+    drift(8.84,9.5,3.52,-.58,12,cream)
+    drift(9.1,6.18,2.83,1.35,12,pink,.47)
+    drift(9,7.13,2.29,1.29,10,None,.38)
+    drift(20.61,.33,-.08,1.99,7,pink)
+    drift(19.97,.54,-.45,1.01,5,gold)
+    drift(16.86,1.98,-6.7,.03,20,gold)
+    drift(16.67,.61,-5.89,.61,18,cream,.34)
+    drift(14.88,-1.89,-4.63,1.46,16,violet,.41)
+    drift(14.88,-.92,-2.65,.91,10,None)
+    drift(15.44,4.87,3.18,.15,10,pink)
+    drift(15.55,5.63,3.05,.91,11,violet)
+    drift(8.34,-2.92,-.06,4.76,14,cream,.03)
+
 
 
 def paving():
@@ -200,49 +408,9 @@ def paving():
                 plane(x,.161,z,.005,.649,'d4c4b5')
 
 
-def tower(x,z,h,c,w=4.48):
-    box(x,h/2,z,w,h,4,c)
-    box(x,h+.24,z-.4,w*.54,.48,1.8,c)
-    box(x,h-.11,z,w+.08,.22,4.06,'a1aeb7')
-    for j in range(1,int(h)):
-        if x%2<1:
-            panel(x,j,z+2.03,w-.18,.38,'90a7b5')
-        else:
-            for dx in [-1.4,-.49,.49,1.4]:
-                panel(x+dx,j,z+2.03,.57,.49,'92abb5')
-
-
 def skyline():
-    colours = ['9bbbc7','e7d9c7','cbced0','ecdac8','ccdfdc']
-    for i in range(-16,17):
-        tower(i*4.7,rng.uniform(-74,-63),rng.uniform(7.6,18),rng.choice(colours))
-    for sign,levels in [(-1,[16,15,13]),(1,[15,14,17])]:
-        for i,h in enumerate(levels):
-            tower(sign*(27+6*i),[-55,-52,-53][i],h,colours[(sign*i+1)%5])
     for i in range(-5,6):
         blob(i*19,0,-91,21,rng.uniform(19,24),9,'a3bfca',10,6)
-    # West: the elevated line and a two-car mint train.
-    for x in [-48,-40,-32,-24,-16]:
-        box(x,5.05,-38,.63,10.1,.92,'a3b8c2')
-        box(x,9.76,-38,1.84,.68,1.3,'acbbc2')
-    box(-33,10.17,-38,38,.43,1.36,'93aab5')
-    box(-33,10.4,-38,38,.13,1.37,'ebebdf')
-    for x in [-27,-21.1]:
-        box(x,11.12,-38,5.8,1.32,1.2,'e9f1eb')
-        box(x,10.71,-38.01,5.85,.25,1.24,'6bacac')
-        for k in range(7):
-            panel(x-2.25+.74*k,11.31,-37.37,.58,.54,'61899b')
-    # East: a pair of white ribs and thin vertical suspension rods.
-    box(33,8.3,-38,38,.4,1.53,'95aab1')
-    for z in [-38.6,-37.4]:
-        def rib(n,dy):
-            t=n/32
-            return 16.5+20*t,8.4+4.13*sin(t*pi)+dy,z
-        for i in range(32):
-            face([rib(i,0),rib(i+1,0),rib(i+1,.32),rib(i,.32)],'fff8e6')
-            if i%2:
-                x,h,_=rib(i,0)
-                box(x,(8.42+h)/2,z,.067,h-8.4,.066,'e9e9e1')
     for x,y in [(-47,21),(-23,25),(27,24),(55,17),(9,12)]:
         for dx,dy,r in [(-4,0,3),(0,1,4),(4,.5,2.5),(6,0,2)]:
             blob(x+dx,y+dy,-69,r,.53*r,2,'f5fcff',12,6)
@@ -291,19 +459,25 @@ def tree_round():
 
 
 def lamppost():
-    for a,b,r,t in [(0,.09,.18,.18),(.09,.55,.133,.108),(.55,.67,.11,.053),
-                    (.67,2.92,.058,.046),(2.92,3.03,.068,.183),(3.42,3.53,.245,.07)]:
-        post(0,0,a,b,r,t,ink)
-    post(0,0,3.03,3.42,.143,.209,'fff1c7',6)
-    for k in range(6):
-        a=k*tau/6
-        face([(r*cos(a)+dx,y,r*sin(a)) for r,y,dx in
-              [(.15,3.,-.02),(.21,3.43,-.02),(.21,3.43,.02),(.15,3.,.02)]],ink)
-    for y in [.15,.53,2.82]:
-        post(0,0,y,y+.04,.152 if y<1 else .087,.146 if y<1 else .084,'596878')
-    box(0,3.564,0,1.12,.072,.09,ink)
-    for x in [-.5,.5]:
-        post(x,0,3.49,3.58,.063,.06,ink)
+    # Closed, octagonal lantern with a flat cap for the plaza birds.
+    steel, trim, brass = '354856', '526978', 'c29860'
+    for y0,y1,r0,r1,c in [
+            (0,.08,.195,.195,steel),(.08,.14,.195,.147,trim),
+            (.14,.51,.14,.107,steel),(.51,.57,.12,.12,trim),
+            (.57,.69,.108,.067,steel),(.69,2.68,.065,.049,steel),
+            (2.60,2.66,.078,.078,trim),(2.66,2.69,.071,.071,brass),
+            (2.69,2.82,.072,.20,steel),(2.82,2.86,.219,.219,trim),
+            (2.86,2.88,.198,.198,brass),(2.88,3.32,.177,.235,'ffedbf'),
+            (3.32,3.36,.277,.277,steel),(3.36,3.39,.304,.304,trim),
+            (3.39,3.55,.304,.112,steel),(3.55,3.60,.119,.119,brass)]:
+        post(0,0,y0,y1,r0,r1,c,8)
+    for k in range(8):
+        a=k*tau/8
+        for offset in [0,pi/2]:
+            dx,dz=.016*cos(a+offset),.016*sin(a+offset)
+            face([(r*cos(a)+s*dx,y,r*sin(a)+s*dz)
+                  for r,y,s in [(.186,2.875,-1),(.246,3.33,-1),
+                                (.246,3.33,1),(.186,2.875,1)]],steel)
 
 
 def bush_cluster():
@@ -376,112 +550,11 @@ def statue_pigeon():
     blob(0,1.97,.64,.149,.122,.215,'e89928',8,4)
 
 
-def storefront(bakery):
-    # Local +Z is the street side. Runtime placement is shared with perch rows.
-    w,h,d = (7.4,5.4,6.2) if bakery else (8.2,5.2,6.4)
-    brick = 'e7bc8b' if bakery else 'b5d8cc'
-    trim = '9f5139' if bakery else '256c6c'
-    accent = 'df744b' if bakery else '4aafa0'
-    pane = '75919c'
-    z = d*.5
-    box(0,h/2,0,w,h,d,brick)
-    box(0,h+.27,0,w+.46,.62,d+.5,trim)
-    box(0,h+.59,0,w+.54,.07,d+.58,accent)
-    box(0,h-.08,0,w+.26,.14,d+.26,'ffe5b9')
-    box(0,.36,0,w+.07,.48,d+.07,trim)
-    box(0,2.97,0,w+.12,.12,d+.12,'f9e9c8')
-    # Flush glazed entrance and a warm window display on either side.
-    grid(0,1.47,z+.062,1.48,2.49,2,1,pane)
-    for sign in [-1,1]:
-        x=sign*(w*.25+.32)
-        grid(x,1.56,z+.062,w*.5-1.32,1.78,3,1,pane)
-        for level in (1.05,1.53):
-            box(x,level,z+.14,w*.5-1.29,.073,.24,trim)
-            for k in range(-2,3):
-                if bakery:
-                    blob(x+k*.425,level+.144,z+.201,.177,.107,.108,'e29448',7,4)
-                    blob(x+k*.425,level+.223,z+.243,.067,.038,.046,'ffd387',6,3)
-                else:
-                    post(x+k*.4,z+.2,level+.038,level+.31,.123,.153,'d76244',8)
-                    post(x+k*.4,z+.2,level+.21,level+.271,.152,.157,'fff5d6',8)
-        box(.091*sign,1.38,z+.13,.043,.48,.069,'ead293')
-        box(sign*(w/2-.197),2.91,z+.06,.185,4.6,.18,'fcdeb0')
-        for j in range(3):
-            box(sign*(w/2+.02),4.16,1.8*(j-1),.08,1.32,1.38,ink)
-            box(sign*(w/2+.072),4.16,1.8*(j-1),.04,1.15,1.20,pane)
-    for x in (-2.2,0,2.2):
-        grid(x,4.13,z+.043,1.7,1.39,2,1,pane)
-        box(x,3.39,z+.12,1.94,.09,.24,'fff0db')
-        panel(x,4.68,z+.081,1.72,.15,'d4e3dc')
-    for i in range(15):
-        x=(i-7)*.46
-        c=accent if i%2==0 else 'fff0cf'
-        face([(x+dx,y,t) for dx,y,t in [(-.23,3.2,z),(.23,3.2,z),(.23,2.84,z+1.22),(-.23,2.84,z+1.22)]],c)
-        panel(x,2.732,z+1.22,.46,.216,c)
-    box(0,2.85,z+1.23,6.98,.046,.084,trim)
-    if not bakery:
-        post(0,0,5.81,7.31,.78,1.08,'d65839',16)
-        post(0,0,6.21,6.52,.875,.934,'fff1c7',16)
-        post(0,0,7.31,7.405,1.13,1.13,'f8debd',16)
-
-
-def busking():
-    deck,wall,light='514657','3d3a52','e99383'
-    box(0,.54,0,7.8,1.08,5.4,deck)
-    box(0,1.10,0,7.85,.1,5.44,'c59376')
-    box(0,3.22,-2.40,7.65,4.29,.43,wall)
-    for i in range(3):
-        box(0,.28+i*.296,3.46-i*.30,3.64,.31,.52,'b39b86')
-    for i in range(-8,9):
-        level=.5+abs(sin((i-1)*1.61))*1.62
-        panel(i*.282,2.9,-2.16,.16,level,'e09979' if i%3 else '92c5b9')
-    for s in [-1,1]:
-        for z in [-2.25,2.3]:
-            box(s*3.66,3.22,z,.23,4.28,.23,ink)
-        box(s*2.84,2.08,1.33,1.1,1.86,.96,'282839')
-        for y in [1.64,2.51]:
-            for r,c in [(.399,'636475'),(.32,'181e2c'),(.15,'464862')]:
-                blob(s*2.84,y,1.82+(0.41-r)*.27,r,r,.042,c,9,5)
-    box(0,5.44,0,7.81,.54,5.44,deck)
-    box(0,5.74,0,7.94,.09,5.56,light)
-    box(0,5.19,0,7.94,.073,5.56,light)
-    for j in range(-3,4):
-        post(j,2.25,4.892,5.17,.15,.118,ink)
-        post(j,2.25,4.84,4.9,.149,.15,'fff0ac')
-    post(0,.94,1.15,2.81,.033,.024,ink)
-    post(0,.94,1.15,1.22,.24,.23,ink)
-    blob(0,2.83,.94,.093,.091,.143,ink,8,4)
-
-
-def station():
-    box(0,3.66,0,8,.72,5.4,'368c72')
-    box(0,4,0,8.08,.074,5.42,'94cabb')
-    box(0,3.27,0,8.08,.14,5.42,'faf4d0')
-    grid(0,1.79,-2.32,7.18,3.0,6,2,'557189')
-    for s in [-1,1]:
-        for z in [-2.24,0,2.24]:
-            box(s*3.49,1.78,z,.28,3.22,.31,ink)
-        box(s*3.52,1.78,0,.111,2.81,4.33,'87aabe')
-        for y in [.31,1.45,3.17]:
-            box(s*3.5,y,0,.28,.141,4.72,ink)
-        for x in [.19,2.81]:
-            box(s*x,.61,.33,.17,.99,4.64,'81949f')
-            box(s*x,1.134,.33,.196,.094,4.64,ink)
-    for i in range(10):
-        box(0,.17,-2+i*.47,6.4,.08,.446,'5a6874' if i<9 else 'e7ac4e')
-
-
 if __name__ == '__main__':
     directory = Path(__file__).resolve().parents[1]/'assets/models/park'
-    for name,build in [('Office',office),('Garden',park),('Paving',paving),('Hanul',skyline)]:
+    for name,build in [('Office',office),('Garden',park),('Courtyard',courtyard),('Paving',paving),('Hanul',skyline)]:
         group=name
         build()
-    state = rng.getstate()
-    for name, build in [('Bakery',lambda: storefront(True)),('Stage',busking),
-                        ('Ramen',lambda: storefront(False)),('Station',station)]:
-        group = name
-        build()
-    rng.setstate(state)
     glb.export(directory/'gupo_plaza.glb')
     glb.parts.clear()
     for build in [bench,tree_round,lamppost,bush_cluster,emblem_crest,car_compact,trash_bin,statue_pigeon]:

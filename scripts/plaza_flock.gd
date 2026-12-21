@@ -35,7 +35,7 @@ var march := -1.0
 var _wave := -1.0
 var _center := Vector3.ZERO
 var _accumulator := .0
-var _size := 1.22
+var _size := Layout.PIGEON_SCALE
 
 var positions := PackedVector3Array()
 var _from := PackedVector3Array()
@@ -206,13 +206,13 @@ func _resize(next: Vector3i, instant := false) -> void:
 	for i in range(start.y,next.y):
 		var perch := _seats[i]
 		var yaw := atan2(perch.x,perch.z-11.75)
-		var basis := Basis(Vector3.UP,yaw).scaled(Vector3.ONE*.62)
+		var basis := Basis(Vector3.UP,yaw).scaled(Vector3.ONE*.49)
 		roof.multimesh.set_instance_color(i,Color.WHITE)
 		roof.multimesh.set_instance_transform(i,Transform3D(basis,perch))
 		var birth := _time-5. if instant else _time+_seed[i]*1.6
 		roof.multimesh.set_instance_custom_data(i,Color(0,0,0,birth))
 	for i in range(start.z,next.z):
-		var scale_f := .38+_seed[i]*.34
+		var scale_f := .32+_seed[i]*.25
 		sky.multimesh.set_instance_color(i,Color.WHITE)
 		sky.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*scale_f),Vector3.ZERO))
 		var birth := _time-5. if instant else _time+_seed[i]*1.4
@@ -228,7 +228,7 @@ func _resize(next: Vector3i, instant := false) -> void:
 		_simulate(.001)
 
 func _bird_size() -> float:
-	return lerpf(1.24,.56,smoothstep(60,550,count.x))
+	return lerpf(Layout.PIGEON_SCALE,.47,smoothstep(60,550,count.x))
 
 func attract(point: Vector3, pieces: Array) -> void:
 	_center = Vector3(point.x,Layout.FLOOR,minf(4.3,point.z))

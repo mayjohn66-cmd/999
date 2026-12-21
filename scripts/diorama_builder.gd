@@ -8,13 +8,12 @@ class_name DioramaBuilder
 ## - 각 시위 승리 시 랜드마크가 눈앞에서 구구단 황금 버전으로 실시간 변신!
 ## ============================================================================
 
-const Layout = preload("res://scripts/plaza_layout.gd")
 const ParkProps = preload("res://scripts/park_props.gd")
 
 static func build_plaza(parent: Node3D) -> Dictionary:
 	## ADR-018 · ADR-022: 한울시 구포구청 신청사 & 앞마당 석재 광장 (원화 gupo_office_plaza_fpv.jpg)
 	## 플레이어 벤치(Z≈+8.8)에서 -Z를 보면: 테라코타 줄눈 크림 석재 광장 → 정면 구포구청(수직 루버 타워 + 4단 옥상 테라스)
-	## 좌측 일렬 화단·벤치·가로수 / 우측 곡선 계단식 잔디 스탠드(구포 버스킹 광장)·가로등 / 원경 한울시 스카이라인
+	## 좌측 일렬 화단·벤치·가로수 / 우측 데크 정원·가로등 / 원경 산과 구름
 	## 반복 소품은 assets/models/park/park_*.glb가 있으면 자동 교체 (없으면 절차적 지오메트리)
 	var refs: Dictionary = {}
 	var root := Node3D.new()
@@ -45,29 +44,18 @@ void fragment() {
 	props.name = "ParkProps"
 	plaza.add_child(props)
 	props.build(paint)
+	plaza.add_child(preload("res://scripts/plaza_skyline.gd").new().build(paint))
 	var statue_spot := Node3D.new()
 	statue_spot.name = "Landmark_plaza_statue"
 	statue_spot.position = Vector3(-5.62,0,-18.75)
 	root.add_child(statue_spot)
 	refs["plaza_statue"] = statue_spot
-	_add_sign(statue_spot, "구트럴파크 중앙 광장",Vector3(0,1.14,1.06),Color.WHITE,23)
 
-	# Use the exact same transforms for the storefront and the birds on its roof.
-	for key: String in Layout.STREETS:
-		var spec: Array = Layout.STREETS[key]
-		var building: Node3D = plaza.get_node(NodePath(spec[0]))
-		building.reparent(root,false)
-		building.name = "HongdaeExit3" if key=="hongdae_exit" else "Landmark_"+key
-		building.transform = Layout.street_transform(key)
-		_add_sign(building,spec[3],spec[4],Color.WHITE,43)
-		refs[key] = building
-
-	# 8. 랜드마크 5 (정면 정중앙 수평선 — 🏛️ 웅장한 구포구청 본청 빌딩!)
+	# 랜드마크 5 (정면 정중앙 수평선 — 🏛️ 웅장한 구포구청 본청 빌딩!)
 	var office := Node3D.new()
 	office.name = "Landmark_mapo_office"
 	office.position = Vector3(0.0, 0.0, -25.8)
 	root.add_child(office)
-	_add_sign(office,"한울시 구포구청 본청",Vector3(0,6.32,-1.84),Color.WHITE,56)
 	refs["mapo_office"] = office
 	return refs
 
@@ -147,11 +135,6 @@ static func reset_landmarks(refs: Dictionary) -> void:
 			var old := node.get_node("PigeonifiedCrown")
 			node.remove_child(old)
 			old.queue_free()
-		if node.has_node("Signboard/Name"):
-			var label: Label3D = node.get_node("Signboard/Name")
-			label.text = label.get_meta("original")
-			label.modulate = label.get_meta("ink")
-			label.pixel_size = label.get_meta("letter_size")
 
 static func build_delivery_scooter_visual() -> Node3D:
 	var custom: Node3D = ToonFactory.try_load_custom_glb("scooter", 2.0, 0.025)
@@ -222,37 +205,9 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 	match landmark_id:
 		"plaza_statue":
 			node.get_node("../Plaza/ParkProps").monument(crown)
-			_rename_sign(node, "구구단 황금 동상 & 무료 급식소")
-		"yeonnam_bakery":
-			var giant_bread := SphereMesh.new()
-			giant_bread.radius = 1.6
-			giant_bread.height = 1.8
-			var mi := MeshInstance3D.new()
-			mi.mesh = giant_bread
-			mi.material_override = gold_mat
-			mi.position = Vector3(0, 6.8, 0)
-			mi.scale = Vector3(1.5, 0.85, 1.0)
-			crown.add_child(mi)
-			_rename_sign(node, "구구 소금빵 본점 (청년 반값!)")
-		"hongdae_stage":
-			var speaker_bird := ToonFactory.build_bird_visual("pigeon", true, true)
-			speaker_bird.scale = Vector3.ONE * 1.8
-			speaker_bird.position = Vector3(0, 5.8, 0)
-			speaker_bird.rotation_degrees = Vector3(0, 180, 0)
-			crown.add_child(speaker_bird)
-			_rename_sign(node, "구포 구구 버스킹 광장 (월세 반값!)")
-		"hanriver_ramen":
-			_cyl(crown, 1.55, 1.25, 2.2, gold_mat, Vector3(0, 6.6, 0))
-			_rename_sign(node, "은빛강 구구 무료 라면 보급소!")
-		"hongdae_exit":
-			var ex_bird := ToonFactory.build_bird_visual("pigeon", true, true)
-			ex_bird.scale = Vector3.ONE * 1.5
-			ex_bird.position = Vector3(0, 4.1, 0)
-			ex_bird.rotation_degrees = Vector3(0, 180, 0)
-			crown.add_child(ex_bird)
-			_rename_sign(node, "구구역 9번출구")
+			_add_sign(crown,"구구단 황금 동상 & 무료 급식소",Vector3(0,1.14,1.06),Color("#ffe083"),17,true)
 		"mapo_office":
-			# 🏛️ 최종 엔딩: 구포구청 → 《구구구청(區)》 & 구포역 → 《구구역》!
+			# 🏛️ 최종 엔딩: 구포구청 → 《구구구청(區)》!
 			_box(crown, Vector3(4.7, .56, 2.5), gold_mat, Vector3(0, 16.23, -6.85))
 			var mega_bird := ToonFactory.build_bird_visual("king_chicken_pigeon", true, true)
 			mega_bird.scale = Vector3.ONE * 3.4
@@ -271,9 +226,7 @@ static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
 			banner.position = Vector3(0,10.60,-2.53)
 			crown.add_child(banner)
 			node.get_node("../Plaza/ParkProps").crown(true)
-			_rename_sign(node, "한울시 구구구청")
-			if refs.has("hongdae_exit"):
-				_rename_sign(refs["hongdae_exit"],"구구역 9번출구")
+			_add_sign(crown,"한울시 구구구청",Vector3(0,6.32,-1.84),Color("#ffe083"),56)
 
 static func _build_tree(parent: Node3D, pos: Vector3) -> void:
 	var trunk_mat := ToonFactory.make_toon_mat(Color("#5a3a24"), 0.03)
@@ -313,14 +266,7 @@ static func _cyl(parent: Node3D, top_r: float, bot_r: float, h: float, mat: Mate
 	parent.add_child(mi)
 	return mi
 
-static func _rename_sign(node: Node3D, text: String) -> void:
-	var label: Label3D = node.get_node("Signboard/Name")
-	label.text = text
-	label.modulate = Color("#ffe083")
-	var original: String = label.get_meta("original")
-	label.pixel_size = float(label.get_meta("letter_size")) * minf(1.0, float(original.length())/text.length())
-
-static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fsize: int) -> void:
+static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fsize: int, freestanding := false) -> void:
 	var board := Node3D.new()
 	board.name = "Signboard"
 	board.position = pos
@@ -334,16 +280,13 @@ static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fs
 	label.outline_size = 0
 	label.modulate = col
 	label.position.z = .071
-	label.set_meta("original",text)
-	label.set_meta("ink",col)
-	label.set_meta("letter_size",label.pixel_size)
 	var w := label.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,64).x*label.pixel_size+.48
 	var h := fsize*.018
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color("#233f50")
 	_box(board,Vector3(w,h,.12),mat,Vector3.ZERO)
-	if text.begins_with("구트럴"):
+	if freestanding:
 		for side in [-1,1]:
 			_box(board,Vector3(.075,1,.075),mat,Vector3(side*(w/2-.18),-.50,0))
 	board.add_child(label)

@@ -9,11 +9,11 @@ const UISkin = preload("res://scripts/ui_skin.gd")
 
 const W := 0.86          # base/lid width
 const D := 0.58          # base depth
-const BASE_H := 0.034
+const HINGE_Y := .084
 const LID_H := 0.56
-const LID_T := 0.022
-const DISP := Vector2(0.80, 0.485)   # display quad (904:548 ≈ 1.65)
-const DISP_Y := 0.296                # display centre on the lid
+const LID_T := .036
+const DISP := Vector2(0.77, 0.467)   # display quad (904:548 ≈ 1.65)
+const DISP_Y := 0.289                # display centre on the lid
 const OPEN_DEG := -14.0              # lid leans back
 const CLOSED_DEG := 89.0
 const SCALE_UI := 1.5                # viewport renders the 904×548 UI at 1.5× for crisp zoom-in
@@ -29,6 +29,8 @@ var vp := SubViewport.new()
 var _postit_vp := SubViewport.new()
 var _postit_lines: Array[Label] = []
 var _postit_cache := ""
+var _standby: MeshInstance3D
+var _board: Node3D
 var _powered := false
 var _held := false
 var _lid_tw: Tween
@@ -59,41 +61,28 @@ func _box(parent: Node3D, size: Vector3, mat: Material, pos: Vector3) -> MeshIns
 	return m
 
 func _build_body() -> void:
-	var shell := _mat(Color("#2c3038"), 0.01)
-	var deck := _mat(Color("#3a3f49"), 0.0)
-	var keys := _mat(Color("#16181d"), 0.0)
-	var pad := _mat(Color("#4a505c"), 0.0)
-	_box(self, Vector3(W, BASE_H, D), shell, Vector3(0, BASE_H * 0.5, 0))
-	_box(self, Vector3(W - 0.05, 0.004, D - 0.05), deck, Vector3(0, BASE_H + 0.001, 0))
-	# keyboard: 5 rows of key strips + touchpad
-	for r in 5:
-		_box(self, Vector3(W - 0.14, 0.006, 0.042), keys, Vector3(0, BASE_H + 0.003, -D * 0.5 + 0.075 + r * 0.054))
-	_box(self, Vector3(0.24, 0.005, 0.13), pad, Vector3(0, BASE_H + 0.003, D * 0.5 - 0.1))
-	# lid on a hinge at the back edge
+	var body := preload("res://scripts/laptop_shell.gd").new()
+	body.base(self,W,D)
 	lid = Node3D.new()
-	lid.position = Vector3(0, BASE_H, -D * 0.5 + 0.01)
+	lid.position = Vector3(0,HINGE_Y,-.264)
 	lid.rotation_degrees.x = OPEN_DEG
 	add_child(lid)
-	_box(lid, Vector3(W, LID_H, LID_T), shell, Vector3(0, LID_H * 0.5, 0))
-	_box(lid, Vector3(W * 0.6, 0.03, 0.03), _mat(Color("#20232a"), 0.0), Vector3(0, 0.0, 0))
-	var bez := _box(lid, Vector3(W - 0.02, LID_H - 0.02, 0.002), _mat(Color("#111318"), 0.0), Vector3(0, LID_H * 0.5, LID_T * 0.5 + 0.001))
-	bez.name = "Bezel"
+	_standby = body.cover(lid,W,LID_H,DISP,DISP_Y)
 	display = MeshInstance3D.new()
 	display.name = "Display"
 	var q := QuadMesh.new()
 	q.size = DISP
 	display.mesh = q
-	display.position = Vector3(0, DISP_Y, LID_T * 0.5 + 0.0035)
+	display.position = Vector3(0, DISP_Y, .015)
 	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.albedo_texture = vp.get_texture()
-	sm.albedo_color = Color(1.12, 1.12, 1.12)
+	sm.albedo_color = Color.WHITE
 	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	display.material_override = sm
 	lid.add_child(display)
-	# small webcam dot
-	_box(lid, Vector3(0.012, 0.012, 0.002), _mat(Color("#3b4252"), 0.0), Vector3(0, LID_H - 0.02, LID_T * 0.5 + 0.003))
+	display.hide()
 
 func _build_postit() -> void:
 	_postit_vp.size = Vector2i(176, 177)
@@ -114,6 +103,8 @@ func _build_postit() -> void:
 		v.add_child(l)
 		_postit_lines.append(l)
 	var board := _build_memo_board()
+	_board = board
+	_board.hide()
 	var quad := MeshInstance3D.new()
 	quad.name = "BezelPostit"
 	var qm := QuadMesh.new()
@@ -211,6 +202,9 @@ func mount(screen: LaptopOS) -> void:
 
 func set_powered(on: bool) -> void:
 	_powered = on
+	_board.visible = on
+	display.visible = on
+	_standby.visible = not on
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	if on:
 		_postit_cache = ""

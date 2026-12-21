@@ -39,6 +39,7 @@ var _fingers: DioramaBuilder.Fingers
 var _held_bait: MeshInstance3D
 const Bait = preload("res://scripts/bait_visual.gd")
 var _prep := preload("res://scripts/bait_prep.gd").new()
+var _eating := preload("res://tests/bread_eating.gd").new()
 var _throw: Dictionary = {}
 var _elapsed := 0.0
 var _released := false
@@ -94,7 +95,7 @@ func _ready() -> void:
 	_setup_camera_and_hand()
 	_bench_baits = BenchBaits.new()
 	_bench_baits.name = "BenchBaits"
-	add_child(_bench_baits)
+	_camera.add_child(_bench_baits)
 
 	_swarm = SwarmSim.new()
 	_swarm.name = "SwarmSim"
@@ -168,6 +169,7 @@ func _setup_camera_and_hand() -> void:
 	GameState.bait_throw_started.connect(_start_swing)
 	_camera.add_child(_hand_rig)
 	_prep.setup(_camera,rig_dict)
+	add_child(_eating)
 
 	_parcel_rig = DioramaBuilder.build_fp_parcel_rig()
 	_camera.add_child(_parcel_rig)
@@ -459,14 +461,18 @@ func _show_food(food: Dictionary) -> void:
 	_held_bait.rotation_degrees = Vector3(27 if flat else 10,-15,-6)
 	_held_bait.position = Vector3(0,.045 if flat else .07,.01)
 	_held_bait.scale = Vector3.ONE * 1.12
+	if food.id=="snack_shrimp":
+		_held_bait.scale = Vector3(2.42,2.42,1.60)
+		_held_bait.position = Vector3(-.136,.076,-.015)
+		_held_bait.rotation_degrees = Vector3(13,-9,-6)
 	if food.family == "bread":
-		_held_bait.transform = _prep.loaf_pose(food.id)
+		_held_bait.transform = _prep.loaf_pose(food.id,int(food.size))
 
 func _sync_visuals() -> void:
 	if _held_bait != null:
 		if _throw.is_empty():
 			_show_food(GameState.get_selected_bait_def())
-			_held_bait.visible = GameState.get_remaining_baits_count()>0
+			_held_bait.visible = GameState.get_remaining_baits_count()>0 and not _waiting_for_bread()
 		_hand_rig.visible = GameState.phase == GameState.Phase.PARK_DAY and not GameState.title_active and not _hud.is_modal_blocking()
 
 	if _parcel_rig != null:
@@ -498,6 +504,7 @@ func _sync_visuals() -> void:
 				dn.visible = _home_parcels_on_desk and (i < p_cnt)
 
 func _on_phase_changed(new_phase: int) -> void:
+	_eating.reset(_prep)
 	_prep.clear()
 	_throw = {}
 	_feed_follow = 0.0
@@ -659,7 +666,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			trigger_throw = true
-			# ADR-026: clicking a bench bait swaps the selected bait instead of throwing.
+			# Consume clicks inside the bag before checking for a throw.
 			if GameState.phase == GameState.Phase.PARK_DAY and not GameState.intro_throw_pending and _bench_baits.try_click(_camera, mb.position):
 				return
 	elif event is InputEventKey:
@@ -716,24 +723,27 @@ func _trigger_home_interaction() -> void:
 			_hud.show_room_flavor_line("구겨진 자기소개서가 수북하다. '귀사의 무궁한 발전을 기원합니다…'")
 
 func _attempt_park_throw() -> void:
-	GameState.begin_park_throw()
+	if _bench_baits.busy() or (not _throw.is_empty() and (_throw.bait_def.id=="snack_shrimp" or _throw.bait_def.family=="bread")):
+		return
+	GameState.begin_park_throw(true)
 
 func _start_swing(ctx: Dictionary) -> void:
 	_throw = ctx
+	_eating.reset(_prep)
 	_prep.clear()
-	_elapsed = -Bait.prep_duration(ctx.bait_def.id)
+	_prep.portion = ctx.get("portion",0)
+	_elapsed = -Bait.prep_duration(ctx.bait_def.id,_prep.portion)
 	_released = false
 	_next_crumb = 0
 	_prep.with_clip = ctx.get("clip",false)
 	_unlocked = false
 	_reloaded = false
 	_show_food(ctx.bait_def)
-	_held_bait.visible = true
+	_held_bait.visible = _prep.portion==0
 
 func _animate_slice_sweep(delta: float, base: Vector3, rot: Vector3) -> void:
 	var u := minf(_elapsed/Bait.SLICE_SWING,1)
 	var recovery := clampf((_elapsed-Bait.SLICE_SWING)/.22,0,1)
-	var last := bool(_throw.is_last)
 	_hand_rig.visible = not _hud.is_modal_blocking()
 	var kick := clampf((_elapsed-Bait.SLICE_HIT)/.18,0,1)
 	_camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(-1.35*sin(PI*kick)*(1-kick)*1.7))
@@ -756,13 +766,21 @@ func _animate_slice_sweep(delta: float, base: Vector3, rot: Vector3) -> void:
 		_next_crumb += 1
 		if _next_crumb == count:
 			_prep.clear(false)
-	_prep.sweep_slice(u,recovery,base,rot,last)
-	_unlock_swing(0)
-	if recovery >= .5 and not _reloaded:
-		_reload_bait()
+	_prep.sweep_slice(u,recovery,base,rot,true)
+	_unlock_swing(int(_throw.bait_def.size)-1)
 	if recovery >= 1:
-		_throw = {}
-		_sync_visuals()
+		# The sweep clears the loose crumbs. Keep the torn section and its grip.
+		if not _reloaded:
+			_eating.begin(_prep,_throw.bait_def.id,_throw.get("portion",0))
+			_reloaded = true
+		_hand_rig.hide()
+		var age := _elapsed-Bait.SLICE_SWING-.22
+		_eating.sample(_prep,_camera,age)
+		_prep.stage.visible = not _hud.is_modal_blocking()
+		if age >= 3.09:
+			_eating.reset(_prep)
+			_throw = {}
+			_sync_visuals()
 
 func _unlock_swing(k: int) -> void:
 	if not _unlocked and _elapsed >= Bait.LOCK[k]:
@@ -770,10 +788,14 @@ func _unlock_swing(k: int) -> void:
 		if _throw.has("throw_id"):
 			GameState.unlock_park_throw(_throw.throw_id)
 
+func _waiting_for_bread() -> bool:
+	var idx := GameState.selected_bag_idx
+	return GameState._is_bait_throwable(idx) and GameState.bread_used(idx)>0
+
 func _reload_bait() -> void:
 	_reloaded = true
 	_show_food(GameState.get_selected_bait_def())
-	_held_bait.visible = not _throw.is_last and GameState.get_remaining_baits_count()>0
+	_held_bait.visible = not _throw.is_last and GameState.get_remaining_baits_count()>0 and not _waiting_for_bread()
 
 func _animate_throw(delta: float) -> void:
 	var active := not _throw.is_empty()
@@ -793,13 +815,34 @@ func _animate_throw(delta: float) -> void:
 	if active:
 		var previous := _elapsed
 		_elapsed += delta
+		if food.id=="snack_shrimp":
+			_hand_rig.visible = not _hud.is_modal_blocking()
+			_prep.snack(base,rot,_elapsed)
+			if previous < -.91 and _elapsed >= -.91:
+				Sfx.play_paper_tear()
+			if not _released and _elapsed >= _prep.SNACK_RELEASE:
+				_released = true
+				Sfx.play_scatter(family,k)
+				_swarm.launch_bait_throw(_throw,_prep.bits.global_position)
+			_unlock_swing(k)
+			for at in [.84,1.75]:
+				if previous < at and _elapsed >= at:
+					Sfx.play_pocket()
+			for at in [1.21,2.13]:
+				if previous < at and _elapsed >= at:
+					Sfx.play_bread_pop()
+			if _elapsed >= _prep.SNACK_END:
+				_prep.clear()
+				_throw = {}
+				_sync_visuals()
+			return
 		if previous < 0:
 			_hand_rig.visible = not _hud.is_modal_blocking()
-			_prep.animate(food,base,rot,minf(1,1+_elapsed/Bait.prep_duration(food.id)))
+			_prep.animate(food,base,rot,minf(1,1+_elapsed/Bait.prep_duration(food.id,_prep.portion)))
 			if _elapsed < 0:
 				_feed_follow = maxf(0,_feed_follow-delta)
 				return
-		if food.id == "bread_white":
+		if food.family == "bread":
 			_animate_slice_sweep(delta,base,rot)
 			return
 		var pull := 1.0-pow(1.0-minf(1.0,_elapsed/wind),2)
@@ -807,7 +850,7 @@ func _animate_throw(delta: float) -> void:
 		var sweep := smoothstep(0,1,u)
 		var end := wind+swing
 		var reload_t := clampf((_elapsed-end)/.22,0,1)
-		var last := bool(_throw.is_last)
+		var last: bool = bool(_throw.is_last) or _throw.get("portion",0)+1<_throw.get("portions",1)
 		var heavy := bool(_throw.get("tank",false))
 		var snap := smoothstep(.28,.82,u)
 		var reach := Vector3(-.20,.16,-.38)
@@ -828,8 +871,6 @@ func _animate_throw(delta: float) -> void:
 			angle.x -= 22*snap
 		if Bait.handful(food.id):
 			angle.z += 35*snap
-		if food.id == "bread_baguette":
-			angle.z += sin(PI*4*pull)*6*(1.0-sweep)
 		if _throw.get("clip",false):
 			angle.z += 17*sin(PI*clampf((_elapsed-end+.035)/.12,0,1))
 		opened = smoothstep(.30,.67,u)
@@ -869,6 +910,8 @@ func _animate_throw(delta: float) -> void:
 	_hand_rig.rotation_degrees = rot
 	_hand_rig.visible = not _hud.is_modal_blocking() and (not _throw.is_empty() or GameState.get_remaining_baits_count()>0)
 	var pouring: bool = food.id in ["snack_popcorn","feed_tuna"]
+	if not active and _waiting_for_bread():
+		_hand_rig.hide()
 	if not active and family == "bread":
 		_fingers.hold_bread(.68)
 	else:
@@ -951,6 +994,10 @@ func _process(delta: float) -> void:
 
 	if GameState.phase == GameState.Phase.PARK_DAY:
 		_animate_throw(delta)
+		var free := _throw.is_empty() and not _hud.is_modal_blocking() and not GameState.throw_input_locked and not GameState.intro_throw_pending and _hud.visible
+		var glance := _bench_baits.inspect_bag(delta, m_pos, free)
+		_camera.rotate_object_local(Vector3.RIGHT, -0.85 * glance)
+		_hand_rig.position.y -= .82 * smoothstep(0, .53, glance)
 	else:
 		_hand_rig.visible = false
 

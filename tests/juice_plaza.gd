@@ -73,6 +73,11 @@ func _ready() -> void:
 		if id!="statue_pigeon":
 			assert(props.get_node(NodePath(id)).get_child(0).multimesh.instance_count==points[id].size())
 	assert(Layout.perches().size()==600)
+	assert(points.trash_bin.size()==1 and points.bench.size()==3)
+	for seat in points.bench:
+		assert(seat[0].x>6.0)
+	for id in refs:
+		assert(not refs[id].has_node("Signboard"))
 	# Check the real assets, then exercise both replacement and missing paths.
 	for id in Layout.ITEMS:
 		var path := Layout.PARK+"park_"+str(id)+".glb"
@@ -94,24 +99,25 @@ func _ready() -> void:
 	var eye := Vector3(0,2.85,11.75)
 	await _shot("fpv",eye,eye+Vector3.FORWARD,46)
 	await _shot("overview",Vector3(4,18,20),Vector3(0,3.3,-13),57)
-	await _shot("props",Vector3(-.85,2.17,4.15),Vector3(-7.47,1.7,-3.46),49)
-	for id: String in Layout.STREETS:
-		var tr := Layout.street_transform(id)
-		assert(refs[id].transform.is_equal_approx(tr))
-		await _shot(id,tr*Vector3(2.6,3.17,11.42),tr*Vector3(0,3.19,0),48)
+	await _shot("props",Vector3(18.05,1.66,2.55),Vector3(18.05,1.47,-2.8),49)
+	for removed in ["Bakery","Stage","Ramen","Station"]:
+		assert(not plaza.has_node(NodePath(removed)))
+	for removed in ["yeonnam_bakery","hongdae_stage","hanriver_ramen","hongdae_exit"]:
+		assert(not refs.has(removed))
+		DioramaBuilder.pigeonify_landmark(refs,removed)
+	assert(plaza.has_node("Office") and refs.has("mapo_office"))
 	for id in refs:
 		DioramaBuilder.pigeonify_landmark(refs,id)
 		DioramaBuilder.pigeonify_landmark(refs,id)
 		assert(refs[id].has_node("PigeonifiedCrown"))
-		assert(refs[id].get_node("Signboard/Name").text.contains("구구"))
+		assert(refs[id].get_node("PigeonifiedCrown/Signboard/Name").text.contains("구구"))
 	assert(refs.plaza_statue.has_node("PigeonifiedCrown/statue_pigeon"))
 	assert(props._crest[0].material_override==props._gold)
 	await _shot("victory",Vector3(0,3.5,3),Vector3(0,8,-25),48)
 	DioramaBuilder.reset_landmarks(refs)
 	for id in refs:
 		assert(not refs[id].has_node("PigeonifiedCrown"))
-		var label: Label3D = refs[id].get_node("Signboard/Name")
-		assert(label.text==label.get_meta("original"))
+		assert(not refs[id].has_node("Signboard"))
 	assert(props._crest[0].material_override!=props._gold)
 	GameState.title_active = false
 	main._swarm.flock.hide()

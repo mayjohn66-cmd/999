@@ -1,25 +1,28 @@
 extends Node3D
 
 # A title-only throw never enters SwarmSim or the gameplay reward queue.
-const PrepFinger = preload("res://scripts/finger_rig.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
 const Prep = preload("res://scripts/bait_prep.gd")
-const TEAR := .068
-const PINCH: Vector3 = Prep.PINCHES[0]
-const RELEASE := .29
-const LAND := .81
-const PECK := 1.57
-const LIFT := 2.18
-const END := 3.40
+const Swarm = preload("res://scripts/swarm_sim.gd")
+const SLICE := {"id":"bread_white", "size":1}
+# The title already shows the slice held between both hands.
+const HOLD := .12
+const VIEW_OFFSET := Vector3(.06,-.275,-.78)
+const FLIGHT := .52
+var sweep_at := (1.0-HOLD)*Bait.prep_duration(SLICE.id)
+var approach_at := sweep_at + .20
+var peck_at := approach_at + 1.08
+var lift_at := peck_at + .61
+var end_at := lift_at + 1.22
+var pieces: Array[MeshInstance3D] = []
+var origins: Array[Vector3] = []
+var released := 0
 
 var bird: Node3D
-var bread := MeshInstance3D.new()
 var crumb_shadow: MeshInstance3D
 var shadow := MeshInstance3D.new()
 var knees := Node3D.new()
 var elapsed := -1.0
-var origin := Vector3.ZERO
-var release_basis := Basis.IDENTITY
 var target := Vector3.ZERO
 var approach := Vector3.ZERO
 var side := -1.0
@@ -32,10 +35,14 @@ func setup(camera: Camera3D, rig: Prep) -> void:
 	_camera = camera
 	prep = rig
 	bird = ToonFactory.build_variant_creature_visual("pigeon_base")
+	bird.scale *= Swarm.PIGEON_SCALE
 	add_child(bird)
-	# Keep the torn face and crust continuous across the hand-off.
-	Bait.apply_part(bread,"bread_white",Prep.PINCH_PARTS[0])
-	add_child(bread)
+	for i in Bait.SLICE_COUNT:
+		var piece := MeshInstance3D.new()
+		piece.set_meta("size",Bait.apply_crumb(piece,SLICE.id,Bait.DROP_ORDER[i]))
+		pieces.append(piece)
+		origins.append(Vector3.ZERO)
+		add_child(piece)
 	var disc := CylinderMesh.new()
 	disc.height = .004
 	disc.top_radius = .48
@@ -70,7 +77,11 @@ func setup(camera: Camera3D, rig: Prep) -> void:
 
 func cancel() -> void:
 	elapsed = -1
-	bread.hide()
+	released = 0
+	prep.clear()
+	prep.stage.position = Vector3.ZERO
+	for piece in pieces:
+		piece.hide()
 	bird.hide()
 	shadow.hide()
 	crumb_shadow.hide()
@@ -85,109 +96,103 @@ func toss(x: float) -> void:
 	bird.position = approach
 	elapsed = 0
 
-# One measured corner of the gameplay slice. Both meshes share its local
-# coordinates until the pull. Shoot the detached piece about its pinch point.
-func hands(lower: float, sample_time := -INF) -> void:
-	var t := elapsed if sample_time == -INF else sample_time
-	var stretch := sin(PI*smoothstep(0.,.17,t))
-	var pull := smoothstep(TEAR,.19,t)
-	var flick := smoothstep(.18,.38,t)
-	var open := smoothstep(RELEASE-.034,RELEASE+.084,t)
-	var reset := smoothstep(.48,1.05,t)
-	var drop := smoothstep(.34,.74,t)*(1.-smoothstep(LIFT+.14,END-.18,t))
-	var sway := sin(breath*1.8)*.004
-	var cut := Vector3(-.052,-.37+sway-.79*lower,-1.45)
-	var frame := Basis(Vector3.BACK,.095+.055*stretch)*Basis(Vector3.RIGHT,-.27)
-	prep.stage.show()
-	prep.held.hide()
-	prep.right.show()
+func hands(lower: float) -> void:
 	knees.show()
 	knees.position.y = -.35*lower
+	prep.right.show()
+	var offset := VIEW_OFFSET + Vector3.UP*(sin(breath*1.8)*.004-.79*lower)
+	if elapsed < sweep_at:
+		var t := HOLD + maxf(0,elapsed)/Bait.prep_duration(SLICE.id)
+		prep.with_clip = false
+		prep.animate(SLICE,Vector3.ZERO,Vector3.ZERO,t)
+		prep.stage.position = offset
+		prep.right.position += offset
+		return
 
-	# Relax both hands below the camera while the pigeon feeds. A fresh
-	# slice comes back with the hands only after it has taken off.
-	var torn := t>=TEAR and t<LIFT
-	Bait.apply_part(prep.half,"bread_white","Torn" if torn else "Held")
-	prep.half.position = cut+Vector3(-.023,-.012,0)*stretch+Vector3(-.046,-.56,0)*drop
-	prep.half.basis = frame
-	prep.half.show()
-	prep.left.position = prep.half.transform*Vector3(-.153,-.004,.027)
-	prep.left.rotation_degrees = Vector3(-24,14,13+4*stretch)
-	prep.off_grip.hold_bread(1)
-	prep.off_grip.pose(PrepFinger.Finger.RING,Vector3(-12,-14,-9))
-	prep.off_grip.pose(PrepFinger.Finger.LITTLE,Vector3(-11,-14,-7))
-
-	var tip := cut+frame*PINCH
-	tip += (Vector3(.13,-.062,.078)*pull+Vector3(.037,.179,-.31)*flick)*(1.-reset)
-	tip.y -= .61*reset*(1.-smoothstep(LIFT+.14,END-.18,t))
-	tip.y -= .36*sin(PI*reset)
-	var twist := Basis(Vector3.BACK,-.26*pull)*Basis(Vector3.RIGHT,.98*flick)
-	prep.other.basis = frame*twist
-	prep.other.position = tip-prep.other.basis*PINCH
-	prep.other.visible = torn and t<RELEASE
-	if prep.other.visible:
-		Bait.apply_part(prep.other,"bread_white",Prep.PINCH_PARTS[0])
-	prep.right.position = tip+Vector3(.085,-.019,.009)
-	prep.right.rotation_degrees = Vector3(-18,10,-19)+Vector3(31,-17,14)*open*(1.-reset)
-	prep.grip.gather_bread(1.-open*(1.-reset),.20)
+	# Carry the same nine pieces from the palm into a purely visual fan.
+	var age := elapsed-sweep_at
+	if released == 0:
+		prep.animate(SLICE,Vector3.ZERO,Vector3.ZERO,1.0)
+	while released < Bait.SLICE_COUNT:
+		var at := Bait.SLICE_FIRST + released*Bait.SLICE_STEP
+		if age < at:
+			break
+		if released == 0:
+			Sfx.play_slice_sweep(Bait.SLICE_BONUS-Bait.SLICE_FIRST)
+		origins[released] = prep.drop_slice_piece(released,at) + _camera.global_basis*offset
+		released += 1
+	var recovery := clampf((age-Bait.SLICE_SWING)/.22,0,1)
+	prep.sweep_slice(minf(1,age/Bait.SLICE_SWING),recovery,Vector3.ZERO,Vector3.ZERO,true)
+	prep.right.position += offset
+	if recovery >= 1:
+		prep.right.hide()
+	if elapsed >= lift_at:
+		var rise := smoothstep(lift_at+.12,end_at-.12,elapsed)
+		prep.right.show()
+		prep.torn_count = 0
+		prep.animate(SLICE,Vector3.ZERO,Vector3.ZERO,HOLD)
+		offset.y -= .80*(1-rise)
+		prep.stage.position = offset
+		prep.right.position += offset
 
 func advance(delta: float) -> void:
 	breath += delta
 	var prev := elapsed
 	if elapsed >= 0:
 		elapsed += delta
-		if running and prev >= .49 and prev < PECK:
+		if running and prev >= approach_at and prev < peck_at:
 			elapsed -= .45*delta
 	var t := elapsed
-	if t>=TEAR and prev<TEAR:
-		Sfx.play_bread_pop()
-	if t>=RELEASE and prev<RELEASE:
-		# Sample the exact release, even at low frame rates.
-		hands(0.,RELEASE)
-		origin = prep.other.global_transform*PINCH
-		release_basis = prep.other.global_basis
-		Sfx.play_scatter("bread",0)
 	hands(0.)
-	if t < RELEASE:
+	if released == 0:
 		return
-	var u := clampf((t-RELEASE)/(LAND-RELEASE),0,1)
-	bread.visible = t<PECK+.40
-	var center := origin.lerp(target,u)+Vector3.UP*4.1*u*(1-u)
-	var spin := Basis.from_euler(Vector3(u*TAU,u*TAU,0))
-	var land := Basis(Vector3.UP,.4)*Basis(Vector3.RIGHT,-PI*.5)
-	var size := lerpf(1,2.75,u)*(1-.46*smoothstep(PECK+.10,PECK+.18,t))
-	bread.basis = (spin*release_basis.slerp(land,smoothstep(.08,1.,u))).scaled(Vector3.ONE*size)
-	bread.position = center-bread.basis*PINCH
-	crumb_shadow.visible = u>.35 and bread.visible
-	crumb_shadow.position = Vector3(center.x,.172,center.z)
-	crumb_shadow.scale = Vector3(.49,1,.34)*smoothstep(.35,.94,u)*(size/2.75)
-	if t>=LAND:
-		if prev<LAND:
-			Sfx.play_bait_land("bread",0)
-		bread.position.y += .12*sin(PI*smoothstep(LAND,LAND+.18,t))
-	if t<.49:
+	var land := sweep_at+Bait.SLICE_HIT+FLIGHT
+	if prev < land and t >= land:
+		Sfx.play_bait_land("bread",0)
+	for i in released:
+		var age := t-sweep_at-Bait.SLICE_FIRST-i*Bait.SLICE_STEP
+		var u := clampf(age/FLIGHT,0,1)
+		var piece := pieces[i]
+		var center := i == Bait.SLICE_MIDDLE
+		var fade := smoothstep(peck_at+.10,peck_at+.40,t) if center else smoothstep(lift_at,end_at-.4,t)
+		piece.visible = fade < 1
+		if not piece.visible:
+			if center:
+				crumb_shadow.hide()
+			continue
+		piece.position = origins[i].lerp(target+Swarm.SLICE_FAN[i]*.36,u)
+		piece.position.y += (4.1+.7*sin(i*2.4))*u*(1-u)
+		piece.rotation = Vector3(u*TAU,i*1.3+u*TAU,i*.33)
+		piece.scale = Vector3.ONE*float(piece.get_meta("size"))*lerpf(1.0,6.0 if center else 4.5,u)*(1-fade)
+		if center:
+			piece.position.y += .12*sin(PI*smoothstep(land,land+.18,t))
+			crumb_shadow.visible = u>.35 and piece.visible
+			crumb_shadow.position = Vector3(piece.position.x,.172,piece.position.z)
+			crumb_shadow.scale = Vector3(.35,1,.28)*smoothstep(.35,.94,u)*(1-fade)
+	if t<approach_at:
 		return
 	bird.show()
 	var facing := atan2(side*.48,-.29)
-	var stop := target+Vector3(sin(facing)*.93,.16-target.y,cos(facing)*.93)
-	if t < PECK:
-		ToonFactory.approach_bird(bird,approach,stop,facing,(t-.49)/(PECK-.49),running)
+	var stop := target+Vector3(sin(facing)*.93*Swarm.PIGEON_SCALE,.16-target.y,cos(facing)*.93*Swarm.PIGEON_SCALE)
+	if t < peck_at:
+		ToonFactory.approach_bird(bird,approach,stop,facing,(t-approach_at)/(peck_at-approach_at),running)
 	else:
 		bird.rotation.y = facing
-		if prev<PECK:
+		if prev<peck_at:
 			Sfx.play_coo()
-		if t<LIFT:
+		if t<lift_at:
 			bird.position = stop
-			ToonFactory.feed_bird(bird,t-PECK)
+			ToonFactory.feed_bird(bird,t-peck_at)
 		else:
-			if prev<LIFT:
+			if prev<lift_at:
 				Sfx.play_wingbeats()
-			var fly := (t-LIFT)/(END-LIFT)
+			var fly := (t-lift_at)/(end_at-lift_at)
 			bird.position = stop+Vector3(-side*15*fly*fly,8*fly*smoothstep(0,.25,fly),2.4*fly)
 			bird.rotation.y = lerp_angle(facing,side*PI*.5,smoothstep(0,.28,fly))
-			ToonFactory.depart_bird(bird,t-LIFT)
+			ToonFactory.depart_bird(bird,t-lift_at)
 	shadow.visible = bird.position.y<2.5
 	shadow.position = Vector3(bird.position.x,.174,bird.position.z)
-	shadow.scale = Vector3(1,.7,.62)*(1-smoothstep(.2,2.5,bird.position.y))
-	if t>=END:
+	shadow.scale = Vector3(1,.7,.62)*Swarm.PIGEON_SCALE*(1-smoothstep(.2,2.5,bird.position.y))
+	if t>=end_at:
 		cancel()
+

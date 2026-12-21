@@ -46,7 +46,7 @@ func _ready() -> void:
 	await shot("title")
 	assert(hud._title_continue_btn.disabled)
 	var tickets := hud._title_layer.find_children("*","Button",true,false)
-	assert(tickets.size()==4 and hud._title_layer.hint.mouse_filter==Control.MOUSE_FILTER_IGNORE)
+	assert(tickets.size()==4 and not hud._title_layer.has_node("ThrowHint"))
 	for b: Button in tickets:
 		assert(b.get_theme_stylebox("normal") is UI.Paper)
 		assert(b.get_theme_stylebox("normal").paper.corner_radius_top_left<=2)
@@ -80,7 +80,10 @@ func _ready() -> void:
 	hud._refresh_all()
 	await shot("hud")
 	main._bench_baits.refresh()
-	assert(main._bench_baits._items[2].id == "bread_baguette")
+	var cells: Array = main._bench_baits._items
+	assert(cells[1].span == 2 and cells[2].idx == 1)
+	assert(cells[3].id == "bread_baguette" and cells[3].span == 3)
+	assert(cells[4].idx == 2 and cells[5].idx == 2 and not cells[5].quick.visible)
 	assert(hud._kraft_note._shown_army == 7620 and hud._kraft_note._head.text.contains("4차"))
 	click(Vector2(1143,62))
 	await shot("gear")
@@ -103,7 +106,9 @@ func _ready() -> void:
 	assert(hud._kraft_note._target.max_width <= 170)
 	assert(hud._kraft_note._head.text.contains("9차") and hud._kraft_note._head.text.contains("D-DAY"))
 	main._bench_baits.refresh()
-	assert(main._bench_baits._items[0].label.text == "×10")
+	assert(main._bench_baits._count == 10)
+	for i in 10:
+		assert(cells[i].idx == i and cells[i].quick.visible and cells[i].span == 1)
 	GameState.base_bag_capacity = 5
 	GameState._setup_fresh_run(true)
 	GameState.title_active = false

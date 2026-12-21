@@ -1,6 +1,6 @@
 extends Node
 
-# godot --headless --fixed-fps 60 --quit-after 850 tests/juice_title.tscn
+# godot --headless --fixed-fps 60 --quit-after 1250 tests/juice_title.tscn
 func click(at: Vector2) -> void:
 	for pressed in [true,false]:
 		var event := InputEventMouseButton.new()
@@ -27,8 +27,8 @@ func _ready() -> void:
 		var hud: IncHUD = main._hud
 		assert(hud._title_layer.visible and not hud._park_hud.visible)
 		click(Vector2(630,610))
-		await wait_frames(35)
-		assert(main._title.bird.visible)
+		await wait_frames(35 if mode=="early" else 120)
+		assert(main._prep.bits.visible if mode=="early" else main._title.bird.visible)
 		if mode=="resume":
 			# Save parsing is exercised separately by impl_contract_test.
 			GameState._begin_title_transition(false)
