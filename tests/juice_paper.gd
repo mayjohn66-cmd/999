@@ -48,9 +48,16 @@ func _ready() -> void:
 	var tickets := hud._title_layer.find_children("*","Button",true,false)
 	assert(tickets.size()==4 and not hud._title_layer.has_node("ThrowHint"))
 	for b: Button in tickets:
-		assert(b.get_theme_stylebox("normal") is UI.Paper)
-		assert(b.get_theme_stylebox("normal").paper.corner_radius_top_left<=2)
-		assert(absf(b.rotation_degrees)>.7)
+		# ADR-035: 대화창 선택지 3상태 PNG + 경기천년제목 Bold, 반듯하게
+		assert(b.get_theme_stylebox("normal") is StyleBoxTexture)
+		assert(b.get_theme_stylebox("pressed").texture.resource_path.ends_with("ui_dlg_choice_pressed.png"))
+		assert(b.get_theme_font("font").resource_path.ends_with("GyeonggiTitle-Bold.ttf"))
+	# ADR-036: BILLIGEON + 999,999,999! 만 (긴 부제 · 한글 칩 없음)
+	var words := []
+	for l: Label in hud._title_layer.get_node("Wordmark").find_children("*","Label",true,false):
+		words.append(l.text)
+	assert(words == ["BILLIGEON","999,999,999!"])
+	assert(ProjectSettings.get_setting("application/config/name") == "Billigeon")
 	click(tickets[2].get_global_rect().get_center())
 	await shot("settings")
 	assert(hud._settings_panel.visible and main._title.elapsed<0)
@@ -66,7 +73,9 @@ func _ready() -> void:
 	main._swarm.flock.preview(1)
 	await frames(8)
 	await shot("day1")
-	assert(hud._kraft_note.visible and hud._kraft_note._head.text.contains("1차"))
+	assert(hud._counter.visible and hud._counter.pill_text().contains("1차"))
+	# ADR-033: 수첩 배경 없음 · 슬림 게이지 210×14
+	assert(not hud.find_children("*","KraftNote",true,false).size() and hud._counter._track.size == Vector2(210,14))
 	GameState.base_bag_capacity = 6
 	GameState.bag_baits.assign(["bread_white","snack_chips","bread_baguette"])
 	GameState._reset_day_throw_flags()
@@ -84,11 +93,11 @@ func _ready() -> void:
 	assert(cells[1].span == 2 and cells[2].idx == 1)
 	assert(cells[3].id == "bread_baguette" and cells[3].span == 3)
 	assert(cells[4].idx == 2 and cells[5].idx == 2 and not cells[5].quick.visible)
-	assert(hud._kraft_note._shown_army == 7620 and hud._kraft_note._head.text.contains("4차"))
-	click(Vector2(1143,62))
+	assert(hud._counter._shown_army == 7620 and hud._counter.pill_text().contains("4차") and hud._counter._dots[0].visible)
+	click(Vector2(1132,42))
 	await shot("gear")
 	assert(hud._equip_popover.visible)
-	click(Vector2(1143,62))
+	click(Vector2(1132,42))
 	GameState.deadline_idx = 8
 	GameState.day_in_cycle = 3
 	GameState.base_bag_capacity = GameState.BAG_CAPACITY_MAX
@@ -101,10 +110,12 @@ func _ready() -> void:
 	main._show_food(GameState.get_selected_bait_def())
 	hud._displayed_army = GameState.get_total_army()
 	hud._refresh_all()
+	await frames(40)
 	await shot("limit")
-	assert(hud._kraft_note._army.max_width <= 250)
-	assert(hud._kraft_note._target.max_width <= 170)
-	assert(hud._kraft_note._head.text.contains("9차") and hud._kraft_note._head.text.contains("D-DAY"))
+	# 9자리여도 숫자가 왼쪽 영역 안에 머문다 (박스 터짐 0)
+	assert(hud._counter._army.text == "999,999,998")
+	assert(hud._counter._army.get_minimum_size().x <= OpenCounter.MAX_NUMBER_W + 2)
+	assert(hud._counter.pill_text().contains("9차") and hud._counter.pill_text().contains("D-DAY"))
 	main._bench_baits.refresh()
 	assert(main._bench_baits._count == 10)
 	for i in 10:
@@ -120,7 +131,7 @@ func _ready() -> void:
 	GameState._enter_phone_market()
 	await frames(42)
 	await shot("market")
-	assert(hud._kraft_note.visible and hud._market_done_btn.visible)
+	assert(hud._counter.visible and hud._market_done_btn.visible)
 	var app: GuguMarketApp = hud._market_app
 	app.open_detail("equip", GameState.get_market_shop_model().equips[0])
 	await shot("detail")

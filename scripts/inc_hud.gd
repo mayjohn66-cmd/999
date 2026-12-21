@@ -13,6 +13,8 @@ signal shake_requested(amount: float)
 signal room_popup_closed
 signal desk_sleep_requested
 signal desk_back_requested
+const InkUI = preload("res://scripts/ui/ink_ui.gd")
+const DialogueCast = preload("res://scripts/ui/dialogue_cast.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
 var _font: Font
 var _root: Control
@@ -33,7 +35,7 @@ var _army_lbl: Label = _score.army
 var _verdict: Label
 var _docket: Label
 var _bag_hbox: HBoxContainer
-var _kraft_note: KraftNote
+var _counter: OpenCounter  # ADR-033 오픈 타이포 (구 KraftNote 수첩 대체)
 var _gear_btn: Button
 var _coin_floats: Control
 var _equip_popover: PanelContainer
@@ -117,10 +119,8 @@ var _protest_body_lbl: Label
 var _protest_btn: Button
 
 var _event_panel: PanelContainer
-var _event_title_lbl: Label
-var _event_desc_lbl: Label
-var _event_btn_a: Button
-var _event_btn_b: Button
+var _dialogue: DialogueBox
+var _event_shown := ""
 
 var _end_panel: PanelContainer
 var _end_title_lbl: Label
@@ -154,11 +154,11 @@ func _ready() -> void:
 	_parcel_modal = ParcelModal.new()
 	_parcel_modal.closed.connect(func(): room_popup_closed.emit())
 	_root.add_child(_parcel_modal)
-	_kraft_note = KraftNote.new()
-	_kraft_note.position = Vector2(8, 4)
-	_kraft_note.visible = false
-	_kraft_note.stamped.connect(func(): shake_requested.emit(0.18))
-	_root.add_child(_kraft_note)
+	_counter = OpenCounter.new()
+	_counter.position = Vector2(24, 18)
+	_counter.visible = false
+	_counter.stamped.connect(func(): shake_requested.emit(0.18))
+	_root.add_child(_counter)
 	_build_title_and_intro_overlays()
 	_setup_market_motion()
 
@@ -677,16 +677,20 @@ func _build_park_hud() -> void:
 	_coin_floats.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_coin_floats.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_park_hud.add_child(_coin_floats)
-	var gear := _btn("장비",UISkin.KRAFT,UISkin.PEN,21,Vector2(61,61))
-	var menu := _btn("메뉴",UISkin.KRAFT,UISkin.PEN,21,Vector2(61,61))
+	# ADR-035: 대화창 우상단 [로그][자동][스킵]과 같은 다크 먹지 버튼 (호버 노랑 · 클릭 꾹)
+	var gear := Button.new()
+	gear.text = "장비"
+	var menu := Button.new()
+	menu.text = "메뉴"
 	for item: Button in [gear,menu]:
+		InkUI.dark_button(item,17,8)
 		_park_hud.add_child(item)
 		item.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		item.offset_right = -102 if item==gear else -28
-		item.offset_left = item.offset_right-61
-		item.offset_top = 32
-		item.offset_bottom = 93
-		UISkin.tilt(item,-1.5 if item==gear else 1.32)
+		item.offset_right = -110 if item==gear else -24
+		item.offset_left = item.offset_right-76
+		item.offset_top = 22
+		item.offset_bottom = 62
+	_gear_btn = gear
 	gear.pressed.connect(func():
 		_equip_popover.visible = not _equip_popover.visible
 		if _equip_popover.visible:
@@ -1085,25 +1089,19 @@ func _build_phone_market_and_modals() -> void:
 	_protest_btn.pressed.connect(func(): GameState.continue_after_protest())
 	prv.add_child(_protest_btn)
 
-	# --- 귀갓길 이벤트 모달 ---
-	_event_panel = _make_room_popup_shell(600, 330, Color("#80ed99"))
-	UISkin.tape(_event_panel,.28,98,3,22)
-	var evv := VBoxContainer.new()
-	evv.add_theme_constant_override("separation", 12)
-	_event_panel.add_child(evv)
-	_event_title_lbl = _lbl("귀갓길 이벤트", 23, Color("#80ed99"), HORIZONTAL_ALIGNMENT_CENTER)
-	evv.add_child(_event_title_lbl)
-	_event_desc_lbl = _lbl("", 16, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_event_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_event_desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_event_desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	evv.add_child(_event_desc_lbl)
-	_event_btn_a = _btn("선택 A", Color("#2a9d8f"), Color.WHITE, 16, Vector2(0, 44))
-	_event_btn_a.pressed.connect(func(): _show_toast(GameState.choose_event_option(true), 3.4, Color("#80ed99")))
-	evv.add_child(_event_btn_a)
-	_event_btn_b = _btn("선택 B", Color("#457b9d"), Color.WHITE, 16, Vector2(0, 44))
-	_event_btn_b.pressed.connect(func(): _show_toast(GameState.choose_event_option(false), 3.4, Color("#ffd166")))
-	evv.add_child(_event_btn_b)
+	# --- 귀갓길 이벤트: ADR-034 2인 티키타카 대화창 (구 모달 대체) ---
+	_event_panel = PanelContainer.new()
+	_event_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_event_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_event_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_panel.visible = false
+	_root.add_child(_event_panel)
+	_dialogue = DialogueBox.new()
+	_event_panel.add_child(_dialogue)
+	_dialogue.choice_made.connect(func(i: int):
+		_event_shown = ""
+		_show_toast(GameState.choose_event_option(i == 0), 3.4, Color("#80ed99") if i == 0 else Color("#ffd166"))
+	)
 
 	# --- / 엔딩 모달 ---
 	_end_panel = _make_room_popup_shell(660, 360, Color("#ff595e"))
@@ -1266,17 +1264,19 @@ func _refresh_all() -> void:
 	if _warning.visible:
 		_align_warning.call_deferred()
 	_event_panel.visible = in_game and p == GameState.Phase.EVENT
+	if not _event_panel.visible:
+		_event_shown = ""
 	_end_panel.visible = in_game and (p == GameState.Phase.GAME_OVER or p == GameState.Phase.VICTORY)
-	_phase_backdrop.visible = _phone.visible or _protest_panel.visible or _event_panel.visible or _end_panel.visible
+	_phase_backdrop.visible = _phone.visible or _protest_panel.visible or _end_panel.visible
 
 	var note_on: bool = _park_hud.visible or _market_panel.visible
-	if note_on and not _kraft_note.visible:
-		_kraft_note.snap(GameState.get_park_hud_model())
-	_kraft_note.visible = note_on
+	if note_on and not _counter.visible:
+		_counter.snap(GameState.get_park_hud_model())
+	_counter.visible = note_on
 	if _park_hud.visible:
 		_refresh_park_hud()
 	elif note_on:
-		_kraft_note.refresh(GameState.get_park_hud_model())
+		_counter.refresh(GameState.get_park_hud_model())
 	if _equip_popover.visible:
 		_refresh_equip_popover()
 	if _room_hud.visible:
@@ -1304,7 +1304,7 @@ func _refresh_stickers() -> void:
 	if _market_panel.visible or absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
 		_displayed_army = army
 	_score.refresh(_displayed_army,dd)
-	_kraft_note.refresh(GameState.get_park_hud_model())
+	_counter.refresh(GameState.get_park_hud_model())
 
 func _refresh_park_hud() -> void:
 	_refresh_stickers()
@@ -1601,17 +1601,21 @@ func _refresh_protest() -> void:
 
 func _refresh_event() -> void:
 	var ev: Dictionary = GameState.current_event
-	_event_title_lbl.text = UISkin.plain(str(ev.get("title", "돌발 이벤트")))
-	_event_desc_lbl.text = UISkin.plain(str(ev.get("desc", "")))
-	_event_btn_a.text = UISkin.plain(str(ev.get("opt_a_label", "선택 A")))
-	_event_btn_b.text = UISkin.plain(str(ev.get("opt_b_label", "선택 B")))
-	_event_btn_a.disabled = (str(ev.get("id", "")) == "rider_bag" and GameState.money < 2500)
+	var id := str(ev.get("id", ""))
+	if id == _event_shown:
+		return
+	_event_shown = id
+	var script: Dictionary = DialogueCast.script_for(ev).duplicate(true)
+	for c: Dictionary in script.get("choices", []):
+		if GameState.money < int(c.get("need_money", 0)):
+			c.disabled = true
+	_dialogue.play(script)
 
 func _refresh_end_screen() -> void:
 	if GameState.phase == GameState.Phase.VICTORY:
 		_end_title_lbl.text = "999,999,999마리 달성!! 《구구구청(區)》 취임!!"
 		_end_title_lbl.add_theme_color_override("font_color", UISkin.NAVY)
-		_end_body_lbl.text = "구포구 하늘을 뒤덮은 %s 마리 군단과 함께 구포구청을 점령했습니다!!\n— 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기, 완결 —\n\n소요 기간 %d일  |  도감 %d/30  |  도장 %d개 (+%d)" % [
+		_end_body_lbl.text = "구포구 하늘을 뒤덮은 %s 마리 군단과 함께 구포구청을 점령했습니다!!\n— BILLIGEON, 완결 —\n\n소요 기간 %d일  |  도감 %d/30  |  도장 %d개 (+%d)" % [
 			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
 		]
 	else:

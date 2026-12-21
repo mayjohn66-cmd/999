@@ -8,7 +8,7 @@ const EXIT := .29
 var _items: Array[Dictionary] = []
 var _bag := Node3D.new()
 var _bar := Node3D.new()
-var _rail: MeshInstance3D
+var _rail: Node3D
 var _hands: Array[Node3D] = []
 var _count := 0
 
@@ -255,17 +255,30 @@ func _ready() -> void:
 func _add_item() -> void:
 	var quick := Node3D.new()
 	_bar.add_child(quick)
-	var gold := _panel(quick,Vector3(1,.96,.009),Vector3(0,0,.007),Color("ffad25"),.035)
+	# ADR-035: 선택 칸 = 노랑(#FFCE34) 3px 잉크 프레임 + 좌상단 작은 마스킹테이프
+	var gold := _panel(quick,Vector3(1,.96,.009),Vector3(0,0,.007),Color("ffce34"),.035)
+	var frame := _panel(gold,Vector3(1.05,1.02,.006),Vector3(0,0,-.006),Color("0e0e12"),.04)
+	var tape := _panel(quick,Vector3(.34,.11,.004),Vector3(0,0,.07),Color(1,.97,.84,.72),.004)
+	tape.material_override = _tape_material()
 	var paper := _panel(quick,Vector3(1,.94,.008),Vector3(0,0,.018),Color("fff3d9"),.028,true)
-	var empty := _panel(quick,Vector3(.964,.94,.008),Vector3(0,0,.018),Color("b1906b"),.012)
-	var inset := _panel(quick,Vector3(.914,.89,.006),Vector3(0,-.018,.03),Color("d9bf94"),.023,true)
+	var empty := _panel(quick,Vector3(.964,.94,.008),Vector3(0,0,.018),Color("2a3040"),.012)
+	var inset := _panel(quick,Vector3(.914,.89,.006),Vector3(0,-.018,.03),Color("3a4152"),.023)
 	var lines: Array[MeshInstance3D] = []
 	for j in 2:
 		lines.append(_panel(quick,Vector3(.026,.86,.006),Vector3(0,0,.043),Color("bf9863"),.01))
 	var icon := MeshInstance3D.new()
 	quick.add_child(icon)
 	_items.append({"quick":quick,"icon":icon,"gold":gold,"paper":paper,
-		"empty":empty,"inset":inset,"lines":lines,"idx":-1,"id":"","span":1})
+		"empty":empty,"inset":inset,"lines":lines,"idx":-1,"id":"","span":1,"tape":tape,"frame":frame})
+
+var _tape_mat: StandardMaterial3D
+func _tape_material() -> StandardMaterial3D:
+	if not _tape_mat:
+		_tape_mat = StandardMaterial3D.new()
+		_tape_mat.vertex_color_use_as_albedo = true
+		_tape_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_tape_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return _tape_mat
 
 func _set_icon(icon: MeshInstance3D, id: String, part: String, span: int) -> void:
 	Bait.apply_part(icon,id,part)
@@ -299,7 +312,12 @@ func refresh() -> void:
 			_rail.hide()
 			_rail.queue_free()
 		# A continuous rim behind every cell keeps the bar intact on hover.
-		_rail = _panel(_bar,Vector3(_count+.092,1.058,.035),Vector3(0,0,-.02),Color("38291f"),.048)
+		# ADR-035: 다크 먹지 트레이(#1A1E2A) + 4px 잉크 테두리 + 블러 없는 하드 그림자.
+		_rail = Node3D.new()
+		_bar.add_child(_rail)
+		_panel(_rail,Vector3(_count+.25,1.25,.02),Vector3(.06,-.07,-.05),Color("050507"),.07)
+		_panel(_rail,Vector3(_count+.25,1.25,.03),Vector3(0,0,-.035),Color("0e0e12"),.07)
+		_panel(_rail,Vector3(_count+.17,1.17,.035),Vector3(0,0,-.02),Color("1a1e2a"),.055)
 	while _items.size() < _count:
 		_add_item()
 	for i in _items.size():
@@ -335,6 +353,9 @@ func refresh() -> void:
 		it.empty.visible = empty
 		it.inset.visible = empty
 		it.gold.visible = selected
+		it.tape.visible = selected
+		it.tape.position = Vector3(-it.span*.5+.17,.43,.07)
+		it.tape.rotation.z = .5
 		it.paper.visible = not empty
 		it.gold.scale.x = it.span-.028
 		it.paper.scale = Vector3(it.span-(.166 if selected else .036),.86 if selected else 1.0,1)
