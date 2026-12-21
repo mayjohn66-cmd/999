@@ -1285,11 +1285,12 @@
   1. **신규 폰트 (`docs/ui_assets/fonts/` → `assets/fonts/` 복사 · 경기도 공식 무료 상업용 게임 임베딩 허용!)**:
      - **대화 본문**: `GyeonggiTitle-Medium.ttf` (`24px`, `#F9F6EC` 따뜻한 오프화이트, 타자기 출력 + 클릭 즉시 완성)
      - **이름표 · 소속 태그 · 선택지 · 상단 컨트롤**: `GyeonggiTitle-Bold.ttf` (`이름 25px · 선택지 20px · 태그/컨트롤 14~16px`)
-  2. **신규 투명 RGBA PNG 에셋 4종 (`docs/ui_assets/` → `assets/ui/` 복사!)**:
+  2. **신규 투명 RGBA PNG 에셋 8종 (`docs/ui_assets/` → `assets/ui/` 복사!)**:
      - `ui_dlg_bar_paper.png` (`1280×226`): 하단 다크 먹지 종이 질감 대화창 + 우하단 미세 하프톤 + `4px` 상단 잉크선
      - `ui_dlg_choice_normal.png` (`560×72`): 선택지 기본(다크 먹지 + `3px` 잉크 + `5px` 하드 그림자)
      - `ui_dlg_choice_hover.png` (`560×72`): 선택지 호버(`-2px` 들림 + 노랑 종이 + 좌상단 반투명 마스킹테이프 + `7px` 그림자)
      - `ui_dlg_choice_pressed.png` (`560×72`): 선택지 클릭 눌림(`+4px, +5px` 그림자 안으로 꾹 눌림 + 상단 음각 그림자)
+     - **캐릭터별 명함 4종 (`ui_bizcard_{baker,rider,police,mayor}.png`)**: **대화창 좌측상단 위, 이름표 뒤** 레이어(`포트레이트 → 대화창 → 명함 → 이름표·소속태그`)에 배치해 상대에게 받은 명함을 대화창 모서리에 꽂아둔 은은한 배경 소품처럼 연출! *(화자 전환 시 `0.16s` 페이드/슬라이드 교체, 주인공 독백 시 숨김)*
   3. **2인 티키타카 & 연출 규격 (`@JUICE`)**:
      - **좌/우 2인 포트레이트 배치**: 순수 일러스트(`assets/portraits/npc_*.png`) 2명 동시 배치 지원 — 발화자 `brightness 1.0 + scale 1.04 + 8px 톡 반동 + 표정 스왑`, 청자 `brightness 0.55 + scale 0.96` (`0.18s` 부드러운 전환). 주인공(김구구) 독백 시 양쪽 NPC 모두 청자 딤!
      - **캐릭터 시그니처 컬러 자동 연동** *(하단 바 상단 `4px` 컬러선 · 돌출 이름표 리본 · `▼ NEXT` 도장)*:
