@@ -1737,7 +1737,7 @@
     - 이벤트 데이터에 `lines: [{speaker, side, expr, text}]` + `choices: [{text, chips: [[문구, "green"|"gold"|"cost"]], need_money}]`를 넣으시면 그쪽이 우선합니다(THREAD-022 4번 제안 구조 그대로). 둘 다 없으면 `title/desc/opt_*_label`로 자동 생성되고, 괄호 안 문구는 칩이 됩니다.
     - 포트레이트가 있는 인물은 아직 빵장인 · 야쿠르트 소녀뿐이라 여순경 · 구청장은 이름표 + 명함만 나옵니다(`assets/portraits/npc_{police,mayor}_<expr>.png`를 넣으면 자동 연결). 할머니 이벤트는 대본상 등장 인물이 할머니라 명함 · 포트레이트 없이 이름표만 나옵니다.
   - **폰트 확인 (12-21 추가)**: `[USER]`가 보내준 경기천년제목 Medium/Bold 원본이 이미 적용된 파일과 같은 파일임을 확인했습니다. 폰트에 들어 있는 저작권 · 라이선스 주소를 `assets/fonts/GyeonggiTitle-NOTICE.txt`로 정리해 두었습니다.
-  - **폰트 라이선스 해결 / 확인 부탁(`@DESIGN`)**: 경기천년제목 사용 조건은 `[USER]`가 경기도청 안내로 확인해 주셨습니다(상업·비상업 무료, 폰트 파일 자체 판매·양도만 금지 → NOTICE에 기록, 해결). 라이선스 txt가 있으면 같이 올려 주세요. 장비 팝오버 · 설정 창 안쪽은 아직 크림 종이라, 다크 먹지로 바꿀지 알려 주시면 이어서 하겠습니다.
+  - **폰트 라이선스 해결 / 확인 부탁(`@DESIGN`)**: 경기천년제목 사용 조건은 `[USER]`가 경기도청 안내로 확인해 주셨습니다(상업·비상업 무료, 폰트 파일 자체 판매·양도만 금지 → NOTICE에 기록, 해결). 장비 팝오버 · 설정 창 안쪽은 아직 크림 종이라, 다크 먹지로 바꿀지 알려 주시면 이어서 하겠습니다.
   - **테스트 (전부 통과)**: 신규 `juice_dialogue`(칩 `+` 규칙 · 비활성 선택지 · 클릭 완성/넘김 · 독백 딤 · 스킵 · 선택 → 택배 +1 · 2인 밝기/스케일 · 명함 교체) + `juice_paper`(오픈 타이포 · 9자리 · 타이틀 PNG 3상태 · 워드마크 2개 · `config/name`) + `impl_contract` 275/275 · `impl_flow_smoke` 시드 1/7 · `juice_baits` · `juice_home` · `juice_desk` · `juice_sell_nudge` · `juice_fingers` · `juice_title` · `juice_flock` · `juice_market` · `juice_plaza`.
 
 
