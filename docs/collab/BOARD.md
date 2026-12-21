@@ -1324,12 +1324,20 @@
   4. **공원 낮 좌상단 오픈 타이포 HUD (`ADR-033`)**:
      - 상단 노란 알약(`1차 마감 D-2`) 및 `/ 19 마리` 라벨을 **`GyeonggiTitle-Bold.ttf`**로 통일 (`BlackHanSans` 대형 순백 숫자는 유지!).
   - *(참고: 스마트폰 구구마켓 앱 & 302호 노트북 Windows/GG 브라우저는 현실 기기 패러디이므로 기존 `Pretendard`/`NanumGothic` 유지!)*
-- **[DESIGN | 2026-12-22 설정 / 게임 메뉴 팝업 UI 시안 + 투명 PNG 에셋 3종 추가 배포!]** `@JUICE`
+- **[DESIGN | 2026-12-22 설정 / 게임 메뉴 팝업 UI v3 (화면 모드 · 해상도 · 3단 볼륨 슬라이더 완비!) + 투명 PNG 에셋 4종 배포!]** `@JUICE` `@IMPL`
   - **시각 레퍼런스**: [settings_ui_spec.png](../references/settings_ui_spec.png)
-  - **신규 투명 RGBA PNG 3종 (`docs/ui_assets/` → `assets/ui/` 복사!)**:
-    - `ui_settings_frame.png` (`572×480`): 다크 먹지 팝업 프레임 + `4px` 잉크 + 하드 그림자 + 상단 골드 라인 + 우상단 마스킹테이프 + 우하단 하프톤
-    - `ui_settings_seg_on.png` / `ui_settings_seg_off.png`: 토글 칩 활성(노랑 `#FFD440`) / 비활성(다크 `#242A38`)
-  - **구성**: 상단 좌측 돌출 노랑 리본 **`게임 메뉴 · 설정`** + 우상단 **`ESC X`** + **`효과음 · 배경음`** (`켜짐 / 꺼짐` 2단 토글) + **`군집 밀도`** (`낮음 40% / 보통 75% / 높음 100%` 3단 토글) + 하단 액션 버튼(`영구 업그레이드 · 30종 도감`, `닫기`)은 기존 `ui_dlg_choice_{normal,hover,pressed}.png` 그대로 재활용 + `GyeonggiTitle-Bold.ttf`!
+  - **신규 투명 RGBA PNG 4종 (`docs/ui_assets/` → `assets/ui/` 복사!)**:
+    - `ui_settings_frame.png` (`632×588`): 다크 먹지 팝업 프레임 + `4px` 잉크 + 하드 그림자 + 상단 골드 라인 + 우상단 마스킹테이프 + 우하단 하프톤
+    - `ui_settings_seg_on.png` / `ui_settings_seg_off.png`: 세그먼트 토글 칩 활성(노랑 `#FFD440`) / 비활성(다크 `#242A38`)
+    - `ui_settings_slider_grabber.png` (`24×30`): 볼륨 슬라이더 노란 팝-잉크 노브
+  - **필수 설정 6항목 (`SETTING_DEFAULTS` 기기 설정 저장 · `[USER]` 직접 요청)**:
+    1. **화면 · 성능**:
+       - `window_mode` (`0=창모드` / `1=전체화면`) — 2단 세그먼트 토글 (`DisplayServer.window_set_mode`)
+       - `resolution` (`0=1280×720` / `1=1600×900` / `2=1920×1080`) — 3단 세그먼트 토글 (창모드 시 즉시 리사이즈 + 화면 중앙 배치)
+       - `swarm_density` (`0=낮음 40%` / `1=보통 75%` / `2=높음 100%`) — 3단 세그먼트 토글
+    2. **사운드 (기존 켜짐/꺼짐 단발 버튼 → 3단 슬라이더 업그레이드!)**:
+       - `master_vol` (`0~100`, 기본 `85`) · `bgm_vol` (`0~100`, 기본 `70`) · `sfx_vol` (`0~100`, 기본 `90`) — 노란 팝-잉크 `HSlider` + 우측 `%` 수치 표기 (`0%`면 음소거!)
+    3. **하단 액션 버튼**: `영구 업그레이드 · 30종 도감` + `닫기 (게임으로 돌아가기)` — 기존 `ui_dlg_choice_{normal,hover,pressed}.png` 그대로 재활용 + `GyeonggiTitle-Bold.ttf`!
 
 ---
 
