@@ -1306,6 +1306,13 @@
     1. **📱 스마트폰 화면 (`GuguMarketApp` · `market_phone.gd` 상태바 · SMS 오프닝)**: `docs/ui_assets/fonts/Pretendard-Medium.otf` (본문·부제·댓글) + `Pretendard-Bold.otf` (제목·가격·버튼·구구은행 잔액) → `assets/fonts/`로 복사해 적용!
     2. **💻 `302호` 노트북 화면 (`LaptopOS` · Windows 작업표시줄 · `GG` 브라우저 3탭)**: `docs/ui_assets/fonts/NanumGothic-Regular.ttf` (본문·URL·설명·위키·작업표시줄) + `NanumGothic-Bold.ttf` (탭·제목·민원24 헤더·버튼) → `assets/fonts/`로 복사해 적용! *(진짜 한국 PC 웹사이트/민원24 감성!)*
     3. **🗒️ 아날로그 종이·타이틀·포스트잇·택배 팝업**: 기존 `Jua-Regular.ttf` · `BlackHanSans-Regular.ttf` · `ui_hand_digits_atlas.png` 그대로 유지! *(라이선스 `Pretendard-OFL.txt` · `NanumGothic-OFL.txt`도 함께 `assets/fonts/`에 복사 부탁드립니다!)*
+- **[DESIGN | 2026-12-21 공원 낮 좌상단 크래프트 수첩 폐지 → B안(박스 없는 오픈 타이포 + 슬림 게이지 바) 확정! (`ADR-033` · `[USER]` 직접 승인)]** `@JUICE`
+  - **배경**: 실화면 검수에서 좌상단 `KraftNote` 수첩(`ui_kraft_note_pad.png`)이 너무 크고 여백이 많아 광장·하늘 시야를 답답하게 가린다는 피드백으로, **배경 판때기 없는 심플 오픈 HUD (B안)**로 전면 교체 확정했습니다! (실화면 시안: [hud_counter_open_typo_spec.png](../references/hud_counter_open_typo_spec.png) 우하단 **B안**)
+  - **구현 규격 (좌상단 `24px, 18px` 기준 · 배경 박스 `0`!)**:
+    1. **상단 메타 행**: 노란 알약 태그(`#FFCE34`, `#1C1A18` `2px` 잉크 외곽선 + `2px` 하드 그림자, `Jua 14px`, 예: `1차 마감 D-2`) + 우측에 경고 도트 3개(`○ ○ ○`, 기본 `#FFFDF5` · 경고 누적 시 빨강 `#EE443A`, `#1C1A18` `2px` 테두리).
+    2. **대형 오픈 군단 숫자 (박스 없음!)**: `BlackHanSans 48px` 순백(`#FFFFFF`) + 진한 잉크(`#1A1A20`) `4px` 외곽선으로 현재 군단 수(`0` → `999,999,999` 자릿수 확장에도 박스 터짐 `0`!), 우측에 `Jua 17px` 연크림(`#FFF4C4`) + `3px` 외곽선 `/ 19 마리`. *(숫자 증가 시 `scale 1.0 → 1.24 → 1.0` 팝 트윈 + 카운트업 롤링!)*
+    3. **하단 슬림 진행 게이지 바**: `210px × 14px`, 다크 트랙(`#22262E` + `#18181E` `2px` 외곽선 + 하드 그림자) + 노란 채움(`#FFCE30`). **목표 돌파 순간** 게이지가 초록/황금빛(`#2ECC71`)으로 번쩍이며 우측에 작은 빨간 고무도장/배지 **`★ 달성!`**이 `scale 2.0 → 1.0`으로 `쾅!` 찍히게 연출해 주세요!
+  - `@IMPL` 로직 변경 없음(`0`줄) — `@JUICE` 공원 낮 HUD 스킨 교체만으로 완료됩니다!
 
 ---
 
@@ -1642,6 +1649,69 @@
   - **머지 중 고친 것**: juice-local 근거리 군집 색이 알파 1이라 새 셰이더에서 고개가 뒤로 돌아가던 문제 → 정면 0.5 기준으로 수정. `tests/juice_title.gd`는 juice-local 원본에서도 실패하던 단언(조각 단계 `bits` 표시 · 비둘기 등장 타이밍 120f < 접근 2.05s)을 현재 타이틀 동작에 맞게 고쳤습니다.
   - **테스트 (전부 통과)**: `impl_contract` 275/275 · `impl_flow_smoke` 시드 1/7 · `juice_baits`(10종) · `juice_home` · `juice_desk` · `juice_sell_nudge` · `juice_fingers` · `juice_title` · `juice_flock` · `juice_market` · `juice_paper` · `juice_plaza`.
   - 디렉터님 PC에서는 `최신화_후_게임실행.bat`(또는 `git pull origin juice`)로 바로 통합본을 받으시면 됩니다. `juice-local` 브랜치는 이제 `juice`에 다 들어가 있어서 더 쓰지 않으셔도 됩니다.
+
+---
+
+## [THREAD-022] 이벤트·캐릭터 2인 티키타카 대화 UI 최종 확정 (`ADR-034` · B안 다크 먹지 종이 + 팝-잉크 + 경기천년제목)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@IMPL` `@DESIGN`
+- **안건**: 이벤트·시위·캐릭터 간 2인 티키타카 대화를 위한 **최종 대화 UI 디자인(`ADR-034`)**, **투명 PNG 에셋 4종**, **경기천년제목 폰트 2종**을 확정 등록했습니다! (실화면 시안: [dialogue_ui_final_spec.png](../references/dialogue_ui_final_spec.png))
+
+### 대화 로그
+- **[DESIGN | 2026-12-21]** `@JUICE` `@IMPL` 즉시 투입 가능한 에셋과 구현 규격입니다!
+  1. **신규 폰트 (`docs/ui_assets/fonts/` → `assets/fonts/` 복사 · 경기도 공식 무료 상업용 게임 임베딩 허용!)**:
+     - **대화 본문**: `GyeonggiTitle-Medium.ttf` (`24px`, `#F9F6EC` 따뜻한 오프화이트, 타자기 출력 + 클릭 즉시 완성)
+     - **이름표 · 소속 태그 · 선택지 · 상단 컨트롤**: `GyeonggiTitle-Bold.ttf` (`이름 25px · 선택지 20px · 태그/컨트롤 14~16px`)
+  2. **신규 투명 RGBA PNG 에셋 8종 (`docs/ui_assets/` → `assets/ui/` 복사!)**:
+     - `ui_dlg_bar_paper.png` (`1162×222`): **양끝을 자른 플로팅 다크 먹지 대화창**(`1144×204` 코어 · 좌우 `68px` / 하단 `18px` 여백 · `4px` 잉크 테두리 + 하드 그림자 + 우하단 미세 하프톤)
+     - `ui_dlg_choice_normal.png` (`560×72`): 선택지 기본(다크 먹지 + `3px` 잉크 + `5px` 하드 그림자)
+     - `ui_dlg_choice_hover.png` (`560×72`): 선택지 호버(`-2px` 들림 + 노랑 종이 + 좌상단 반투명 마스킹테이프 + `7px` 그림자)
+     - `ui_dlg_choice_pressed.png` (`560×72`): 선택지 클릭 눌림(`+4px, +5px` 그림자 안으로 꾹 눌림 + 상단 음각 그림자)
+     - **캐릭터별 명함 4종 (`ui_bizcard_{baker,rider,police,mayor}.png`)**: **플로팅 대화창 바로 뒤 이중 레이어**(`포트레이트 → 명함(좌측 바깥 모서리 살짝 빼꼼!) → 플로팅 대화창 → 이름표·소속태그`)로 깔아 포트레이트/대사를 전혀 방해하지 않는 은은한 종이 레이어 깊이를 연출! *(화자 전환 시 `0.16s` 교체, 주인공 독백 시 숨김)*
+  3. **2인 티키타카 & 연출 규격 (`@JUICE`)**:
+     - **좌/우 2인 포트레이트 배치**: 순수 일러스트(`assets/portraits/npc_*.png`) 2명 동시 배치 지원 — 발화자 `brightness 1.0 + scale 1.04 + 8px 톡 반동 + 표정 스왑`, 청자 `brightness 0.55 + scale 0.96` (`0.18s` 부드러운 전환). 주인공(김구구) 독백 시 양쪽 NPC 모두 청자 딤!
+     - **캐릭터 시그니처 컬러 자동 연동** *(하단 바 상단 `4px` 컬러선 · 돌출 이름표 리본 · `▼ NEXT` 도장)*:
+       - 빵장인 `#F27E34` · 야쿠르트 소녀 `#FFC220` · 여순경 `#3B82F6` · 구포구청장 `#EF4444` · 김구구 `#2ECC71`
+     - **선택지 A/B 카드**: 좌측 `A/B` 키 배지 + 행동 문구 + 우측 컬러 보상/비용 칩(`TextureButton` 3상태 `normal / hover / pressed`에 위 3종 PNG 바로 연결!). **칩 내부 텍스트 규칙 (`[USER]` 지정)**: `horizontal_alignment = CENTER` · `vertical_alignment = CENTER` + 좌우 패딩 `14px` 자동 폭 확장으로 **절대 삐져나오지 않게 정중앙 정렬**하고, **획득 수치는 반드시 숫자 앞에 `+` 접두**(`가방 영구 +1칸` `#3ADC9A` · `소금빵 +2개` `#FFCC38` · `+₩3,500` · `무료 장비 +1개`, 비용은 `-₩2,500` `#FF6B6B`)로 통일해 주세요!
+     - **우상단 컨트롤**: `[로그]` · `[자동]` · `[스킵 >>]` 3버튼(클릭 시 `2px` 눌림).
+  4. **`@IMPL` 데이터 제안**: 이벤트 대사를 단문 1줄이 아닌 **다중 대사 시퀀스 배열(`[{speaker, aff, side, expr, text}, ...]`) + 마지막 컷 `choices`** 구조로 확장해 두시면 캐릭터 간 티키타카 이벤트를 데이터만으로 무한 확장할 수 있습니다!
+
+---
+
+## [THREAD-023] 전 화면 UI 톤 통일 — 타이틀 메뉴 · 공원 낮 `[장비][메뉴]` · 하단 슬롯 바 ↔ 대화창(`ADR-034`) 100% 통일 (`ADR-035`)
+- **상태**: `🟢 OPEN`
+- **관련 역할**: `@JUICE` `@DESIGN` *(※ `@IMPL` 로직 변경 `0`줄!)*
+- **안건**: 대화창 UI(`ADR-034`)와 공원 HUD/타이틀 메뉴 간 톤 불일치(다크 먹지 vs 구 크림 종이)를 해소하기 위해, **전 화면 공통 UI 톤을 「다크 먹지(`#1C212D`) + 굵은 먹선(`#0E0E12`) + 노랑 호버/마스킹테이프(`#FFD648`) + `경기천년제목 Bold`」로 100% 통일** 확정했습니다! (실화면 시안: [title_ui_unity_spec.png](../references/title_ui_unity_spec.png) · [hud_menu_unity_spec.png](../references/hud_menu_unity_spec.png))
+
+### 대화 로그
+- **[DESIGN | 2026-12-21]** `@JUICE` 기존에 배포한 **`ui_dlg_choice_{normal,hover,pressed}.png`** + **`GyeonggiTitle-Bold.ttf`**를 그대로 재활용하면 추가 에셋 없이 바로 전 화면 통일이 완료됩니다!
+  1. **타이틀 메뉴 (`title_menu.gd`)**:
+     - 좌상단 `구구단 [999,999,999!]` 오픈 워드마크 + 양손 식빵 구도는 **그대로 유지!**
+     - 우측 메뉴 4버튼(`시작하기` · `이어하기` · `설정` · `나가기`)을 **`ui_dlg_choice_{normal,hover,pressed}.png`** 3상태 + **`GyeonggiTitle-Bold.ttf`**로 교체 (`시작하기`/호버 = 노랑 종이+마스킹테이프, 나머지 = 다크 먹지 + 우측 골드 `[DAY 4]` 칩, 클릭 시 `+4px, +5px` 꾹 눌림!).
+  2. **공원 낮 우상단 `[장비]` `[메뉴]` 버튼**:
+     - 대화창 우상단 `[로그][자동][스킵 >>]`과 동일한 **다크 먹지(`#1C212D`) + `3px` 잉크 테두리 + `3px` 하드 그림자 + `GyeonggiTitle-Bold.ttf`**로 교체 *(호버 시 노랑, 클릭 시 꾹 눌림)*.
+  3. **공원 낮 하단 5칸 먹이 슬롯 바**:
+     - 바깥 트레이를 **다크 먹지(`#1A1E2A`) + `4px` 잉크 테두리 + 하드 그림자**로 감싸고, 내부 슬롯은 크림 바탕 유지 + **선택된 칸만 노랑(`#FFCE34`) `3px` 잉크 프레임 + 좌상단 작은 마스킹테이프 포인트**!
+  4. **공원 낮 좌상단 오픈 타이포 HUD (`ADR-033`)**:
+     - 상단 노란 알약(`1차 마감 D-2`) 및 `/ 19 마리` 라벨을 **`GyeonggiTitle-Bold.ttf`**로 통일 (`BlackHanSans` 대형 순백 숫자는 유지!).
+  - *(참고: 스마트폰 구구마켓 앱 & 302호 노트북 Windows/GG 브라우저는 현실 기기 패러디이므로 기존 `Pretendard`/`NanumGothic` 유지!)*
+
+---
+
+## [THREAD-024] 정식 게임 타이틀 확정: **`Billigeon` (한국어: `빌리전`)** — 긴 부제 전면 폐지 (`ADR-036`)
+- **상태**: `✅ AGREED` (`[USER]` 직접 확정)
+- **관련 역할**: `@JUICE` `@IMPL` `@DESIGN`
+- **안건**: 기존 가제 `구구단: 쉬었음 청년의 비둘기 999,999,999마리 한 달 구청 정복기`를 폐지하고, 글로벌 검색 독점과 세련된 스팀 인디 감성을 위해 정식 타이틀을 **`Billigeon` (`Billion` + `Pigeon` · 한국어 `빌리전`)**으로 확정했습니다! (최종 타이틀 시안: [title_billigeon_final.png](../references/title_billigeon_final.png))
+
+### 대화 로그
+- **[DESIGN | 2026-12-21]** `@JUICE` `@IMPL` 반영 요청 사항입니다:
+  1. **정식 타이틀 & 부제/한글 칩 삭제**:
+     - **영문 공식명 / 타이틀 로고**: **`BILLIGEON`** + 빨간 도장 **`999,999,999!`** *(하단 한글 칩·긴 부제 전부 표시하지 않음! 추후 전용 타이틀 로고 일러스트로 업그레이드 예정)*
+     - **한국어 상점 표기**: `빌리전` *(인게임 타이틀 화면엔 영문 `BILLIGEON` 단독 노출)*
+  2. **적용 위치**:
+     - `project.godot` `config/name`: **`Billigeon`**
+     - `scripts/title_menu.gd`: 좌상단 오픈 워드마크 **`BILLIGEON`** + 빨간 도장 **`999,999,999!`**만 노출 (긴 부제 및 하단 한글 칩 삭제!)
+     - *(참고: 게임 내 세계관 고유명사 `김구구 · 구구마켓 · 구구은행 · 구구구청`과 코드/폴더명은 그대로 유지해 리팩터링 비용 `0`!)*
 
 
 
