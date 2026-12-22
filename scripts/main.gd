@@ -69,13 +69,14 @@ const TEAR_L_GAP := 0.14
 ## SB-02 ① 봉지 과자 _pack(): 왼손 봉지 파지 · 오른손 절취선 뜯기 → 한 움큼 → 휙!
 const PACK_L_POS := Vector3(0.0, 0.15, -0.01)
 const PACK_L_ROT := Vector3(4.0, -8.0, -6.0)
-const PACK_SCALE := 1.15
+# First-person arm scale. Local X runs from the base to the opening.
+const PACK_UNIT := .021
 const PACK_T := {"pinch": .14, "tear": .30, "dip": .40, "grab": .46, "rel": .52, "end": .58}
 ## SB-02 v2.0 과자 2종: 개봉 파츠(Prep) · 클릭마다 방출 순간 왼손에 남는 파츠 · 왼손 파지 자세
 ## (칸수 = 클릭 수: 감자칩 캔 2 · 강냉이 3, 개봉은 첫 클릭에 한 번)
 const PACKS := {
-	"snack_chips": {"open": "Lid", "after": ["Half", "Half"], "pos": Vector3(.075,.046,.047), "rot": Vector3(5,-14,66)},
-	"snack_popcorn": {"open": "Strip", "after": ["TwoThird", "Third", "Third"], "pos": Vector3(.081,.053,.045), "rot": Vector3(5,-12,58)},
+	"snack_chips": {"open": "Lid", "after": ["Half", "Half"], "cm": Vector3(23,7.5,7.5), "pos": Vector3(.078,.054,.048), "rot": Vector3(5,-14,66)},
+	"snack_popcorn": {"open": "Strip", "after": ["TwoThird", "Third", "Third"], "cm": Vector3(55,18,18), "pos": Vector3(.082,.158,.028), "rot": Vector3(38,6,-17)},
 }
 
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
@@ -525,9 +526,13 @@ func _show_food(food: Dictionary) -> void:
 		_left_part = "Held"
 		_left_bait.visible = true
 		_left_bait.rotation_degrees = PACKS[food.id].rot
-		_left_bait.scale = Vector3.ONE * PACK_SCALE
-		# Centre once on the sealed model. All fill states share its origin.
-		_left_bait.position = PACKS[food.id].pos - _left_bait.basis * Bait.part_center(food.id,"Held")
+		# Keep the sealed scale and grip through all subsequent fill states.
+		var bounds := _left_bait.mesh.get_aabb()
+		_left_bait.scale = PACKS[food.id].cm * PACK_UNIT / bounds.size
+		var anchor := bounds.get_center()
+		if food.id == "snack_popcorn":
+			anchor.x -= bounds.size.x * .30
+		_left_bait.position = PACKS[food.id].pos - _left_bait.basis * anchor
 
 func _sync_visuals() -> void:
 	if _held_bait != null:
@@ -938,15 +943,21 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 	var sway := Vector3(-offset.x*.06, sin(_time*2.0)*.008 + offset.y*.05, 0)
 	var T: Dictionary = PACK_T
 	# --- 왼손: 파지 → 뜯길 때 반동 4° → 앞으로 기울여 입구를 연다 → 빈 용기 내리기 ---
-	var lpos := TEAR_L_REST + sway
+	var bag := id == "snack_popcorn"
+	var lpos := (Vector3(-.48,-.335,-.98) if bag else TEAR_L_REST) + sway
 	var lrot := TEAR_L_ROT + Vector3(0,0,-_look_offset.x*3)
+	if bag:
+		lrot = Vector3(-38,0,11) + Vector3(0,0,-_look_offset.x*3)
 	var tear := clampf((e-T.pinch)/(T.tear-T.pinch),0,1) if running and opening else 0.0
 	var te := 1.0-pow(1.0-tear,3)
 	lrot.z -= 4.0*sin(PI*tear)
 	lpos.x -= .012*te
 	var tilt := smoothstep(T.tear, T.dip, e) if running else 0.0
 	var tilt_back := 1.0 - smoothstep(T.end, T.end + .2, e) if running and not final else 1.0
-	lrot.x += 15.0*tilt*tilt_back
+	if bag:
+		lrot.z += 13.0*tilt*tilt_back
+	else:
+		lrot.x += 15.0*tilt*tilt_back
 	lpos += Vector3(.02,.03,-.02)*tilt*tilt_back
 	if running and final and plan_on and _plan.size() > 1:
 		# 마지막 클릭: 한 번 더 깊게 기울여 오른손 위로 탈탈 (감자칩 45° · 강냉이 뒤집기)
@@ -966,13 +977,19 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 	# 가로 용기(+X 끝이 입구): 뚜껑/매듭 중심을 집고, 입구 → 안쪽으로 손끝을 넣는다
 	var open_c := Bait.part_center(id, str(spec.open))
 	corner = _left_bait_point(open_c)
-	mouth = _left_bait_point(open_c + Vector3(-.012, .02, 0))
-	inside = _left_bait_point(open_c + Vector3(-.06, .0, 0))
-	var hover := corner + Vector3(.05,.04,.0)
+	# The corn bag shortens from the opening, the left end stays supported.
+	var lip := open_c
+	if bag:
+		lip = Vector3(_left_bait.mesh.get_aabb().end.x-.008,0,0)
+	mouth = _left_bait_point(lip)
+	inside = mouth - _left_rig.basis * _left_bait.basis.x.normalized() * .085
+	var hover := corner + Vector3(.27,-.41,.025)
+	if bag:
+		hover = _left_bait_point(lip + Vector3(-.074,.013,.041))
 	var target := hover
 	var rrot := TEAR_R_ROT + Vector3(0,0,-_look_offset.x*3)
 	var ropen := .75
-	var lifted := mouth + Vector3(.03,.08,.0)
+	var lifted := mouth + (Vector3(.10,.09,.025) if bag else Vector3(.03,.08,.0))
 	if running:
 		var torn_to := corner + Vector3(.15,.07,-.02)
 		if opening:
@@ -1023,12 +1040,15 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 			_show_food(GameState.get_selected_bait_def())
 	# Wrap around the cylinder or pinch the softer bag below its seam.
 	var press := sin(PI*tear)*2.0 + tilt*tilt_back
-	var can := id == "snack_chips"
+	var can := not bag
 	_left_fingers.pose(0,Vector3(3,6,4) + Vector3.ONE*press, -3 if can else 2)
 	for digit in range(1,5):
-		var curl := float(([0,2,4,6] if can else [2,5,8,10])[digit-1]) + press
+		var curl := float(([0,2,4,6] if can else [-9,-8,-6,-3])[digit-1]) + press
 		_left_fingers.pose(digit,Vector3(curl,1.25*curl,.65*curl),(digit-2.5)*1.5)
-	_fingers.pinch(ropen)
+	var brace := 1.0 - smoothstep(0 if opening else T.tear-.07,T.pinch if opening else T.tear+.05,e) + smoothstep(T.end,T.end+.2,e)
+	rrot = rrot.lerp(Vector3(15,-25,-26) if bag else Vector3(12,-10,-8),brace)
+	ropen = lerpf(ropen,1.0,brace)
+	_fingers.pinch(ropen,1.0-.94*brace)
 	_hand_rig.rotation_degrees = rrot
 	var pinch_local := _hand_rig.to_local(_fingers.pinch_point())
 	_hand_rig.position = target - _hand_rig.basis*pinch_local
