@@ -15,6 +15,8 @@ func _ready() -> void:
 		GameState.home_use_hallway_cutscene = true
 		GameState.phase_changed.emit(GameState.phase)
 		main._hud.visible = false
+		# The plaza's ground plane must not cover the stairwell and the wood floor
+		assert(not main.get_node("MapoVistaDiorama").visible)
 		for i in 170:
 			if i == 9:
 				assert(main._focused_target_id == "hall_door")
@@ -31,4 +33,13 @@ func _ready() -> void:
 			main._update_home_focus_target()
 			assert(main._focused_target_id==key,key)
 		print("FOCUS_OK")
+	GameState.phase = GameState.Phase.PARK_DAY
+	GameState.phase_changed.emit(GameState.phase)
+	assert(main.get_node("MapoVistaDiorama").visible)
+	# A run saved at home still shows the plaza behind the title
+	GameState.title_active = true
+	GameState.phase = GameState.Phase.HOME_PREP
+	GameState.phase_changed.emit(GameState.phase)
+	assert(main.get_node("MapoVistaDiorama").visible)
+	print("PLAZA_VISIBILITY_OK")
 	get_tree().quit()

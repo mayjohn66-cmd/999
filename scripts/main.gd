@@ -572,6 +572,9 @@ func _on_phase_changed(new_phase: int) -> void:
 	_feed_follow = 0.0
 	_camera.fov = 60.0
 	_home_refs.root.visible = new_phase == GameState.Phase.HOME_PREP
+	# The plaza's 260 m ground plane runs under room 302 at y=0 and covered its stairs and wood floor.
+	# The title still shows the plaza when a saved run resumes at home.
+	get_node("MapoVistaDiorama").visible = GameState.title_active or new_phase != GameState.Phase.HOME_PREP
 	if new_phase == GameState.Phase.HOME_PREP:
 		_swarm.clear_park_fx()
 		if not GameState.title_active:
