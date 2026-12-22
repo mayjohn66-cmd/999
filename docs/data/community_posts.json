@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "adr": "ADR-038",
+  "rules": {
+    "daily_share_pick_per_group": 1,
+    "daily_share_claim_limit": 1,
+    "auto_deliver_to_pantry_on_home": true,
+    "emergency_softlock_fallback": {
+      "bait_id": "bread_white",
+      "qty": 1,
+      "only_when_bag_and_pantry_empty": true
+    }
+  },
+  "categories": [
+    { "id": "all", "label": "전체" },
+    { "id": "share", "label": "무료나눔", "highlight": true },
+    { "id": "event", "label": "동네이벤트" },
+    { "id": "chat", "label": "동네잡담" }
+  ],
+  "free_share_posts": [
+    {
+      "id": "share_bread_01",
+      "category": "share",
+      "group": "bread",
+      "tag": "무료나눔",
+      "author": "구포 베이커리",
+      "text": "오늘 구운 식빵 마감 자투리 한 봉지 남았어요! 구청 앞 지나가다 들르셔도 되고 나눔 신청하시면 문 앞에 둡니다~",
+      "reward_bait_id": "bread_white",
+      "reward_qty": 1,
+      "meta_text": "구포1동 · 방금 전"
+    },
+    {
+      "id": "share_bread_02",
+      "category": "share",
+      "group": "bread",
+      "tag": "무료나눔",
+      "author": "305호 자취생",
+      "text": "토스트기 고장나서 어제 산 식빵을 못 먹고 있어요... 유통기한 전에 드실 분 무료나눔합니다!",
+      "reward_bait_id": "bread_white",
+      "reward_qty": 1,
+      "meta_text": "구포2동 · 12분 전"
+    },
+    {
+      "id": "share_bread_03",
+      "category": "share",
+      "group": "bread",
+      "tag": "무료나눔",
+      "author": "식빵폭격기",
+      "text": "본가에서 엄마가 식빵을 세 덩이나 보내주셨는데 혼자 못 먹겠어요 ㅠㅠ 1봉지 무료나눔!",
+      "reward_bait_id": "bread_white",
+      "reward_qty": 1,
+      "meta_text": "구포1동 · 28분 전"
+    },
+    {
+      "id": "share_bread_04",
+      "category": "share",
+      "group": "bread",
+      "tag": "무료나눔",
+      "author": "샌드위치장인",
+      "text": "아침에 에그샌드위치 만들고 남은 식빵 한 팩 나눔해요. 폭신폭신합니다~",
+      "reward_bait_id": "bread_white",
+      "reward_qty": 1,
+      "meta_text": "구청앞 · 41분 전"
+    },
+    {
+      "id": "share_bread_05",
+      "category": "share",
+      "group": "bread",
+      "tag": "무료나눔",
+      "author": "편의점야간알바",
+      "text": "점장님이 폐기 식빵 하나 챙겨가라 하셨는데 저는 이미 배불러서 동네분께 드려요!",
+      "reward_bait_id": "bread_white",
+      "reward_qty": 1,
+      "meta_text": "구포역 · 1시간 전"
+    },
+    {
+      "id": "share_bread_06",
+      "category": "share",
+      "group": "bread",
+      "tag": "무료나눔",
+      "author": "빵돌이김씨",
+      "text": "식빵 1+1 행사라 샀다가 냉동실 자리가 없네요. 상태 좋은 거 1개 바로 드립니다!",
+      "reward_bait_id": "bread_white",
+      "reward_qty": 1,
+      "meta_text": "구포3동 · 1시간 전"
+    },
+    {
+      "id": "share_snack_01",
+      "category": "share",
+      "group": "snack",
+      "tag": "무료나눔",
+      "author": "다이어트1일차",
+      "text": "오늘부터 진짜 다이어트 선언합니다!! 찬장에 있던 새우깡 1봉지 눈물 머금고 나눔해요.",
+      "reward_bait_id": "snack_shrimp",
+      "reward_qty": 1,
+      "meta_text": "구포1동 · 5분 전"
+    },
+    {
+      "id": "share_snack_02",
+      "category": "share",
+      "group": "snack",
+      "tag": "무료나눔",
+      "author": "구포편의점단골",
+      "text": "2+1으로 사 왔는데 두 봉지 먹으니까 물려서 1봉지 나눔합니다. 안 뜯은 새 상품!",
+      "reward_bait_id": "snack_shrimp",
+      "reward_qty": 1,
+      "meta_text": "구포역 · 19분 전"
+    },
+    {
+      "id": "share_snack_03",
+      "category": "share",
+      "group": "snack",
+      "tag": "무료나눔",
+      "author": "금주선언남",
+      "text": "맥주 안주로 사 둔 새우깡인데 오늘부터 금주라 처분합니다. 가져가실 분~",
+      "reward_bait_id": "snack_shrimp",
+      "reward_qty": 1,
+      "meta_text": "구포2동 · 35분 전"
+    },
+    {
+      "id": "share_snack_04",
+      "category": "share",
+      "group": "snack",
+      "tag": "무료나눔",
+      "author": "택배폭탄",
+      "text": "온라인 마트에서 시켰더니 사은품으로 새우깡이 또 왔네요. 과자 좋아하시는 분 나눔!",
+      "reward_bait_id": "snack_shrimp",
+      "reward_qty": 1,
+      "meta_text": "구청앞 · 50분 전"
+    },
+    {
+      "id": "share_snack_05",
+      "category": "share",
+      "group": "snack",
+      "tag": "무료나눔",
+      "author": "야쿠르트단골",
+      "text": "야쿠르트 아가씨가 덤으로 챙겨주신 과자인데 제가 짠 걸 못 먹어서 동네분께 드립니다!",
+      "reward_bait_id": "snack_shrimp",
+      "reward_qty": 1,
+      "meta_text": "구포1동 · 1시간 전"
+    },
+    {
+      "id": "share_snack_06",
+      "category": "share",
+      "group": "snack",
+      "tag": "무료나눔",
+      "author": "자취방대청소",
+      "text": "방 정리하다 선반 위에서 새우깡 1봉지 발굴했습니다. 유통기한 넉넉해요, 무료나눔!",
+      "reward_bait_id": "snack_shrimp",
+      "reward_qty": 1,
+      "meta_text": "구포3동 · 2시간 전"
+    },
+    {
+      "id": "share_feed_01",
+      "category": "share",
+      "group": "feed",
+      "tag": "무료나눔",
+      "author": "구포동집사",
+      "text": "우리 집 주인님이 이 맛은 쳐다도 안 보네요 ㅠㅠ 뜯기 전 소포장 사료 1봉지 나눔합니다.",
+      "reward_bait_id": "feed_kibble",
+      "reward_qty": 1,
+      "meta_text": "구포2동 · 8분 전"
+    },
+    {
+      "id": "share_feed_02",
+      "category": "share",
+      "group": "feed",
+      "tag": "무료나눔",
+      "author": "냥이급식소",
+      "text": "이번 주 길냥이 급식 구역 정리하고 남은 사료 1봉지 있어요. 필요하신 분 신청해 주세요!",
+      "reward_bait_id": "feed_kibble",
+      "reward_qty": 1,
+      "meta_text": "구청앞 · 23분 전"
+    },
+    {
+      "id": "share_feed_03",
+      "category": "share",
+      "group": "feed",
+      "tag": "무료나눔",
+      "author": "펫샵알바생",
+      "text": "매장에서 받은 고양이 사료 샘플 1팩 남아서 동네분께 무료나눔 올립니다~",
+      "reward_bait_id": "feed_kibble",
+      "reward_qty": 1,
+      "meta_text": "구포역 · 38분 전"
+    },
+    {
+      "id": "share_feed_04",
+      "category": "share",
+      "group": "feed",
+      "tag": "무료나눔",
+      "author": "오배송당한사람",
+      "text": "강아지 간식 시켰는데 길냥이 사료가 잘못 왔어요. 반품 귀찮아서 그냥 나눔합니다!",
+      "reward_bait_id": "feed_kibble",
+      "reward_qty": 1,
+      "meta_text": "구포1동 · 55분 전"
+    },
+    {
+      "id": "share_feed_05",
+      "category": "share",
+      "group": "feed",
+      "tag": "무료나눔",
+      "author": "구포지구대막내",
+      "text": "보호소 봉사 갔다가 남은 소포장 사료 1개 받아왔는데 키우는 애가 없어서 나눔해요!",
+      "reward_bait_id": "feed_kibble",
+      "reward_qty": 1,
+      "meta_text": "지구대앞 · 1시간 전"
+    },
+    {
+      "id": "share_feed_06",
+      "category": "share",
+      "group": "feed",
+      "tag": "무료나눔",
+      "author": "임보성공",
+      "text": "임시보호하던 아기 고양이 좋은 곳으로 입양 갔어요! 남은 사료 1봉지 감사 나눔합니다~",
+      "reward_bait_id": "feed_kibble",
+      "reward_qty": 1,
+      "meta_text": "구포3동 · 2시간 전"
+    }
+  ]
+}
