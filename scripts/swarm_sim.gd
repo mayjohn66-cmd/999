@@ -45,6 +45,7 @@ func _ready() -> void:
 
 	GameState.bait_throw_resolved.connect(_on_bait_throw_resolved)
 	GameState.morning_cat_gift.connect(_on_morning_cat_gift)
+const PrepBait = preload("res://scripts/bait_prep_visual.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
 var _landing_points: Array[Vector3] = []
 
@@ -110,6 +111,49 @@ func _spawn_crumb_flyers(fb: Dictionary) -> void:
 			"gold":false,"cosmetic":true,"crumb":true,
 		})
 
+# Lane 4 always settles the throw. Other scored lanes carry the original
+# piece indices, so cosmetic fragments never create additional rewards.
+const REWARD_LANES := [PrepBait.SLICE_MIDDLE,2,6,7]
+
+func slice_targets(ctx: Dictionary) -> Array[Vector3]:
+	_landed[ctx.throw_id] = {}
+	var center := Vector3(randf_range(-.65,.65),.205,randf_range(-2.5,-1.45))
+	var targets: Array[Vector3] = []
+	for slot in (int(ctx.pieces)-int(ctx.get("clip",false))):
+		var lane: int = REWARD_LANES[slot]
+		targets.append(center+SLICE_FAN[lane])
+	if ctx.get("clip",false):
+		targets.append(center + Vector3(3.9,0,1.25))
+	return targets
+
+func launch_slice_crumb(ctx: Dictionary, index: int, origin: Vector3, targets: Array[Vector3], age: float) -> void:
+	var slot := REWARD_LANES.find(index)
+	if slot >= int(ctx.pieces)-int(ctx.get("clip",false)):
+		slot = -1
+	if index == PrepBait.SLICE_COUNT:
+		slot = targets.size()-1
+	var bit := MeshInstance3D.new()
+	var size := PrepBait.apply_crumb(bit,ctx.bait_def.id,PrepBait.DROP_ORDER[index])
+	_fx_parent.add_child(bit)
+	bit.position = origin
+	var k := int(ctx.bait_def.size)-1
+	var lane := float(index-PrepBait.SLICE_MIDDLE)/PrepBait.SLICE_MIDDLE
+	var flight := {
+		"node":bit,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
+		"dur":.42+.03*k,"arc":.83+.11*k,"index":slot,"points":targets,"trail":0.0,
+		"gold":slot==targets.size()-1-int(ctx.get("clip",false)) and ctx.get("tank",false),
+	}
+	if slot>=0:
+		flight.end = targets[slot]
+		_flying_baits.append(flight)
+	else:
+		flight.cosmetic = true
+		flight.crumb = true
+		flight.end = targets[0]+SLICE_FAN[index]
+		flight.dur += .007-.042*absf(lane)+.012*sin(index*2.4)
+		flight.arc *= .81+.23*sin(index*2.4)
+		_flying_baits.append(flight)
+
 func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, per_click := false) -> void:
 	var food: Dictionary = ctx.bait_def
 	var family: String = food.family
@@ -137,7 +181,10 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, per_click := false) 
 			end.z += randf_range(0,.36)
 		points.append(end)
 		var node := MeshInstance3D.new()
-		Bait.apply(node,food.id,true)
+		if food.id == "snack_shrimp":
+			PrepBait.apply(node,food.id,true)
+		else:
+			Bait.apply(node,food.id,true)
 		node.position = start_pos
 		node.visible = i == 0
 		_fx_parent.add_child(node)
@@ -156,6 +203,17 @@ func launch_bait_throw(ctx: Dictionary, start_pos: Vector3, per_click := false) 
 			_held_pieces.append(fb)
 		else:
 			_flying_baits.append(fb)
+			if food.id == "snack_shrimp" and i == 0:
+				for j in 3:
+					var chip := fb.duplicate()
+					chip.node = node.duplicate()
+					_fx_parent.add_child(chip.node)
+					chip.index = -1
+					chip.cosmetic = true
+					chip.crumb = true
+					chip.end = center + SLICE_FAN[2+j*2]*.6
+					chip.arc *= .75+.08*j
+					_flying_baits.append(chip)
 			if per_click:
 				_spawn_crumb_flyers(fb)
 	if per_click and count == 1:
@@ -199,7 +257,9 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	var dst: Vector3 = fb.end
 	var start: Vector3 = fb.start
 	var scale_end := 1.95 if feed else (2.6 if fb.get("crumb",false) else 3.65)
-	node.scale = Vector3.ONE*lerpf(1.0,scale_end,smoothstep(0,.7,u))
+	if fb.has("crumb_scale"):
+		scale_end = 6.0
+	node.scale = Vector3.ONE*float(fb.get("crumb_scale",1.0))*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
 	if u < 1:
 		node.position = start.lerp(dst,u) + Vector3.UP*(4*u*(1-u)*fb.arc)

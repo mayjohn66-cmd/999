@@ -79,7 +79,9 @@ static func part_mesh(id: String, part: String) -> Mesh:
 		_mesh[id] = {}
 		for child in model.get_children():
 			if child is MeshInstance3D:
-				var mesh: Mesh = child.mesh
+				# A copy: bait_visual.gd shares the imported mesh and darkens lit materials for the
+				# park, which turned these unshaded ones nearly black in the bag bar.
+				var mesh: Mesh = child.mesh.duplicate()
 				for i in mesh.get_surface_count():
 					var source := mesh.surface_get_material(i) as BaseMaterial3D
 					if source and not (mesh.surface_get_format(i) & Mesh.ARRAY_FORMAT_COLOR):
@@ -133,5 +135,9 @@ void fragment() { ALBEDO = COLOR.rgb; }
 """
 		_mat.shader = shader
 	node.mesh = part_mesh(id,part)
+	# bait_visual.gd sets per-surface overrides on the same hand and bag nodes. They outlive a
+	# mesh change, so a soboro picked up after the chips wore the can's texture.
+	for i in node.mesh.get_surface_count():
+		node.set_surface_override_material(i,null)
 	node.material_override = _mat if node.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR else null
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
