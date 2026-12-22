@@ -97,7 +97,6 @@ func _ready() -> void:
 	GameState.army_counts.pigeon_base = 7620
 	GameState.police_warnings = 1
 	main._show_food(GameState.get_selected_bait_def())
-	hud._displayed_army = GameState.get_total_army()
 	hud._refresh_all()
 	await shot("hud")
 	main._bench_baits.refresh()
@@ -120,7 +119,6 @@ func _ready() -> void:
 	GameState.money = 123456789012
 	GameState.army_counts.pigeon_base = 999999998
 	main._show_food(GameState.get_selected_bait_def())
-	hud._displayed_army = GameState.get_total_army()
 	hud._refresh_all()
 	await frames(40)
 	await shot("limit")

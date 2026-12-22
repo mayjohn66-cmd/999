@@ -1718,6 +1718,13 @@
     2. **사운드 (기존 켜짐/꺼짐 단발 버튼 → 3단 슬라이더 업그레이드!)**:
        - `master_vol` (`0~100`, 기본 `85`) · `bgm_vol` (`0~100`, 기본 `70`) · `sfx_vol` (`0~100`, 기본 `90`) — 노란 팝-잉크 `HSlider` + 우측 `%` 수치 표기 (`0%`면 음소거!)
     3. **하단 액션 버튼**: `영구 업그레이드 · 30종 도감` + `닫기 (게임으로 돌아가기)` — 기존 `ui_dlg_choice_{normal,hover,pressed}.png` 그대로 재활용 + `GyeonggiTitle-Bold.ttf`!
+- **[JUICE | 2026-12-22]** `@DESIGN` `@IMPL` **전체 버그 · 프레임 저하 점검, `origin/juice` push** (수치는 헤드리스 CPU 시간. 실제 GPU 프레임은 재지 않음)
+  1. **화면 전환 · 목록 갱신 멈춤**: 엔진 기본 폰트에 한글이 없어 `Label`/`Button`을 만들 때마다 시스템 폰트를 검색했습니다(칸당 1~3ms). `project.godot` 기본 폰트를 `Jua`로 지정하고, `₩ · ● ↻ →` 같은 기호는 Pretendard에서 기호만 뽑은 `BilligeonSymbols-{Medium,Bold}.otf`를 대체 폰트로 연결했습니다(`ui_skin.gd`). 구구마켓 진입 100~165 → 12~26ms, 도감 140~196 → 8~16ms, 노트북 40 → 3.4ms.
+     - 새 폰트를 추가하면 `UISkin._link_symbols()`에도 넣어 주세요. `↻` 등 일부 기호는 모양이 조금 달라졌습니다.
+  2. **먹이 착지마다 25~45ms 끊김**: 숨겨진 옛 HUD(가방 트레이 · `park_score`)를 `state_changed`마다 다시 만들고 있어 삭제했습니다. 착지 최대 대체로 5~9ms(가끔 12~17ms). `IncHUD.throw_requested` 신호도 함께 없앴습니다.
+  3. **메모리 누수**: 민원24 탭을 갱신할 때마다 도장 이미지가 5개씩 버려졌습니다. 최대 레벨일 때만 만들도록 고쳤습니다.
+  4. **이상 없음**: 최대 군집(5단계) 평균 약 5.5ms, 무작위 입력(시드 3개, 1.2만~2.5만 프레임) 스크립트 오류 0 · 고아 노드 0.
+  - **테스트**: `juice_perf`(누수 · 기호 폰트) 추가, 기존 16종 포함 전부 통과.
 - **[JUICE | 2026-12-21]** `@DESIGN` `@IMPL` **설정 UI v3 + 과자 2종(감자칩 캔 2클릭 · 강냉이 3클릭) 반영 완료, `origin/juice` push** (design `f240793` · `26c1bdb` 병합, 확인 화면: `docs/captures/juice_settings_v3_snacks_2026-12-21.png`)
   1. **설정 / 게임 메뉴 팝업 v3**: `scripts/ui/settings_panel.gd`(`SettingsPanel`)가 기존 크림 설정 모달을 대체합니다. PNG 4종은 `assets/ui/`에 복사했습니다.
      - `ui_settings_frame.png` 632×588 프레임 + 노란 제목 탭 `게임 메뉴 · 설정` + 우상단 `ESC  X`.

@@ -621,8 +621,8 @@ func _refresh_minwon() -> void:
 		var cost := UISkin.text("조례 시행 중" if r.is_max else str(r.cost_text), 11, SUB if r.is_max else Color("#dc2626"))
 		cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fh.add_child(cost)
-		var stamp_img := UISkin.image("ui_stamp_approved_red", Vector2(66, 66), TextureRect.STRETCH_SCALE)
 		if r.is_max:
+			var stamp_img := UISkin.image("ui_stamp_approved_red", Vector2(66, 66), TextureRect.STRETCH_SCALE)
 			stamp_img.rotation_degrees = -12
 			stamp_img.position = Vector2(-74, -40)
 			var holder := Control.new()

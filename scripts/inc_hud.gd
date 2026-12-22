@@ -8,7 +8,6 @@ class_name IncHUD
 ## - 복도 & 3D 자취방: UI 밀도 0% (1줄 할 일 + 중앙 점 + 오브젝트별 초미니 팝업!)
 ## ============================================================================
 
-signal throw_requested
 signal shake_requested(amount: float)
 signal room_popup_closed
 signal desk_sleep_requested
@@ -31,11 +30,8 @@ var _opening_sms := false
 
 # === 공원 낮 (초슬림 미니 알약 + 하단 먹이 블록) ===
 var _park_hud: Control
-var _score := preload("res://scripts/park_score.gd").new()
-var _army_lbl: Label = _score.army
 var _verdict: Label
 var _docket: Label
-var _bag_hbox: HBoxContainer
 var _counter: OpenCounter  # ADR-033 오픈 타이포 (구 KraftNote 수첩 대체)
 var _gear_btn: Button
 var _coin_floats: Control
@@ -51,8 +47,6 @@ var _cascade_queue: Array[Dictionary] = []
 var _cascade_step_timer: float = 0.0
 var _cascade_clear_timer: float = 0.0
 var _cascade_combo_idx: int = 0
-var _displayed_army: float = 0.0
-var _army_flash_timer: float = 0.0
 
 # === 복도 & 3D 자취방 미니 HUD ===
 var _room_hud: Control
@@ -394,23 +388,6 @@ func _process(delta: float) -> void:
 		if _cascade_clear_timer <= 0.0:
 			_clear_children(_cascade_box)
 
-	# 누적 군단 카운터 롤링 상승
-	var real_army: float = GameState.get_total_army()
-	if absf(real_army - _displayed_army) > 0.05:
-		if real_army < _displayed_army:
-			_displayed_army = real_army
-		else:
-			_displayed_army = lerpf(_displayed_army, real_army, clampf(delta * 9.0, 0.0, 1.0))
-			if absf(real_army - _displayed_army) < 0.8:
-				_displayed_army = real_army
-			_army_flash_timer = 0.25
-		if _park_hud.visible:
-			var target: float = float(GameState.get_deadline_def()["target"])
-			_score.update_army(_displayed_army,target)
-	if _army_flash_timer > 0.0:
-		_army_flash_timer = maxf(0.0, _army_flash_timer - delta)
-		_army_lbl.add_theme_color_override("font_color", Color("#087c60") if _army_flash_timer > 0.05 else UISkin.INK)
-
 ## ============================================================================
 ## 타이틀 / 시네마틱 API
 ## ============================================================================
@@ -464,10 +441,6 @@ func _enter_game() -> void:
 	_refresh_all()
 	if _opening_sms:
 		_opening_sms = false
-		var tray: Control = _bag_hbox.get_parent()
-		var y := tray.position.y
-		tray.position.y += 110
-		create_tween().tween_property(tray,"position:y",y,.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
 	if _cascade_queue.is_empty():
@@ -541,12 +514,6 @@ func _on_phase_changed(_p: int) -> void:
 
 
 ## 🎨 가방 칸(1~3칸)을 먹이 이미지 그대로 차지하는 시각 타일 버튼 빌더!
-func _tilt_food_cards(row: HBoxContainer) -> void:
-	for card: Control in row.get_children():
-		if card is Button:
-			var index := card.get_index()
-			UISkin.tilt(card,[-1.37,1.1,-.85,.92,-1.19][index%5])
-
 func _make_food_grid_tile(bait_id: String, show_remove_x: bool, is_used: bool, is_selected: bool, min_h: int = 78) -> Button:
 	var bdef: Dictionary = IncData.get_bait(bait_id)
 	var sz: int = int(bdef["size"])
@@ -671,8 +638,6 @@ func _build_park_hud() -> void:
 	_park_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_park_hud)
 
-	_park_hud.add_child(_score)
-	_score.hide()
 	_coin_floats = Control.new()
 	_coin_floats.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_coin_floats.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -727,24 +692,6 @@ func _build_park_hud() -> void:
 	_cascade_box.add_theme_constant_override("separation", 8)
 	_cascade_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_park_hud.add_child(_cascade_box)
-
-	# 하단 초슬림 먹이 이미지 가방 트레이 (1~3칸 이미지 그대로 점유 · 클릭 = 즉시 투척!)
-	var bag_tray := PanelContainer.new()
-	bag_tray.anchor_left = 0.5
-	bag_tray.anchor_right = 0.5
-	bag_tray.anchor_top = 1.0
-	bag_tray.anchor_bottom = 1.0
-	bag_tray.offset_left = -350
-	bag_tray.offset_right = 350
-	bag_tray.offset_top = -102
-	bag_tray.offset_bottom = -14
-	bag_tray.add_theme_stylebox_override("panel", UISkin.box(UISkin.CREAM, 14, 10))
-	bag_tray.visible = false  # ADR-026: baits live on the 3D bench now
-	_park_hud.add_child(bag_tray)
-	_bag_hbox = HBoxContainer.new()
-	_bag_hbox.add_theme_constant_override("separation", 10)
-	_bag_hbox.sort_children.connect(_tilt_food_cards.bind(_bag_hbox))
-	bag_tray.add_child(_bag_hbox)
 
 	# 공용 알림 토스트 (아침 고양이 보은 / 안내)
 	_toast_panel = PanelContainer.new()
@@ -1275,34 +1222,9 @@ func _refresh_all() -> void:
 	if _end_panel.visible:
 		_refresh_end_screen()
 
-func _refresh_stickers() -> void:
-	var dd: Dictionary = GameState.get_deadline_def()
-	var army: float = GameState.get_total_army()
-	if _market_panel.visible or absf(army - _displayed_army) < 1.0 or _displayed_army <= 0.0:
-		_displayed_army = army
-	_score.refresh(_displayed_army,dd)
-	_counter.refresh(GameState.get_park_hud_model())
-
 func _refresh_park_hud() -> void:
-	_refresh_stickers()
-	# 하단 초슬림 먹이 이미지 가방 트레이 (1~3칸 이미지 그대로 점유 · 클릭 = 즉시 투척!)
-	_clear_children(_bag_hbox)
-	for i in range(GameState.bag_baits.size()):
-		var bid: String = GameState.bag_baits[i]
-		var used: bool = (i < GameState.thrown_mask.size() and GameState.thrown_mask[i])
-		var sel: bool = (not used and i == GameState.selected_bag_idx)
-		var card_btn: Button = _make_food_grid_tile(bid, false, used, sel, 72)
-		if GameState.throw_input_locked:
-			card_btn.disabled = true
-		var idx_cap: int = i
-		card_btn.pressed.connect(func():
-			GameState.select_bag_bait(idx_cap)
-			throw_requested.emit()
-		)
-		_bag_hbox.add_child(card_btn)
-	var empty_left: int = maxi(0, GameState.get_bag_capacity() - GameState.get_bag_used_slots())
-	for _e in range(empty_left):
-		_bag_hbox.add_child(_make_empty_slot_box(72))
+	# 먹이 칸은 3D 벤치 바(BenchBaits)가 그린다 (ADR-026)
+	_counter.refresh(GameState.get_park_hud_model())
 
 func _refresh_equip_popover() -> void:
 	_clear_children(_equip_pop_box)

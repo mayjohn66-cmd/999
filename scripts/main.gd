@@ -136,7 +136,6 @@ func _ready() -> void:
 	_hud = IncHUD.new()
 	_hud.name = "IncHUD"
 	add_child(_hud)
-	_hud.throw_requested.connect(_attempt_park_throw)
 	_hud.shake_requested.connect(_add_camera_shake)
 	_hud.room_popup_closed.connect(_on_room_popup_closed)
 	_hud.desk_sleep_requested.connect(_request_desk_sleep)

@@ -1,0 +1,7 @@
+BilligeonSymbols-Medium.otf / BilligeonSymbols-Bold.otf
+
+Symbol-only subset of Pretendard Medium / Bold (no Hangul), renamed because
+"Pretendard" is a Reserved Font Name, with smaller line metrics so that it does
+not change the line height of the fonts it backs up.
+Copyright (c) 2021, Kil Hyung-jin (https://github.com/orioncactus/pretendard)
+Licensed under the SIL Open Font License 1.1. Full text: Pretendard-OFL.txt

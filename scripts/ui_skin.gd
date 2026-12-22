@@ -2,6 +2,19 @@ extends RefCounted
 
 const BODY = preload("res://assets/fonts/Jua-Regular.ttf")
 const TITLE = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
+## Symbols (₩ · ● ↻ → ...) that the Korean fonts lack. Without a fallback the engine searches
+## the system fonts for every label it builds, 1~3 ms each. Linked in code rather than in the
+## .import files: a fresh checkout can drop the link when the fonts import in another order.
+static var _linked := _link_symbols()
+static func _link_symbols() -> bool:
+	var medium: Array[Font] = [preload("res://assets/fonts/BilligeonSymbols-Medium.otf")]
+	var bold: Array[Font] = [preload("res://assets/fonts/BilligeonSymbols-Bold.otf")]
+	for f: Font in [BODY, preload("res://assets/fonts/GyeonggiTitle-Medium.ttf"), preload("res://assets/fonts/NanumGothic-Regular.ttf")]:
+		f.fallbacks = medium
+	for f: Font in [TITLE, preload("res://assets/fonts/GyeonggiTitle-Bold.ttf"), preload("res://assets/fonts/NanumGothic-Bold.ttf")]:
+		f.fallbacks = bold
+	return true
+
 const INK = Color("#1e1e24")
 const CREAM = Color("#fff8eb")
 const BUTTER = Color("#ffd23f")
