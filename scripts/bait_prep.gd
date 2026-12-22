@@ -260,6 +260,9 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	if id == "bread_white":
 		# Keep the curled fingertips behind the thin slice.
 		support.z -= .025
+	elif id == "bread_soboro":
+		# The round crust extends toward the wrist before the first split.
+		support += Vector3(.018,.012,.057)
 	if pickup:
 		support = REST
 	var lower := Vector3(-.37,-.71,.04)*smoothstep(.83,.97,t)
@@ -401,9 +404,14 @@ func snack(base: Vector3, rot: Vector3, t: float) -> void:
 	half.rotation_degrees = held.rotation_degrees.lerp(Vector3(10,-5,-4),take)
 	half.scale = held.scale
 	half.position = center
-	left.position = REST.lerp(center+Vector3(-.221,-.047,-.018),take)
-	left.rotation_degrees = Vector3(-6,-4,-8)*take
-	off_grip.hold_food(.4*(1-take))
+	# Press the front seam with the thumb and fan the other fingers behind it.
+	var pressure := sin(PI*tear)+.45*dip
+	left.position = REST.lerp(center+half.basis.orthonormalized()*Vector3(-.207,-.052,.005),take)
+	left.rotation_degrees = Vector3(-11,-6,-4-3*pressure)*take
+	off_grip.pose(0,Vector3(-3,-4,-3).lerp(Vector3(4,7,4),take)+Vector3.ONE*pressure)
+	for digit in range(1,5):
+		var bend := lerpf(-7,float([-7,-5,1,6][digit-1])+pressure,take)
+		off_grip.pose(digit,Vector3(bend,1.35*bend,.75*bend),(digit-2.5)*2.5)
 	other.visible = t>=-.91 and t<-.49
 	if other.visible:
 		Bait.apply_part(other,"snack_shrimp","Strip")

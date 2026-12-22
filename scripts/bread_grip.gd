@@ -3,12 +3,12 @@ extends RefCounted
 # Pitch/roll of the portion, thumb contact on its front face (UV from lower
 # left), palm Euler angles and independent thumb through little finger curls.
 const POSES := {
-	"bread_white":     [-22, 10, Vector2(.18,.46), Vector3(-38,18,-5), [6,-6,-3, 9,10]],
+	"bread_white":     [-22, 10, Vector2(.23,.46), Vector3(-38,18,-5), [6,-6,-3, 9,10]],
 	"bread_morning":   [-27,  6, Vector2(.25,.36), Vector3(-46,31, 8), [4, 0, 4,5,12]],
-	"bread_soboro":    [-31, -5, Vector2(.22,.33), Vector3(-45,34,12), [3,-4,-1, 1, 7]],
+	"bread_soboro":    [-31, -5, Vector2(.29,.54), Vector3(-42,31,10), [4,-4,-1, 5,11]],
 	"bread_redbean":   [-24,  3, Vector2(.23,.39), Vector3(-44,33, 9), [5,-3, 1, 2, 9]],
-	"bread_salt":      [-15, 28, Vector2(.24,.34), Vector3(-33,19,13), [6, 2, 4,13,17]],
-	"bread_baguette":  [-12, 32, Vector2(.27,.31), Vector3(-28,15,17), [7, 3, 6,14,16]],
+	"bread_salt":      [-15, 28, Vector2(.32,.53), Vector3(-31,15,10), [4,-3,-1,7,12]],
+	"bread_baguette":  [-12, 32, Vector2(.32,.47), Vector3(-31,19,13), [6, 3, 6,18,21]],
 	"bread_croissant": [-19, 16, Vector2(.29,.43), Vector3(-40,20, 1), [7, 4, 0, 8,10]],
 	"bread_twist":     [-14, 35, Vector2(.32,.34), Vector3(-30,16,15), [8, 5, 7,15,19]],
 	"bread_garlic":    [-12, -4, Vector2(.27,.28), Vector3(-53,17, 9), [4,-7,-5,-1, 3]],
@@ -27,8 +27,14 @@ static func tilt(id: String) -> Basis:
 static func contact(id: String, mesh: Mesh) -> Vector3:
 	if _contacts.has(mesh):
 		return _contacts[mesh]
-	var b := mesh.get_aabb()
-	var faces := mesh.get_faces()
+	# Work in the final grip orientation. A ray along the mesh's local Z
+	# can land behind the visible crust on rolled or deeply folded pieces.
+	# Keep small imported triangles above the intersection tolerance.
+	var orient := tilt(id) * (100.0 / maxf(mesh.get_aabb().get_longest_axis_size(),.0001))
+	var faces := Transform3D(orient,Vector3.ZERO) * mesh.get_faces()
+	var b := AABB(faces[0],Vector3.ZERO)
+	for v in faces:
+		b = b.expand(v)
 	var uv: Vector2 = POSES[id][2]
 	for j in 6:
 		var xy := uv.lerp(Vector2(.5,.5),j*.16)
@@ -40,10 +46,23 @@ static func contact(id: String, mesh: Mesh) -> Vector3:
 			if hit!=null and hit.z>best.z:
 				best=hit
 		if best!=end:
-			_contacts[mesh]=best
-			return best
-	_contacts[mesh]=b.get_center()
-	return b.get_center()
+			# The thumb has width. Bridge narrow grooves or open seams where
+			# the ray hits the back wall instead of the surrounding crust.
+			var radius := minf(b.size.x,b.size.y)*.16
+			for v in faces:
+				var distance := Vector2(v.x-best.x,v.y-best.y).length()
+				if distance < radius:
+					best.z=maxf(best.z,v.z-distance*.45)
+			_contacts[mesh]=orient.inverse()*best
+			return _contacts[mesh]
+	# If the mesh is open, choose a crust vertex near the desired pad.
+	var aim := b.position + b.size * Vector3(uv.x,uv.y,1)
+	var nearest := faces[0]
+	for v in faces:
+		if v.distance_squared_to(aim)<nearest.distance_squared_to(aim):
+			nearest=v
+	_contacts[mesh]=orient.inverse()*nearest
+	return _contacts[mesh]
 
 static func fingers(rig, id: String, part: float, squeeze: float, eating := 0.0, weight := 1.0):
 	var curls: Array = POSES[id][4]
@@ -70,7 +89,7 @@ static func set_left(rig, left: Node3D, id: String, section: MeshInstance3D,
 	var target := support
 	if stack>0:
 		var pad := section.transform*contact(id,section.mesh)
-		var pad_depth := .032 if id in ["bread_garlic","bread_pizza"] else .009
+		var pad_depth := .032 if id in ["bread_garlic","bread_pizza"] else .021
 		target=pad+Vector3(0,0,pad_depth)-hand*thumb
 	var pose := Transform3D(hand,Vector3(-.78,-.86,-.85).lerp(support.lerp(target,stack),reach)+lower)
 	left.transform=pose*wrist.affine_inverse()

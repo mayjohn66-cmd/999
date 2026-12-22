@@ -61,7 +61,7 @@ var _left_part := "Held"       # 왼손이 지금 쥔 파츠
 var _right_extra: Array[MeshInstance3D] = []   # 1칸 3연속 꼬집기에서 모이는 조각
 var _tear_crumbs: Array[Dictionary] = []
 var _tear_crumb_mesh: SphereMesh
-const TEAR_L_REST := Vector3(-0.2, -0.5, -1.06)
+const TEAR_L_REST := Vector3(-.33, -.31, -.91)
 const TEAR_L_ROT := Vector3(-6.0, 6.0, 12.0)
 const TEAR_R_ROT := Vector3(72.0, -62.0, -8.0)
 const TEAR_R_HOVER := Vector3(0.17, 0.035, 0.02)
@@ -74,8 +74,8 @@ const PACK_T := {"pinch": .14, "tear": .30, "dip": .40, "grab": .46, "rel": .52,
 ## SB-02 v2.0 과자 2종: 개봉 파츠(Prep) · 클릭마다 방출 순간 왼손에 남는 파츠 · 왼손 파지 자세
 ## (칸수 = 클릭 수: 감자칩 캔 2 · 강냉이 3, 개봉은 첫 클릭에 한 번)
 const PACKS := {
-	"snack_chips": {"open": "Lid", "after": ["Half", "Half"], "pos": Vector3(-0.03, 0.12, -0.01), "rot": Vector3(4.0, -10.0, 30.0)},
-	"snack_popcorn": {"open": "Strip", "after": ["TwoThird", "Third", "Third"], "pos": Vector3(-0.07, 0.11, -0.01), "rot": Vector3(4.0, -12.0, 20.0)},
+	"snack_chips": {"open": "Lid", "after": ["Half", "Half"], "pos": Vector3(.075,.046,.047), "rot": Vector3(5,-14,66)},
+	"snack_popcorn": {"open": "Strip", "after": ["TwoThird", "Third", "Third"], "pos": Vector3(.081,.053,.045), "rot": Vector3(5,-12,58)},
 }
 
 # 외로운 비둘기 1마리 & 벤치 밑 삼선 슬리퍼 양발
@@ -525,8 +525,9 @@ func _show_food(food: Dictionary) -> void:
 		_left_part = "Held"
 		_left_bait.visible = true
 		_left_bait.rotation_degrees = PACKS[food.id].rot
-		_left_bait.position = PACKS[food.id].pos
 		_left_bait.scale = Vector3.ONE * PACK_SCALE
+		# Centre once on the sealed model. All fill states share its origin.
+		_left_bait.position = PACKS[food.id].pos - _left_bait.basis * Bait.part_center(food.id,"Held")
 
 func _sync_visuals() -> void:
 	if _held_bait != null:
@@ -1020,7 +1021,13 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 		if reload_t >= .5 and not _reloaded:
 			_reloaded = true
 			_show_food(GameState.get_selected_bait_def())
-	_left_fingers.hold_food(.0, 1)
+	# Wrap around the cylinder or pinch the softer bag below its seam.
+	var press := sin(PI*tear)*2.0 + tilt*tilt_back
+	var can := id == "snack_chips"
+	_left_fingers.pose(0,Vector3(3,6,4) + Vector3.ONE*press, -3 if can else 2)
+	for digit in range(1,5):
+		var curl := float(([0,2,4,6] if can else [2,5,8,10])[digit-1]) + press
+		_left_fingers.pose(digit,Vector3(curl,1.25*curl,.65*curl),(digit-2.5)*1.5)
 	_fingers.pinch(ropen)
 	_hand_rig.rotation_degrees = rrot
 	var pinch_local := _hand_rig.to_local(_fingers.pinch_point())
