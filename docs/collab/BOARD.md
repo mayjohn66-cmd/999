@@ -1421,9 +1421,9 @@
        6. `임보성공` · *"임시보호하던 아기 고양이 좋은 곳으로 입양 갔어요! 남은 사료 1봉지 감사 나눔합니다~"*
   4. **`[동네이벤트]` 태그 활용**:
      - 기존 `news` / 구청 소식 · 당일/익일 이벤트 예고 · NPC 관련 공지 글을 `event` (`동네이벤트`) 카테고리로 통합해, 플레이어가 **`무료나눔`(매일 확정 먹이 1개)**과 **`동네이벤트`(오늘/내일 변수 확인)** 두 칩만 눌러도 게임에 실질적인 이득이 되도록 설계합니다!
-  5. **📦 데이터 파일화 SSOT (`docs/data/community_posts.json`)**:
-     - 위 카테고리·규칙·18종 무료나눔 게시글 풀 전체를 **`docs/data/community_posts.json`**으로 구조화해 두었습니다!
-     - `@IMPL` / `@JUICE`는 `inc_data.gd`에 문자열을 하드코딩하지 말고 **`res://assets/data/community_posts.json`**(또는 `res://data/community_posts.json`)으로 복사해 `JSON.parse_string()`으로 로드해 주세요! *(추후 게시글 추가·밸런스 수정·영문 다국어 번역 시 코드 무수정 대응!)*
+  5. **📦 데이터 파일화 SSOT (`docs/data/community_posts.csv` · UTF-8 BOM)**:
+     - 위 18종 무료나눔 게시글 풀 전체를 엑셀/시트에서 바로 편집 가능한 **`docs/data/community_posts.csv`** (컬럼: `id,category,group,tag,author,text,reward_bait_id,reward_qty,meta_text`)로 구조화해 두었습니다!
+     - `@IMPL` / `@JUICE`는 `inc_data.gd`에 문자열을 하드코딩하지 말고 **`res://assets/data/community_posts.csv`**(또는 `res://data/community_posts.csv`)로 복사해 `FileAccess.get_csv_line()`으로 로드해 주세요! *(UTF-8 BOM `\ufeff` 첫 헤더 제거 처리 포함 · 앞으로 표형 기획/번역 데이터는 CSV 통일!)*
 
 
 
