@@ -1,6 +1,6 @@
 extends Control
 class_name BagModal
-## ADR-037: clicking the 3D canvas eco-bag on the desk opens this sewn canvas popup, the twin
+## ADR-037: clicking the 3D canvas eco-bag on the desk opens this canvas popup, the twin
 ## of ParcelModal. All packing rules stay in GameState; this only draws them.
 
 signal closed
@@ -18,17 +18,6 @@ const FRAME := Vector2(900, 580)      # ui_bag_frame.png: body 860×520 at (10, 
 const ROW_W := 5
 const CELL := Vector2(73, 115)
 const PITCH := Vector2(81, 126)
-
-## Dashed sewing line just inside a control's edge.
-class Stitch extends Control:
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size).grow(-6)
-		var p := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
-		for i in 4:
-			draw_dashed_line(p[i], p[(i + 1) % 4], THREAD, 1.5, 6.0)
 
 var _frame: TextureRect
 var _count: Label
@@ -97,7 +86,6 @@ func _ready() -> void:
 
 	# left: slot tray
 	var tray := _sheet(Rect2(35, 163, 434, 380))
-	tray.add_child(Stitch.new())
 	_yesterday = _button("어제 그대로", CARD, INK, 13)
 	_yesterday.pressed.connect(func(): GameState.refill_yesterday_bag())
 	_place(tray, _yesterday, Rect2(18, 18, 124, 34))
