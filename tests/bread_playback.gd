@@ -51,7 +51,7 @@ func restart(next := 0) -> void:
 	var id: String = Bait.BREADS.keys()[index]
 	var size := Bait.bread_slots(id)
 	var food := {"family":"bread","size":size,"id":id,"color":Color("f3dfb5")}
-	main._start_swing({"bait_def":food,"pieces":1,"portion":portion,"portions":size,"is_last":true})
+	main._start_swing({"throw_id":-1,"bait_def":food,"pieces":1,"portion":portion,"portions":size,"is_last":true})
 	update_hint()
 
 func update_hint() -> void:

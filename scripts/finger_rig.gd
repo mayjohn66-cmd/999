@@ -92,12 +92,12 @@ func hold_bread(amount: float) -> void:
 	pose(Finger.RING, Vector3(3,5,3)+Vector3(14,14,7)*amount)
 	pose(Finger.LITTLE, Vector3(3,5,3)+Vector3(18,16,9)*amount,-4*amount)
 
-func gather_bread(pinch: float, amount: float) -> void:
+func gather_bread(pinch: float, amount: float, spread := 0.0) -> void:
 	pose(Finger.THUMB,Vector3(-5,-7,-3)+Vector3(11,14,9)*pinch)
-	pose(Finger.INDEX,Vector3(-6,-9,-5)+Vector3(16,21,10)*pinch)
-	pose(Finger.MIDDLE,Vector3(3,5,3)+Vector3(11,14,8)*amount)
-	pose(Finger.RING,Vector3(3,5,3)+Vector3(20,23,10)*amount)
-	pose(Finger.LITTLE,Vector3(3,5,3)+Vector3(22,24,12)*amount)
+	pose(Finger.INDEX,(Vector3(-6,-9,-5)+Vector3(16,21,10)*pinch).lerp(Vector3(-5,-8,-3),spread))
+	pose(Finger.MIDDLE,(Vector3(3,5,3)+Vector3(11,14,8)*amount).lerp(Vector3(-5,-8,-3),spread))
+	pose(Finger.RING,(Vector3(3,5,3)+Vector3(20,23,10)*amount).lerp(Vector3(-5,-8,-3),spread))
+	pose(Finger.LITTLE,(Vector3(3,5,3)+Vector3(22,24,12)*amount).lerp(Vector3(-5,-8,-3),spread))
 
 # Start in the same curl used to collect the last crumbs, then extend the
 # index finger first and let the ring and little fingers trail the sweep.

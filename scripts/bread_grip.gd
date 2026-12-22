@@ -24,13 +24,13 @@ static func tilt(id: String) -> Basis:
 
 # Sample once per portion, sliding inward if the requested point is in a gap
 # between the folds of a twist or beside the narrow end of a croissant.
-static func contact(id: String, mesh: Mesh) -> Vector3:
+static func contact(id: String, mesh: Mesh, dimensions: Vector3) -> Vector3:
 	if _contacts.has(mesh):
 		return _contacts[mesh]
 	# Work in the final grip orientation. A ray along the mesh's local Z
 	# can land behind the visible crust on rolled or deeply folded pieces.
 	# Keep small imported triangles above the intersection tolerance.
-	var orient := tilt(id) * (100.0 / maxf(mesh.get_aabb().get_longest_axis_size(),.0001))
+	var orient := tilt(id).scaled_local(dimensions) * 100.0
 	var faces := Transform3D(orient,Vector3.ZERO) * mesh.get_faces()
 	var b := AABB(faces[0],Vector3.ZERO)
 	for v in faces:
@@ -88,7 +88,7 @@ static func set_left(rig, left: Node3D, id: String, section: MeshInstance3D,
 	var thumb: Vector3 = wrist.affine_inverse()*(rig.model.transform*distal.lerp(tip,.6))
 	var target := support
 	if stack>0:
-		var pad := section.transform*contact(id,section.mesh)
+		var pad := section.transform*contact(id,section.mesh,section.basis.get_scale())
 		var pad_depth := .032 if id in ["bread_garlic","bread_pizza"] else .021
 		target=pad+Vector3(0,0,pad_depth)-hand*thumb
 	var pose := Transform3D(hand,Vector3(-.78,-.86,-.85).lerp(support.lerp(target,stack),reach)+lower)

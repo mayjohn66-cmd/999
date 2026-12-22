@@ -49,12 +49,13 @@ func begin(p,id,portion: int):
 	bread=piece.transform
 	var hand=p.left.transform*p.support_wrist
 	grip=hand.affine_inverse()*bread
-	depth=maxf(0,b.size.z*bread.basis.x.length()-.075)
+	depth=maxf(0,b.size.z*bread.basis.z.length()-.075)
 	# A thick end piece can extend past the bite point toward the lens.
 	var approach=approach_basis
 	clearance=0.
+	var scaled_approach=approach.scaled_local(bread.basis.get_scale())
 	for v in original.get_faces():
-		clearance=maxf(clearance,(approach*(v-second_edge)).z*bread.basis.x.length())
+		clearance=maxf(clearance,(scaled_approach*(v-second_edge)).z)
 	curl=clampf(1-depth*3,.20,1)
 	pitch=1.14 if id in ["bread_croissant","bread_baguette","bread_garlic"] else .94
 
@@ -101,7 +102,7 @@ func sample(p,camera,u):
 	var held=Transform3D(tilt*bread.basis,Vector3.ZERO)
 	var edge=mouth.lerp(second_edge,smoothstep(1.25,2.21,u))
 	var approach=approach_basis
-	var orient=held.basis.orthonormalized().slerp(approach,flex)*bread.basis.x.length()
+	var orient=held.basis.orthonormalized().slerp(approach,flex).scaled_local(bread.basis.get_scale())
 	var goal=Vector3(0,-.20-depth*.42,-maxf(.128+depth*.31,clearance+.155))
 	var pos=center.lerp(goal-orient*(edge-b.get_center()),draw)
 	pos+=Vector3(-.065,.032,-.158)*retreat

@@ -1210,6 +1210,8 @@ func _animate_throw(delta: float) -> void:
 	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
 	var offset := _look_offset - _hand_lag
 	var base := _hand_base_pos + Vector3(-offset.x*.08,bob-k*.02+offset.y*.07,0)
+	if family == "bread" and k == 2:
+		base += Vector3(-.205,.083,.125)
 	var rot := Vector3(size_pitch,0,-_look_offset.x*4)
 	var opened := 0.0
 	var release_now := false

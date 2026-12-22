@@ -157,10 +157,6 @@ func drop_slice_piece(index: int, at: float) -> Vector3:
 	crumb.hide()
 	return crumb.global_position
 
-# Width in camera space. Normalise the intact mesh only, retaining the same
-# transform across every cut regardless of the remaining bread's bounds.
-const BREAD_WIDTH := Bait.BREAD_WIDTH
-
 # All cut meshes share Held's origin. Move the outer third first, then
 # separate the remaining two thirds before gathering any loose crumbs.
 func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
@@ -179,14 +175,16 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	var bench := Vector3(.66,-.68,-.62)
 	# Finish gathering, then hold the loaded palm for 110–145 ms before the swing.
 	var draw := smoothstep(.83,.934,t)
-	var width := float(BREAD_WIDTH[Bait.bread_slots(id)-1])
 	var box := Bait.part_mesh(id,"Held").get_aabb()
-	var zoom := width/box.size.x
-	var depth := box.size.z*zoom
+	var zoom := Bait.loaf_scale(id,box.size)
+	var width := box.size.x*zoom.x
+	var depth := box.size.z*zoom.z
 	var center := Vector3(-.026,-.055,-.68-maxf(0,depth-.15)*.46)
+	if three:
+		center = Vector3(-.015,-.137,-.84-maxf(0,depth-.15)*.65)
 	var idle := right.basis*held.basis
-	var axes := Basis(Vector3.BACK,.055)*Basis(Vector3.RIGHT,-.27)
-	var pose := Transform3D(idle.orthonormalized().slerp(axes,reach)*lerpf(idle.get_scale().x,zoom,reach),
+	var axes := Basis(Vector3.BACK,-.115 if three else .055)*Basis(Vector3.RIGHT,-.27)
+	var pose := Transform3D(idle.orthonormalized().slerp(axes,reach).scaled_local(zoom),
 			(base+right.basis*held.position).lerp(center,reach))
 	var parts := [half,middle,other] if three else [half,other]
 
@@ -231,13 +229,13 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 		offset += Vector3(-.072,.013,0)*second if i==0 else Vector3(.052,.016,.01)*second
 		if outer:
 			# Cradle the first third behind the right thumb while it grips Mid.
-			offset += Vector3(-.27,.075,-.088)*regrip
+			offset += Vector3(-width*.36,.09,-depth*.83)*regrip
 		var turn := -.19*first if outer else (.13 if i==0 else -.10)*second
 		var start := pose*pivot+offset
 		var orientation := Basis(Vector3.BACK,turn)*pose.basis.orthonormalized()
 		if i!=active:
 			# The right hand carries all spare sections down beside the seat.
-			node.basis = orientation*pose.basis.x.length()
+			node.basis = orientation.scaled_local(zoom)
 			node.position = start+(bench-center-Vector3(.21,0,0))*park-node.basis*pivot
 			node.show()
 			continue
@@ -246,7 +244,7 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 			orientation = axes
 		var target := anchor+Vector3(-.017,-.008,0)*strain
 		var tilt := BreadGrip.tilt(id)
-		node.basis = orientation.slerp(tilt,stack)*(zoom if pickup else pose.basis.x.length())
+		node.basis = orientation.slerp(tilt,stack).scaled_local(zoom)
 		node.position = start.lerp(target,stack)-node.basis*pivot
 		node.show()
 		if pickup or stack>0:
@@ -255,7 +253,8 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 			bite_point = bite.get_center()+bite.size*Vector3(.13,.08,.23)
 			var next_point := following.get_center()+following.size*Vector3(.13,.08,.23)
 			contact = node.transform*bite_point.lerp(next_point,back)
-	var support := center+axes*Vector3(-width*.49,-.017,depth*.23)
+	var span := width*(.35 if three else .49)
+	var support := center+axes*Vector3(-span,-.017,depth*.23)
 	support += Vector3(-.049,-.016,0)*first+Vector3(-.072,.013,0)*second
 	if id == "bread_white":
 		# Keep the curled fingertips behind the thin slice.
@@ -267,10 +266,10 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 		support = REST
 	var lower := Vector3(-.37,-.71,.04)*smoothstep(.83,.97,t)
 	support_wrist=BreadGrip.set_left(off_grip,left,id,section,support,reach,stack,strain,lower)
-	var end := center+axes*Vector3(width*.49,0,depth*.24)+Vector3(.085,.038,.018)*first
+	var end := center+axes*Vector3(span,0,depth*.24)+Vector3(.085,.038,.018)*first
 	if id == "bread_white":
 		end.x -= .013
-	end += Vector3(-.286,-.033,.0)*regrip+Vector3(.101,.032,.01)*second
+	end += Vector3(-width*.36,.01,.0)*regrip+Vector3(.101,.032,.01)*second
 	var pinch := contact+Vector3(.072,-.016,.022)
 	var retract := pull*(1-back)
 	pinch = pinch.lerp(carry,retract)
@@ -279,7 +278,9 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	right.position.y -= .04*sin(PI*draw)
 	right.rotation_degrees = right.rotation_degrees.lerp(Vector3(-18,10-9*retract,-5-10*first*(1-stack)),reach).lerp(READY_ANGLE,draw)
 	var close := smoothstep(.02,.26,phase)*(1-smoothstep(.53,.9,phase))
-	grip.gather_bread(lerpf(.58,maxf(close,.74*draw),stack),reach)
+	# Ease out of the supporting grip as the right hand starts picking.
+	var spread := smoothstep(.15,.32,depth)*reach*(1.0-stack) if three else 0.0
+	grip.gather_bread(lerpf(.58,maxf(close,.74*draw),stack),reach,spread)
 	_cup(LOADED_WRIST*draw,draw,0)
 	# The unpulled pieces share the original frame and scale. The pulled
 	# piece moves with the fingers until the palm closes over it.
@@ -314,9 +315,13 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 func loaf_pose(id: String, slots: int) -> Transform3D:
 	var bounds := Bait.part_mesh(id,"Held").get_aabb().size
 	var width := bounds.x
-	var zoom := float(BREAD_WIDTH[slots-1])/width
+	var zoom := Bait.loaf_scale(id,bounds)
+	if slots == 3:
+		var long_axes := (Basis(Vector3.BACK,-.18)*Basis(Vector3.RIGHT,-.24)).scaled_local(zoom)
+		var hold := Vector3(width*.18,0,bounds.z*.35)
+		return Transform3D(long_axes,Vector3(-.055,.048,.012)-long_axes*hold)
 	var white := id == "bread_white"
-	var axes := Basis(Vector3.BACK,.14 if white else -.40)*Basis(Vector3.RIGHT,-.29 if white else -.24)*zoom
+	var axes := Basis(Vector3.BACK,.14 if white else -.40)*Basis(Vector3.RIGHT,-.29 if white else -.24).scaled_local(zoom)
 	var grip_point := Vector3(width*.35,0,0 if white else bounds.z*.36)
 	return Transform3D(axes,Vector3(-.045,.045,-.012 if white else .005)-axes*grip_point)
 

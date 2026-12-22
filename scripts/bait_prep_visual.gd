@@ -28,7 +28,19 @@ const PUNCH := [1.5, 2.2, 3.2]
 const CRUMBS := [4, 8, 14]
 # The centre piece resolves the throw. A clip adds a separate last drop.
 const DROP_ORDER := [4,7,1,6,0,2,3,5,8,9]
-const BREAD_WIDTH := [.39,.47,.565]
+# First-person centimetres along the loaf and across its cut face.
+const LONG_LOAVES := {
+	"bread_baguette": Vector3(57.5,6.7,6.7),
+	"bread_castella": Vector3(54,16,14.5),
+	"bread_pizza": Vector3(55,18,12),
+	"bread_loaf": Vector3(55,18,16),
+}
+
+static func loaf_scale(id: String, bounds: Vector3) -> Vector3:
+	if LONG_LOAVES.has(id):
+		return LONG_LOAVES[id] * .021 / bounds
+	return Vector3.ONE * ((.39 if bread_slots(id)==1 else .47) / bounds.x)
+
 const SLICE_COUNT := 9
 const SLICE_MIDDLE := 4
 const SLICE_SWING := .285
