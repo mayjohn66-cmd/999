@@ -583,42 +583,42 @@ static func _add_commas(n: int) -> String:
 	return out
 
 ## ============================================================================
-## ADR-027 구구마켓 `동네생활` 주민 커뮤니티 글 (ui_layout_spec.md v3.4 기준표)
-## stage: 0 초반(1~3차) · 1 중반(4~6차) · 2 후반(7~9차)
-## cat: news 구포구속보 · question 우리동네질문 · sighting 목격담 · life 일상(전체 칩에만)
-## photo: 대표 글 현장 제보 사진 키 (plaza=ui_comm_photo_01_plaza · rooftop=ui_comm_photo_02_rooftop · sky=추후 군집 스냅샷)
+## ADR-038 구구마켓 `동네생활`: 글 · 확률 · 보상 · 문자 문구는 전부 CSV 한 파일 (원본 docs/data/)
+## share 무료나눔(확정) · news 동네소식(확률) · chat 동네잡담
 ## ============================================================================
 const COMMUNITY_CATEGORIES: Array[Dictionary] = [
-	{"id": "all", "label": "전체"}, {"id": "news", "label": "구포구속보"},
-	{"id": "question", "label": "우리동네질문"}, {"id": "sighting", "label": "목격담"},
+	{"id": "all", "label": "전체"}, {"id": "share", "label": "무료나눔"},
+	{"id": "news", "label": "동네소식"}, {"id": "chat", "label": "동네잡담"},
 ]
-const COMMUNITY_POSTS: Array[Dictionary] = [
-	{"id": "c01", "stage": 0, "dong": "구포동", "tag": "구포동 질문", "cat": "question", "photo": "plaza",
-		"text": "구청 앞 벤치에서 회색 후드 입은 청년이 식빵 찢어주던데 원래 저기 비둘기 많나요?"},
-	{"id": "c02", "stage": 0, "dong": "모이동", "tag": "모이동 일상", "cat": "life", "photo": "",
-		"text": "소금빵집 앞에 비둘기 한 20마리 줄 서 있는데 이거 오픈런 맞나요ㅋㅋ"},
-	{"id": "c03", "stage": 0, "dong": "구포동", "tag": "구포동 목격", "cat": "sighting", "photo": "",
-		"text": "아까 참새들이 우르르 모여들더니 벤치 옆에서 빵 부스러기 순삭하고 갔어요"},
-	{"id": "c04", "stage": 0, "dong": "모이동", "tag": "모이동 꿀팁", "cat": "life", "photo": "",
-		"text": "소금빵집 사장님이 그러는데 치즈 덩어리 뿌리면 쥐들이 공짜로 큰 먹이 물어온대요ㅋㅋ"},
-	{"id": "c05", "stage": 1, "dong": "구포동", "tag": "구포동 속보", "cat": "news", "photo": "rooftop",
-		"text": "지금 구포구청 2층 테라스 난간에 비둘기가 200마리 일렬로 앉아서 민원인 쳐다봄;; 무서워서 등본 못 떼겠어요"},
-	{"id": "c06", "stage": 1, "dong": "은빛동", "tag": "은빛동 목격", "cat": "sighting", "photo": "",
-		"text": "방금 길가에서 황금 모자 쓴 까마귀가 500원짜리 물고 구청 쪽으로 날아갔는데 제가 헛것 본 건가요?"},
-	{"id": "c07", "stage": 1, "dong": "구포동", "tag": "구포동 분실", "cat": "sighting", "photo": "",
-		"text": "우리집 골든햄스터가 치즈 냄새 맡고 구청 광장으로 탈출했습니다... 보신 분 제보 부탁해요"},
-	{"id": "c08", "stage": 1, "dong": "모이동", "tag": "모이동 꿀팁", "cat": "question", "photo": "",
-		"text": "길냥이한테 참치캔 까주면 다음 날 아침에 고맙다고 비둘기를 데려온다는데 진짜인가요?"},
-	{"id": "c09", "stage": 1, "dong": "은빛동", "tag": "은빛동 속보", "cat": "news", "photo": "",
-		"text": "아쿠아리움에서 펭귄 한 마리가 탈출해서 구포구청 쪽으로 뒤뚱뒤뚱 걸어갔답니다"},
-	{"id": "c10", "stage": 2, "dong": "구포동", "tag": "구청 익명", "cat": "life", "photo": "",
-		"text": "회색 후드 입은 청년분 제발 구청 앞에서 빵 그만 뿌려주세요 구청장님 출근을 못 합니다..."},
-	{"id": "c11", "stage": 2, "dong": "구포동", "tag": "구포동 긴급", "cat": "news", "photo": "sky",
-		"text": "구청 옥상 태양광 패널이 안 보입니다 전부 비둘기예요 하늘이 까매요!!"},
-	{"id": "c12", "stage": 2, "dong": "한울시", "tag": "한울시 속보", "cat": "news", "photo": "",
-		"text": "재난문자 받으신 분? 구포구 상공에 조류 수천만 마리 소용돌이 떴다고 비행기 우회한대요"},
-	{"id": "c13", "stage": 2, "dong": "구포동", "tag": "구포동 일상", "cat": "life", "photo": "",
-		"text": "이제 구포구청 정문 앞에서 구구 소리 내면 비둘기들이 길 터줍니다. 저도 입단할까 봐요"},
-	{"id": "c14", "stage": 2, "dong": "모이동", "tag": "모이동 꿀팁", "cat": "life", "photo": "",
-		"text": "유일 등급 대장 동물은 절대 중고마켓에 팔지 마세요! 한 번 팔면 평생 다시 안 온대요!"},
-]
+const COMMUNITY_CSV: String = "res://assets/data/community_posts.csv"
+static var _community_posts: Array[Dictionary] = []
+
+static func community_posts() -> Array[Dictionary]:
+	if _community_posts.is_empty():
+		_community_posts = _read_csv(COMMUNITY_CSV)
+	return _community_posts
+
+static func get_community_post(id: String) -> Dictionary:
+	for p in community_posts():
+		if str(p["id"]) == id:
+			return p
+	return {}
+
+## 표형 기획 데이터 공용: 첫 줄 = 열 이름, 값은 모두 문자열. UTF-8 BOM은 첫 열 이름에서 뗀다.
+static func _read_csv(path: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("CSV를 열 수 없음: " + path)
+		return out
+	var head: PackedStringArray = f.get_csv_line()
+	head[0] = head[0].trim_prefix("\ufeff")
+	while not f.eof_reached():
+		var line: PackedStringArray = f.get_csv_line()
+		if line.size() < head.size():
+			continue
+		var row: Dictionary = {}
+		for i in head.size():
+			row[head[i]] = line[i]
+		out.append(row)
+	return out

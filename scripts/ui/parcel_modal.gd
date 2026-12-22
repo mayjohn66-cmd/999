@@ -161,7 +161,7 @@ func refresh() -> void:
 	close()
 
 func _compare(c: Dictionary) -> void:
-	_title.text = "302호 택배 개봉 — %s 슬롯 비교" % str(c.new.slot_label)
+	_title.text = "302호 택배 개봉 — 새 %s 비교" % str(c.new.slot_label)
 	var ed: Dictionary = IncData.get_equip(str(c.new.equip_id))
 	_waybill.text = "운송장: 한울시 구포구 302호 (김구구 귀하)        발송인: %s" % str(ed.get("seller", "구구마켓"))
 	var h := HBoxContainer.new()

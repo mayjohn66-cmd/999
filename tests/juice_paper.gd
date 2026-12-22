@@ -151,7 +151,7 @@ func _ready() -> void:
 	var row: Dictionary = GameState.get_market_sell_model().rows[0]
 	app.open_detail("sell", row)
 	await frames(18)
-	(app._sell_preview_widgets.slider as HSlider).value = 31
+	app.set_sell_count(31)
 	await shot("sell")
 	assert((app._sell_preview_widgets.edit as LineEdit).text == "31")
 	GameState.home_use_hallway_cutscene = true

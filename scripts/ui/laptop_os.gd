@@ -378,7 +378,7 @@ func _refresh_wiki() -> void:
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(nl)
 		var owned: float = float(GameState.army_counts.get(c.id, 0.0))
-		var sub := "미발견" if not c.discovered else ("오라 발동 중" if uniq and owned >= 1.0 else "보유 ×%s" % IncData.fmt_num(owned))
+		var sub := "미발견" if not c.discovered else ("특별 효과 발동 중" if uniq and owned >= 1.0 else "보유 ×%s" % IncData.fmt_num(owned))
 		var sl := UISkin.text(sub, 10, Color("#b45309") if uniq else SUB)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(sl)
@@ -401,7 +401,7 @@ func _refresh_minwon() -> void:
 	var bv := VBoxContainer.new()
 	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bv.add_child(UISkin.text("한울시 구포구청 민원24 — 생활환경 개선 신청", 16, Color.WHITE, true))
-	bv.add_child(UISkin.text("민원 도장으로 승인된 조례는 다음 회차(런)에도 영구 유지됩니다.", 11, Color("#c7d2fe")))
+	bv.add_child(UISkin.text("민원 도장으로 승인된 조례는 다음 도전에도 계속 유지됩니다.", 11, Color("#c7d2fe")))
 	bh.add_child(bv)
 	var st := UISkin.text(str(m.stamps_text), 13, NAVY, true)
 	st.add_theme_stylebox_override("normal", UISkin.flat(Color("#fde68a"), 6, 6, Color("#f59e0b"), 2))

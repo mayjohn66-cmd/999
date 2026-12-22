@@ -133,8 +133,8 @@ func _ready() -> void:
 	GameState.bag_baits.clear()
 	modal.refresh()
 	await _frames(2)
-	await _press(_button_of(modal, "비상 식빵 3개 받기"))
-	assert(GameState.bag_baits.size() == 3, "emergency rations")
+	await _press(_button_of(modal, "비상 식빵 1개 받기"))
+	assert(GameState.bag_baits.size() == 1, "emergency rations")
 	GameState.base_bag_capacity = 5
 	# the bag body keeps it open; ESC, ESC X and a click outside close it
 	await _mouse(modal._frame.global_position + Vector2(480, 300))

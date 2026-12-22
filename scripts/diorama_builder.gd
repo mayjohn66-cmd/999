@@ -464,22 +464,10 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	# ADR-028: tonight's ordered parcels wait as one real 3D box right of the laptop.
 	var desk_box := Props.place(room,"parcel_box",Vector3(1.86,1.03,-2.62),.44,-24,Vector2(.5,.46))
 	desk_box.visible = false
-	var badge := Label3D.new()
-	badge.font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
-	badge.font_size = 64
-	badge.pixel_size = .0034
-	badge.outline_size = 28
-	badge.modulate = Color.WHITE
-	badge.outline_modulate = Color("#e03131")
-	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	badge.no_depth_test = true
-	badge.position = Vector3(.2,.66,.12)
-	desk_box.add_child(badge)
 
 	return {
 		"root": room,
 		"desk_box": desk_box,
-		"desk_box_badge": badge,
 		"desk_laptop": laptop,
 		"desk_chair": chair,
 		"desk_bag": bag,

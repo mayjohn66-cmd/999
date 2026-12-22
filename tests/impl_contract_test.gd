@@ -204,7 +204,7 @@ func _test_bag_rules() -> void:
 	_check(GS.can_claim_emergency_rations(), "가방·창고 모두 비면 비상 식빵 가능")
 	_check(GS.can_sleep_and_go_park(), "완전 빈 상태에서도 잠들기 가능 (잠들 때 비상 식빵)")
 	GS.claim_emergency_rations()
-	_check(GS.bag_baits.size() == GS.EMERGENCY_RATION_COUNT and GS.bag_baits.count("bread_white") == GS.EMERGENCY_RATION_COUNT, "비상 식빵 3개")
+	_check(GS.bag_baits.size() == GS.EMERGENCY_RATION_COUNT and GS.bag_baits.count("bread_white") == GS.EMERGENCY_RATION_COUNT, "비상 식빵 1개")
 	GS.bag_pack_rejected.disconnect(on_rej)
 	GS.bag_item_added.disconnect(on_add)
 	GS.bag_item_removed.disconnect(on_rem)
@@ -931,7 +931,7 @@ func _test_ui_view_models() -> void:
 		rows[r.cid] = r
 	_check(rows.size() == 3 and rows["pigeon_base"].depart_chip == "" and rows["pigeon_base"].depart_one_text == "이탈 없음", "기본종 행: 이탈 없음")
 	_check(rows["pigeon_chicken"].depart_chip == "-5%" and rows["pigeon_chicken"].depart_one_text.begins_with("1마리 이탈 -"), "변종 행: -5%")
-	_check(rows["pigeon_emperor"].is_unique and rows["pigeon_emperor"].depart_chip == "오라소멸" and rows["pigeon_emperor"].tier_label == "유일", "유일 행: 오라소멸")
+	_check(rows["pigeon_emperor"].is_unique and rows["pigeon_emperor"].depart_chip == "효과 사라짐" and rows["pigeon_emperor"].tier_label == "유일", "유일 행: 효과 사라짐")
 	GS.equipped["acc1"] = ""
 	# 노트북
 	GS.phase = GS.Phase.HOME_PREP
@@ -1036,32 +1036,8 @@ func _test_adr026_028() -> void:
 	_check(not GS.get_park_hud_model().goal_reached, "목표 미달 → 도장 없음")
 	GS.add_creature("pigeon_base", 1.0)
 	_check(GS.get_park_hud_model().goal_reached and GS.get_park_hud_model().has("bench"), "목표 19 도달 → 달성 도장")
-	# 동네생활
-	GS.deadline_idx = 0
-	GS.total_day = 2
-	var cm: Dictionary = GS.get_community_model()
-	_check(cm.posts.size() == 4 and cm.stage == 0 and cm.categories.size() == 4, "초반: 초반 글 4개 · 칩 4개")
-	_check(cm.posts[0].photo == "plaza" and cm.posts[0].is_question, "사진 글이 맨 위 · 질문 표시")
-	_check(GS.get_community_model().posts == cm.posts, "같은 날 다시 열어도 같은 목록")
-	GS.deadline_idx = 4
-	var cm2: Dictionary = GS.get_community_model()
-	var stages_ok: bool = cm2.posts.size() == 7 and cm2.posts[0].photo == "rooftop"
-	_check(stages_ok, "중반: 중반 5개 + 초반 2개 = 7개, 대표 사진 옥상")
-	_check(cm2.posts[0].likes > cm.posts[0].likes, "차수가 오를수록 공감 수 증가")
-	var only_news: Dictionary = GS.get_community_model("news")
-	var news_ok: bool = only_news.posts.size() >= 1
-	for p in only_news.posts:
-		news_ok = news_ok and p.category == "news"
-	_check(news_ok, "카테고리 칩 필터")
-	var pid: String = cm2.posts[1].id
-	var before: int = cm2.posts[1].likes
-	_check(GS.toggle_community_like(pid) and GS.get_community_model().posts[1].likes == before + 1 and GS.get_community_model().posts[1].liked, "공감하기 +1")
-	_check(not GS.toggle_community_like(pid) and GS.get_community_model().posts[1].likes == before, "공감 취소")
-	GS.toggle_community_like(pid)
-	GS.total_day = 3
-	_check(not GS.get_community_model().posts.any(func(p): return p.liked), "다음 날엔 공감 초기화")
-	GS.deadline_idx = 8
-	_check(GS.get_community_model().stage == 2 and GS.get_community_model().posts.size() == 7, "후반 글")
+	# 동네생활 (ADR-038)
+	_test_community()
 	# 나의 구구
 	GS.equipped["hat"] = "hat_baker"
 	GS.equipped["acc1"] = "acc_phone"
@@ -1117,9 +1093,90 @@ func _test_adr026_028() -> void:
 	GS.equipped = {"hat": "", "top": "", "bag": "", "acc1": "", "acc2": ""}
 
 
+## ADR-038: CSV 38행 · 하루 목록 고정 · 무료나눔/동네소식 각 1건 잠금 · 302호에서 입고/판정/문자 · 저장
+func _test_community() -> void:
+	var posts: Array = IncData.community_posts()
+	_check(posts.size() == 38 and posts[0].has("id") and posts[0].id == "share_bread_01", "CSV 38행 (BOM 제거)")
+	_check(FileAccess.get_md5(IncData.COMMUNITY_CSV) == FileAccess.get_md5("res://docs/data/community_posts.csv"), "assets/data CSV = docs/data 원본 (다르면 원본을 복사)")
+	var data_ok: bool = true
+	for p in posts:
+		if p.reward_type == "bait":
+			data_ok = data_ok and str(IncData.get_bait(p.reward_id).get("id", "")) == p.reward_id
+		data_ok = data_ok and ((p.category == "chat") == (p.action_label == ""))
+	_check(data_ok, "보상 먹이 ID · 버튼 문구")
+	GS.phase = GS.Phase.PHONE_MARKET
+	GS.market_exit_pending = false
+	GS.pantry_baits.clear()
+	GS.home_sms.clear()
+	var news_sizes: Dictionary = {}
+	var shape_ok: bool = true
+	for day in range(2, 40):
+		GS.total_day = day
+		var groups: Array = GS.get_community_model("share").posts.map(func(p): return p.group)
+		shape_ok = shape_ok and groups == ["bread", "snack", "feed"]
+		news_sizes[GS.get_community_model("news").posts.size()] = true
+	_check(shape_ok, "매일 무료나눔 빵·과자·사료 1건씩")
+	_check(news_sizes.size() == 2 and news_sizes.has(1) and news_sizes.has(2), "동네소식 하루 1~2건")
+	GS.total_day = 2
+	while GS.get_community_model("news").posts.size() < 2:
+		GS.total_day += 1
+	var cm: Dictionary = GS.get_community_model()
+	_check(cm.categories.map(func(c): return c.id) == ["all", "share", "news", "chat"] and GS.get_community_model().posts == cm.posts, "칩 4종 · 같은 날 같은 목록")
+	var share: Array = GS.get_community_model("share").posts
+	_check(GS.claim_community_post(share[1].id) and GS.pending_free_bait == "snack_shrimp", "무료나눔 신청")
+	_check(not GS.claim_community_post(share[0].id) and not GS.claim_community_post(share[1].id), "하루 1건")
+	share = GS.get_community_model("share").posts
+	_check(share.map(func(p): return p.action_text) == ["오늘 나눔 마감", "신청 완료", "오늘 나눔 마감"], "신청 완료 · 나머지 마감")
+	_check(GS.pantry_baits.is_empty(), "마켓에서는 아직 받지 않음")
+	var news: Array = GS.get_community_model("news").posts
+	_check(GS.claim_community_post(news[0].id) and GS.pending_news_event_id == news[0].id and not GS.claim_community_post(news[1].id), "동네소식 하루 1건")
+	_check(GS.get_community_model("news").posts[1].action_text == "오늘 응모 마감", "나머지 소식 마감")
+	_check(not GS.claim_community_post("chat_01") and not GS.claim_community_post("nope"), "잡담·없는 글은 신청 불가")
+	# 확률 판정: 당첨률이 CSV와 맞고, 당첨=입고/입금 · 꽝=문자만
+	GS.pending_free_bait = ""
+	for id in ["news_01", "news_02"]:
+		var wins: int = 0
+		var pay_ok: bool = true
+		for _i in 1500:
+			GS.pantry_baits.clear()
+			GS.home_sms.clear()
+			var before: int = GS.money
+			GS.pending_news_event_id = id
+			GS._deliver_community_rewards()
+			var sms: Dictionary = GS.home_sms[0]
+			var got: bool = GS.pantry_baits == ["bread_salt"] if id == "news_01" else GS.money == before + 1000
+			wins += int(sms.won)
+			pay_ok = pay_ok and got == sms.won and GS.pending_news_event_id == "" and (sms.chip != "") == sms.won
+		_check(pay_ok and absf(wins / 1500.0 - 0.5) < 0.06, "%s 당첨 보상 · 당첨률 %.2f" % [id, wins / 1500.0])
+	# 302호 복귀: 신청 1건 → 창고 +1 · 문자, 한 번만
+	GS.pantry_baits.clear()
+	GS.pending_share_id = share[1].id
+	GS.pending_free_bait = "snack_shrimp"
+	GS._enter_home_prep()
+	_check(GS.pantry_baits == ["snack_shrimp"] and GS.home_sms.size() == 1 and GS.home_sms[0].chip == "창고 자동 입고: 새우깡 +1", "302호: 창고 입고 · 문자")
+	GS._deliver_community_rewards()
+	_check(GS.pantry_baits.size() == 1 and GS.pending_free_bait == "", "중복 입고 없음")
+	# 저장 → 불러오기: 안 읽은 문자와 신청 상태 유지
+	var was_saving: bool = GS.save_enabled
+	GS.save_enabled = true
+	GS.pending_news_event_id = "news_03"
+	GS.save_game()
+	GS.home_sms.clear()
+	GS.pending_news_event_id = ""
+	_check(GS.load_game() and GS.home_sms.size() == 1 and GS.pending_news_event_id == "news_03", "문자 · 응모 저장/복원")
+	GS.save_enabled = was_saving
+	GS.read_home_sms()
+	_check(GS.home_sms.is_empty(), "문자 읽음")
+	GS.pending_news_event_id = ""
+	# 공감
+	var row: Dictionary = GS.get_community_model().posts[0]
+	_check(GS.toggle_community_like(row.id) and GS.get_community_model().posts[0].likes == row.likes + 1, "공감 +1")
+	_check(not GS.toggle_community_like(row.id) and GS.get_community_model().posts[0].likes == row.likes, "공감 취소")
+	GS.pantry_baits.clear()
+
 ## ADR-024 · THREAD-014 확정: IncData 원본 데이터(문구·icon)까지 OS 컬러 이모지 0개
 func _test_no_emoji_data() -> void:
-	_check(not _has_emoji([IncData.CREATURES, IncData.BAITS, IncData.EQUIPMENTS, IncData.EVENTS, IncData.DEADLINES, IncData.META_UPGRADES, IncData.FAMILY_META, IncData.SLOT_NAMES, IncData.COMMUNITY_POSTS]), "IncData 데이터 이모지 없음")
+	_check(not _has_emoji([IncData.CREATURES, IncData.BAITS, IncData.EQUIPMENTS, IncData.EVENTS, IncData.DEADLINES, IncData.META_UPGRADES, IncData.FAMILY_META, IncData.SLOT_NAMES, IncData.community_posts()]), "IncData 데이터 이모지 없음")
 	var has_icon: bool = false
 	for arr in [IncData.CREATURES, IncData.BAITS, IncData.EQUIPMENTS, IncData.EVENTS, IncData.META_UPGRADES]:
 		for d in arr:

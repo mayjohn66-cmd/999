@@ -5,7 +5,7 @@ class_name IncHUD
 ## 구구단 v4.2 초슬림 UI 컨트롤러
 ## - 공원 낮: 미니 알약 2개 + 연쇄 리본 + 하단 먹이 블록만 (3D 시야 85% 개방!)
 ## - 저녁 마켓: 진짜 세로 스마트폰 1대 (택배 주문 / 동물 팔기 2탭)
-## - 복도 & 3D 자취방: UI 밀도 0% (1줄 할 일 + 중앙 점 + 오브젝트별 초미니 팝업!)
+## - 복도 & 3D 자취방: UI 밀도 0% (물건 위 미니 배지 + 중앙 점 + 오브젝트별 초미니 팝업!)
 ## ============================================================================
 
 signal shake_requested(amount: float)
@@ -31,7 +31,6 @@ var _opening_sms := false
 # === 공원 낮 (초슬림 미니 알약 + 하단 먹이 블록) ===
 var _park_hud: Control
 var _verdict: Label
-var _docket: Label
 var _counter: OpenCounter  # ADR-033 오픈 타이포 (구 KraftNote 수첩 대체)
 var _gear_btn: Button
 var _coin_floats: Control
@@ -50,7 +49,6 @@ var _cascade_combo_idx: int = 0
 
 # === 복도 & 3D 자취방 미니 HUD ===
 var _room_hud: Control
-var _room_task_lbl: Label
 var _room_dot: PanelContainer
 var _room_prompt_panel: PanelContainer
 var _room_prompt_lbl: Label
@@ -65,6 +63,10 @@ var _desk_sleep_sub: Label
 var _desk_back_btn: Button
 var _desk_hint: Label
 var _desk_focus := false
+signal desk_badge_pressed(id: String)
+var _desk_badges: Dictionary = {}   # id -> Button (3D 물건 바로 위 미니 배지)
+var _home_sms: HomeSms
+var _sms_tween: Tween
 var _parcel_modal: ParcelModal
 var _bag_modal: BagModal
 var _room_parcel_popup: PanelContainer
@@ -103,18 +105,13 @@ var _market_done_title: Label
 var _market_done_sub: Label
 
 # === 시위 / 이벤트 / 엔딩 / 설정 ===
-var _protest_panel: PanelContainer
-var _protest_title_lbl: Label
-var _protest_body_lbl: Label
-var _protest_btn: Button
+var _protest_panel: ResultCard
 
 var _event_panel: PanelContainer
 var _dialogue: DialogueBox
 var _event_shown := ""
 
-var _end_panel: PanelContainer
-var _end_title_lbl: Label
-var _end_body_lbl: Label
+var _end_panel: ResultCard
 
 var _settings_panel: SettingsPanel
 var _density_segs: Array = []   # 설정 v3 군집 밀도 세그먼트 (낮음 · 보통 · 높음)
@@ -167,7 +164,7 @@ func _ready() -> void:
 func is_modal_blocking() -> bool:
 	if market_input_locked() or _settings_panel.visible or _equip_popover.visible:
 		return true
-	if _parcel_modal.visible or _bag_modal.visible:
+	if _parcel_modal.visible or _bag_modal.visible or _home_sms.visible:
 		return true
 	if _room_parcel_popup.visible or _room_rack_popup.visible or _room_board_popup.visible:
 		return true
@@ -184,7 +181,7 @@ func set_room_state(entered: bool, parcels_in: bool) -> void:
 	_room_entered = entered
 	_room_parcels_in = parcels_in
 	if entered and parcels_in:
-		_show_toast("문 옆에 택배를 내려놓고 문을 닫았다! 택배 뜯고 가방 싸서 침대에서 자자.", 3.2, Color("#ffd166"))
+		_show_toast("택배를 방에 들여놨다!", 3.2, Color("#ffd166"))
 	_refresh_room_hud()
 
 func show_room_flavor_line(text: String) -> void:
@@ -312,6 +309,19 @@ func _build_desk_layer() -> void:
 	_desk_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_desk_hint.visible = false
 	_desk_layer.add_child(_desk_hint)
+	# ADR-039: 긴 할 일 줄 대신 3D 물건 바로 위의 배지. 누르면 그 물건을 누른 것과 같다.
+	for spec in [["box", InkUI.ORANGE, Color.WHITE], ["bag", InkUI.YELLOW, InkUI.INK], ["bed", InkUI.OFFWHITE, InkUI.INK]]:
+		var b := Button.new()
+		var id: String = spec[0]
+		b.name = "Badge_" + id
+		b.visible = false
+		InkUI.dark_button(b, 18, 7)
+		b.add_theme_stylebox_override("normal", InkUI.sheet(spec[1], 7, 3))
+		for k in ["font_color", "font_focus_color"]:
+			b.add_theme_color_override(k, spec[2])
+		b.pressed.connect(func(): desk_badge_pressed.emit(id))
+		_desk_layer.add_child(b)
+		_desk_badges[id] = b
 
 func _refresh_desk_layer() -> void:
 	if _desk_layer == null:
@@ -321,11 +331,54 @@ func _refresh_desk_layer() -> void:
 	if not on:
 		return
 	var m: Dictionary = GameState.get_laptop_model()
-	_desk_sleep_btn.visible = not _desk_focus
+	_desk_sleep_btn.visible = not _desk_focus and not _home_sms.visible
 	_desk_sleep_btn.modulate = Color.WHITE if m.sleep_enabled else Color(1, 1, 1, 0.62)
 	_desk_back_btn.visible = _desk_focus
 	if _desk_focus or is_modal_blocking():
 		_desk_hint.visible = false
+
+## main이 매 프레임 3D 물건 윗면의 화면 좌표를 넘긴다. pos == INF 는 숨김.
+func place_desk_badge(id: String, pos: Vector2) -> void:
+	var b: Button = _desk_badges[id]
+	b.visible = pos != Vector2.INF and not _desk_focus and not is_modal_blocking()
+	if not b.visible:
+		return
+	match id:
+		"box": b.text = "! %d개" % GameState.get_home_parcel_count()
+		"bag": b.text = "%d / %d칸" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()]
+		"bed": b.text = "내일 출격"
+	b.reset_size()
+	var bob := sin(Time.get_ticks_msec() * 0.004 + b.get_index()) * 2.5
+	b.position = (pos - Vector2(b.size.x * 0.5, b.size.y + 10.0 - bob)).round()
+
+## ADR-038: 책상에 앉은 뒤 안 읽은 문자가 있으면 폰을 꺼내 보여 준다.
+func show_home_sms() -> void:
+	if GameState.home_sms.is_empty() or _home_sms.visible or GameState.phase != GameState.Phase.HOME_PREP:
+		return
+	_home_sms.open(GameState.home_sms)
+	Sfx.play_sms_alert()
+	_refresh_all()
+	if _sms_tween:
+		_sms_tween.kill()
+	_pocket(1.0)
+	_sms_tween = create_tween()
+	_sms_tween.tween_method(_pocket, 1.0, 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func close_home_sms(pack_bag := false) -> void:
+	if not _home_sms.visible or GameState.home_sms.is_empty():
+		return
+	GameState.read_home_sms()
+	Sfx.play_ui_click()
+	if _sms_tween:
+		_sms_tween.kill()
+	_sms_tween = create_tween()
+	_sms_tween.tween_method(_pocket, 0.0, 1.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_sms_tween.tween_callback(func():
+		_home_sms.hide()
+		_refresh_all()
+		if pack_bag:
+			open_bag_modal()
+	)
 
 func open_parcel_modal() -> void:
 	_parcel_modal.open()
@@ -354,17 +407,24 @@ func notify_room_sleep_blocked() -> void:
 		_show_toast("먼저 책상에서 내일 먹이 가방을 채워주세요!", 2.5, Color("#ff8585"))
 
 func _input(_event: InputEvent) -> void:
+	if _home_sms.visible:
+		var esc: bool = _event is InputEventKey and _event.pressed and not _event.echo and _event.keycode == KEY_ESCAPE
+		var outside: bool = _event is InputEventMouseButton and _event.pressed and not Rect2(Vector2.ZERO, Vector2(_phone.DISPLAY)).has_point(_phone.screen_transform.affine_inverse() * _event.position)
+		if esc or outside:
+			close_home_sms()
+			get_viewport().set_input_as_handled()
+			return
 	# ADR-020/027 detail page close: ③ ESC · ② click outside the phone.
 	if _market_panel.visible and _market_app.detail_open and not market_input_locked():
 		if _event is InputEventKey and _event.pressed and not _event.echo and _event.keycode == KEY_ESCAPE:
-			_market_app.close_detail()
+			_market_app.go_back()
 			get_viewport().set_input_as_handled()
 			return
 		if _event is InputEventMouseButton and _event.pressed and _event.button_index == MOUSE_BUTTON_LEFT:
 			var local: Vector2 = _phone.screen_transform.affine_inverse() * _event.position
 			var over_done: bool = _market_done_btn.visible and _market_done_btn.get_global_rect().has_point(_event.position)
 			if not Rect2(Vector2.ZERO, Vector2(_phone.DISPLAY)).has_point(local) and not over_done:
-				_market_app.close_detail()
+				_market_app.go_back()
 				get_viewport().set_input_as_handled()
 				return
 	if market_input_locked():
@@ -413,7 +473,7 @@ func set_rejection_phone(progress: float) -> void:
 	# Let the existing intro skip handler receive clicks while reading the SMS.
 	_phone.mouse_filter = Control.MOUSE_FILTER_IGNORE if _phone_sms_panel.visible else Control.MOUSE_FILTER_STOP
 	_phase_backdrop.mouse_filter = _phone.mouse_filter
-	_phone.visible = _market_panel.visible or _phone_sms_panel.visible
+	_phone.visible = _market_panel.visible or _phone_sms_panel.visible or _home_sms.visible
 	_phase_backdrop.visible = _phone.visible
 	_phase_backdrop.material = _phone.focus if _phone.visible else null
 	if _phone_sms_panel.visible:
@@ -633,17 +693,6 @@ func _build_room_hud_and_popups() -> void:
 	_room_hud.visible = false
 	_root.add_child(_room_hud)
 
-	# 좌상단 1줄 할 일 체크 알약
-	var task_pill := PanelContainer.new()
-	task_pill.offset_left = 18
-	task_pill.offset_top = 23
-	task_pill.add_theme_stylebox_override("panel", UISkin.paper(UISkin.NOTE, 13, 4, Color("#2b2118")))
-	_room_hud.add_child(task_pill)
-	_room_task_lbl = _lbl("302호 문 앞 택배를 확인하고 들고 들어가자!", 15, Color("#ffd166"))
-	task_pill.add_child(_room_task_lbl)
-	task_pill.rotation_degrees = -2
-	UISkin.decoration(task_pill, "pin")
-
 	# 우상단 초미니 조작 힌트
 	var hint_pill := PanelContainer.new()
 	hint_pill.anchor_left = 1.0
@@ -819,6 +868,10 @@ func _build_phone_market_and_modals() -> void:
 	_market_app.status_draw = _phone.draw_status
 	_market_app.hide()
 	_phone.app.add_child(_market_app)
+	_home_sms = HomeSms.new()
+	_home_sms.status_draw = _phone.draw_status
+	_home_sms.done.connect(close_home_sms)
+	_phone.app.add_child(_home_sms)
 	FontScope.phone(_phone.app)   # v3.8: phone screen = Pretendard
 	_market_panel = _market_app
 	_market_tab_buy = _market_app.nav_buttons["mart"]
@@ -861,49 +914,11 @@ func _build_phone_market_and_modals() -> void:
 	dv.add_child(_market_done_sub)
 	_root.add_child(_market_done_btn)
 
-	# --- 구청 시위 결과 모달 ---
-	_protest_panel = _make_room_popup_shell(640, 380, Color("#ffd166"))
-	var prv := VBoxContainer.new()
-	prv.add_theme_constant_override("separation", 14)
-	_protest_panel.add_child(prv)
-	_protest_panel.add_theme_stylebox_override("panel", UISkin.paper(UISkin.PAPER, 18, 5, UISkin.NAVY))
-	UISkin.tape(_protest_panel,.22,83,-6,20)
-	var letterhead := HBoxContainer.new()
-	letterhead.add_theme_constant_override("separation",12)
-	prv.add_child(letterhead)
-	letterhead.add_child(_lbl("한울시 구포구청   /   민원 처리 결과",15,UISkin.NAVY))
-	var rule := ColorRect.new()
-	rule.color = UISkin.NAVY
-	rule.custom_minimum_size.y = 2
-	rule.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rule.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	letterhead.add_child(rule)
-	_docket = _lbl("",15,UISkin.NAVY)
-	letterhead.add_child(_docket)
-	_warning = Control.new()
-	_warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_warning)
-	UISkin.decoration(_warning, "warning")
-	_protest_title_lbl = _lbl("구포구청 시위 결과", 26, Color("#ffd166"), HORIZONTAL_ALIGNMENT_CENTER)
-	prv.add_child(_protest_title_lbl)
-	_protest_body_lbl = _lbl("", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_protest_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_protest_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_protest_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	prv.add_child(_protest_body_lbl)
-	var signoff := Control.new()
-	signoff.custom_minimum_size.y = 48
-	signoff.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	prv.add_child(signoff)
-	var issuer := _lbl("구 포 구 청 장",17,UISkin.NAVY)
-	issuer.position = Vector2(401,14)
-	signoff.add_child(issuer)
-	_verdict = UISkin.seal(72,"승인",-11.)
-	_verdict.position = Vector2(519,-14)
-	signoff.add_child(_verdict)
-	_protest_btn = _btn("자취방 복도로 복귀", Color("#2a9d8f"), Color.WHITE, 18, Vector2(0, 48))
-	_protest_btn.pressed.connect(func(): GameState.continue_after_protest())
-	prv.add_child(_protest_btn)
+	# --- 구청 시위 결과 (ADR-039 3칸 성과 카드) ---
+	_protest_panel = ResultCard.new()
+	_root.add_child(_protest_panel)
+	_verdict = _protest_panel.seal
+	_protest_panel.cta.pressed.connect(func(): GameState.continue_after_protest())
 
 	# --- 귀갓길 이벤트: ADR-034 2인 티키타카 대화창 (구 모달 대체) ---
 	_event_panel = PanelContainer.new()
@@ -920,30 +935,11 @@ func _build_phone_market_and_modals() -> void:
 	)
 
 	# --- / 엔딩 모달 ---
-	_end_panel = _make_room_popup_shell(660, 360, Color("#ff595e"))
-	UISkin.tape(_end_panel,.20,84,-7)
-	UISkin.tape(_end_panel,.80,84,6)
-	var endv := VBoxContainer.new()
-	endv.add_theme_constant_override("separation", 14)
-	_end_panel.add_child(endv)
-	_end_title_lbl = _lbl("", 26, Color("#ff595e"), HORIZONTAL_ALIGNMENT_CENTER)
-	endv.add_child(_end_title_lbl)
-	_end_body_lbl = _lbl("", 17, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	_end_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_end_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_end_body_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	endv.add_child(_end_body_lbl)
-	var end_h := HBoxContainer.new()
-	end_h.add_theme_constant_override("separation", 10)
-	endv.add_child(end_h)
-	var end_meta := _btn("민원 도장 영구 업그레이드", Color("#6a2c70"), Color("#ffd166"), 17, Vector2(0, 48))
-	end_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	end_meta.pressed.connect(func(): _board_mode = "meta"; open_room_popup("board"))
-	end_h.add_child(end_meta)
-	var end_retry := _btn("더 강해져서 다시 도전!", Color("#e76f51"), Color.WHITE, 17, Vector2(0, 48))
-	end_retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	end_retry.pressed.connect(func(): GameState.restart_full_run())
-	end_h.add_child(end_retry)
+	_end_panel = ResultCard.new()
+	_root.add_child(_end_panel)
+	_end_panel.extra.visible = true
+	_end_panel.extra.pressed.connect(func(): _board_mode = "meta"; open_room_popup("board"))
+	_end_panel.cta.pressed.connect(func(): GameState.restart_full_run())
 
 func _build_settings_modal() -> void:
 	# ADR-035 설정 v3: 다크 먹지 프레임 · 화면 모드/해상도/군집 밀도 세그먼트 · 3단 볼륨 슬라이더
@@ -1044,19 +1040,18 @@ func _refresh_all() -> void:
 		_bag_modal.visible = false
 	if _laptop.visible:
 		_laptop.refresh()
+	if _home_sms.visible and GameState.phase != GameState.Phase.HOME_PREP:
+		_home_sms.hide()
 	_refresh_desk_layer()
 
 	var p: int = GameState.phase
 	var was_market := _market_panel.visible
 	_market_panel.visible = in_game and p == GameState.Phase.PHONE_MARKET
-	_phone.visible = _market_panel.visible or _phone_sms_panel.visible
+	_phone.visible = _market_panel.visible or _phone_sms_panel.visible or _home_sms.visible
 	_phase_backdrop.material = _phone.focus if _phone.visible else null
 	if was_market != _market_panel.visible:
 		_market_visibility_changed()
 	_protest_panel.visible = in_game and p == GameState.Phase.PROTEST and not march_playing
-	_warning.visible = _protest_panel.visible and not GameState.last_protest_result.get("success", false)
-	if _warning.visible:
-		_align_warning.call_deferred()
 	_event_panel.visible = in_game and p == GameState.Phase.EVENT
 	if not _event_panel.visible:
 		_event_shown = ""
@@ -1115,16 +1110,6 @@ func _refresh_equip_popover() -> void:
 	_equip_pop_box.add_child(b_board)
 
 func _refresh_room_hud() -> void:
-	var p_cnt: int = GameState.get_home_parcel_count()
-	if not _room_entered:
-		if p_cnt > 0:
-			_room_task_lbl.text = "302호 복도 — 문 앞 택배 %d개를 확인하고 들고 들어가자!" % p_cnt
-		else:
-			_room_task_lbl.text = "302호 복도 — 현관문을 열고 자취방으로 들어가자!"
-	else:
-		var t_p: String = "택배✓" if p_cnt == 0 else "택배(%d)" % p_cnt
-		var t_b: String = "가방✓(%d/%d)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()] if not GameState.bag_baits.is_empty() else "가방(비어있음)"
-		_room_task_lbl.text = "자취방 할 일:  %s  →  %s  →  침대 잠들기" % [t_p, t_b]
 	_room_dot.visible = not is_modal_blocking()
 
 func _refresh_room_parcel_popup() -> void:
@@ -1279,28 +1264,27 @@ func _refresh_market() -> void:
 func _refresh_protest() -> void:
 	var r: Dictionary = GameState.last_protest_result
 	var success: bool = bool(r.get("success", false))
-	_docket.text = "제 %02d호" % (GameState.deadline_idx+1)
-	_verdict.text = "승인" if success else "경고"
 	var target: float = float(r.get("target", 30.0))
 	var army: float = float(r.get("army", 0.0))
 	var warns: int = int(r.get("warnings", 0))
 	var max_w: int = int(r.get("max_warnings", GameState.get_max_police_warnings()))
 	if success:
-		_protest_title_lbl.text = "%s 돌파 성공!!" % UISkin.plain(str(r.get("title", "시위")))
-		_protest_title_lbl.add_theme_color_override("font_color", Color("#087c60"))
-		_protest_body_lbl.text = "%s\n\n출격 군단  %s 마리 (목표 %s 돌파!)\n성금 +%s  |  민원 도장 +%d개!" % [
-			UISkin.plain(str(r.get("quote", ""))), IncData.fmt_target(army), IncData.fmt_target(target), IncData.fmt_won(int(r.get("reward", 0))), int(r.get("stamp_gain", 0))
-		]
-		_protest_btn.text = "구구구청장 취임식으로!" if GameState.deadline_idx+1>=IncData.DEADLINES.size() else "의기양양하게 302호로 복귀!"
-	else:
-		_protest_title_lbl.text = "시위 실패 — 경찰 신고 경고 (%d / %d)!" % [warns, max_w]
-		_protest_title_lbl.add_theme_color_override("font_color", UISkin.SEAL)
-		var cop_line: String = "\"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
-			"\"또 당신이야?! 마지막 경고입니다! 다음엔 진짜 연행입니다!!\"" if warns == max_w - 1 else
-			"\"경고 %d회 누적!! 구포경찰서로 동행하시죠!\"" % max_w
-		)
-		_protest_body_lbl.text = "%s\n\n출격 군단  %s / 목표 %s (부족!)" % [cop_line, IncData.fmt_num(army), IncData.fmt_num(target)]
-		_protest_btn.text = "302호 복귀해 재도전 준비" if warns < max_w else "경찰서로 연행되기…"
+		_protest_panel.fill("%s 성공!" % UISkin.plain(str(r.get("title", "시위"))), InkUI.YELLOW, [
+			["출격 군단", IncData.fmt_num(army), "마리 (목표 %s)" % IncData.fmt_num(target), InkUI.YELLOW],
+			["받은 성금", IncData.fmt_won(int(r.get("reward", 0))), "통장 입금", ResultCard.BLUE],
+			["획득 도장", "+%d" % int(r.get("stamp_gain", 0)), "영구 강화", InkUI.GREEN],
+		], UISkin.plain(str(r.get("quote", ""))),
+			"구구구청장 취임식으로!" if GameState.deadline_idx+1>=IncData.DEADLINES.size() else "의기양양하게 302호로 복귀!", "승인")
+		return
+	var cop_line: String = "\"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
+		"\"또 당신이야?! 마지막 경고입니다! 다음엔 진짜 연행입니다!!\"" if warns == max_w - 1 else
+		"\"경고 %d회 누적!! 구포경찰서로 동행하시죠!\"" % max_w
+	)
+	_protest_panel.fill("시위 실패! 경찰 아저씨가 왔다", InkUI.RED, [
+		["출격 군단", IncData.fmt_num(army), "마리", InkUI.YELLOW],
+		["모자란 수", IncData.fmt_num(maxf(1.0, target - army)), "마리 (목표 %s)" % IncData.fmt_num(target), ResultCard.BLUE],
+		["경찰 경고", "%d / %d" % [warns, max_w], "%d번 받으면 연행" % max_w, InkUI.RED],
+	], cop_line, "302호 복귀해 재도전 준비" if warns < max_w else "경찰서로 연행되기…", "경고")
 
 func _refresh_event() -> void:
 	var ev: Dictionary = GameState.current_event
@@ -1315,27 +1299,19 @@ func _refresh_event() -> void:
 	_dialogue.play(script)
 
 func _refresh_end_screen() -> void:
-	if GameState.phase == GameState.Phase.VICTORY:
-		_end_title_lbl.text = "999,999,999마리 달성!! 《구구구청(區)》 취임!!"
-		_end_title_lbl.add_theme_color_override("font_color", UISkin.NAVY)
-		_end_body_lbl.text = "구포구 하늘을 뒤덮은 %s 마리 군단과 함께 구포구청을 점령했습니다!!\n— BILLIGEON, 완결 —\n\n소요 기간 %d일  |  도감 %d/30  |  도장 %d개 (+%d)" % [
-			IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
-		]
-	else:
-		_end_title_lbl.text = "경찰 신고 누적 — 구구단 해산!"
-		_end_title_lbl.add_theme_color_override("font_color", UISkin.SEAL)
-		_end_body_lbl.text = "%s에서 경찰 경고가 누적되어 연행되었습니다…\n\n최종 군단 %s 마리  |  생존 %d일  |  도감 %d/30\n보유 도장: %d개 (+%d · 영구 강화 후 더 강하게 재도전!)" % [
-			UISkin.plain(str(GameState.get_deadline_def()["title"])), IncData.fmt_num(GameState.get_total_army()), GameState.total_day, GameState.discovered.size(), GameState.stamps, GameState.run_earned_stamps
-		]
+	var won: bool = GameState.phase == GameState.Phase.VICTORY
+	_end_panel.extra.text = "도장 쓰러 가기 (%d개)" % GameState.stamps
+	_end_panel.fill("구구구청 취임! BILLIGEON 완결" if won else "구포경찰서 연행 엔딩!", InkUI.YELLOW if won else InkUI.RED, [
+		["최종 군단", IncData.fmt_target(GameState.get_total_army()), "마리", InkUI.YELLOW],
+		["걸린 일수" if won else "생존 일수", str(GameState.total_day), "일차", ResultCard.BLUE],
+		["획득 도장", "+%d" % GameState.run_earned_stamps, "영구 강화", InkUI.GREEN],
+	], "비둘기 군단과 함께 구포구청을 점령했습니다!\n오늘부터 구청장실 간식은 식빵입니다." if won else
+		"\"경찰서에서 컵라면 먹고 나왔습니다.\n도장으로 강해져서 다시 구청 가자!\"",
+		"도장으로 강해져서 다시 도전!", "승인" if won else "")
 
-var _warning: Control
 var _veil: ColorRect
 var _motion: Tween
 var market_walk := 0.0
-
-func _align_warning() -> void:
-	_warning.position = _protest_panel.position
-	_warning.size = _protest_panel.size
 
 func _upgrade(mid: String) -> void:
 	if not GameState.buy_meta_upgrade(mid):
@@ -1351,8 +1327,6 @@ func _upgrade(mid: String) -> void:
 	slam.tween_callback(stamp.queue_free)
 
 func _setup_market_motion() -> void:
-	_warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_protest_panel.resized.connect(_align_warning)
 	_veil = ColorRect.new()
 	_veil.color = Color.TRANSPARENT
 	_veil.hide()

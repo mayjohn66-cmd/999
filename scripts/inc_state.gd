@@ -66,7 +66,7 @@ signal market_exit_started(next_phase: int)
 
 const BAG_CAPACITY_MAX: int = 10          # ADR-011: 가방 최대 10칸 (UI 1줄 5칸 × 2줄)
 const EMERGENCY_RATION_ID: String = "bread_white"
-const EMERGENCY_RATION_COUNT: int = 3     # ADR-011: 가방·창고 완전히 비었을 때만 비상 식빵 3개
+const EMERGENCY_RATION_COUNT: int = 1     # ADR-038: 매일 무료나눔이 기본 보급. 가방·창고가 모두 0개일 때만 식빵 1개
 const START_MONEY: int = 2000             # ADR-014: 시작 자금 ₩2,000 (+ 시드머니 Lv당 ₩1,500)
 ## ADR-014 등급 굴림 (상위부터 순차: tier 4 → 3 → 2 → 1). 인덱스 = tier
 const TIER_P_BASE: Array[float] = [0.0, 0.16, 0.05, 0.015, 0.0015]   # ADR-016: 유일 0.15%
@@ -151,7 +151,7 @@ var bank_log: Array[Dictionary] = []
 const MONEY_REASONS: Dictionary = {
 	"vest_coin": "알바 조끼 동전", "crow_coin": "까마귀 동전", "eagle": "월가 독수리 강림", "dividend": "독수리 배당금",
 	"reroll": "새로고침", "sell": "동물 판매", "equip": "장비 구매", "bait": "먹이 구매",
-	"protest": "시위 보상", "event_buy": "보온백 구매", "event_found": "길에서 주움",
+	"protest": "시위 보상", "community": "동네소식 당첨", "event_buy": "보온백 구매", "event_found": "길에서 주움",
 }
 
 # === 도심 생물 30종 군단 누적 ===
@@ -288,6 +288,10 @@ func _setup_fresh_run(clear_intro: bool) -> void:
 	last_dividend = 0
 	last_unique_day = -1
 	market_sales_today = 0
+	pending_free_bait = ""
+	pending_share_id = ""
+	pending_news_event_id = ""
+	home_sms.clear()
 	market_exit_pending = false
 	summoned_uniques.clear()
 	current_event = {}
@@ -711,7 +715,7 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 		var owl_add: float = OWL_AURA_PER_THROW * hype
 		add_creature("sparrow_base", owl_add)
 		events.append(_finish_event({
-			"creature_id": "sparrow_owl", "headline": "소쩍새 오라! 참새 +%s마리 상시 합류" % IncData.fmt_num(owl_add),
+			"creature_id": "sparrow_owl", "headline": "소쩍새 특별 효과! 참새 +%s마리 상시 합류" % IncData.fmt_num(owl_add),
 			"added": owl_add, "money": 0, "bait_found": "", "is_double": false,
 		}, "bonus", "sparrow_owl", -1, false))
 
@@ -743,7 +747,7 @@ func resolve_park_throw(throw_ctx: Dictionary) -> void:
 		if emp_add > 0.0:
 			add_creature("pigeon_base", emp_add)
 			events.append(_finish_event({
-				"creature_id": "pigeon_emperor", "headline": "구구황제 오라! 비둘기 +50%% (+%s마리)" % IncData.fmt_num(emp_add),
+				"creature_id": "pigeon_emperor", "headline": "구구황제 특별 효과! 비둘기 +50%% (+%s마리)" % IncData.fmt_num(emp_add),
 				"added": emp_add, "money": 0, "bait_found": "", "is_double": false,
 			}, "bonus", "pigeon_emperor", -1, false))
 	_throw_boost_src.clear()
@@ -1665,7 +1669,7 @@ func get_market_sell_model() -> Dictionary:
 		rows.append({
 			"cid": cid, "name": str(c["name"]), "tier": tier, "tier_label": IncData.TIER_LABELS[tier], "tier_color": IncData.TIER_COLORS[tier],
 			"owned": owned, "owned_text": IncData.fmt_num(owned), "unit_price": up, "unit_price_text": IncData.fmt_won(up),
-			"depart_chip": "오라소멸" if is_u else ("-%d%%" % int(round(SELL_DEPART_RATE[tier] * 100.0)) if tier > 0 else ""),
+			"depart_chip": "효과 사라짐" if is_u else ("-%d%%" % int(round(SELL_DEPART_RATE[tier] * 100.0)) if tier > 0 else ""),
 			"depart_one": dep1, "depart_one_text": "이탈 없음" if dep1 <= 0.0 else "1마리 이탈 -%s" % IncData.fmt_num(dep1),
 			"is_unique": is_u, "can_sell": left > 0 and not market_exit_pending,
 		})
@@ -1684,7 +1688,7 @@ func get_laptop_model() -> Dictionary:
 	if parcels > 0:
 		notes.append("뜯지 않은 택배가 %d개 있어요" % parcels)
 	if bag_baits.is_empty():
-		notes.append("가방이 비어 있어요" if not can_claim_emergency_rations() else "가방·창고가 비어서 비상 식빵 3개를 받아요")
+		notes.append("가방이 비어 있어요" if not can_claim_emergency_rations() else "가방·창고가 비어서 비상 식빵 %d개를 받아요" % EMERGENCY_RATION_COUNT)
 	elif get_bag_used_slots() < get_bag_capacity():
 		notes.append("가방에 빈 칸이 %d칸 있어요" % (get_bag_capacity() - get_bag_used_slots()))
 	return {
@@ -1758,47 +1762,124 @@ func select_bench_bait(bait_id: String) -> bool:
 			return true
 	return false
 
-## ADR-027 동네생활: 차수 구간 글 전부 + 이전 구간 글 최대 2개 (5~7개). 같은 날은 항상 같은 목록
+## ADR-038 동네생활: 무료나눔 3건(빵·과자·사료 각 1) + 동네소식 1~2건 + 동네잡담 4건.
+## 같은 날은 항상 같은 목록. 무료나눔과 동네소식은 각각 하루 1건만 신청할 수 있고 결과는 302호에서 문자로 온다.
+const COMMUNITY_CHAT_PER_DAY: int = 4
+var pending_free_bait: String = ""       # 오늘 신청한 나눔 먹이 → 302호 복귀 시 창고 입고
+var pending_share_id: String = ""
+var pending_news_event_id: String = ""   # 오늘 응모한 소식 → 302호 복귀 시 확률 판정
+var home_sms: Array[Dictionary] = []     # 아직 안 읽은 302호 문자 {kind, sender, text, chip, won}
 var _community_liked: Dictionary = {}
 var _community_like_day: int = -1
+
+func _todays_community_posts() -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([total_day, total_runs, "gugu_community"])
+	var pools: Dictionary = {}
+	for p in IncData.community_posts():
+		var key: String = str(p["group"]) if str(p["category"]) == "share" else str(p["category"])
+		if not pools.has(key):
+			pools[key] = []
+		pools[key].append(p)
+	var picked: Array = []
+	for want in [["bread", 1], ["snack", 1], ["feed", 1], ["news", rng.randi_range(1, 2)], ["chat", COMMUNITY_CHAT_PER_DAY]]:
+		var pool: Array = pools.get(want[0], [])
+		_shuffle(pool, rng)
+		picked.append_array(pool.slice(0, want[1]))
+	return picked
 
 func get_community_model(category: String = "all") -> Dictionary:
 	if _community_like_day != total_day:
 		_community_liked.clear()
 		_community_like_day = total_day
-	var stage: int = clampi(deadline_idx / 3, 0, 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([total_day, deadline_idx, "gugu_community"])
-	var cur: Array = []
-	var old: Array = []
-	for p in IncData.COMMUNITY_POSTS:
-		if int(p["stage"]) == stage:
-			cur.append(p)
-		elif int(p["stage"]) == stage - 1:
-			old.append(p)
-	_shuffle(cur, rng)
-	_shuffle(old, rng)
-	# 사진 글(대표)은 맨 위로
-	cur.sort_custom(func(a, b): return str(a["photo"]) != "" and str(b["photo"]) == "")
-	var picked: Array = cur + old.slice(0, 2)
 	var posts: Array = []
-	var minutes: int = rng.randi_range(1, 6)
-	for p in picked:
-		var heat: float = 1.0 + float(deadline_idx) * float(deadline_idx) * 0.9
-		var likes: int = int(round(float(rng.randi_range(2, 9)) * heat))
-		var comments: int = int(round(float(rng.randi_range(0, 4)) * heat * 0.35))
-		var liked: bool = _community_liked.has(str(p["id"]))
-		var row: Dictionary = {
-			"id": p["id"], "tag": p["tag"], "dong": p["dong"], "category": p["cat"], "text": p["text"],
-			"photo": p["photo"], "is_question": str(p["cat"]) == "question",
-			"time_text": "%d분 전" % minutes if minutes < 60 else "%d시간 전" % int(minutes / 60),
-			"likes": likes + (1 if liked else 0), "liked": liked, "comments": comments,
-			"meta_text": "%s · %s" % [p["dong"], "%d분 전" % minutes if minutes < 60 else "%d시간 전" % int(minutes / 60)],
-		}
-		minutes += rng.randi_range(4, 40)
-		if category == "all" or category == str(p["cat"]):
-			posts.append(row)
-	return {"categories": IncData.COMMUNITY_CATEGORIES, "category": category, "stage": stage, "posts": posts}
+	for p in _todays_community_posts():
+		if category == "all" or category == str(p["category"]):
+			posts.append(_community_row(p))
+	return {"categories": IncData.COMMUNITY_CATEGORIES, "category": category, "posts": posts}
+
+## action: open(신청 가능) · mine(내가 신청함) · locked(오늘 마감) · ""(잡담)
+func _community_row(p: Dictionary) -> Dictionary:
+	var id: String = str(p["id"])
+	var cat: String = str(p["category"])
+	var liked: bool = _community_liked.has(id)
+	var heat: float = 1.0 + float(deadline_idx) * float(deadline_idx) * 0.9
+	var likes: int = int(round(float(2 + absi(hash([id, total_day])) % 8) * heat)) + (1 if liked else 0)
+	var used: String = pending_share_id if cat == "share" else (pending_news_event_id if cat == "news" else "")
+	var action: String = "" if cat == "chat" else ("open" if used == "" else ("mine" if used == id else "locked"))
+	var text: String = ""
+	match action:
+		"open": text = str(p["action_label"])
+		"mine": text = "신청 완료" if cat == "share" else "응모 완료"
+		"locked": text = "오늘 나눔 마감" if cat == "share" else "오늘 응모 마감"
+	var row: Dictionary = {
+		"id": id, "category": cat, "group": str(p["group"]), "tag": str(p["tag"]), "author": str(p["author"]), "text": str(p["text"]),
+		"meta_text": str(p["meta_text"]), "likes": likes, "liked": liked, "action": action, "action_text": text,
+		"chance": int(p["chance_pct"]), "reward_type": str(p["reward_type"]), "reward_id": str(p["reward_id"]), "reward_qty": int(p["reward_qty"]),
+		"reward_name": "", "reward_size": 0, "reward_note": "",
+	}
+	if row.reward_type == "bait":
+		var bd: Dictionary = IncData.get_bait(row.reward_id)
+		row.reward_name = "%s x%d" % [str(bd["name"]), row.reward_qty]
+		row.reward_size = int(bd["size"])
+		row.reward_note = str(bd["short_tag"])
+	elif row.reward_type == "money":
+		row.reward_name = "사례금 %s" % IncData.fmt_won(row.reward_qty)
+	return row
+
+## 무료나눔 신청 · 동네소식 응모. 하루 1건씩, 오늘 올라온 글만. 결과는 마켓에서 알려 주지 않는다.
+func claim_community_post(post_id: String) -> bool:
+	if phase != Phase.PHONE_MARKET or market_exit_pending:
+		return false
+	for p in _todays_community_posts():
+		if str(p["id"]) != post_id:
+			continue
+		if _community_row(p)["action"] != "open":
+			return false
+		if str(p["category"]) == "share":
+			pending_share_id = post_id
+			pending_free_bait = str(p["reward_id"])
+		else:
+			pending_news_event_id = post_id
+		save_game()
+		state_changed.emit()
+		return true
+	return false
+
+## 302호 복귀: 나눔 먹이는 창고로, 동네소식은 여기서 확률 판정. 둘 다 문자로 남긴다.
+func _deliver_community_rewards() -> void:
+	if pending_free_bait != "":
+		var share: Dictionary = IncData.get_community_post(pending_share_id)
+		var qty: int = maxi(1, int(share.get("reward_qty", "1")))
+		var bname: String = str(IncData.get_bait(pending_free_bait)["name"])
+		for _i in qty:
+			pantry_baits.append(pending_free_bait)
+		home_sms.append({"kind": "share", "sender": "구구마켓 무료나눔", "won": true,
+			"text": "신청하신 [%s x%d], 302호 문 앞에 도착해서 자취방 창고에 넣어 두었어요!" % [bname, qty],
+			"chip": "창고 자동 입고: %s +%d" % [bname, qty]})
+	var news: Dictionary = IncData.get_community_post(pending_news_event_id)
+	pending_free_bait = ""
+	pending_share_id = ""
+	pending_news_event_id = ""
+	if news.is_empty():
+		return
+	var won: bool = randf() * 100.0 < float(news["chance_pct"])
+	var n: int = int(news["reward_qty"])
+	var chip: String = ""
+	if won and str(news["reward_type"]) == "money":
+		_money_delta(n, "community")
+		chip = "당첨 보상: %s 입금 완료!" % IncData.fmt_won(n)
+	elif won:
+		for _i in n:
+			pantry_baits.append(str(news["reward_id"]))
+		chip = "당첨 보상: %s +%d 자동 입고!" % [str(IncData.get_bait(str(news["reward_id"]))["name"]), n]
+	home_sms.append({"kind": "news", "sender": str(news["author"]), "won": won,
+		"text": str(news["success_text" if won else "fail_text"]), "chip": chip})
+
+func read_home_sms() -> void:
+	home_sms.clear()
+	save_game()
+	state_changed.emit()
 
 func _shuffle(arr: Array, rng: RandomNumberGenerator) -> void:
 	for i in range(arr.size() - 1, 0, -1):
@@ -1944,6 +2025,8 @@ func _enter_home_prep(hallway_reason: String = "") -> void:
 	bag_baits.clear()
 	_bread_used.clear()
 	thrown_mask.clear()
+	home_sms.clear()
+	_deliver_community_rewards()   # ADR-038
 	# 유자 카피바라 (ADR-014): 보유 중이면 매일 밤 3칸 대형 먹이 1개 공짜 택배
 	if has_active_unique("rat"):
 		var cap_bait: String = _pick_random_bait_of_size(3)
@@ -2044,7 +2127,7 @@ func pack_pantry_bait(pantry_idx: int) -> bool:
 	state_changed.emit()
 	return true
 
-## ADR-011: 공짜 먹이는 가방·창고가 완전히 비었을 때만 (소프트락 방지 비상 식빵 3개)
+## ADR-011: 공짜 먹이는 가방·창고가 완전히 비었을 때만 (소프트락 방지 비상 식빵 · ADR-038에서 1개로 축소)
 func can_claim_emergency_rations() -> bool:
 	return bag_baits.is_empty() and pantry_baits.is_empty()
 
@@ -2161,7 +2244,7 @@ func set_home_input_locked(locked: bool) -> void:
 func sleep_and_start_next_day() -> void:
 	if home_input_locked:
 		return
-	# 가방·창고가 완전히 비었으면 비상 식빵 3개 지급 (소프트락 방지 · ADR-011)
+	# 가방·창고가 완전히 비었으면 비상 식빵 1개 지급 (소프트락 방지 · ADR-038)
 	if bag_baits.is_empty():
 		claim_emergency_rations()
 	if bag_baits.is_empty():
@@ -2298,6 +2381,10 @@ func save_game() -> void:
 		"last_dividend": last_dividend,
 		"last_unique_day": last_unique_day,
 		"market_sales_today": market_sales_today,
+		"pending_free_bait": pending_free_bait,
+		"pending_share_id": pending_share_id,
+		"pending_news_event_id": pending_news_event_id,
+		"home_sms": home_sms,
 		"data_version": 43,
 		"stamps": stamps,
 		"meta_levels": meta_levels,
@@ -2436,6 +2523,13 @@ func load_game() -> bool:
 	last_dividend = int(d.get("last_dividend", 0))
 	last_unique_day = int(d.get("last_unique_day", -1))
 	market_sales_today = int(d.get("market_sales_today", 0))
+	pending_free_bait = str(d.get("pending_free_bait", ""))
+	pending_share_id = str(d.get("pending_share_id", ""))
+	pending_news_event_id = str(d.get("pending_news_event_id", ""))
+	home_sms.clear()
+	for sms in d.get("home_sms", []):
+		if sms is Dictionary:
+			home_sms.append(sms)
 	if legacy:
 		# v4.2 세이브: 등급이 한 칸 올라간 삼색냥 아침 보은 예약을 새 등급으로 보정
 		for cg in pending_cat_gifts:
@@ -2469,6 +2563,8 @@ func load_game() -> bool:
 			# 이벤트 내용은 다시 뽑지 않고 건너뛰어 바로 집으로
 			current_event = {}
 			_enter_home_prep()
+	elif saved_phase == Phase.EVENT:
+		_deliver_community_rewards()   # 귀갓길 이벤트를 건너뛰고 집에서 재개해도 신청한 나눔은 도착한다
 	# 공원에서 먹이를 다 던진 직후 저장된 경우: 마켓 전환 대기 상태로 복원 (페일세이프 포함)
 	if phase == Phase.PARK_DAY and not bag_baits.is_empty() and get_remaining_baits_count() == 0:
 		day_finish_pending = true

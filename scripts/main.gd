@@ -141,6 +141,9 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.shake_requested.connect(_add_camera_shake)
 	_hud.room_popup_closed.connect(_on_room_popup_closed)
+	_hud.desk_badge_pressed.connect(func(id: String):
+		if _desk_seated and _sleep_t < 0.0 and not _hud.is_modal_blocking():
+			_desk_click(id))
 	_hud.desk_sleep_requested.connect(_request_desk_sleep)
 	_hud.desk_back_requested.connect(func(): _set_desk_zoom(false))
 	_desk_laptop = _home_refs.desk_laptop
@@ -421,6 +424,7 @@ func _update_desk_seat(delta: float) -> void:
 		var target: Vector3 = _desk_scales[id] * (1.07 if id == _desk_hover else 1.0)
 		n.scale = n.scale.lerp(target, clampf(delta * 14.0, 0.0, 1.0))
 	if _sleep_t >= 0.0:
+		_place_desk_badges(vp_size)
 		_sleep_t += delta
 		# 0.00-0.35 lid closes · 0.35-0.95 turn and fall onto the bed · 0.95-1.2 fade
 		var p := smoothstep(0.35, 0.95, _sleep_t)
@@ -451,6 +455,26 @@ func _update_desk_seat(delta: float) -> void:
 	else:
 		_camera.global_transform = view
 	_camera.fov = lerpf(_camera.fov, DESK_FOV, clampf(delta * 6.0, 0.0, 1.0))
+	if _seat_blend >= 1.0:
+		_hud.show_home_sms()
+	_place_desk_badges(vp_size)
+
+## ADR-039: 3D 물건 윗면 중앙 → 화면 좌표. 화면 밖이거나 할 일이 없으면 숨긴다.
+func _place_desk_badges(vp_size: Vector2) -> void:
+	for id in ["box", "bag", "bed"]:
+		var n := _desk_node(id)
+		var at := Vector2.INF
+		if n and n.is_visible_in_tree() and _sleep_t < 0.0 and _seat_blend >= 1.0 and (id != "box" or GameState.has_home_parcels()):
+			var box := _desk_aabb(id, n)
+			# 가방은 빵이 꽂혀 화면 위로 넘치므로 입구 높이에 붙인다
+			var top := box.get_center() + Vector3(0, box.size.y * (0.22 if id == "bag" else 0.5), 0)
+			if id == "bed":   # 고개를 돌렸을 때 먼저 보이는 베개 위
+				top = Vector3(box.end.x - 0.7, box.position.y + box.size.y * 0.75, box.position.z + 0.7)
+			if not _camera.is_position_behind(top):
+				var p := _camera.unproject_position(top)
+				if Rect2(Vector2.ZERO, vp_size).has_point(p):
+					at = p.clamp(Vector2(70, 60), vp_size - Vector2(70, 20))
+		_hud.place_desk_badge(id, at)
 
 ## ADR-028 rev. A desk input: 3D objects are clicked directly; while zoomed in, mouse
 ## events go onto the laptop display (SubViewport) and right-click / ESC / a click
@@ -553,8 +577,6 @@ func _sync_visuals() -> void:
 		var pm: Dictionary = GameState.get_parcel_box_model()
 		var box: Node3D = _home_refs["desk_box"]
 		box.visible = _desk_seated and (pm.visible or not GameState.active_rat_choice.is_empty())
-		var n: int = int(pm.badge) + int(pm.unboxed_waiting) + (1 if not GameState.active_rat_choice.is_empty() else 0)
-		(_home_refs["desk_box_badge"] as Label3D).text = str(n)
 	# 복도 문 앞 택배 vs 방 안 책상 위 택배 3D 동기화!
 	var p_cnt: int = GameState.get_home_parcel_count()
 	if _home_refs.has("hall_parcels"):

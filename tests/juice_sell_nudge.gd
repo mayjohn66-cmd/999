@@ -56,8 +56,7 @@ func _ready() -> void:
 	await _frames(3)
 	_check(app.tab == "sell" and app.detail_open and app.detail_kind == "sell", "팔러 가기 → 판매 상세")
 	_check(not app._sell_badge.visible, "동물팔기 탭에선 배지 숨김")
-	var sl: HSlider = app._sell_preview_widgets.slider
-	_check(int(sl.value) == int(n.count), "수량 미리 채움 %d == %d" % [int(sl.value), int(n.count)])
+	_check(int(app.sell_count()) == int(n.count), "수량 미리 채움 %d == %d" % [int(app.sell_count()), int(n.count)])
 	# 판매 목록: 추천 종이 맨 위
 	app.close_detail(false)
 	await _frames(2)

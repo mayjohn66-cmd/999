@@ -1,7 +1,7 @@
 extends Control
 class_name GuguMarketApp
 ## ADR-019 · ADR-020 · ADR-027 evening phone app: 0.35s splash, [구구은행] push banner,
-## 5 bottom tabs (홈 · 동네생활 · 동네마트 · 동물팔기 · 나의 구구) and detail pages with
+## 5 bottom tabs (장비 거래 · 동네생활 · 먹이 마트 · 동물 팔기 · 내 정보, ADR-039) and detail pages with
 ## four ways to close (right click, click outside the phone, ESC, back / auto after done).
 ## Lives inside MarketPhone.app (350×626). Every value comes from IMPL view models.
 
@@ -13,12 +13,21 @@ const LINE := Color("#eceef1")
 const SOFT := Color("#f2f3f6")
 const GREEN := Color("#12a150")
 const RED := Color("#e03131")
+const BLUE := Color("#2563eb")
+## 동네생활 태그 색 [글자/버튼, 옅은 바탕, 보상 카드 테두리]
+const COMM_COLORS := {
+	"share": [ORANGE, Color("#fff1e5"), Color("#f3d9bd")],
+	"news": [BLUE, Color("#e8f0ff"), Color("#bcd2fb")],
+	"chat": [Color("#4d5159"), SOFT, LINE],
+}
+## 사진이 어울리는 잡담 글 (CSV에는 사진 열이 없다)
+const COMM_PHOTOS := {"chat_01": "ui_comm_photo_01_plaza", "chat_09": "ui_comm_photo_02_rooftop"}
 const TABS := [
-	{"id": "home", "label": "홈", "icon": "home"},
+	{"id": "home", "label": "장비 거래", "icon": "home"},
 	{"id": "comm", "label": "동네생활", "icon": "comm"},
-	{"id": "mart", "label": "동네마트", "icon": "mart"},
-	{"id": "sell", "label": "동물팔기", "icon": "sell"},
-	{"id": "my", "label": "나의 구구", "icon": "my"},
+	{"id": "mart", "label": "먹이 마트", "icon": "mart"},
+	{"id": "sell", "label": "동물 팔기", "icon": "sell"},
+	{"id": "my", "label": "내 정보", "icon": "my"},
 ]
 
 var status_draw: Callable          # MarketPhone.draw_status
@@ -52,6 +61,7 @@ var _sell_left: Label
 var _my_count: Label
 var _detail_ctx: Dictionary = {}
 var _sell_preview_widgets: Dictionary = {}
+var _popup: Control
 var _rows_dirty := true
 var _sell_badge: Label
 var _badge_tween: Tween
@@ -162,6 +172,7 @@ func _ready() -> void:
 
 ## Called when the phone comes out of the pocket.
 func opened() -> void:
+	_close_popup()
 	tab = "home"
 	_comm_category = "all"
 	close_detail(false)
@@ -211,8 +222,15 @@ func _input(event: InputEvent) -> void:
 	if detail_open and event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
-			close_detail()
+			go_back()
 			get_viewport().set_input_as_handled()
+
+## ESC · 우클릭 · 폰 바깥 클릭: 확인 팝업이 떠 있으면 팝업부터 닫는다.
+func go_back() -> void:
+	if popup_open():
+		_close_popup()
+	else:
+		close_detail()
 
 ## ===================================================================== banner
 func _build_banner(parent: Control) -> void:
@@ -424,11 +442,11 @@ func _clear(n: Node) -> void:
 func _meta_minutes(seed_key: String) -> int:
 	return 2 + abs(hash([seed_key, GameState.total_day])) % 40
 
-## --- 1. 홈 (중고 장비) ---
+## --- 1. 장비 거래 (중고 장비) ---
 func _build_home() -> void:
 	_home_reroll = _small_button("↻ ₩1k")
 	_home_reroll.pressed.connect(func(): GameState.reroll_market())
-	_page("home", "구포동 ▾", _home_reroll)
+	_page("home", "장비 거래", _home_reroll)
 
 func _refresh_home() -> void:
 	var m: Dictionary = GameState.get_market_shop_model()
@@ -451,8 +469,7 @@ func _refresh_home() -> void:
 
 ## --- 2. 동네생활 (커뮤니티) ---
 func _build_comm() -> void:
-	var hint := UISkin.text("스크롤 ↓", 11, SUB)
-	var page := _page("comm", "구포동 ▾", hint)
+	var page := _page("comm", "동네생활")
 	_comm_chips = HBoxContainer.new()
 	_comm_chips.add_theme_constant_override("separation", 6)
 	var cm := MarginContainer.new()
@@ -477,68 +494,194 @@ func _build_comm() -> void:
 
 func _refresh_comm() -> void:
 	for b in _comm_chips.get_children():
-		var on: bool = b.get_meta("cat") == _comm_category
-		UISkin.app_button(b, INK if on else Color.WHITE, Color.WHITE if on else INK, 13, 11)
+		var cat: String = b.get_meta("cat")
+		var on: bool = cat == _comm_category
+		var tint: Color = COMM_COLORS[cat][0] if cat in ["share", "news"] else INK
+		UISkin.app_button(b, tint if on else Color.WHITE, Color.WHITE if on else tint, 13, 12)
 		if not on:
-			var sb := UISkin.flat(Color.WHITE, 13, 8, Color("#d9dce1"), 1)
-			b.add_theme_stylebox_override("normal", sb)
+			b.add_theme_stylebox_override("normal", UISkin.flat(Color.WHITE, 13, 8, Color("#d9dce1"), 1))
 	var m: Dictionary = GameState.get_community_model(_comm_category)
 	var list: VBoxContainer = lists.comm
 	_clear(list)
 	if m.posts.is_empty():
 		list.add_child(_empty("아직 올라온 글이 없어요"))
 	for p in m.posts:
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 7)
-		var mc := MarginContainer.new()
-		for s in ["left", "right"]:
-			mc.add_theme_constant_override("margin_" + s, 14)
-		mc.add_theme_constant_override("margin_top", 14)
-		mc.add_theme_constant_override("margin_bottom", 12)
-		mc.add_child(box)
-		list.add_child(mc)
-		var news: bool = str(p.category) == "news"
-		box.add_child(_hrow([_chip(str(p.tag), RED if news else Color("#4d5159"), Color("#ffecec") if news else SOFT, 10)]))
-		var body := UISkin.text(("Q. " if p.is_question else "") + str(p.text), 13, INK)
+		var col: Array = COMM_COLORS[p.category]
+		var body := UISkin.text(str(p.text), 13, INK)
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		if p.is_question:
-			body.add_theme_color_override("font_color", Color("#d9480f"))
-		box.add_child(body)
-		var tex := UISkin.tex({"plaza": "ui_comm_photo_01_plaza", "rooftop": "ui_comm_photo_02_rooftop"}.get(str(p.photo), ""))
-		if tex:
-			var ph := _photo(tex, 0)
-			ph.custom_minimum_size = Vector2(0, 166)
-			(ph.get_child(0) as Control).custom_minimum_size = Vector2(0, 166)
-			box.add_child(ph)
-		var meta := UISkin.text("익명의 구포주민 · " + str(p.meta_text), 11, SUB)
-		meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var like := Button.new()
-		like.text = ("♥ 공감함" if p.liked else "♡ 공감하기") + " · 댓글 %d" % int(p.comments)
-		UISkin.app_button(like, Color.WHITE, RED if p.liked else Color("#4d5159"), 8, 11)
-		var cnt := UISkin.text("♥ %d" % int(p.likes), 11, RED if p.liked else SUB)
-		var pid: String = p.id
-		like.pressed.connect(func():
-			GameState.toggle_community_like(pid)
-			Sfx.play_ui_click()
-			cnt.pivot_offset = cnt.size * 0.5
-			_refresh_comm.call_deferred()
-		)
-		var foot := HBoxContainer.new()
-		foot.add_child(meta)
-		box.add_child(foot)
-		var lk := HBoxContainer.new()
-		like.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		like.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		lk.add_child(like)
-		lk.add_child(cnt)
-		box.add_child(lk)
-		list.add_child(_line(8, SOFT))
+		body.max_lines_visible = 2
+		body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var top: Array = [_chip(str(p.tag), col[0], col[1], 10)]
+		if p.reward_name != "":
+			top.append(UISkin.text(str(p.reward_name), 12, col[0], true))
+		if p.action == "mine" or p.action == "locked":
+			top.append(_chip(str(p.action_text), GREEN if p.action == "mine" else SUB, Color("#e7f8ee") if p.action == "mine" else SOFT, 10))
+		var meta := UISkin.text("%s · 공감 %d" % [p.meta_text, int(p.likes)], 11, SUB)
+		var pc: Dictionary = p
+		var tex := _comm_thumb(p)
+		var row := _row(_photo(tex, 64), [_hrow(top), body, meta], func(): open_detail("comm", pc))
+		if tex == null:
+			(row.get_child(0) as Control).get_child(0).hide()   # 사진 없는 잡담은 글만
+		row.custom_minimum_size.y = 104
+		row.set_meta("post", str(p.id))
+		list.add_child(row)
+		list.add_child(_line())
 
-## --- 3. 동네마트 (먹이) ---
+func _comm_thumb(p: Dictionary) -> Texture2D:
+	if p.reward_type == "bait":
+		return ModelPhoto.bait(p.reward_id)
+	if p.reward_type == "money":
+		return UISkin.tex("ui_ico_gugubank_green")
+	return UISkin.tex(COMM_PHOTOS.get(p.id, ""))
+
+## ADR-038 글 상세: 작성자 → 글 → 보상 카드 1장. 신청 상태는 본문 배너 없이 하단 버튼과 팝업으로만.
+func _detail_comm(p: Dictionary) -> void:
+	var col: Array = COMM_COLORS[p.category]
+	var who := HBoxContainer.new()
+	who.add_theme_constant_override("separation", 10)
+	var av := UISkin.text(str(p.author).substr(0, 1), 15, INK, true)
+	av.custom_minimum_size = Vector2(38, 38)
+	av.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	av.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	av.add_theme_stylebox_override("normal", UISkin.flat(Color("#ffdcab") if p.category != "chat" else SOFT, 19, 0, INK, 2))
+	who.add_child(av)
+	var wv := VBoxContainer.new()
+	wv.alignment = BoxContainer.ALIGNMENT_CENTER
+	wv.add_theme_constant_override("separation", 0)
+	wv.add_child(UISkin.text(str(p.author), 14, INK, true))
+	wv.add_child(UISkin.text(str(p.meta_text), 11, SUB))
+	who.add_child(wv)
+	_detail_body.add_child(_pad(who, 14, 10))
+	_detail_body.add_child(_line())
+	var note: String = {"share": " · 100% 확정", "news": " · 확률 이벤트"}.get(p.category, "")
+	_detail_body.add_child(_pad(_hrow([_chip(str(p.tag) + note, col[0], col[1], 11)]), 14, 10))
+	var body := UISkin.text(str(p.text), 14, INK)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_constant_override("line_spacing", 5)
+	_detail_body.add_child(_pad(body, 14, 2))
+	if COMM_PHOTOS.has(p.id):
+		var ph := _photo(_comm_thumb(p), 0)
+		ph.custom_minimum_size = Vector2(0, 180)
+		(ph.get_child(0) as Control).custom_minimum_size = Vector2(0, 180)
+		_detail_body.add_child(_pad(ph, 14, 12))
+	if p.reward_name != "":
+		_detail_body.add_child(_pad(_reward_card(p, col), 14, 16))
+	# 보조 = 작고 옅은 공감, 1순위 = 남은 폭을 다 쓰는 신청 버튼
+	var like := Button.new()
+	like.name = "Like"
+	like.custom_minimum_size = Vector2(82, 46)
+	var pid: String = p.id
+	like.pressed.connect(func():
+		GameState.toggle_community_like(pid)
+		Sfx.play_ui_click()
+		_refresh_detail_bar()
+	)
+	_detail_bar.add_child(like)
+	detail_action_btn = null
+	if p.action == "":
+		return
+	detail_action_btn = Button.new()
+	detail_action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_action_btn.custom_minimum_size.y = 46
+	UISkin.app_button(detail_action_btn, col[0], Color.WHITE, 12, 16)
+	detail_action_btn.add_theme_font_override("font", UISkin.TITLE)
+	detail_action_btn.pressed.connect(func():
+		if GameState.claim_community_post(pid):
+			_show_claim_popup(p)
+	)
+	_detail_bar.add_child(detail_action_btn)
+
+func _reward_card(p: Dictionary, col: Array) -> Control:
+	var card := PanelContainer.new()
+	card.name = "RewardCard"
+	card.add_theme_stylebox_override("panel", UISkin.flat(Color("#fffaf2") if p.category == "share" else Color("#f6f9ff"), 12, 12, col[2], 2))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	card.add_child(h)
+	h.add_child(_photo(_comm_thumb(p), 64))
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 3)
+	h.add_child(v)
+	var badge: String = "%d%% 당첨" % p.chance if p.category == "news" else "%d칸" % p.reward_size
+	v.add_child(_hrow([UISkin.text(str(p.reward_name), 16, INK, true), _chip(badge, INK, Color("#ffd648"), 11)], 8))
+	if p.reward_note != "":
+		v.add_child(UISkin.text(("%d칸 · " % p.reward_size if p.category == "news" else "") + str(p.reward_note), 11, SUB))
+	v.add_child(UISkin.text("자취방 복귀 시 창고로 자동 수령!" if p.category == "share" else "결과는 자취방 복귀 시 문자로!", 12, GREEN if p.category == "share" else BLUE, true))
+	return card
+
+func popup_open() -> bool:
+	return _popup != null
+
+func _close_popup() -> void:
+	if _popup:
+		_popup.queue_free()
+		_popup = null
+
+## 신청 확인 팝업 (폰 화면 중앙, 하루에 한 번씩만 뜬다)
+func _show_claim_popup(p: Dictionary) -> void:
+	_close_popup()
+	var share: bool = p.category == "share"
+	var col: Color = COMM_COLORS[p.category][0]
+	_popup = Control.new()
+	_popup.name = "ClaimPopup"
+	_popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_popup)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_popup.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_popup.add_child(center)
+	var box := PanelContainer.new()
+	box.custom_minimum_size.x = 286
+	box.add_theme_stylebox_override("panel", UISkin.flat(Color.WHITE, 16, 18, INK, 3))
+	center.add_child(box)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	box.add_child(v)
+	var check := Control.new()
+	check.custom_minimum_size = Vector2(46, 46)
+	check.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	check.draw.connect(func():
+		check.draw_circle(Vector2(23, 23), 22, Color(col, 0.12), true, -1, true)
+		check.draw_arc(Vector2(23, 23), 21, 0, TAU, 48, col, 2.5, true)
+		check.draw_polyline(PackedVector2Array([Vector2(14, 24), Vector2(21, 31), Vector2(33, 17)]), col, 4.0, true)
+	)
+	v.add_child(check)
+	for line in [["나눔 신청 완료!" if share else "이벤트 응모 완료!", 18, INK, true],
+			["%s · %s" % [p.author, p.reward_name], 12, SUB, false],
+			["자취방 복귀 시 창고로\n자동 수령됩니다." if share else "당첨 결과는 자취방 복귀 시\n문자로 도착합니다.", 13, col, true]]:
+		var l := UISkin.text(line[0], line[1], line[2], line[3])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	var ok := Button.new()
+	ok.name = "Ok"
+	ok.text = "확인"
+	ok.custom_minimum_size.y = 44
+	UISkin.app_button(ok, col, Color.WHITE, 12, 16)
+	ok.add_theme_font_override("font", UISkin.TITLE)
+	ok.pressed.connect(func():
+		Sfx.play_ui_click()
+		_close_popup()
+	)
+	v.add_child(ok)
+	Sfx.play_stamp()
+	box.scale = Vector2.ONE * 0.86
+	box.resized.connect(func(): box.pivot_offset = box.size * 0.5)
+	box.create_tween().tween_property(box, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## --- 3. 먹이 마트 ---
 func _build_mart() -> void:
 	_mart_reroll = _small_button("↻ ₩1k")
 	_mart_reroll.pressed.connect(func(): GameState.reroll_market())
-	_page("mart", "동네 마트 ▾", _mart_reroll)
+	_page("mart", "먹이 마트", _mart_reroll)
 
 func _refresh_mart() -> void:
 	var m: Dictionary = GameState.get_market_shop_model()
@@ -566,7 +709,7 @@ func _dots_row(label: String, filled: int, total: int, col := ORANGE) -> HBoxCon
 	var d := UISkin.text("●".repeat(filled) + "○".repeat(maxi(0, total - filled)), 10, col)
 	return _hrow([l, d])
 
-## --- 4. 동물팔기 ---
+## --- 4. 동물 팔기 ---
 func _build_sell() -> void:
 	_sell_bonus = UISkin.text("", 11, GREEN)
 	var page := _page("sell", "동물 팔기", _sell_bonus)
@@ -629,9 +772,9 @@ func _refresh_sell() -> void:
 		list.add_child(_row(photo, [_hrow(items), dep, price], func(): open_detail("sell", rc), not r.can_sell))
 		list.add_child(_line())
 
-## --- 5. 나의 구구 ---
+## --- 5. 내 정보 ---
 func _build_my() -> void:
-	_page("my", "나의 구구")
+	_page("my", "내 정보")
 
 func _refresh_my() -> void:
 	var m: Dictionary = GameState.get_my_gugu_model()
@@ -661,7 +804,7 @@ func _refresh_my() -> void:
 		var ph := _photo(ModelPhoto.equip(e.equip_id) if not e.empty else null, 44, e.empty)
 		var tag := _chip(str(e.slot_label), ORANGE if not e.empty else SUB, Color("#fff1e5") if not e.empty else SOFT, 10)
 		var nm := UISkin.text(str(e.name), 14, SUB if e.empty else INK)
-		var ds := UISkin.text("구구마켓 홈에서 구매" if e.empty else str(e.desc), 11, SUB)
+		var ds := UISkin.text("장비 거래에서 구매" if e.empty else str(e.desc), 11, SUB)
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var ec: Dictionary = e
 		var row := _row(ph, [_hrow([tag, nm]), ds], func(): open_detail("my", ec), false)
@@ -671,7 +814,7 @@ func _refresh_my() -> void:
 	if m.has_uniques:
 		list.add_child(_line(8, SOFT))
 		var uh := HBoxContainer.new()
-		var ut := UISkin.text("합류한 유일 6대장", 14, INK, true)
+		var ut := UISkin.text("합류한 특별한 동물", 14, INK, true)
 		ut.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		uh.add_child(ut)
 		uh.add_child(UISkin.text("%d / 6" % m.uniques.size(), 12, SUB))
@@ -744,25 +887,33 @@ func open_detail(kind: String, ctx: Dictionary) -> void:
 	_clear(_detail_body)
 	_clear(_detail_bar)
 	_sell_preview_widgets.clear()
-	var back_label: String = {"equip": "← 목록", "bait": "← 동네마트", "sell": "← 동물팔기", "my": "← 나의 구구"}[kind]
-	var right: String = {"equip": "중고 장터 · " + str(ctx.get("slot_label", "")), "bait": "먹이 · 내일 가방용", "sell": "", "my": "착용 장비 정보"}[kind]
+	var title: String = {"equip": "장비 거래", "bait": "먹이 마트", "sell": "동물 팔기", "my": "내 정보"}.get(kind, str(ctx.get("tag", "")))
+	var right: String = {"equip": str(ctx.get("slot_label", "")), "bait": "내일 가방용"}.get(kind, "")
+	if kind == "comm":
+		right = {"share": "하루 1건 확정", "news": "하루 1건 응모"}.get(str(ctx.category), "")
 	var head := HBoxContainer.new()
-	var back := _small_button(back_label)
+	head.custom_minimum_size.y = 32
+	var back := Button.new()
+	back.name = "Back"
+	back.text = "‹  " + title
+	UISkin.app_button(back, Color.WHITE, INK, 8, 17)
+	back.add_theme_font_override("font", UISkin.TITLE)
 	back.pressed.connect(func(): close_detail())
 	head.add_child(back)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(sp)
 	var rl := UISkin.text(right, 11, SUB)
-	rl.name = "RightNote"
 	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(rl)
-	_detail_body.add_child(_pad(head, 12, 8))
+	_detail_body.add_child(_pad(head, 8, 4))
+	_detail_body.add_child(_line())
 	match kind:
 		"equip": _detail_equip(ctx)
 		"bait": _detail_bait(ctx)
 		"sell": _detail_sell(ctx)
 		"my": _detail_my(ctx)
+		"comm": _detail_comm(ctx)
 	_detail_scroll.scroll_vertical = 0
 	Sfx.play_ui_click()
 	refresh()
@@ -829,6 +980,15 @@ func _bottom_buy(price_text: String, sub: String, action_text: String, enabled: 
 	_detail_bar.add_child(detail_action_btn)
 
 func _refresh_detail_bar() -> void:
+	if detail_kind == "comm":
+		var p := _find(GameState.get_community_model().posts, "id", _detail_ctx.id)
+		var like := _detail_bar.get_node("Like") as Button
+		like.text = "공감 %d" % int(p.likes)
+		UISkin.app_button(like, SOFT, RED if p.liked else SUB, 12, 13)
+		if p.action != "":
+			detail_action_btn.text = str(p.action_text)
+			detail_action_btn.disabled = p.action != "open"
+		return
 	# Re-evaluate the action button after money / stock changes.
 	if detail_action_btn == null or not is_instance_valid(detail_action_btn):
 		return
@@ -895,166 +1055,156 @@ func _detail_bait(b: Dictionary) -> void:
 	)
 
 func _detail_my(e: Dictionary) -> void:
-	_detail_body.add_child(_hero(ModelPhoto.equip(e.equip_id) if not e.empty else null, "%s 슬롯 %s" % [str(e.slot_label), "비어 있음" if e.empty else "착용 중"], SUB if e.empty else Color("#1971c2")))
+	_detail_body.add_child(_hero(ModelPhoto.equip(e.equip_id) if not e.empty else null, ("%s 비어 있음" if e.empty else "착용 중 (%s)") % str(e.slot_label), SUB if e.empty else Color("#1971c2")))
 	_detail_body.add_child(_pad(UISkin.text(str(e.name), 19, INK, true), 14, 8))
 	if not e.empty:
-		_detail_body.add_child(_effect_box("적용 중인 패시브", str(e.desc), Color("#eef5ff"), Color("#c5dcf8"), Color("#1971c2")))
+		_detail_body.add_child(_effect_box("지금 받는 효과", str(e.desc), Color("#eef5ff"), Color("#c5dcf8"), Color("#1971c2")))
 	else:
-		_detail_body.add_child(_para("아직 이 부위엔 아무것도 없어요. 구구마켓 홈에서 동네 중고 장비를 찾아보세요.", 12))
+		_detail_body.add_child(_para("아직 이 부위엔 아무것도 없어요. 장비 거래에서 동네 중고 장비를 찾아보세요.", 12))
 	var info := Button.new()
-	info.text = "장비 교체는 302호 노트북에서 가능"
+	info.text = "구매한 장비는 302호 택배 개봉 시 바로 착용"
 	info.disabled = true
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.custom_minimum_size.y = 44
+	info.clip_text = true
 	UISkin.app_button(info, SOFT, SUB, 10, 13)
 	_detail_bar.add_child(info)
 	detail_action_btn = null
 
+## ADR-039: ① 수량 ② 받는 금액 ③ 큰 판매 버튼. 이탈 경고는 변종 · 특별한 동물일 때만 한 줄.
 func _detail_sell(r: Dictionary) -> void:
-	var m: Dictionary = GameState.get_market_sell_model()
-	var rn := _detail_body.get_child(0).find_child("RightNote", true, false) as Label
-	if rn:
-		rn.text = "남은 판매 %d/%d" % [int(m.sales_left), int(m.sales_max)]
 	var card := HBoxContainer.new()
 	card.add_theme_constant_override("separation", 12)
-	card.add_child(_photo(ModelPhoto.creature(r.cid), 64))
+	card.add_child(_photo(ModelPhoto.creature(r.cid), 72))
 	var cv := VBoxContainer.new()
 	cv.alignment = BoxContainer.ALIGNMENT_CENTER
-	cv.add_child(_hrow([UISkin.text(str(r.name), 17, INK, true), UISkin.text("보유 %s마리" % str(r.owned_text), 11, SUB)]))
-	cv.add_child(UISkin.text("1마리당 %s원" % str(r.unit_price_text).trim_prefix("₩"), 13, GREEN))
+	cv.add_child(UISkin.text(str(r.name), 18, INK, true))
+	cv.add_child(UISkin.text("보유 %s마리" % str(r.owned_text), 13, SUB))
 	card.add_child(cv)
-	_detail_body.add_child(_pad(card, 14, 10))
-	_detail_body.add_child(_line(8, SOFT))
+	_detail_body.add_child(_pad(card, 14, 14))
 
-	var pv := GameState.get_sell_preview(r.cid, 1.0)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	var top := HBoxContainer.new()
-	var tl := UISkin.text("판매 수량 (직접 입력 가능)", 12, INK)
-	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(tl)
+	var qty := PanelContainer.new()
+	qty.add_theme_stylebox_override("panel", UISkin.flat(Color("#f4f5f9"), 12, 8, Color("#dfe2e8"), 2))
+	var qh := HBoxContainer.new()
+	qh.add_theme_constant_override("separation", 6)
+	qty.add_child(qh)
+	var minus := _step_button("-", -1)
+	qh.add_child(minus)
 	var edit := LineEdit.new()
-	edit.custom_minimum_size = Vector2(72, 32)
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit.custom_minimum_size = Vector2(60, 44)
 	edit.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	edit.context_menu_enabled = false
+	edit.select_all_on_focus = true
 	edit.add_theme_font_override("font", UISkin.TITLE)
-	edit.add_theme_font_size_override("font_size", 16)
+	edit.add_theme_font_size_override("font_size", 20)
 	edit.add_theme_color_override("font_color", INK)
-	edit.add_theme_stylebox_override("normal", UISkin.flat(Color.WHITE, 8, 6, ORANGE, 2))
-	edit.add_theme_stylebox_override("focus", UISkin.flat(Color.WHITE, 8, 6, ORANGE, 2))
-	top.add_child(edit)
-	top.add_child(UISkin.text(" 마리", 11, SUB))
-	box.add_child(top)
-	var slider := HSlider.new()
-	slider.min_value = 1
-	slider.max_value = maxf(1.0, float(pv.max))
-	slider.step = 1
-	slider.value = 1
-	var track := UISkin.flat(Color("#e9ecef"), 4, 0)
-	track.content_margin_top = 3
-	track.content_margin_bottom = 3
-	slider.add_theme_stylebox_override("slider", track)
-	slider.custom_minimum_size.y = 26
-	var fill := UISkin.flat(ORANGE, 4, 0)
-	fill.content_margin_top = 3
-	fill.content_margin_bottom = 3
-	slider.add_theme_stylebox_override("grabber_area", fill)
-	slider.add_theme_stylebox_override("grabber_area_highlight", fill)
-	slider.add_theme_icon_override("grabber", _knob())
-	slider.add_theme_icon_override("grabber_highlight", _knob())
-	slider.editable = not r.is_unique
-	box.add_child(slider)
-	var ticks := HBoxContainer.new()
-	for t in [["1", 1.0], ["절반 (%d)" % int(pv.half), float(pv.half)], ["최대 (%d)" % int(pv.max), float(pv.max)]]:
-		var tb := Button.new()
-		tb.text = t[0]
-		tb.flat = true
-		UISkin.app_button(tb, Color.WHITE, ORANGE if t[0].begins_with("절반") else SUB, 6, 11)
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var val: float = t[1]
-		tb.pressed.connect(func(): slider.value = val)
-		ticks.add_child(tb)
-	box.add_child(ticks)
-	var wrap := PanelContainer.new()
-	wrap.add_theme_stylebox_override("panel", UISkin.flat(Color.WHITE, 10, 12, LINE, 1))
-	wrap.add_child(box)
-	_detail_body.add_child(_pad(wrap, 14, 10))
+	edit.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	edit.add_theme_stylebox_override("focus", UISkin.flat(Color.WHITE, 8, 4, ORANGE, 2))
+	qh.add_child(edit)
+	var unit := UISkin.text("마리", 15, INK, true)
+	unit.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	unit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	unit.size_flags_vertical = Control.SIZE_FILL
+	qh.add_child(unit)
+	qh.add_child(_step_button("+", 1))
+	var all := Button.new()
+	all.name = "All"
+	all.text = "전체"
+	all.custom_minimum_size = Vector2(54, 44)
+	UISkin.app_button(all, Color("#ffe9d9"), ORANGE, 10, 14)
+	all.pressed.connect(func():
+		Sfx.play_ui_click()
+		set_sell_count(INF)
+	)
+	qh.add_child(all)
+	_detail_body.add_child(_pad(qty, 14, 4))
 
-	var sumv := VBoxContainer.new()
-	sumv.add_theme_constant_override("separation", 6)
-	var money_l := _sum_row(sumv, "예상 판매 수익", GREEN)
-	var leave_l := _sum_row(sumv, "군단 동요 이탈", RED)
-	var after_l := _sum_row(sumv, "판매 후 남는 군단", INK)
-	var sp := PanelContainer.new()
-	sp.add_theme_stylebox_override("panel", UISkin.flat(Color("#f8f9fa"), 10, 12))
-	sp.add_child(sumv)
-	_detail_body.add_child(_pad(sp, 14, 4))
+	var pay := PanelContainer.new()
+	pay.add_theme_stylebox_override("panel", UISkin.flat(Color("#fff9ec"), 12, 14, Color("#ffd648"), 2))
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 2)
+	pay.add_child(pv)
+	pv.add_child(UISkin.text("받는 금액", 12, SUB))
+	var ph := HBoxContainer.new()
+	pv.add_child(ph)
+	var money_l := UISkin.text("", 27, ORANGE, true)
+	money_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(money_l)
+	var m: Dictionary = GameState.get_market_sell_model()
+	var left := UISkin.text("남은 판매 %d/%d" % [int(m.sales_left), int(m.sales_max)], 12, SUB)
+	left.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	left.size_flags_vertical = Control.SIZE_FILL
+	ph.add_child(left)
+	_detail_body.add_child(_pad(pay, 14, 10))
 	var warn := UISkin.text("", 11, RED)
 	warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var wp := PanelContainer.new()
-	wp.add_theme_stylebox_override("panel", UISkin.flat(Color("#fff5f5"), 8, 10, Color("#ffc9c9"), 1))
-	wp.add_child(warn)
-	var wpad := _pad(wp, 14, 6)
-	_detail_body.add_child(wpad)
-	if r.is_unique:
-		warn.text = "※ 유일 개체를 팔면 이번 런에서 영구 상실되고, 상시 오라도 즉시 사라집니다."
-	elif int(r.tier) > 0:
-		warn.text = "※ 변종 이상을 팔면 주변 비둘기들이 실망해 일부 이탈합니다. (일반 집비둘기는 이탈 없음)"
-	else:
-		wpad.visible = false
+	warn.visible = r.is_unique or int(r.tier) > 0
+	_detail_body.add_child(_pad(warn, 16, 0))
 
 	detail_action_btn = Button.new()
 	detail_action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_action_btn.custom_minimum_size.y = 46
-	UISkin.app_button(detail_action_btn, ORANGE, Color.WHITE, 12, 15)
+	detail_action_btn.custom_minimum_size.y = 58
+	UISkin.app_button(detail_action_btn, ORANGE, Color.WHITE, 14, 19)
+	detail_action_btn.add_theme_font_override("font", UISkin.TITLE)
+	detail_action_btn.clip_text = true
 	_detail_bar.add_child(detail_action_btn)
-	_sell_preview_widgets = {"cid": r.cid, "slider": slider, "edit": edit, "money": money_l, "leave": leave_l, "after": after_l, "unique": r.is_unique}
-	slider.value_changed.connect(func(v): _update_sell_preview(v))
-	edit.text_submitted.connect(func(t): _update_sell_preview(float(t.to_int())))
-	edit.focus_exited.connect(func(): _update_sell_preview(float(edit.text.to_int())))
+	_sell_preview_widgets = {"cid": r.cid, "count": 1.0, "edit": edit, "money": money_l, "warn": warn, "unique": r.is_unique}
+	edit.text_submitted.connect(func(t):
+		set_sell_count(float(t.to_int()))
+		edit.release_focus()
+	)
+	edit.focus_exited.connect(func(): set_sell_count(float(edit.text.to_int())))
 	var cid: String = r.cid
 	detail_action_btn.pressed.connect(func():
-		var p: Dictionary = GameState.get_sell_preview(cid, slider.value)
+		var p: Dictionary = GameState.get_sell_preview(cid, sell_count())
 		if p.can_sell and GameState.sell_creature_on_market(cid, p.count):
 			close_detail(false)
 	)
 	_update_sell_preview(float(r.get("preset", 1.0)))
 
-func _sum_row(parent: VBoxContainer, label: String, col: Color) -> Label:
-	var h := HBoxContainer.new()
-	var l := UISkin.text(label, 12, Color("#4d5159"))
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(l)
-	var v := UISkin.text("", 13, col, true)
-	h.add_child(v)
-	parent.add_child(h)
-	return v
+## 수량 [-] [+]: 한 번 = 1마리, 누르고 있으면 점점 빨라진다 (수만 마리도 금방).
+func _step_button(text: String, dir: int) -> Button:
+	var b := Button.new()
+	b.name = "Minus" if dir < 0 else "Plus"
+	b.text = text
+	b.custom_minimum_size = Vector2(44, 44)
+	UISkin.app_button(b, Color.WHITE, INK, 10, 22)
+	var hold := Timer.new()
+	b.add_child(hold)
+	var run := {"n": 0}
+	hold.timeout.connect(func():
+		run.n += 1
+		hold.start(0.06)
+		set_sell_count(sell_count() + dir * maxf(1.0, floor(pow(1.16, run.n))))
+	)
+	b.button_down.connect(func():
+		run.n = 0
+		Sfx.play_ui_click()
+		set_sell_count(sell_count() + dir)
+		hold.start(0.35)
+	)
+	b.button_up.connect(hold.stop)
+	return b
+
+func sell_count() -> float:
+	return float(_sell_preview_widgets.get("count", 1.0))
+
+func set_sell_count(n: float) -> void:
+	_update_sell_preview(maxf(1.0, n))
 
 func _update_sell_preview(value: float) -> void:
 	var w := _sell_preview_widgets
 	if w.is_empty():
 		return
-	var slider: HSlider = w.slider
-	var want: float = slider.value if value < 0.0 else value
-	var p: Dictionary = GameState.get_sell_preview(w.cid, want)
-	slider.max_value = maxf(1.0, float(p.max))
-	if not is_equal_approx(slider.value, float(p.count)) and float(p.count) >= 1.0:
-		slider.set_value_no_signal(float(p.count))
+	var p: Dictionary = GameState.get_sell_preview(w.cid, w.count if value < 0.0 else value)
+	w.count = float(p.count)
 	(w.edit as LineEdit).text = str(int(p.count))
 	(w.money as Label).text = "+" + IncData.fmt_won(int(p.money))
-	(w.leave as Label).text = "-" + IncData.fmt_num(float(p.departed)) + "마리"
-	(w.after as Label).text = IncData.fmt_target(float(p.army_after)) + "마리"
-	detail_action_btn.text = ("영구 판매하기 " if w.unique else "%d마리 팔기 " % int(p.count)) + "(+%s)" % IncData.fmt_won(int(p.money))
+	(w.warn as Label).text = "특별한 동물을 팔면 이번 도전 동안 다시 못 만나고 특별 효과도 사라져요." if w.unique \
+		else "팔면 다른 친구 %s마리가 실망해서 떠나요." % IncData.fmt_num(float(p.departed))
+	detail_action_btn.text = "%s마리 팔기 (+%s)" % [IncData.fmt_num(float(p.count)), IncData.fmt_won(int(p.money))]
 	detail_action_btn.disabled = not p.can_sell
-
-func _knob() -> Texture2D:
-	var img := Image.create(22, 22, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	for y in 22:
-		for x in 22:
-			var d := Vector2(x - 10.5, y - 10.5).length()
-			if d < 10.5:
-				img.set_pixel(x, y, ORANGE if d > 7.5 else Color.WHITE)
-	return ImageTexture.create_from_image(img)
 
 ## ===================================================================== splash
 func _build_splash() -> void:

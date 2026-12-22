@@ -268,7 +268,7 @@ func _refresh_pantry(used: int, cap: int, banned: bool) -> void:
 		card.add_child(put)
 	if not first_at.is_empty():
 		return
-	var note := InkUI.label("창고가 비었어요.\n구구마켓 동네마트에서 먹이를 사 오세요.", 13, SUB, InkUI.MEDIUM)
+	var note := InkUI.label("창고가 비었어요.\n구구마켓 먹이 마트에서 먹이를 사 오세요.", 13, SUB, InkUI.MEDIUM)
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note.custom_minimum_size.y = 120
