@@ -15,4 +15,7 @@ git merge origin/juice --no-edit || (git merge --abort & echo [!] juice 병합 �
 echo.
 echo ✅ design + implement + juice 최신 통합 완료! 게임을 실행합니다...
 :launch
+rem Re-import changed models and textures first; running the game directly keeps the old ones.
+echo Importing changed assets...
+"C:\Users\john9\Downloads\Godot_v4.7.1-stable_win64.exe\Godot_v4.7.1-stable_win64.exe" --headless --path "." --import
 "C:\Users\john9\Downloads\Godot_v4.7.1-stable_win64.exe\Godot_v4.7.1-stable_win64.exe" --path "."

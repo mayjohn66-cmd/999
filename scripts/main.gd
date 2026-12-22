@@ -1023,7 +1023,6 @@ func _animate_tear(delta: float, food: Dictionary, k: int, extra := Vector3.ZERO
 			_unlocked = true
 			if _throw.has("throw_id"):
 				GameState.unlock_park_throw(_throw.throw_id)
-	_update_tear_crumbs(delta)
 	var show := not _hud.is_modal_blocking() and (active or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0)
 	_hand_rig.visible = show
 	_left_rig.visible = show
@@ -1232,7 +1231,6 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 			_unlocked = true
 			if _throw.has("throw_id"):
 				GameState.unlock_park_throw(_throw.throw_id)
-	_update_tear_crumbs(delta)
 	var show := not _hud.is_modal_blocking() and (active or GameState.get_remaining_baits_count()>0)
 	_hand_rig.visible = show
 	_left_rig.visible = show
@@ -1456,6 +1454,9 @@ func _update_sms_intro(delta: float) -> void:
 		GameState.finish_title_transition()
 
 func _process(delta: float) -> void:
+	# Every frame, whatever food or phase comes next: they used to freeze in front of the camera
+	# when the hand moved on (chips → feed, market) before their .42s were up.
+	_update_tear_crumbs(delta)
 	if _hud.march_playing and (GameState.phase!=GameState.Phase.PROTEST or _swarm.flock.march>=_swarm.flock.MARCH_LENGTH):
 		_finish_march()
 	if _swarm.flock.march>=0:

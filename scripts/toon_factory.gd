@@ -437,6 +437,7 @@ static func build_creature_visual(species_id: String, is_boss: bool = false, is_
 		_add_mesh(v, bar, shade_mat, Vector3(0.0, y_pos, z_pos))
 	return v
 
+## Accessories go by creature id: tiers shifted when the roster grew from 18 to 30.
 ## 구구단 v4.0 — 18종 도심 생물 변종(닭둘기·메카비둘기·재벌 까마귀·요리사 쥐·삼색냥 등) 3D 빌더!
 static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	var cdef: Dictionary = IncData.get_creature(creature_id)
@@ -460,7 +461,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 		_add_mesh(v, ant_tip, make_toon_mat(Color("#ff006e"), 0.015), Vector3(0, 1.80, -0.18))
 	elif base_sp == "rat":
 		v = build_rat_visual()
-		if tier == 2:
+		if creature_id == "rat_chef":
 			# 요리사 쥐 하얀 셰프 모자!
 			var hat := CylinderMesh.new()
 			hat.top_radius = 0.24
@@ -469,7 +470,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 			_add_mesh(v, hat, make_toon_mat(Color("#ffffff"), 0.02), Vector3(0, 0.72, -0.25))
 	elif base_sp == "cat":
 		v = build_cat_visual()
-		if tier == 2:
+		if creature_id == "cat_calico":
 			# 삼색냥 황금 왕관!
 			var crown := CylinderMesh.new()
 			crown.top_radius = 0.28
@@ -479,7 +480,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	else:
 		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
 		v = build_bird_visual(base_sp, false, use_gold)
-		if tier >= 1 and tier < 4 and base_sp == "seagull":
+		if creature_id in ["seagull_gang", "seagull_squad"]:
 			var glasses := BoneAttachment3D.new()
 			var skull := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 			skull.add_child(glasses)
@@ -495,7 +496,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 			var bridge := BoxMesh.new()
 			bridge.size = Vector3(0.112, 0.025, 0.034)
 			_add_mesh(glasses, bridge, frame, Vector3(0, 0.202, -0.153))
-		elif tier == 2 and base_sp == "crow":
+		elif creature_id == "crow_chaebol":
 			# 재벌 까마귀 황금 실크햇!
 			var top_hat := CylinderMesh.new()
 			var socket := BoneAttachment3D.new()
