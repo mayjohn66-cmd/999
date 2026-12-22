@@ -887,7 +887,7 @@ func _detail_bait(b: Dictionary) -> void:
 	rp.add_child(row)
 	_detail_body.add_child(_pad(rp, 14, 6))
 	_detail_body.add_child(_effect_box("먹이 효과", str(b.desc)))
-	_detail_body.add_child(_para("구매한 먹이는 302호 노트북에서 내일 공원 가방에 챙겨갈 수 있어요. (현재 보유: %d개)" % int(b.pantry_count), 12))
+	_detail_body.add_child(_para("구매한 먹이는 302호 책상 위 에코백에 담아 내일 공원에 챙겨갈 수 있어요. (현재 보유: %d개)" % int(b.pantry_count), 12))
 	var idx: int = b.slot_idx
 	_bottom_buy(str(b.price_text).trim_prefix("₩") + "원", "바로 보관됨", "거래완료" if b.sold else "구매하기", b.can_buy, func():
 		if GameState.order_market_bait(idx):

@@ -290,13 +290,10 @@ func _leave_desk() -> void:
 		_desk_laptop.set_powered(false)
 	_hud.show_desk(false)
 
-## LAPTOP_FOCUS ⇄ DESK_OVERVIEW (0.25s). Optional tab opens on the laptop first.
-func _set_desk_zoom(on: bool, tab := "") -> void:
+## LAPTOP_FOCUS ⇄ DESK_OVERVIEW (0.25s).
+func _set_desk_zoom(on: bool) -> void:
 	if not _desk_seated or _sleep_t >= 0.0:
 		return
-	if tab != "":
-		_hud.laptop_os().tab = tab
-		_hud.laptop_os().refresh()
 	if on == (_desk_zoom_to > 0.5):
 		return
 	_desk_zoom_to = 1.0 if on else 0.0
@@ -357,7 +354,7 @@ func _set_desk_hover(id: String) -> void:
 	var text := ""
 	match id:
 		"laptop": text = "노트북 화면 보기"
-		"bag": text = "먹이 가방 — 노트북에서 내일 가방 싸기"
+		"bag": text = "302호 가방 싸기 (현재 %d / %d칸)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()]
 		"box":
 			var pm: Dictionary = GameState.get_parcel_box_model()
 			text = "택배 상자 뜯기 (%d개)" % (int(pm.badge) + int(pm.unboxed_waiting) + (1 if not GameState.active_rat_choice.is_empty() else 0))
@@ -369,7 +366,10 @@ func _set_desk_hover(id: String) -> void:
 func _desk_click(id: String) -> void:
 	match id:
 		"laptop": _set_desk_zoom(true)
-		"bag": _set_desk_zoom(true, "bag")
+		"bag":
+			Sfx.play_ui_click()
+			_set_desk_hover("")
+			_hud.open_bag_modal()
 		"box":
 			Sfx.play_box_open()
 			_set_desk_hover("")
@@ -1632,7 +1632,7 @@ func _update_home_focus_target() -> void:
 		"room_parcel":
 			_hud.set_room_interact_prompt("[클릭 / E] 문 옆 택배 뜯기! (남은 %d개)" % p_total)
 		"room_bag":
-			_hud.set_room_interact_prompt("[클릭 / E] 내일 먹이 가방 싸기 (%d / %d칸)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()])
+			_hud.set_room_interact_prompt("[클릭 / E] 302호 가방 싸기 (현재 %d / %d칸)" % [GameState.get_bag_used_slots(), GameState.get_bag_capacity()])
 		"room_rack":
 			_hud.set_room_interact_prompt("[클릭 / E] 옷걸이 — 현재 착용 장비 4부위 확인")
 		"room_bed":

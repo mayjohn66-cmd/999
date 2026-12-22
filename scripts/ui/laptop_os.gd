@@ -1,8 +1,8 @@
 extends Control
 class_name LaptopOS
 ## ADR-025 · ADR-028 rev. A: the screen of the real 3D laptop in room 302 (rendered by
-## DeskLaptop's SubViewport). Windows-10-style desktop + GG browser with 3 tabs:
-## 내일 가방 싸기 · 구포 생물위키 · 구포 민원24. The bezel post-it lives on the 3D lid and
+## DeskLaptop's SubViewport). Windows-10-style desktop + GG browser with 2 tabs:
+## 구포 생물위키 · 구포 민원24 (ADR-037: 가방 싸기는 책상 위 에코백 모달 BagModal). The bezel post-it lives on the 3D lid and
 ## the "내일 출격 ▶" post-it button is a small HUD button (IncHUD).
 
 signal flavor(text: String)
@@ -14,10 +14,8 @@ const LINE := Color("#e5e7eb")
 const ORANGE := Color("#ff6f0f")
 const NAVY := Color("#1c3f8f")
 const SCREEN := Rect2(46, 30, 904, 548)    # display area inside the bezel (1280×720 layout)
-const ROW_W := 5
-const BAG_CELL_H := 82    # ≈ cell width → 1:1 ~ 1.1:1 slots (ADR-028 rev. A)
 
-var tab := "bag"
+var tab := "wiki"
 var wiki_filter := -1
 var _screen: Control
 var _browser: PanelContainer
@@ -58,7 +56,7 @@ func _ready() -> void:
 	_screen.add_child(_toast)
 
 func opened() -> void:
-	tab = "bag"
+	tab = "wiki"
 	wiki_filter = -1
 	_lid = 1.0
 	_screen.modulate = Color.WHITE
@@ -95,7 +93,6 @@ func refresh() -> void:
 	for id in _pages:
 		(_pages[id] as Control).visible = id == tab
 	match tab:
-		"bag": _refresh_bag()
 		"wiki": _refresh_wiki()
 		"minwon": _refresh_minwon()
 
@@ -192,7 +189,7 @@ func _build_browser() -> void:
 	_tab_bar = HBoxContainer.new()
 	_tab_bar.add_theme_constant_override("separation", 2)
 	v.add_child(_pad_all(_tab_bar, 6, 5, 6, 0))
-	var fav := {"bag": Color("#ff6f0f"), "wiki": Color("#12a150"), "minwon": NAVY}
+	var fav := {"wiki": Color("#12a150"), "minwon": NAVY}
 	for t in GameState.LAPTOP_TABS:
 		var b := Button.new()
 		b.text = "  ■ %s   ×" % str(t.title)
@@ -247,7 +244,7 @@ func _build_browser() -> void:
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", 14)
 	bm.add_child(bh)
-	for s in [["  ■ 내일 가방", ORANGE], ["■ 구포 생물위키", Color("#12a150")], ["■ 구포구청 민원24", NAVY], ["■ 구인구직 (안봄)", Color("#3b82f6")]]:
+	for s in [["  ■ 구포 생물위키", Color("#12a150")], ["■ 구포구청 민원24", NAVY], ["■ 구인구직 (안봄)", Color("#3b82f6")]]:
 		bh.add_child(UISkin.text(s[0], 10, s[1]))
 	v.add_child(_hline())
 	_content = PanelContainer.new()
@@ -257,7 +254,7 @@ func _build_browser() -> void:
 	var holder := Control.new()
 	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_content.add_child(holder)
-	for id in ["bag", "wiki", "minwon"]:
+	for id in ["wiki", "minwon"]:
 		var page := MarginContainer.new()
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		for s in ["left", "right", "top", "bottom"]:
@@ -300,187 +297,7 @@ func _scroll() -> ScrollContainer:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	return sc
 
-## --- tab 1: 내일 가방 싸기 ---
-func _refresh_bag() -> void:
-	var page: Control = _pages.bag
-	_clear(page)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 12)
-	page.add_child(cols)
-	# left: kraft bag grid
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.25
-	left.add_theme_stylebox_override("panel", UISkin.flat(Color("#f7ecd9"), 10, 10, Color("#d8b98c"), 2))
-	cols.add_child(left)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 8)
-	left.add_child(lv)
-	var used: int = GameState.get_bag_used_slots()
-	var cap: int = GameState.get_bag_capacity()
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
-	var title := UISkin.text("내일 챙길 가방 ", 15, INK, true)
-	head.add_child(title)
-	head.add_child(UISkin.text("%d / %d칸" % [used, cap], 15, ORANGE, true))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-	var lm: Dictionary = GameState.get_laptop_model()
-	var b1 := _btn("어제 그대로", Color("#fff1e5"), ORANGE, 11)
-	b1.disabled = not lm.can_refill_yesterday
-	b1.pressed.connect(func(): GameState.refill_yesterday_bag())
-	head.add_child(b1)
-	var b2 := _btn("자동 채우기", Color("#f3f4f6"), INK, 11)
-	b2.pressed.connect(func(): GameState.auto_fill_empty_bag_slots())
-	head.add_child(b2)
-	var b3 := _btn("비우기", Color("#f3f4f6"), INK, 11)
-	b3.disabled = GameState.bag_baits.is_empty()
-	b3.pressed.connect(func():
-		while not GameState.bag_baits.is_empty():
-			GameState.unpack_bag_bait(GameState.bag_baits.size() - 1)
-	)
-	head.add_child(b3)
-	lv.add_child(head)
-
-	# 5×2 grid; baits occupy their size in cells (1-D sum, wraps at 5).
-	var grid := VBoxContainer.new()
-	grid.add_theme_constant_override("separation", 6)
-	lv.add_child(grid)
-	var rows: Array[HBoxContainer] = []
-	for r in 2:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		grid.add_child(row)
-		rows.append(row)
-	var cursor := 0
-	for i in GameState.bag_baits.size():
-		var bid: String = GameState.bag_baits[i]
-		var left_n := int(IncData.get_bait(bid).size)
-		var i_cap := i
-		var first := true
-		while left_n > 0 and cursor < 10:
-			var seg := mini(left_n, ROW_W - cursor % ROW_W)
-			rows[cursor / ROW_W].add_child(_bag_tile(bid, seg, first, func(): GameState.unpack_bag_bait(i_cap)))
-			first = false
-			cursor += seg
-			left_n -= seg
-	while cursor < 10:
-		var empty := cursor < cap
-		rows[cursor / ROW_W].add_child(_slot_tile("빈 칸" if empty else "확장 필요", empty))
-		cursor += 1
-	var foot := HBoxContainer.new()
-	var fl := UISkin.text("담긴 먹이 클릭 시 즉시 빠짐", 11, SUB)
-	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(fl)
-	var bag_eq: String = str(GameState.equipped.get("bag", ""))
-	foot.add_child(UISkin.text(("%s (+%d칸)" % [str(IncData.get_equip(bag_eq).get("name", "")), int(IncData.get_equip(bag_eq).get("bag_bonus", 0))]) if bag_eq != "" else "기본 가방", 11, SUB))
-	lv.add_child(foot)
-	if str(lm.sleep_note) != "":
-		lv.add_child(UISkin.text("※ " + str(lm.sleep_note), 11, Color("#c2410c")))
-
-	# right: pantry
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 6)
-	cols.add_child(right)
-	var rh := HBoxContainer.new()
-	var rt := UISkin.text("자취방 먹이 창고", 15, INK, true)
-	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rh.add_child(rt)
-	rh.add_child(UISkin.text("클릭해 담기", 11, SUB))
-	right.add_child(rh)
-	var sc := _scroll()
-	right.add_child(sc)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 6)
-	sc.add_child(list)
-	var groups: Dictionary = {}
-	var order: Array = []
-	for i in GameState.pantry_baits.size():
-		var bid: String = GameState.pantry_baits[i]
-		if not groups.has(bid):
-			groups[bid] = {"first": i, "count": 0}
-			order.append(bid)
-		groups[bid].count += 1
-	if order.is_empty():
-		var e := UISkin.text("창고가 비었어요. 구구마켓 동네마트에서 먹이를 사 오세요.", 12, SUB)
-		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		list.add_child(e)
-	for bid in order:
-		var bd: Dictionary = IncData.get_bait(bid)
-		var sz := int(bd.size)
-		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UISkin.flat(Color("#f9fafb"), 8, 6, LINE, 1))
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		row.add_child(h)
-		var ph := UISkin.image("", Vector2(40, 40))
-		ph.texture = ModelPhoto.bait(bid)
-		h.add_child(ph)
-		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", 0)
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var nh := HBoxContainer.new()
-		nh.add_child(UISkin.text(str(bd.name), 13, INK))
-		nh.add_child(UISkin.text(" ×%d" % int(groups[bid].count), 13, ORANGE))
-		tv.add_child(nh)
-		tv.add_child(UISkin.text("%d칸 %s · %s" % [sz, "●".repeat(sz), str(bd.get("short_tag", ""))], 10, SUB))
-		h.add_child(tv)
-		var put := _btn("담기", INK, Color.WHITE, 12, Vector2(48, 28))
-		put.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		put.disabled = used + sz > cap or (sz == 1 and GameState.is_size1_banned())
-		var idx: int = groups[bid].first
-		put.pressed.connect(func(): GameState.pack_pantry_bait(idx))
-		h.add_child(put)
-		list.add_child(row)
-	if GameState.can_claim_emergency_rations():
-		var em := _btn("비상 식빵 %d개 받기 (가방·창고가 텅 비었을 때만)" % GameState.EMERGENCY_RATION_COUNT, Color("#9c6644"), Color.WHITE, 12, Vector2(0, 34))
-		em.pressed.connect(func(): GameState.claim_emergency_rations())
-		right.add_child(em)
-
-func _bag_tile(bid: String, cells: int, show_label: bool, on_tap: Callable) -> Button:
-	var b := Button.new()
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.size_flags_stretch_ratio = float(cells)
-	b.custom_minimum_size = Vector2(0, BAG_CELL_H)
-	var base := UISkin.flat(Color.WHITE, 8, 4, INK, 2)
-	b.add_theme_stylebox_override("normal", base)
-	b.add_theme_stylebox_override("hover", UISkin.flat(Color("#fff7ed"), 8, 4, ORANGE, 2))
-	b.add_theme_stylebox_override("pressed", UISkin.flat(Color("#ffedd5"), 8, 4, ORANGE, 2))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(v)
-	var ph := UISkin.image("", Vector2(0, 46))
-	ph.texture = ModelPhoto.bait(bid)
-	v.add_child(ph)
-	var l := UISkin.text(str(IncData.get_bait(bid).name) if show_label else "", 11, INK)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(l)
-	var sz := UISkin.text("%d칸" % int(IncData.get_bait(bid).size) if show_label else "", 9, ORANGE)
-	sz.position = Vector2(6, 3)
-	b.add_child(sz)
-	b.pressed.connect(on_tap)
-	return b
-
-func _slot_tile(text: String, open: bool) -> Control:
-	var p := PanelContainer.new()
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.custom_minimum_size = Vector2(0, BAG_CELL_H)
-	p.add_theme_stylebox_override("panel", UISkin.flat(Color("#fbf6ee") if open else Color("#e7e2da"), 8, 4))
-	if open:
-		UISkin.decoration(p, "slot")
-	var l := UISkin.text(text, 11, Color("#a8a29e") if open else Color("#8b8680"))
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	p.add_child(l)
-	return p
-
-## --- tab 2: 구포 생물위키 ---
+## --- tab 1: 구포 생물위키 ---
 func _refresh_wiki() -> void:
 	var page: Control = _pages.wiki
 	_clear(page)
@@ -569,7 +386,7 @@ func _refresh_wiki() -> void:
 		card.pressed.connect(func(): notify(desc))
 		grid.add_child(card)
 
-## --- tab 3: 구포 민원24 ---
+## --- tab 2: 구포 민원24 ---
 func _refresh_minwon() -> void:
 	var page: Control = _pages.minwon
 	_clear(page)

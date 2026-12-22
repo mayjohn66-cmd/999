@@ -1694,7 +1694,7 @@ func get_laptop_model() -> Dictionary:
 		"discovered": discovered.size(), "species_total": IncData.CREATURES.size(), "stamps": stamps,
 		"hallway": home_use_hallway_cutscene, "hallway_reason": home_hallway_reason,
 		"sleep_enabled": not home_input_locked, "sleep_ready": can_sleep_and_go_park(), "sleep_note": notes[0] if not notes.is_empty() else "",
-		"tabs": LAPTOP_TABS, "default_tab": "bag",
+		"tabs": LAPTOP_TABS, "default_tab": "wiki",
 		"parcel_box_visible": parcels > 0 or not unboxed_equips.is_empty(),
 		"postit_lines": ["%d차 마감 %s" % [deadline_idx + 1, "D-DAY" if day_in_cycle >= 3 else "D-%d" % (3 - day_in_cycle)],
 			"현재 %s마리" % IncData.fmt_num(get_total_army()), "목표 %s마리" % IncData.fmt_target(float(get_deadline_def()["target"]))],
@@ -1882,9 +1882,8 @@ func get_unboxed_compare_model(idx: int) -> Dictionary:
 		"warn_text": "기존 %s은(는) 사라져요" % str(current[0]["name"]) if replaces and not needs_choice else ("바꿀 소지품을 골라 주세요" if needs_choice else ""),
 	}
 
-## ADR-028 GG 브라우저 3탭
+## GG 브라우저 2탭 (ADR-037: 가방 싸기는 책상 위 에코백 모달로 분리)
 const LAPTOP_TABS: Array[Dictionary] = [
-	{"id": "bag", "title": "내일 가방 싸기", "url": "gugu-memo.kr/room302/bag-pack"},
 	{"id": "wiki", "title": "구포 생물위키", "url": "gugu.wiki/w/한울시_구포구_생물도감"},
 	{"id": "minwon", "title": "구포 민원24", "url": "minwon24.gupo.hanul.go.kr/apply"},
 ]

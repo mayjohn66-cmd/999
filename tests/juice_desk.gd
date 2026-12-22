@@ -1,6 +1,6 @@
 extends Node3D
 ## ADR-028 rev. A desk seat: full-3D overview → click the 3D laptop → zoom in → click a
-## browser tab on the 3D display → ESC out → 3D bag opens the bag tab → 3D box opens the
+## browser tab on the 3D display → ESC out → 3D bag opens the eco-bag modal → 3D box opens the
 ## parcel popup → 3D bed sleeps into the next day.
 ## godot --headless --fixed-fps 60 --quit-after 900 tests/juice_desk.tscn
 var main
@@ -35,6 +35,26 @@ func _display_to_screen(px: Vector2) -> Vector2:
 	var uv := px / Vector2(lap.vp.size)
 	var local := Vector3((uv.x - 0.5) * DeskLaptop.DISP.x, (0.5 - uv.y) * DeskLaptop.DISP.y, 0)
 	return main._camera.unproject_position(lap.display.global_transform * local)
+
+## A real mouse click through the GUI.
+func _mouse(pos: Vector2) -> void:
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = pos
+		e.global_position = pos
+		get_viewport().push_input(e, true)
+	await _frames(2)
+
+func _press(c: Control) -> void:
+	await _mouse(c.get_global_rect().get_center())
+
+func _button_of(host: Node, text: String) -> Button:
+	for b in host.find_children("*", "Button", true, false):
+		if b.text == text:
+			return b
+	return null
 
 func _ready() -> void:
 	Sfx.muted = true
@@ -78,23 +98,57 @@ func _ready() -> void:
 	main._desk_input(esc)
 	await _frames(20)
 	assert(main._desk_zoom == 0.0)
-	# 3D food bag → bag tab, zoomed
+	# 3D food bag → hover hint, then the canvas eco-bag modal over the desk (ADR-037)
 	var bag: Node3D = main._desk_node("bag")
 	assert(main._desk_pick_at(_screen_of(bag)) == "bag")
+	main._set_desk_hover("bag")
+	assert(main._hud._desk_hint.text == "302호 가방 싸기 (현재 0 / 5칸)", main._hud._desk_hint.text)
 	await _click(_screen_of(bag))
 	await _frames(20)
-	assert(main._desk_zoom == 1.0 and os.tab == "bag")
-	# 자동 채우기 button on the 3D display fills the bag from the pantry
-	for b in os._pages.bag.find_children("*", "Button", true, false):
-		if b.text == "자동 채우기":
-			await _click(_display_to_screen(b.get_global_rect().get_center()))
-			break
-	print("bag after auto-fill: ", GameState.bag_baits)
-	assert(not GameState.bag_baits.is_empty(), "auto-fill via the display")
-	# right click → out
-	await _click(Vector2(10, 10), MOUSE_BUTTON_RIGHT)
+	var modal: BagModal = main._hud._bag_modal
+	assert(modal.visible and main._desk_zoom == 0.0 and main._hud.is_modal_blocking())
+	assert(not os._pages.has("bag") and GameState.LAPTOP_TABS.size() == 2)
+	GameState.pantry_baits.assign(["bread_white", "bread_salt", "bread_white", "snack_popcorn", "bread_baguette"])
+	GameState.state_changed.emit()
+	await _frames(2)
+	# + 담기 on the first row, then a click on the packed card puts it back
+	await _press(_button_of(modal, "+ 담기"))
+	assert(GameState.bag_baits == ["bread_white"] and GameState.pantry_baits.size() == 4, "pack")
 	await _frames(20)
-	assert(main._desk_zoom == 0.0)
+	await _press(modal._slots.get_child(0))
+	assert(GameState.bag_baits.is_empty() and GameState.pantry_baits.size() == 5, "unpack")
+	# every button keeps working; a full bag disables + 담기; a 3-slot bait may wrap rows
+	await _press(modal._auto)
+	assert(GameState.get_bag_used_slots() == 5, "auto-fill")
+	assert(_button_of(modal, "+ 담기").disabled, "full bag")
+	await _press(modal._empty)
+	assert(GameState.bag_baits.is_empty() and modal._empty.disabled, "empty")
+	await _press(modal._yesterday)
+	assert(not GameState.bag_baits.is_empty(), "yesterday")
+	GameState.base_bag_capacity = 10
+	GameState.bag_baits.assign(["bread_baguette", "snack_popcorn", "bread_salt"])
+	GameState.pantry_baits.clear()
+	modal.refresh()
+	assert(modal._count.text == "가방 8 / 10칸" and modal._slots.get_child_count() == 6, "wrapped rows")
+	GameState.bag_baits.clear()
+	modal.refresh()
+	await _frames(2)
+	await _press(_button_of(modal, "비상 식빵 3개 받기"))
+	assert(GameState.bag_baits.size() == 3, "emergency rations")
+	GameState.base_bag_capacity = 5
+	# the bag body keeps it open; ESC, ESC X and a click outside close it
+	await _mouse(modal._frame.global_position + Vector2(480, 300))
+	assert(modal.visible)
+	main._desk_input(esc)
+	assert(not modal.visible)
+	modal.open()
+	await _frames(20)
+	await _press(_button_of(modal, "ESC X"))
+	assert(not modal.visible)
+	modal.open()
+	await _frames(20)
+	await _mouse(Vector2(20, 20))
+	assert(not modal.visible and main._desk_seated)
 	print("BAG_OK")
 	# 3D parcel box → popup
 	var box: Node3D = main._desk_node("box")

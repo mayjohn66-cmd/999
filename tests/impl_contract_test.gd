@@ -1089,7 +1089,7 @@ func _test_adr026_028() -> void:
 	GS.deadline_idx = 0
 	GS.day_in_cycle = 2
 	var lap: Dictionary = GS.get_laptop_model()
-	_check(lap.tabs.size() == 3 and lap.default_tab == "bag" and lap.tabs[2].id == "minwon" and lap.parcel_box_visible, "노트북 GG 3탭")
+	_check(lap.tabs.size() == 2 and lap.default_tab == "wiki" and lap.tabs[1].id == "minwon" and lap.parcel_box_visible, "노트북 GG 2탭")
 	_check(lap.postit_lines[0] == "1차 마감 D-1" and lap.postit_lines[2] == "목표 19마리", "베젤 포스트잇 (%s)" % str(lap.postit_lines))
 	# 생물위키
 	GS.discovered = {"pigeon_base": true, "pigeon_emperor": true}

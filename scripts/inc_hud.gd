@@ -66,16 +66,11 @@ var _desk_back_btn: Button
 var _desk_hint: Label
 var _desk_focus := false
 var _parcel_modal: ParcelModal
+var _bag_modal: BagModal
 var _room_parcel_popup: PanelContainer
 var _rp_unbox_all_btn: Button
 var _rp_parcel_box: VBoxContainer
 var _rp_equip_box: VBoxContainer
-
-var _room_bag_popup: PanelContainer
-var _rb_cap_lbl: Label
-var _rb_slots_box: VBoxContainer
-var _rb_pantry_box: HBoxContainer
-var _rb_basic_box: HBoxContainer
 
 var _room_rack_popup: PanelContainer
 var _rr_box: VBoxContainer
@@ -148,6 +143,9 @@ func _ready() -> void:
 	_parcel_modal = ParcelModal.new()
 	_parcel_modal.closed.connect(func(): room_popup_closed.emit())
 	_root.add_child(_parcel_modal)
+	_bag_modal = BagModal.new()
+	_bag_modal.closed.connect(func(): room_popup_closed.emit())
+	_root.add_child(_bag_modal)
 	_counter = OpenCounter.new()
 	_counter.position = Vector2(24, 18)
 	_counter.visible = false
@@ -169,9 +167,9 @@ func _ready() -> void:
 func is_modal_blocking() -> bool:
 	if market_input_locked() or _settings_panel.visible or _equip_popover.visible:
 		return true
-	if _parcel_modal.visible:
+	if _parcel_modal.visible or _bag_modal.visible:
 		return true
-	if _room_parcel_popup.visible or _room_bag_popup.visible or _room_rack_popup.visible or _room_board_popup.visible:
+	if _room_parcel_popup.visible or _room_rack_popup.visible or _room_board_popup.visible:
 		return true
 	if GameState.phase == GameState.Phase.HOME_PREP or GameState.phase == GameState.Phase.PARK_DAY:
 		return false
@@ -207,8 +205,7 @@ func open_room_popup(kind: String) -> void:
 			_room_parcel_popup.visible = true
 			_refresh_room_parcel_popup()
 		"bag":
-			_room_bag_popup.visible = true
-			_refresh_room_bag_popup()
+			_bag_modal.open()
 		"rack":
 			_room_rack_popup.visible = true
 			_refresh_room_rack_popup()
@@ -228,6 +225,7 @@ func show_desk(on: bool) -> void:
 	elif not on:
 		_laptop.visible = false
 		_parcel_modal.visible = false
+		_bag_modal.visible = false
 		_desk_focus = false
 	_refresh_all()
 
@@ -332,10 +330,14 @@ func _refresh_desk_layer() -> void:
 func open_parcel_modal() -> void:
 	_parcel_modal.open()
 
+## ADR-037: the canvas eco-bag on the desk.
+func open_bag_modal() -> void:
+	_bag_modal.open()
+
 func close_room_popups(emit_sig: bool = true) -> void:
 	_parcel_modal.visible = false
+	_bag_modal.visible = false
 	_room_parcel_popup.visible = false
-	_room_bag_popup.visible = false
 	_room_rack_popup.visible = false
 	_room_board_popup.visible = false
 	_equip_popover.visible = false
@@ -512,93 +514,6 @@ func _on_phase_changed(_p: int) -> void:
 ## UI 빌더 헬퍼
 ## ============================================================================
 
-
-## 🎨 가방 칸(1~3칸)을 먹이 이미지 그대로 차지하는 시각 타일 버튼 빌더!
-func _make_food_grid_tile(bait_id: String, show_remove_x: bool, is_used: bool, is_selected: bool, min_h: int = 78) -> Button:
-	var bdef: Dictionary = IncData.get_bait(bait_id)
-	var sz: int = int(bdef["size"])
-	var bg_col := Color("#fbf1df")
-
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(0, min_h)
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.size_flags_stretch_ratio = float(sz)
-	btn.disabled = is_used
-	UISkin.button(btn, UISkin.NOTE if is_selected else bg_col,4,UISkin.PEN,UISkin.SEAL if is_selected else UISkin.PEN,3 if is_selected else 2)
-
-	var vb := VBoxContainer.new()
-	vb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 1)
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(vb)
-
-	var tr := TextureRect.new()
-	tr.texture = FoodArt.get_texture(bait_id)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.custom_minimum_size = Vector2(34 * sz, min_h - 34)
-	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tr.modulate = Color(0.55, 0.58, 0.65, 0.45) if is_used else Color.WHITE
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(tr)
-
-	var tag: String = "  사용" if is_used else ("  ×" if show_remove_x else "")
-	var compact := not show_remove_x and GameState.get_bag_capacity()>=8
-	var short_name: String = "사료" if bait_id=="feed_kibble" else str(bdef.name)
-	var title := (short_name if not is_used else "사용함") if compact else "%s  %d칸%s"%[str(bdef.name),sz,tag]
-	btn.tooltip_text = "%s  %d칸"%[bdef.name,sz]
-	var nl := _lbl(title,12 if compact else 15,Color("#7f776f") if is_used else Color.WHITE,HORIZONTAL_ALIGNMENT_CENTER)
-	if is_selected:
-		nl.add_theme_color_override("font_color",UISkin.SEAL)
-	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(nl)
-	return btn
-
-## 남은 빈 가방 칸(1칸 점선 감성 프레임) 빌더
-func _make_empty_slot_box(min_h: int = 78) -> PanelContainer:
-	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(0, min_h)
-	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.size_flags_stretch_ratio = 1.0
-	p.add_theme_stylebox_override("panel", UISkin.paper(UISkin.KRAFT, 4, 0, Color("#a6815b"), 0))
-	UISkin.decoration(p, "slot")
-	p.add_child(_lbl("빈 칸", 12, Color("#64748b"), HORIZONTAL_ALIGNMENT_CENTER))
-	return p
-
-## 팔레트/마켓용 썸네일 포함 먹이 선택 버튼 빌더
-func _make_food_pick_btn(bait_id: String, disabled_flag: bool) -> Button:
-	var bdef: Dictionary = IncData.get_bait(bait_id)
-	var sz: int = int(bdef["size"])
-	var bg_col: Color = FoodArt.get_bg_color(bait_id)
-	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(142, 46)
-	btn.disabled = disabled_flag
-	UISkin.button(btn, UISkin.CREAM, 6)
-
-	var hb := HBoxContainer.new()
-	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 6)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	btn.add_child(hb)
-
-	var icon_box := PanelContainer.new()
-	icon_box.custom_minimum_size = Vector2(46, 32)
-	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_box.add_theme_stylebox_override("panel", UISkin.paper(bg_col, 2, 0, UISkin.INK, 1))
-	var tr := TextureRect.new()
-	tr.texture = FoodArt.get_texture(bait_id)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon_box.add_child(tr)
-	hb.add_child(icon_box)
-
-	var nl := _lbl("%s\n[%d칸]" % [str(bdef["name"]), sz], 12, Color("#6b7488") if disabled_flag else Color.WHITE)
-	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(nl)
-	return btn
 
 func _lbl(text: String, size: int = 17, col: Color = Color.WHITE, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
@@ -808,52 +723,6 @@ func _build_room_hud_and_popups() -> void:
 	_rp_equip_box = VBoxContainer.new()
 	_rp_equip_box.add_theme_constant_override("separation", 8)
 	p_in.add_child(_rp_equip_box)
-
-	# --- ② 책상 내일 먹이 가방 싸기 단일 팝업 (이미지 칸 점유 그리드!) ---
-	_room_bag_popup = _make_room_popup_shell(740, 466, Color("#f4b942"))
-	var bv := VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 10)
-	_room_bag_popup.add_child(bv)
-	_room_bag_popup.add_theme_stylebox_override("panel", UISkin.paper(UISkin.KRAFT, 18, 5, Color("#2b2118")))
-	UISkin.tape(_room_bag_popup,.38,78,-4,18)
-	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 8)
-	bv.add_child(bh)
-	_rb_cap_lbl = _lbl("내일 먹이 가방 (0 / 5칸)", 19, Color("#ffd166"))
-	_rb_cap_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bh.add_child(_rb_cap_lbl)
-	var b_y := _btn("어제 그대로", Color("#3a5a8c"), Color.WHITE, 13, Vector2(126, 32))
-	b_y.pressed.connect(func(): GameState.refill_yesterday_bag())
-	bh.add_child(b_y)
-	var b_a := _btn("자동 채우기", Color("#2a9d8f"), Color.WHITE, 13, Vector2(116, 32))
-	b_a.pressed.connect(func(): GameState.auto_fill_empty_bag_slots())
-	bh.add_child(b_a)
-	var bx := _btn("닫기", Color("#495057"), Color.WHITE, 14, Vector2(74, 32))
-	bx.pressed.connect(func(): close_room_popups())
-	bh.add_child(bx)
-
-	# 물리적 가방 칸 프레임 (클릭한 먹이 이미지가 1~3칸을 그대로 점유!)
-	var grid_frame := PanelContainer.new()
-	grid_frame.add_theme_stylebox_override("panel", UISkin.paper(UISkin.KRAFT, 8, 0, Color("#2b2118")))
-	UISkin.decoration(grid_frame,"carton")
-	bv.add_child(grid_frame)
-	_rb_slots_box = VBoxContainer.new()
-	_rb_slots_box.add_theme_constant_override("separation", 6)
-	grid_frame.add_child(_rb_slots_box)
-
-	bv.add_child(_lbl("창고 먹이 (클릭하면 위 가방 칸에 이미지가 쏙 들어갑니다!)", 13, Color("#a8dadc")))
-	var pan_sc := ScrollContainer.new()
-	pan_sc.custom_minimum_size = Vector2(0, 56)
-	pan_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bv.add_child(pan_sc)
-	_rb_pantry_box = HBoxContainer.new()
-	_rb_pantry_box.add_theme_constant_override("separation", 8)
-	pan_sc.add_child(_rb_pantry_box)
-
-	bv.add_child(_lbl("비상 보급:", 13, Color("#ced4da")))
-	_rb_basic_box = HBoxContainer.new()
-	_rb_basic_box.add_theme_constant_override("separation", 8)
-	bv.add_child(_rb_basic_box)
 
 	# --- ③ 옷걸이 착용 장비 4부위 단일 팝업 ---
 	_room_rack_popup = _make_room_popup_shell(460, 340, Color("#4cc9f0"))
@@ -1154,9 +1023,9 @@ func _build_title_and_intro_overlays() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.hide()
 	_root.add_child(shade)
-	for popup in [_settings_panel,_room_board_popup,_room_parcel_popup,_room_bag_popup,_room_rack_popup]:
+	for popup in [_settings_panel,_room_board_popup,_room_parcel_popup,_room_rack_popup]:
 		popup.visibility_changed.connect(func():
-			shade.visible = _settings_panel.visible or _room_board_popup.visible or _room_parcel_popup.visible or _room_bag_popup.visible or _room_rack_popup.visible
+			shade.visible = _settings_panel.visible or _room_board_popup.visible or _room_parcel_popup.visible or _room_rack_popup.visible
 		)
 		popup.move_to_front()
 	_settings_panel.move_to_front()
@@ -1172,6 +1041,7 @@ func _refresh_all() -> void:
 	if _laptop.visible and GameState.phase != GameState.Phase.HOME_PREP:
 		_laptop.visible = false
 		_parcel_modal.visible = false
+		_bag_modal.visible = false
 	if _laptop.visible:
 		_laptop.refresh()
 	_refresh_desk_layer()
@@ -1207,8 +1077,6 @@ func _refresh_all() -> void:
 		_refresh_room_hud()
 	if _room_parcel_popup.visible:
 		_refresh_room_parcel_popup()
-	if _room_bag_popup.visible:
-		_refresh_room_bag_popup()
 	if _room_rack_popup.visible:
 		_refresh_room_rack_popup()
 	if _room_board_popup.visible:
@@ -1320,70 +1188,6 @@ func _refresh_room_parcel_popup() -> void:
 		b_del.pressed.connect(func(): GameState.discard_unboxed(i_cap))
 		bh.add_child(b_del)
 		_rp_equip_box.add_child(card)
-
-func _refresh_room_bag_popup() -> void:
-	var used_s: int = GameState.get_bag_used_slots()
-	var cap_s: int = GameState.get_bag_capacity()
-	_rb_cap_lbl.text = "내일 먹이 가방 (%d / %d칸)%s" % [used_s, cap_s, "  1칸 먹이 불가!" if GameState.is_size1_banned() else ""]
-
-	# 물리적 가방 칸 그리드 (ADR-011): 1줄 5칸 × 최대 2줄. 로직은 1차원 합계라
-	# 줄 끝에 걸친 먹이는 두 조각으로 나눠 이어 그린다 (어느 조각을 눌러도 같은 먹이가 빠짐).
-	_clear_children(_rb_slots_box)
-	const ROW_W: int = 5
-	var row_h: int = 84 if cap_s <= ROW_W else 62
-	var rows: Array[HBoxContainer] = []
-	for _ri in range(int(ceil(float(cap_s) / float(ROW_W)))):
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		_rb_slots_box.add_child(row)
-		rows.append(row)
-	var cursor: int = 0
-	for i in range(GameState.bag_baits.size()):
-		var bid: String = GameState.bag_baits[i]
-		var i_cap: int = i
-		var left: int = int(IncData.get_bait(bid)["size"])
-		while left > 0:
-			var r_idx: int = mini(cursor / ROW_W, rows.size() - 1)
-			var seg: int = mini(left, ROW_W - (cursor % ROW_W))
-			var tile: Button = _make_food_grid_tile(bid, true, false, false, row_h)
-			tile.size_flags_stretch_ratio = float(seg)
-			tile.pressed.connect(func(): GameState.unpack_bag_bait(i_cap))
-			rows[r_idx].add_child(tile)
-			cursor += seg
-			left -= seg
-	var remain_s: int = maxi(0, cap_s - used_s)
-	for _r in range(remain_s):
-		rows[mini(cursor / ROW_W, rows.size() - 1)].add_child(_make_empty_slot_box(row_h))
-		cursor += 1
-	# 마지막 줄이 5칸보다 짧으면 투명 스페이서로 칸 폭을 맞춤
-	var tail: int = cursor % ROW_W
-	if tail != 0 and rows.size() > 1:
-		var sp := Control.new()
-		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sp.size_flags_stretch_ratio = float(ROW_W - tail)
-		rows[rows.size() - 1].add_child(sp)
-
-	_clear_children(_rb_pantry_box)
-	if GameState.pantry_baits.is_empty():
-		_rb_pantry_box.add_child(_lbl("구구마켓 택배나 쥐가 물어온 먹이가 여기에 모여요.", 14, Color("#768096")))
-	else:
-		for i in range(mini(10, GameState.pantry_baits.size())):
-			var bid: String = GameState.pantry_baits[i]
-			var sz: int = int(IncData.get_bait(bid)["size"])
-			var i_cap: int = i
-			var dis: bool = (used_s + sz > cap_s) or (sz == 1 and GameState.is_size1_banned())
-			var pb: Button = _make_food_pick_btn(bid, dis)
-			pb.pressed.connect(func(): GameState.pack_pantry_bait(i_cap))
-			_rb_pantry_box.add_child(pb)
-
-	# ADR-011: 공짜 먹이 무한 보급 삭제 → 가방·창고가 완전히 비었을 때만 비상 식빵 3개
-	_clear_children(_rb_basic_box)
-	if GameState.can_claim_emergency_rations():
-		var em := _btn("비상 식빵 %d개 받기 (가방·창고가 텅 비었을 때만!)" % GameState.EMERGENCY_RATION_COUNT, Color("#9c6644"), Color.WHITE, 14, Vector2(0, 40))
-		em.pressed.connect(func(): GameState.claim_emergency_rations())
-		_rb_basic_box.add_child(em)
-	else:
-		_rb_basic_box.add_child(_lbl("가방과 창고가 모두 비면 비상 식빵을 받을 수 있어요.", 15, Color("#768096")))
 
 func _refresh_room_rack_popup() -> void:
 	_clear_children(_rr_box)

@@ -25,7 +25,7 @@ func _ready() -> void:
 	GameState._enter_home_prep("")
 	var before := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	for i in 5:
-		for t in ["bag", "wiki", "minwon"]:
+		for t in ["wiki", "minwon"]:
 			main._hud.laptop_os().tab = t
 			main._hud.laptop_os().refresh()
 	for i in 5:
