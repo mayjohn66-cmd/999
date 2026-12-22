@@ -253,7 +253,7 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 			bite_point = bite.get_center()+bite.size*Vector3(.13,.08,.23)
 			var next_point := following.get_center()+following.size*Vector3(.13,.08,.23)
 			contact = node.transform*bite_point.lerp(next_point,back)
-	var span := width*(.35 if three else .49)
+	var span := width*.49
 	var support := center+axes*Vector3(-span,-.017,depth*.23)
 	support += Vector3(-.049,-.016,0)*first+Vector3(-.072,.013,0)*second
 	if id == "bread_white":
@@ -262,10 +262,13 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	elif id == "bread_soboro":
 		# The round crust extends toward the wrist before the first split.
 		support += Vector3(.018,.012,.057)
+	if three and not pickup:
+		var left_uv := Vector2(.22,.48 if id=="bread_baguette" else .39)
+		support = section.transform*BreadGrip.contact(id,Bait.part_mesh(id,"Held"),zoom,left_uv)
 	if pickup:
 		support = REST
 	var lower := Vector3(-.37,-.71,.04)*smoothstep(.83,.97,t)
-	support_wrist=BreadGrip.set_left(off_grip,left,id,section,support,reach,stack,strain,lower)
+	support_wrist=BreadGrip.set_left(off_grip,left,id,section,support,1.0 if pickup else reach,stack,strain,lower,three and not pickup,pickup)
 	var end := center+axes*Vector3(span,0,depth*.24)+Vector3(.085,.038,.018)*first
 	if id == "bread_white":
 		end.x -= .013
@@ -280,8 +283,24 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	var close := smoothstep(.02,.26,phase)*(1-smoothstep(.53,.9,phase))
 	# Ease out of the supporting grip as the right hand starts picking.
 	var spread := smoothstep(.15,.32,depth)*reach*(1.0-stack) if three else 0.0
-	grip.gather_bread(lerpf(.58,maxf(close,.74*draw),stack),reach,spread)
+	if three and not pickup:
+		hold_long_loaf(id,1.0-handover,close,draw)
+	else:
+		grip.gather_bread(lerpf(.58,maxf(close,.74*draw),stack),reach,spread)
 	_cup(LOADED_WRIST*draw,draw,0)
+	if three and not pickup and handover < 1:
+		var mesh := Bait.part_mesh(id,"Held")
+		var height := _grip_height(id)
+		var near_pad := BreadGrip.contact(id,mesh,zoom,Vector2(.63,height))
+		var far_pad := BreadGrip.contact(id,mesh,zoom,Vector2(.78,height))
+		var pad := (section.transform if cuts==0 else other.transform)*near_pad.lerp(far_pad,reach)
+		if regrip>0:
+			var mid_pad := BreadGrip.contact(id,mesh,zoom,Vector2(.53,height))
+			var mid_frame := middle.transform if cuts==2 else section.transform
+			pad=pad.lerp(mid_frame*mid_pad,regrip)
+			pad.z+=.045*sin(PI*regrip)
+		var palm := pad+Vector3(0,0,.021)-right.basis*grip.thumb_pad()
+		right.position = palm.lerp(pinch,handover)
 	# The unpulled pieces share the original frame and scale. The pulled
 	# piece moves with the fingers until the palm closes over it.
 	if count>0:
@@ -312,14 +331,24 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 		if piece.visible:
 			Bait.apply_crumb(piece,id,j)
 
+func _grip_height(id: String) -> float:
+	return .54 if id=="bread_pizza" else (.47 if id=="bread_baguette" else .4)
+
+func hold_long_loaf(id: String, support := 1.0, close := 0.0, draw := 0.0) -> void:
+	var spread := 0.0 if id=="bread_baguette" else (.94 if id=="bread_pizza" else .76)
+	grip.gather_bread(lerpf(maxf(close,.74*draw),.58,support),1.0,spread*support,support)
+	if id=="bread_baguette":
+		grip.pose(4,Vector3(25,29,15).lerp(Vector3(37,38,21),support),-3*support)
+
 func loaf_pose(id: String, slots: int) -> Transform3D:
 	var bounds := Bait.part_mesh(id,"Held").get_aabb().size
 	var width := bounds.x
 	var zoom := Bait.loaf_scale(id,bounds)
 	if slots == 3:
 		var long_axes := (Basis(Vector3.BACK,-.18)*Basis(Vector3.RIGHT,-.24)).scaled_local(zoom)
-		var hold := Vector3(width*.18,0,bounds.z*.35)
-		return Transform3D(long_axes,Vector3(-.055,.048,.012)-long_axes*hold)
+		hold_long_loaf(id)
+		var hold := BreadGrip.contact(id,Bait.part_mesh(id,"Held"),zoom,Vector2(.63,_grip_height(id)))
+		return Transform3D(long_axes,grip.thumb_pad()-Vector3(0,0,.021)-long_axes*hold)
 	var white := id == "bread_white"
 	var axes := Basis(Vector3.BACK,.14 if white else -.40)*Basis(Vector3.RIGHT,-.29 if white else -.24).scaled_local(zoom)
 	var grip_point := Vector3(width*.35,0,0 if white else bounds.z*.36)

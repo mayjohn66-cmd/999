@@ -74,6 +74,11 @@ func hold_phone(release: float, press: float, sway: float) -> void:
 	pose(Finger.RING, ring - Vector3(12, 16, 10)*release)
 	pose(Finger.LITTLE, little - Vector3(12, 15, 9)*release)
 
+func thumb_pad() -> Vector3:
+	var distal := skeleton.get_bone_global_pose(_bones[2]).origin
+	var tip_pos := skeleton.get_bone_global_pose(skeleton.find_bone("Thumb_Tip")).origin
+	return model.transform * distal.lerp(tip_pos,.6)
+
 func hold_food(open: float, size_index := 0) -> void:
 	pose(Finger.THUMB, Vector3(2, 5, 3) - Vector3(2, 3, 2)*size_index - Vector3(12, 14, 12)*open)
 	for i in range(1, 5):
@@ -92,9 +97,9 @@ func hold_bread(amount: float) -> void:
 	pose(Finger.RING, Vector3(3,5,3)+Vector3(14,14,7)*amount)
 	pose(Finger.LITTLE, Vector3(3,5,3)+Vector3(18,16,9)*amount,-4*amount)
 
-func gather_bread(pinch: float, amount: float, spread := 0.0) -> void:
-	pose(Finger.THUMB,Vector3(-5,-7,-3)+Vector3(11,14,9)*pinch)
-	pose(Finger.INDEX,(Vector3(-6,-9,-5)+Vector3(16,21,10)*pinch).lerp(Vector3(-5,-8,-3),spread))
+func gather_bread(pinch: float, amount: float, spread := 0.0, support := 0.0) -> void:
+	pose(Finger.THUMB,(Vector3(-5,-7,-3)+Vector3(11,14,9)*pinch).lerp(Vector3(5,8,5),support),-3*support)
+	pose(Finger.INDEX,(Vector3(-6,-9,-5)+Vector3(16,21,10)*pinch).lerp(Vector3(9,12,6),support).lerp(Vector3(-6,-9,-4),spread),3*support)
 	pose(Finger.MIDDLE,(Vector3(3,5,3)+Vector3(11,14,8)*amount).lerp(Vector3(-5,-8,-3),spread))
 	pose(Finger.RING,(Vector3(3,5,3)+Vector3(20,23,10)*amount).lerp(Vector3(-5,-8,-3),spread))
 	pose(Finger.LITTLE,(Vector3(3,5,3)+Vector3(22,24,12)*amount).lerp(Vector3(-5,-8,-3),spread))
