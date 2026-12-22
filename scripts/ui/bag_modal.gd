@@ -21,18 +21,14 @@ const PITCH := Vector2(81, 126)
 
 ## Dashed sewing line just inside a control's edge.
 class Stitch extends Control:
-	var color := THREAD
-	var inset := 6.0
-	func _init(c := THREAD, i := 6.0) -> void:
-		color = c
-		inset = i
+	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size).grow(-inset)
+		var r := Rect2(Vector2.ZERO, size).grow(-6)
 		var p := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
 		for i in 4:
-			draw_dashed_line(p[i], p[(i + 1) % 4], color, 1.5, 6.0)
+			draw_dashed_line(p[i], p[(i + 1) % 4], THREAD, 1.5, 6.0)
 
 var _frame: TextureRect
 var _count: Label
@@ -207,8 +203,6 @@ func _refresh_slots(cap: int) -> void:
 		pocket.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pocket.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		pocket.add_theme_stylebox_override("normal", UISkin.flat(Color("#e3d9c4") if open_slot else Color("#d3c8b3"), 8, 0, Color("#8c7a60") if open_slot else THREAD, 2))
-		if open_slot:
-			pocket.add_child(Stitch.new(THREAD, 5))
 		_place(_slots, pocket, _cells(cursor, 1))
 		cursor += 1
 
