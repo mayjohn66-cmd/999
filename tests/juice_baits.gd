@@ -1,6 +1,6 @@
 extends Node3D
 
-# godot --headless --fixed-fps 60 --quit-after 600 tests/juice_baits.tscn
+# godot --headless --fixed-fps 60 --quit-after 6200 tests/juice_baits.tscn
 var results: Array[String] = []
 var started: Array[Dictionary] = []
 var ready_count := 0
@@ -30,12 +30,33 @@ func _ready() -> void:
 		await get_tree().process_frame
 	assert(not GameState.intro_throw_pending)   # ADR-023: 인트로 빵 단계 폐지
 	assert(started.is_empty() and GameState.get_remaining_baits_count()==IncData.BAITS.size())
-	for i in IncData.BAITS.size():
-		var food: Dictionary = IncData.BAITS[i]
+	var sequence: Array[String] = []
+	for entry in IncData.BAITS:
+		for section in (int(entry.size) if entry.family=="bread" else 1):
+			sequence.append(entry.id)
+	for i in sequence.size():
+		var food: Dictionary = IncData.get_bait(sequence[i])
 		main._attempt_park_throw()
 		assert(started.size()==i+1 and started[i].bait_def.id==food.id)
 		assert(GameState.begin_park_throw().is_empty())
 		var ctx: Dictionary = started[i]
+		if main._uses_prep(food):
+			var frames := 0
+			var bites := 0
+			var released := false
+			while not main._throw.is_empty():
+				await get_tree().process_frame
+				frames += 1
+				assert(frames < 500)
+				bites = maxi(bites,main._eating.played)
+				released = released or main._released
+				if frames == 120:
+					main._attempt_park_throw()
+					assert(started.size()==i+1)
+			assert(released and results.size()==i+1)
+			if food.family=="bread":
+				assert(bites==2 and ctx.portions==food.size)
+			continue
 		assert(ctx.pieces==int(food.size)+int(ctx.tank)+int(ctx.clip))
 		var pack: bool = main._is_pack(food)
 		assert(main._left_bait.visible if (food.family=="bread" or pack) else main._held_bait.visible)
@@ -45,23 +66,20 @@ func _ready() -> void:
 			ticks += 1
 			assert(ticks < (40 if pack else 26))
 		var lock: float = [.24,.30,.36][int(food.size)-1]
-		if food.family=="bread":
-			# 빵은 첫 토막이 손을 떠난 뒤에만 다음 입력이 풀린다
-			assert(ticks/60.0 > lock-.035 and ticks/60.0 < .42)
-		elif pack:
+		if pack:
 			# SB-02 ①: 개봉(0~.34s) 뒤 한 움큼을 쥐고 휙(.52s)한 뒤에야 풀린다
 			assert(main._released and ticks/60.0 > .5 and ticks/60.0 < .6)
-			# SB-02 v2.0: 방출 프레임에 왼손 잔여량 스왑 (새우깡 Open · 감자칩 Half · 강냉이 TwoThird)
+			# SB-02 v2.0: 방출 프레임에 왼손 잔여량 스왑 (감자칩 Half · 강냉이 TwoThird)
 			assert(main._left_part==str(main.PACKS[food.id].after[0]))
 			assert(main._plan.size()==int(food.size))
 		else:
 			assert(absf(ticks/60.0 - lock)<.035)
 		assert(GameState.throw_in_flight)
-		assert(GameState._settled_mask().count(true)==results.size())
+		assert(GameState._settled_mask().count(true)==ctx.bag_idx)
 		# ADR-029 §1.1: 빵은 칸수만큼 클릭 — 첫 클릭엔 0번 조각만 날고 나머지는 왼손에 남는다
 		var flying: Array = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id and not f.get("crumb",false))
 		var held: Array = main._swarm._held_pieces.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
-		var multi: bool = food.family=="bread" or (pack and main._plan.size() > 1)
+		var multi: bool = pack and main._plan.size() > 1
 		if multi:
 			assert(flying.size()==1 and main._left_rig.visible and main._left_bait.visible)
 			assert(held.size()==maxi(1,ctx.pieces-1))
@@ -88,7 +106,7 @@ func _ready() -> void:
 					assert(w < 40)
 			flying = main._swarm._flying_baits.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id and not f.get("crumb",false))
 			held = main._swarm._held_pieces.filter(func(f):return f.ctx.get("throw_id",-1) == ctx.throw_id)
-			assert(main._bread_clicks_left()==0)
+			assert(main._pack_clicks_left()==0)
 		else:
 			assert(held.is_empty())
 		var pieces: Array = (flying+held).filter(func(f):return not f.get("cosmetic",false))
@@ -107,7 +125,7 @@ func _ready() -> void:
 	assert(not GameState.throw_in_flight and ready_count==1)
 	for ctx in started:
 		GameState.resolve_park_throw(ctx)
-	assert(results==GameState.bag_baits)
+	assert(results==sequence)
 	assert(GameState.day_finish_pending)
 	for i in 228:
 		await get_tree().process_frame

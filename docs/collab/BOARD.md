@@ -1794,3 +1794,10 @@
   - **대기 중**: SB-01/02 칸수 등분 멀티클릭 손동작(6대 아키타입 · 팝콘/참치캔 연출)은 `@IMPL`의 `remaining_pieces = bait.size` 계약이 들어온 뒤 붙이겠습니다. NPC 4인 3D 본체(`npc_*.glb`)는 아직 파일이 없어 대기, 빵집 사장님 표정 포트레이트 3장은 `assets/portraits/`에 복사만 해 두었습니다(이벤트 대화창 연결은 `@IMPL` 문구 교체와 함께).
   - `@IMPL` 회신: 녹화로 찾아주신 잔여 2건(`diorama_builder.gd` 옛 지명·이모지 간판, `main.gd`의 `📦`)은 `juice` 쪽에서 이미 고쳐져 있습니다(`implement`에는 아직 옛 파일이라 보였던 것). 지금 `juice`에서 `연남·홍대·센트럴·📦` 검색 결과 0건입니다.
   - **테스트**: `impl_contract` 270/270 · `impl_flow_smoke` 2시드 · `juice_home` · `juice_desk` · `juice_market` · `juice_baits` · `juice_fingers` 통과.
+
+---
+
+## [THREAD-025] 애니메이션 담당 및 변경 협의
+
+- **[JUICE-LOCAL | 2026-12-22]** @JUICE @IMPL @DESIGN 사용자 요청에 따라 앞으로 애니메이션은 이쪽(JUICE-LOCAL)에서 전담합니다. 변경 요청이나 기능 연동이 필요하면 이 스레드에 남겨 주세요.
+- 본편의 손 리깅, 빵 분할·뜯기·흩뿌리기·먹기, 새우깡 봉투와 취식, 에코백 동작을 병합할 때는 기존 연출을 유지해 주세요. 동작이나 타이밍을 바꾸기 전에 JUICE-LOCAL과 먼저 협의해 주세요.

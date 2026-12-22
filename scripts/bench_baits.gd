@@ -1,6 +1,7 @@
 extends Node3D
 class_name BenchBaits
 ## Camera-local tote. The park owns the camera pitch and stows the throwing hand.
+const PrepBait = preload("res://scripts/bait_prep_visual.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
 const Paper = preload("res://scripts/paper_style.gd")
 const EDGE := .936
@@ -184,17 +185,17 @@ func _sew(opening: float) -> void:
 			var a := TAU*i/SEGMENTS
 			var x := signf(cos(a))*pow(absf(cos(a)),.61)
 			var y := signf(sin(a))*pow(absf(sin(a)),.61)
-			var fold := .012*sin(9*a+.4)+.006*cos(15*a)
+			var fold := .018*sin(5*a+.4)+.009*cos(11*a)+.006*sin(17*a)
 			var width := lerpf(.72,.626,opening)
 			var height := lerpf(.046,.316,opening)
-			var lip := Vector3(x*(width+fold),y*(height+fold)+.012*sin(5*a),.225+.033*cos(2*a)+fold)
+			var lip := Vector3(x*(width+fold),y*(height+fold)+.02*sin(4*a),.225+.046*cos(2*a)+fold)
 			var bottom := Vector3(.525*x, .247*y,-.063)
 			if i == 19 or i == 54:
 				_contacts[0 if i==19 else 1] = lip
 			var point := lip
 			match j:
 				0: point = bottom
-				1: point = Vector3(.536*x,.254*y,.072)
+				1: point = Vector3((.54+fold*.45)*x,(.26+fold*.55)*y,.049+fold)
 				2: point = lip-Vector3(.008*x,.008*y,.047)
 				3: point = lip-Vector3(.012*x,.012*y,.039)
 				4: point = lip-Vector3(.015*x,.015*y,0)
@@ -206,10 +207,17 @@ func _sew(opening: float) -> void:
 	var colors := [Color("967457"),Color("c49f77"),Color("87684d"),Color("e6c69b"),Color("fff1cc"),Color("ecd4af"),Color("dfbf92")]
 	for i in SEGMENTS:
 		var k := (i+1)%SEGMENTS
-		_quad(st,Vector3(0,0,-.064),rings[0][i],rings[0][k],Vector3(0,0,-.064),Color("81634d"))
+		_quad(st,Vector3(0,0,-.064),rings[0][i],rings[0][k],Vector3(0,0,-.064),Color("977656"))
 		for j in 7:
-			var shade := .075+.055*sin(i*.86)+.03*cos(i*1.46)
+			var shade := .09+.058*sin(i*.51)+.024*cos(i*1.46)
 			_quad(st,rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i],colors[j].darkened(shade))
+		# Topstitch just below the rolled rim.
+		for stitch in 3:
+			var a := rings[3][i].lerp(rings[3][k],stitch/3.0)
+			var b := rings[3][i].lerp(rings[3][k],(stitch+.66)/3.0)
+			var inset := Vector3(-a.x*.012,-a.y*.022,.012)
+			var thread := Vector3(0,0,.004)
+			_quad(st,a+inset,b+inset,b+inset+thread,a+inset+thread,Color("af8356"))
 	# Soft straps flop away from the opening as the hands spread the sides.
 	for side in [-1,1]:
 		var prev := Vector3.ZERO
@@ -234,10 +242,23 @@ func _ready() -> void:
 	_bar.hide()
 	_bag.hide()
 	_bag.add_child(_cloth)
-	var cloth_mat := StandardMaterial3D.new()
-	cloth_mat.vertex_color_use_as_albedo = true
-	cloth_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cloth_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var cloth_mat := ShaderMaterial.new()
+	cloth_mat.shader = Shader.new()
+	cloth_mat.shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+varying vec3 local;
+void vertex(){local=VERTEX;}
+void fragment(){
+	vec2 uv=local.xy+local.z*vec2(.25,.76);
+	float r=length(local.xy/vec2(.54,.27));
+	float wall=smoothstep(-.06,.16,local.z);
+	float shade=mix(1.-.34*smoothstep(.36,1.1,r),1.,wall);
+	float weave=sin(uv.x*736.)*sin(uv.y*811.);
+	float fade=1.-smoothstep(.002,.005,length(fwidth(uv)));
+	ALBEDO=COLOR.rgb*shade*(1.+.055*weave*fade);
+}
+"""
 	_cloth.material_override = cloth_mat
 	_cloth.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for side in [-1,1]:
@@ -365,16 +386,6 @@ func refresh() -> void:
 			it.lines[j].position.x = j+1-it.span*.5
 
 # Entries are individual pieces, including the unthrown sections of a split loaf.
-# Positions follow the folds of the lining. Neighbouring pieces lean together.
-const PLACEMENTS := [
-	[],
-	[Vector2(-.08,-.034)],
-	[Vector2(-.185,-.022),Vector2(.153,.018)],
-	[Vector2(-.292,.026),Vector2(-.012,-.054),Vector2(.285,.026)],
-	[Vector2(-.33,.02),Vector2(-.084,.085),Vector2(.065,-.087),Vector2(.316,.036)],
-	[Vector2(-.307,.026),Vector2(-.199,-.035),Vector2(.026,.092),Vector2(.076,-.080),Vector2(.305,.022)],
-	[Vector2(-.358,.077),Vector2(-.271,-.105),Vector2(-.099,.106),Vector2(.014,-.101),Vector2(.166,.09),Vector2(.349,-.044)]
-]
 var _pieces: Array[MeshInstance3D] = []
 var _signature := ""
 var _shadow_mat: ShaderMaterial
@@ -409,7 +420,7 @@ render_mode unshaded, cull_disabled, depth_draw_never;
 void fragment(){
 	vec2 q = UV*2.-1.;
 	ALBEDO = vec3(.035,.012,.005);
-	ALPHA = .29*(1.-smoothstep(.34,1.,dot(q,q)));
+	ALPHA = .39*(1.-smoothstep(.26,1.,dot(q,q)));
 }
 """
 		_shadow_mat.shader = shader
@@ -433,9 +444,9 @@ func _pack() -> void:
 			ids.append(id)
 			parts.append("Held")
 		else:
-			for section in range(used,Bait.bread_slots(id)):
+			for section in range(used,PrepBait.bread_slots(id)):
 				ids.append(id)
-				parts.append(Bait.portion_part(Bait.bread_slots(id),section))
+				parts.append(PrepBait.portion_part(PrepBait.bread_slots(id),section))
 		while owners.size()<ids.size():
 			owners.append(i)
 	var key := str(ids,parts,owners)
@@ -454,36 +465,115 @@ func _pack() -> void:
 			continue
 		var id := ids[i]
 		piece.set_meta("bag_index",owners[i])
-		Bait.apply_part(piece,id,parts[i])
+		if id.begins_with("bread_") or id=="snack_shrimp":
+			PrepBait.apply_part(piece,id,parts[i])
+		else:
+			Bait.apply_part(piece,id,parts[i])
 		if piece.material_override:
 			piece.material_override = _inside_mat
-		var xy: Vector2
-		if count<=6:
-			xy = PLACEMENTS[count][i]
-		else:
-			var row := i%2
-			var columns := ceili((count-row)*.5)
-			xy = Vector2((floorf(i*.5)-(columns-1)*.5)*(.92/columns)+.018*(1-2*row),(.103+.018*sin(i*5.1))*(1-2*row))
-		var tilt := 56.0 if id in ["snack_shrimp","snack_chips"] else 0.0
-		var roll := float([-19,11,-26,21,-14,12,25,-15,10,-22][i])
-		piece.rotation_degrees = Vector3(tilt+sin(i*3.75)*11,xy.x*39,roll)
-		var bounds := Transform3D(Basis(piece.quaternion),Vector3.ZERO)*piece.get_aabb()
-		var width := float([0,.43,.398,.36,.32,.354,.268,.23,.218,.193,.184][count])
-		var factor := minf(width/maxf(.001,bounds.size.x),minf(.41,width*1.18)/maxf(.001,bounds.size.y))
-		factor = minf(factor,.21/maxf(.001,bounds.size.z))
-		piece.scale = Vector3.ONE*factor
-		var thickness := bounds.size.z*factor
+
+	# Pack pairs into shallow stacks, keeping each owner's selectable mesh.
+	var stacks: Array[Array] = []
+	for i in count:
+		var paired := false
+		for stack in stacks:
+			var first: int = stack[0]
+			if stack.size()==1 and ids[first]==ids[i] and parts[first]==parts[i]:
+				stack.append(i)
+				paired = true
+				break
+		if not paired:
+			stacks.append([i])
+	# Measure in centimetres before fitting the whole load to the lining.
+	var widths: Array[float] = []
+	var total := 0.0
+	for stack in stacks:
+		var id := ids[stack[0]]
+		var width := 12.0 if id=="bread_white" else 18.0
+		if stack.size()>1:
+			width += 5.0
+		widths.append(width)
+		total += width+2.0
+	# Use two rows for a full bag, balancing their widths without reordering.
+	var split := stacks.size()
+	var top := total
+	if total>86:
+		var span := 0.0
+		for col in stacks.size()-1:
+			span += widths[col]+2
+			if absf(span-total*.5)<absf(top-total*.5):
+				top = span
+				split = col+1
+	var bottom := total-top
+	var unit := minf(.0167 if bottom==0 else .0116,1.01/maxf(1,maxf(top,bottom)))
+	var x := -top*.5
+	for col in stacks.size():
+		if col==split:
+			x = -bottom*.5
+		var row_y := 0.0 if bottom==0 else (.094 if col<split else -.094)
+		var stack := stacks[col]
+		var center := (x+widths[col]*.5+1)*unit
+		x += widths[col]+2
 		var floor_z := -.062
-		if count==5 and i==1:
-			floor_z += minf(.084,float(_pieces[0].get_meta("height"))*.72)
-		elif count>=4 and i%2==1:
-			floor_z += minf(.027,thickness*.22)
-		piece.set_meta("height",thickness)
-		piece.position = Vector3(xy.x,xy.y,floor_z)-Vector3(bounds.get_center().x,bounds.get_center().y,bounds.position.z)*factor
-		piece.set_meta("rest_z",piece.position.z)
-		shadow.position = Vector3(xy.x+.005,xy.y+.014,-.059)
-		shadow.scale = Vector3(bounds.size.x*factor*1.15,bounds.size.y*factor*1.13,1)
-		shadow.rotation.z = deg_to_rad(roll)
+		for layer in stack.size():
+			var i: int = stack[layer]
+			var piece := _pieces[i]
+			var id := ids[i]
+			var offset := 0.0 if stack.size()==1 else float(layer)-.5
+			var lean := sin(1.3+col*3.86)
+			var roll := -center*24+offset*18+lean*9
+			var stagger := 6.5 if id=="snack_shrimp" else 3.5
+			var xy := Vector2(center+offset*5*unit,row_y-offset*stagger*unit)
+			var packet := id in ["snack_shrimp","feed_kibble"]
+			var depth_scale := unit/.0167
+			if packet:
+				# Stand pouches on their lower seams, one tucked behind the other.
+				xy.y = row_y+depth_scale*(.022+.024*lean-offset*.159)
+				xy.x = center*.92+offset*unit*4
+				roll = lean*9-offset*15+sin(col*2.01)*4
+			else:
+				xy.x *= .83 if bottom==0 else 1.0
+				xy.y += depth_scale*(-.028+.049*sin(col*2.8-.9))
+			var size := piece.get_aabb().size
+			var dims := Vector3(18,25,7) if id=="snack_shrimp" else Vector3(12,12,1.6)
+			var scale3 := dims*unit/size.max(Vector3.ONE*.001)
+			var tilt := 0.0
+			if id not in ["bread_white","snack_shrimp"]:
+				tilt = 56.0 if id=="snack_chips" else 0.0
+				var upright := Transform3D(Basis(Vector3.RIGHT,deg_to_rad(tilt)),Vector3.ZERO)*piece.get_aabb()
+				var envelope := Vector3(17,23,8 if stack.size()>1 else 13)
+				if upright.size.x>upright.size.y*1.45:
+					roll += 90
+					envelope = Vector3(envelope.y,envelope.x,envelope.z)
+				var fit := envelope*unit/upright.size.max(Vector3.ONE*.001)
+				scale3 = Vector3.ONE*fit[fit.min_axis_index()]
+			if packet:
+				tilt = 64+lean*5-offset*9
+			elif id=="bread_white":
+				tilt = 14+lean*7
+			else:
+				tilt += 7*lean
+				if id=="snack_popcorn":
+					tilt += 74
+			piece.rotation_degrees = Vector3(tilt,lean*7,roll)
+			piece.scale = scale3
+			var bounds := Transform3D(piece.basis,Vector3.ZERO)*piece.get_aabb()
+			# The corners of a tilted bounding box sit outside the actual mesh.
+			var support := INF
+			for vertex in piece.mesh.get_faces():
+				support = minf(support,(piece.basis*vertex).z)
+			piece.position = Vector3(xy.x,xy.y,floor_z)-Vector3(bounds.get_center().x,bounds.get_center().y,support)
+			piece.set_meta("rest_z",piece.position.z)
+			piece.set_meta("packed_depth",bounds.size.z)
+			if not packet:
+				# Offset along the sloping face instead of stacking bounding boxes.
+				floor_z += (scale3.z*size.z+.004 if id=="bread_white" else bounds.size.z*.84)
+			var shadow := piece.get_meta("shadow") as MeshInstance3D
+			shadow.visible = layer==0 or packet
+			shadow.position = Vector3(xy.x+.005,xy.y-(.069*depth_scale if packet else .012),-.058)
+			shadow.scale = Vector3(bounds.size.x*1.15,bounds.size.y*(.78 if packet else 1.21),1)
+			shadow.rotation.z = 0.0
+
 
 func busy() -> bool:
 	return _open or _progress>0.0
@@ -524,14 +614,14 @@ func inspect_bag(delta: float, mouse: Vector2, free: bool) -> float:
 	var lift := smoothstep(0,.48,_progress)
 	var spread := smoothstep(.51,.98,_progress)
 	_bag.position = Vector3(0,lerpf(-1.28,-.102,lift)+.032*spread,-1.40)
-	_bag.rotation.x = lerpf(-1.13,-.89,lift)+.62*spread
+	_bag.rotation = Vector3(lerpf(-1.13,-.89,lift)+.41*spread,.055*spread,-.084*spread)
 	_sew(spread)
 	for i in 2:
 		_pinch(i,_progress,spread)
 	# Tuck the load under the folded lip until the bottom opens into view.
 	for piece in _pieces:
 		if piece.visible:
-			piece.position.z = float(piece.get_meta("rest_z"))-.082*(1-spread)
+			piece.position.z = float(piece.get_meta("rest_z"))-(.082+.24*smoothstep(.2,.32,piece.get_meta("packed_depth")))*(1-spread)
 	return smoothstep(0,.71,_progress)
 
 # Only run triangle tests on clicks. Compare in bag space across different scales.
