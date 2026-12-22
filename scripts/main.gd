@@ -1313,7 +1313,10 @@ func _animate_throw(delta: float) -> void:
 	_hand_rig.rotation_degrees = rot
 	_hand_rig.visible = not _hud.is_modal_blocking() and (not _throw.is_empty() or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0) and not (_throw.is_empty() and _waiting_for_bread())
 	if family == "bread":
-		_fingers.hold_bread(.68)
+		if k == 2:
+			_prep.hold_long_loaf(food.id)
+		else:
+			_fingers.hold_bread(.68)
 		return
 	var pouring: bool = food.id in ["snack_popcorn","feed_kibble","feed_tuna"]
 	_fingers.hold_food(opened*(.23 if pouring else 1.0),k)
