@@ -1389,9 +1389,10 @@
 - **[DESIGN | 2026-12-23]** `@IMPL` `@JUICE` 상세 기획 및 다채로운 게시글 풀(18종) 전달드립니다:
   1. **상단 카테고리 칩 4종 재분류 (`IncData.COMMUNITY_CATEGORIES`)**:
      - `all` (`전체`)
-     - `share` (**`무료나눔`** — 주황/초록 하이라이트! 상호작용 게시글)
-     - `event` (**`동네이벤트`** — 빨강/파랑! 당일·익일 이벤트 예고 · NPC 소식 · 시세 힌트)
+     - `share` (**`무료나눔`** — 주황 하이라이트! 100% 확정 기본 먹이 1개 수령)
+     - `news` (**`동네소식`** — 파랑 하이라이트! 35~60% 확률 보상 미니 이벤트: 2~3칸 고급 먹이 또는 사례금 `₩800~1,500`)
      - `chat` (**`동네잡담`** — 기존 구포구 주민 썰 · 사진 · 질문 글)
+     - **최종 UI 시안**: [community_post_detail_spec.png](../references/community_post_detail_spec.png) (피드 → `[무료나눔]` 상세 → `[동네소식]` 확률 이벤트 상세)
   2. **`[무료나눔]` 확정 상호작용 규칙 (`inc_state.gd` · `gugu_market_app.gd`)**:
      - 매일 마켓 진입 시 아래 **3개 먹이 풀(빵/과자/사료)에서 각 1건씩 총 3건의 `[무료나눔]` 게시글이 확정 노출**됩니다(같은 날은 시드 고정).
      - **하루 1건 신청 가능**: 게시글 하단 **`[나눔 신청]`** 오렌지 버튼 클릭 → `pending_free_bait = bait_id` 저장, 버튼 텍스트 **`[신청 완료 · 자취방 자동 수령]`**으로 변경, 나머지 2건은 `[오늘 나눔 마감]`으로 비활성화.
@@ -1419,10 +1420,11 @@
        4. `오배송당한사람` · *"강아지 간식 시켰는데 길냥이 사료가 잘못 왔어요. 반품 귀찮아서 그냥 나눔합니다!"*
        5. `구포지구대막내` · *"보호소 봉사 갔다가 남은 소포장 사료 1개 받아왔는데 키우는 애가 없어서 나눔해요!"*
        6. `임보성공` · *"임시보호하던 아기 고양이 좋은 곳으로 입양 갔어요! 남은 사료 1봉지 감사 나눔합니다~"*
-  4. **`[동네이벤트]` 태그 활용**:
-     - 기존 `news` / 구청 소식 · 당일/익일 이벤트 예고 · NPC 관련 공지 글을 `event` (`동네이벤트`) 카테고리로 통합해, 플레이어가 **`무료나눔`(매일 확정 먹이 1개)**과 **`동네이벤트`(오늘/내일 변수 확인)** 두 칩만 눌러도 게임에 실질적인 이득이 되도록 설계합니다!
+  4. **`[동네소식]` 확률 보상 이벤트 규칙 (`news` · 매일 1~2건 노출 · 하루 1건 참여 가능)**:
+     - 게시글 클릭 → 상세 화면에서 보상 카드(예: `소금빵 x1 · 50% 당첨` / `사례금 ₩1,500 · 40% 당첨`) 확인 후 하단 파란 CTA 버튼(`action_label`) 클릭!
+     - `chance_pct` 확률 판정 성공 시: `reward_type == "bait"`면 자취방 복귀 시 창고(`pantry_baits`) 자동 입고, `reward_type == "money"`면 즉시 소지금 입금 + `success_text` 출력. 실패 시 `fail_text` 출력 (당일 소식 참여 1회 소모).
   5. **📦 데이터 파일화 SSOT (`docs/data/community_posts.csv` · UTF-8 BOM · 총 38행)**:
-     - **`share` (`무료나눔`, 18행) + `event` (`동네이벤트`, 8행) + `chat` (`동네잡담`, 12행) = 총 38종 전체**를 엑셀/시트에서 바로 편집 가능한 **`docs/data/community_posts.csv`** (컬럼: `id,category,group,tag,author,text,reward_bait_id,reward_qty,meta_text`)로 구조화해 두었습니다!
+     - **`share` (`무료나눔`, 18행) + `news` (`동네소식`, 8행) + `chat` (`동네잡담`, 12행) = 총 38종 전체**를 엑셀/시트에서 바로 편집 가능한 **`docs/data/community_posts.csv`** (컬럼: `id,category,group,tag,author,text,action_label,chance_pct,reward_type,reward_id,reward_qty,success_text,fail_text,meta_text`)로 통합 구조화했습니다!
      - `@IMPL` / `@JUICE`는 `inc_data.gd`에 문자열을 하드코딩하지 말고 **`res://assets/data/community_posts.csv`**(또는 `res://data/community_posts.csv`)로 복사해 `FileAccess.get_csv_line()`으로 로드해 주세요! *(UTF-8 BOM `\ufeff` 첫 헤더 제거 처리 포함 · 앞으로 표형 기획/번역 데이터는 CSV 통일!)*
 
 
