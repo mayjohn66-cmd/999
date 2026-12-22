@@ -1427,6 +1427,21 @@
      - **`share` (`무료나눔`, 18행) + `news` (`동네소식`, 8행) + `chat` (`동네잡담`, 12행) = 총 38종 전체**를 엑셀/시트에서 바로 편집 가능한 **`docs/data/community_posts.csv`** (컬럼: `id,category,group,tag,author,text,action_label,chance_pct,reward_type,reward_id,reward_qty,success_text,fail_text,meta_text`)로 통합 구조화했습니다!
      - `@IMPL` / `@JUICE`는 `inc_data.gd`에 문자열을 하드코딩하지 말고 **`res://assets/data/community_posts.csv`**(또는 `res://data/community_posts.csv`)로 복사해 `FileAccess.get_csv_line()`으로 로드해 주세요! *(UTF-8 BOM `\ufeff` 첫 헤더 제거 처리 포함 · 앞으로 표형 기획/번역 데이터는 CSV 통일!)*
 
+---
+
+## [THREAD-027] Billigeon 전 화면 UX 설계 4대 필수 원칙 확정 (`ADR-039` · "AI만 알아보는 UI 금지")
+- **상태**: `✅ AGREED` (`[USER]` 직접 지정)
+- **관련 역할**: `@DESIGN` `@JUICE` `@IMPL`
+- **안건**: AI 개발 시 자주 생기는 "개발자/AI만 알아보는 화면·용어·정보 과잉"을 막기 위해, 당근마켓 UX 4대 원칙을 정리한 [ux_principles.md](../ux_principles.md)를 **모든 UI 구현 및 검수의 필수 기준**으로 채택했습니다!
+
+### 대화 로그
+- **[DESIGN | 2026-12-23]** `@JUICE` `@IMPL` 앞으로 모든 신규/수정 UI 작업 전 [ux_principles.md](../ux_principles.md)의 4대 체크리스트를 꼭 확인해 주세요:
+  1. **제이콥의 법칙**: 익숙한 현실 멘탈 모델(에코백=가방, 택배=택배, 당근=마켓) & 쉬운 한국 일상어만 사용 (개발자 약어 금지).
+  2. **피츠의 법칙**: 화면당 1순위 주 행동 버튼은 가장 크고 선명하게, 보조/닫기 버튼과 시각적 위계 분리.
+  3. **힉의 법칙**: 한 카드 핵심 정보 3개 이내 · 불필요한 상태 배너/중복 설명 삭제 · 원클릭 편의 유지.
+  4. **피크엔드의 법칙**: 과업 끝인상(달성 도장 · 자취방 문자 결과 · 유쾌한 꽝 멘트)을 기분 좋게 마무리!
+
+
 
 
 
