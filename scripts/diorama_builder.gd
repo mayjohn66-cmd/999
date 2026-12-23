@@ -66,7 +66,7 @@ const Fingers = preload("res://scripts/finger_rig.gd")
 static func _player_arm(side: int) -> Fingers:
 	return Fingers.new(side)
 
-static func build_fp_hand_rig(side := 1) -> Dictionary:
+static func build_fp_hand_rig(side := 1, sleeve_length := 1.0) -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonHandRig"
 	rig.position = Vector3(0.68, -0.52, -1.05)
@@ -81,7 +81,7 @@ static func build_fp_hand_rig(side := 1) -> Dictionary:
 		for i in vertices.size():
 			var v := vertices[i]
 			var amount := smoothstep(.29,.54,side*v.x-v.z)
-			vertices[i] += Vector3(side*.67,-.11,-.18)*amount
+			vertices[i] += Vector3(side*.67,-.11,-.18)*amount*sleeve_length
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		var extended := ArrayMesh.new()
 		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -100,7 +100,7 @@ static func build_fp_hand_rig(side := 1) -> Dictionary:
 
 ## SB-01 v1.7: the left hand cradles the bread while the right hand pinches pieces off.
 ## Mirror of the right throwing arm (same sleeve extension, mirrored transform).
-static func build_fp_left_hand_rig() -> Dictionary:
+static func build_fp_left_hand_rig(sleeve_length := 1.0) -> Dictionary:
 	var rig := Node3D.new()
 	rig.name = "FirstPersonLeftHandRig"
 	var fingers := _player_arm(0)
@@ -111,7 +111,7 @@ static func build_fp_left_hand_rig() -> Dictionary:
 		for i in vertices.size():
 			var v := vertices[i]
 			var amount := smoothstep(.29,.54,-v.x-v.z)
-			vertices[i] += Vector3(-.67,-.11,-.18)*amount
+			vertices[i] += Vector3(-.67,-.11,-.18)*amount*sleeve_length
 		arrays[Mesh.ARRAY_VERTEX] = vertices
 		var extended := ArrayMesh.new()
 		extended.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -427,8 +427,9 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	var weave := ToonFactory.make_toon_mat(Color("#b89768"),0)
 	_box(room,Vector3(.91,.018,.96),mat_edge,Vector3(-1.31,.009,.03))
 	_box(room,Vector3(.87,.007,.92),weave,Vector3(-1.31,.021,.03))
+	var slippers: Array[Node3D] = []
 	for side in [-1,1]:
-		Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,-78+side*8,Vector2(.37,.78))
+		slippers.append(Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,-78+side*8,Vector2(.37,.78)))
 
 	var ramen_prop := Props.place(room,"ramen_cup",Vector3(.252,1.03,-2.71),.485,-9,Vector2(.43,.41))
 
@@ -472,6 +473,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 		"desk_chair": chair,
 		"desk_bag": bag,
 		"desk_bed": bed,
+		"slippers": slippers,
 		"desk_ramen": ramen_prop,
 		"desk_calendar": cal_prop,
 		"door_hinge": door_hinge,
