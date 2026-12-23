@@ -1105,6 +1105,10 @@ func _test_community() -> void:
 		data_ok = data_ok and ((p.category == "chat") == (p.action_label == ""))
 	_check(data_ok, "보상 먹이 ID · 버튼 문구")
 	_check(["snack_chips", "snack_popcorn", "feed_tuna"].map(func(id): return IncData.get_bait(id).name) == ["감자칩 통", "롱 강냉이", "참치캔 묶음"], "보상 3종 표시명 통일 (THREAD-026)")
+	var photos: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/bait_photos/sources.json"))
+	for b in IncData.BAITS:
+		_check(photos.get(b.id, "") == FileAccess.get_md5("res://assets/models/baits/%s.glb" % b.id) and ModelPhoto.bait(b.id) is CompressedTexture2D,
+			"먹이 사진 최신 (%s) — 모델을 바꾸면 tools/bake_bait_photos.gd 실행" % b.id)
 	GS.phase = GS.Phase.PHONE_MARKET
 	GS.market_exit_pending = false
 	GS.pantry_baits.clear()
