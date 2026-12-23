@@ -83,24 +83,27 @@ func sample(cam: Camera3D, t: float, previous: float) -> void:
 	var gait:=(t-1.96)*PI/.44
 	var weight:=sin(PI*walk)
 	var sit:=smoothstep(3.49,4.14,t)
-	var pivot:=smoothstep(3.49,4.24,t)
-	var fall:=smoothstep(4.65,5.4,t)
-	var settle:=smoothstep(5.31,6.15,t)
-	var pull:=smoothstep(5.98,6.73,t)
-	var sink:=sin(PI*smoothstep(5.28,5.69,t))
+	var pivot:=smoothstep(3.35,4.24,t)
+	var fall:=smoothstep(4.57,5.46,t)
+	var settle:=smoothstep(5.42,6.23,t)
+	var pull:=smoothstep(6.07,6.79,t)
+	var sink:=sin(PI*smoothstep(5.33,5.76,t))
 	var pos:=Vector3(DioramaBuilder.DESK_X+1.18,1.7,-1.68)+Vector3(-.08,-.11,-.072)*shut
 	pos+=Vector3(-.36,.63,.25)*rise+Vector3(0,-.08,0)*sin(PI*rise)
 	pos=pos.lerp(Vector3(-1.08,2.14,-.24),walk)
 	pos+=weight*Vector3(.035*sin(gait),-.035*cos(2*gait),.052*sin(gait))
 	pos=pos.lerp(Vector3(-1.93,1.91,-.53),sit)
 	pos=pos.lerp(Vector3(-3.02,1.39,-2.58),fall)
-	pos.y+=.13*sin(PI*fall)-.075*sink
+	# Shift weight over the supporting hand, then sink into the pillow.
+	pos+=Vector3(-.065,-.055,.05)*sin(PI*sit)
+	pos+=Vector3(-.16,.035,.08)*sin(PI*fall)
+	pos.y-=.048*sink
 	var yaw:=7.+76.*turn-10.*sin(PI*walk)+9.*walk+133.*pivot-43.*fall
-	var pitch:=-25.-10.*shut+6.*rise-23.*walk-23.*smoothstep(3.78,4.23,t)
-	pitch+=30.*sin(PI*smoothstep(3.29,4.21,t))
-	pitch=lerpf(pitch,78.,smoothstep(4.66,5.35,t))
+	var pitch:=-25.-10.*shut+6.*rise-23.*walk-20.*smoothstep(3.72,4.24,t)
+	pitch+=29.*sin(PI*smoothstep(3.29,4.25,t))
+	pitch=lerpf(pitch,69.,smoothstep(4.47,5.49,t))
 	pitch=lerpf(pitch,9.,settle)-7.*pull+2.*sink
-	var roll:=-3.*sin(PI*turn)+weight*sin(gait)*1.2-4.*sin(PI*pivot)+6.*sin(PI*fall)
+	var roll:=-3.*sin(PI*turn)+weight*sin(gait)*1.2-2.5*sin(PI*pivot)+4.*sin(PI*fall)
 	var view:=Transform3D(Basis.from_euler(Vector3(pitch,yaw,roll)*PI/180.),pos)
 	view=start.interpolate_with(view,smoothstep(0,.46,t))
 	cam.global_transform=global_transform*view
@@ -121,15 +124,15 @@ func _leg(i: int,t: float) -> void:
 	if not foot.visible:
 		return
 	var slip: Node3D=slippers[i]
-	var kick:=smoothstep(4.12,4.49,t-i*.17)
+	var kick:=smoothstep(4.08,4.51,t-i*.16)
 	var lift:=smoothstep(4.76,5.14,t-i*.05)
-	var free:=smoothstep(.74,1.,kick)
+	var free:=smoothstep(.62,1.,kick)
 	foot.position=slip.position+slip.basis*Vector3(0,.115*free,-.01-.46*kick)
-	foot.position.y+=.075*sin(PI*free)
+	foot.position.y+=.039*sin(PI*free)
 	foot.position+=Vector3(-.44,.42,.28)*lift
 	foot.scale=Vector3(1.,lerpf(.84,1.,free),lerpf(.89,1.,free))
 	foot.rotation.y=slip.rotation.y-PI*.5
-	foot.rotation.z=.27*free+.2*lift
+	foot.rotation.z=.12*kick+.1*free+.19*lift
 	var side:=i*2-1
 	var right:=Vector3(-1,0,1).normalized()
 	var hip:=Vector3(-2.34,.91,-.94)+right*(side*.18)
@@ -153,11 +156,13 @@ func _arm(i: int,t: float,view: Transform3D,sway: float,fall: float,pull: float)
 	var rig=arms[i].fingers
 	var reach:=smoothstep(.02,.4,t)
 	var leave:=smoothstep(1.18,1.84,t)
-	var press:=smoothstep(3.12,3.56,t)*(1.-smoothstep(3.55,3.75,t))
-	var grab:=smoothstep(5.49,6.07,t)
-	var release:=smoothstep(6.65,7.18,t)
+	# Lead with the near hand and let the other arm balance the turn.
+	var beat:=t-.095*i
+	var press:=smoothstep(3.01,3.4,beat)*(1.-smoothstep(3.4,3.73,t))
+	var grab:=smoothstep(5.45,5.99,beat)
+	var release:=smoothstep(6.75,7.25,beat)
 	var rest:=Vector3(.49*side,-.57+side*sway*.055,-.85+side*sway*.085)
-	rest+=Vector3(.16*side,.23,-.035)*sin(PI*fall)
+	rest+=Vector3(.13*side,.17+.035*side,-.045)*sin(PI*fall)
 	var desk:=Vector3(DioramaBuilder.DESK_X+(.58 if i==0 else 1.68),1.08,-2.46)
 	if i==1:
 		var rim:=laptop.transform*laptop.lid.transform*Vector3(.255,DeskLaptop.LID_H,.0)
@@ -165,18 +170,18 @@ func _arm(i: int,t: float,view: Transform3D,sway: float,fall: float,pull: float)
 	var hand:=Vector3(.53*side,-1.15,-.68).lerp(view.affine_inverse()*desk,reach)
 	hand=hand.lerp(rest,leave)
 	hand=hand.lerp(view.affine_inverse()*Vector3(-2.14,1.06,-.58-.53*side),press)
-	hand=hand.lerp(Vector3(.47*side,-.29,-.61),smoothstep(3.72,4.02,t)*(1.-smoothstep(4.35,4.8,t)))
+	hand=hand.lerp(Vector3(.46*side,-.335+.018*side,-.66),smoothstep(3.71,4.09,beat)*(1.-smoothstep(4.31,4.84,beat)))
 	var edge:=Cloth.edge(.29*side,pull,_grasp(t))
 	hand=hand.lerp(view.affine_inverse()*(edge+Vector3(-side*.035,-.028,-.065)),grab)
 	hand+=Vector3(.075*side,-.15,.03)*release
 	var flat:=reach*(1.-leave)+press
-	var curl:=grab*(1.-release)
-	rig.flick_wrist(Vector3(-7.*flat,side*6.*curl,side*5.*flat))
+	var curl:=smoothstep(5.78,6.06,beat)*(1.-release)
+	rig.flick_wrist(Vector3(-7.*flat+5.*sway*side,side*6.*curl,side*(5.*flat+7.*sin(PI*fall))))
 	for digit in range(1,5):
 		var bend:=lerpf(-4.,-14.,flat)+curl*(10. if digit>1 else 14.)+digit*1.2
 		rig.pose(digit,Vector3(bend,bend*1.25,bend*.62),side*(digit-2.5)*3.)
 	rig.pose(0,Vector3(-4,0,0).lerp(Vector3(6,8,5),curl))
 	var angles:=Vector3(23.-flat*14.,-side*29.,-side*(14.-flat*7.+grab*4.))
-	angles.x+=8.*grab
+	angles.x+=8.*grab+side*4.*sway-9.*sin(PI*fall)
 	var basis_hand:=Basis.from_euler(angles*PI/180.)*.88
 	arm.transform=view*Transform3D(basis_hand,hand-basis_hand*rig.thumb_pad())
