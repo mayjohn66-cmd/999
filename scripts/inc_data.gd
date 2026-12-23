@@ -67,14 +67,14 @@ const BAITS: Array[Dictionary] = [
 	},
 	{
 		"id": "snack_chips", "family": "snack", "size": 2, "price": 2800,
-		"name": "감자칩 봉지", "color": Color("#ffe066"),
+		"name": "감자칩 통", "color": Color("#ffe066"),
 		"short_tag": "까마귀 동전 ×2", "seller": "구포동 편의점", "manner_temp": 37.6,
 		"market_flavor": "바스락 소리에 까마귀가 동전을 두 배로 물어옵니다!",
 		"desc": "2칸(2개치) · 까마귀가 몰려오고 동전을 2배로 물어온다!",
 	},
 	{
 		"id": "snack_popcorn", "family": "snack", "size": 3, "price": 6200,
-		"name": "대용량 팝콘통", "color": Color("#fff3b0"),
+		"name": "롱 강냉이", "color": Color("#fff3b0"),
 		"short_tag": "갈매기 연쇄↑", "seller": "구포역 영화관", "manner_temp": 39.0,
 		"market_flavor": "3조각 폭격! 편대장 갈매기·탈출 펭귄 저격용.",
 		"desc": "3칸(3개치) · 갈매기가 몰려오고 추가 호출·편대 갈매기 확률 UP!",
@@ -96,7 +96,7 @@ const BAITS: Array[Dictionary] = [
 	},
 	{
 		"id": "feed_tuna", "family": "feed", "size": 3, "price": 6500,
-		"name": "대용량 참치캔", "color": Color("#4ea8de"),
+		"name": "참치캔 묶음", "color": Color("#4ea8de"),
 		"short_tag": "고양이 고등급↑", "seller": "은빛동 수산시장", "manner_temp": 41.0,
 		"market_flavor": "뚜껑 따면 너구리·삼색냥·황금 복고양이까지 총출동!",
 		"desc": "3칸(3개치) · 고양이가 몰려오고 치즈태비·삼색냥 출현율 UP!",
@@ -231,7 +231,7 @@ const CREATURES: Array[Dictionary] = [
 	{
 		"id": "rat_chef", "base": "rat", "family": "feed", "tier": 3,
 		"name": "요리사 쥐", "sell_price": 2400, "scale": 1.20,
-		"color": Color("#fefae0"), "desc": "3칸 대형 먹이(바게트·팝콘·참치캔)를 확정으로 물어다 준다!!",
+		"color": Color("#fefae0"), "desc": "3칸 대형 먹이(바게트·롱 강냉이·참치캔 묶음)를 확정으로 물어다 준다!!",
 	},
 	{
 		"id": "rat_capybara", "base": "rat", "family": "feed", "tier": 4,
