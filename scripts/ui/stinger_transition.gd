@@ -119,10 +119,9 @@ func _ready() -> void:
 static func stop_for(phase: int) -> Array:
 	match phase:
 		GameState.Phase.PARK_DAY: return ["DAY %d" % GameState.total_day, "구포구청 광장", "GUPO PLAZA", "park"]
-		GameState.Phase.PHONE_MARKET: return ["", "구구마켓", "GUGU MARKET", "market"]
 		GameState.Phase.HOME_PREP: return ["", "302호 자취방", "ROOM 302", "home"]
 		GameState.Phase.PROTEST: return ["", "구포구청 시위 출격!", "CITY HALL RALLY", "rally"]
-	return []        # 귀갓길 대화 · 결산 카드는 같은 자리에서 이어진다
+	return []        # 마켓은 폰을 꺼내 드는 동작이 곧 전환이고, 귀갓길 대화 · 결산 카드는 같은 자리에서 이어진다
 
 func _phase(phase: int) -> void:
 	if GameState.title_active:

@@ -160,7 +160,11 @@ func _ready() -> void:
 	assert((app._sell_preview_widgets.edit as LineEdit).text == "31")
 	GameState.home_use_hallway_cutscene = true
 	_phase(GameState.Phase.HOME_PREP)
+	# ADR-041: 직전 화면 위로 스팅어가 덮고, 다 열리면 흔적 없이 사라진다
+	var sting: StingerTransition = main._stinger
+	assert(sting.visible and sting.covering() and sting._words == "302호 자취방" and not sting._chip.visible)
 	await frames(66)
+	assert(not sting.visible and sting._before == null and sting.offset == Vector2.ZERO)
 	assert(main._focused_target_id == "hall_door")
 	main._trigger_home_interaction()
 	await frames(160)

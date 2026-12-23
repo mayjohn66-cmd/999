@@ -120,14 +120,14 @@ func _ready() -> void:
 	await _shot("result")
 	assert(main._hud._protest_panel.cta.text.contains("취임"))
 	assert(not main._stinger.visible, "headless skips the stinger")
-	# ADR-041 v12: 날짜 칩은 공원에만, 위치·영문은 네 곳 모두, 귀갓길·엔딩은 전환 없음
+	# ADR-041 v12: 날짜 칩은 공원에만, 위치·영문은 세 곳 모두, 마켓·귀갓길·엔딩은 전환 없음
 	assert(StingerTransition.stop_for(GameState.Phase.PARK_DAY).slice(0,3)==["DAY %d"%GameState.total_day,"구포구청 광장","GUPO PLAZA"])
-	for p in [GameState.Phase.PHONE_MARKET,GameState.Phase.HOME_PREP,GameState.Phase.PROTEST]:
+	for p in [GameState.Phase.HOME_PREP,GameState.Phase.PROTEST]:
 		var stop := StingerTransition.stop_for(p)
 		assert(stop[0]=="" and stop[1]!="" and stop[2]!="")
 		main._stinger._fill(stop)
 		assert(not main._stinger._chip.visible and main._stinger._place.visible!=main._stinger._lettering.visible)
-	assert(StingerTransition.stop_for(GameState.Phase.EVENT).is_empty() and StingerTransition.stop_for(GameState.Phase.VICTORY).is_empty())
+	assert(StingerTransition.stop_for(GameState.Phase.PHONE_MARKET).is_empty() and StingerTransition.stop_for(GameState.Phase.EVENT).is_empty() and StingerTransition.stop_for(GameState.Phase.VICTORY).is_empty())
 	# ADR-041 결산 카드: 종족 합계 = 군단 전체 · 규모별 한 줄 · 9자리도 칸 안
 	var card: ResultCard = main._hud._protest_panel
 	var kinds := ResultCard.count_kinds(GameState.army_counts)
