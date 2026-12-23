@@ -1,5 +1,6 @@
 extends Node3D
 ## Room-local choreography. One clock drives the gaze, lid, fingers and bedding.
+const Cloth = preload("res://scripts/sleep_cloth.gd")
 const DURATION := 7.4
 const CLOSE := .89
 const STEPS := [1.96,2.4,2.84,3.26]
@@ -24,39 +25,44 @@ func setup(cam: Camera3D, refs: Dictionary) -> void:
 		var foot := Node3D.new()
 		add_child(foot)
 		feet.append(foot)
-		_oval(foot,Vector3(.53,.205,.29),Vector3.ZERO,Color("#efe6d3"))
-		_oval(foot,Vector3(.26,.37,.25),Vector3(.1,.12,0),Color("#efe6d3"))
-		var pants := MeshInstance3D.new()
-		pants.mesh = ImmediateMesh.new()
-		var fabric:=StandardMaterial3D.new()
-		fabric.cull_mode=BaseMaterial3D.CULL_DISABLED
-		fabric.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		fabric.vertex_color_use_as_albedo=true
-		pants.material_override=fabric
+		var sock:=MeshInstance3D.new()
+		foot.add_child(sock)
+		Cloth.prepare(sock)
+		Cloth.sock(sock.mesh,side)
+		var pants:=MeshInstance3D.new()
+		Cloth.prepare(pants)
 		foot.add_child(pants)
-	# Flush ceiling light above the bed, visible during the upward tilt.
-	_oval(self,Vector3(1.15,.13,1.15),Vector3(-1.84,4.33,-1.14),Color("#a68c6d"))
-	_oval(self,Vector3(1.03,.16,1.03),Vector3(-1.84,4.28,-1.14),Color("#fff1c0"))
+	_ceiling_light()
 	add_child(quilt)
-	quilt.mesh = ImmediateMesh.new()
-	var cotton := StandardMaterial3D.new()
-	cotton.vertex_color_use_as_albedo = true
-	cotton.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cotton.cull_mode = BaseMaterial3D.CULL_DISABLED
-	quilt.material_override = cotton
+	Cloth.prepare(quilt,true)
 
-func _oval(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> void:
-	var obj := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radial_segments=14
-	sphere.rings=8
-	obj.mesh=sphere
-	obj.scale=size
-	obj.position=pos
+func _ceiling_light() -> void:
+	# Trim, recessed lip and frosted diffuser.
+	var profile := [
+		[.56,4.355,"#735741"], [.57,4.32,"#987351"], [.558,4.28,"#c19c71"],
+		[.525,4.269,"#e4c698"], [.50,4.28,"#796045"], [.488,4.27,"#d3ab79"],
+		[.471,4.251,"#f6dfad"], [.42,4.232,"#fff0c1"], [.27,4.21,"#fff7d6"],
+		[0.,4.204,"#fffce8"]
+	]
+	var lamp:=MeshInstance3D.new()
+	var mesh:=ImmediateMesh.new()
 	var mat:=StandardMaterial3D.new()
-	mat.albedo_color=color
-	obj.material_override=mat
-	parent.add_child(obj)
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo=true
+	lamp.mesh=mesh
+	lamp.material_override=mat
+	lamp.position=Vector3(-1.84,0,-1.14)
+	add_child(lamp)
+	for j in profile.size()-1:
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for n in 33:
+			var a:=n*TAU/32.
+			for k in [j,j+1]:
+				var r:float=profile[k][0]
+				mesh.surface_set_color(Color(profile[k][2]))
+				mesh.surface_add_vertex(Vector3(r*cos(a),profile[k][1],r*sin(a)))
+		mesh.surface_end()
 
 func sample(cam: Camera3D, t: float, previous: float) -> void:
 	var shut := smoothstep(.39,CLOSE,t)
@@ -103,7 +109,10 @@ func sample(cam: Camera3D, t: float, previous: float) -> void:
 		_arm(i,t,view,weight*sin(gait),fall,pull)
 	quilt.visible=t>5.22
 	if quilt.visible:
-		_cover(pull)
+		Cloth.duvet(quilt.mesh,pull,_grasp(t))
+
+func _grasp(t: float) -> float:
+	return smoothstep(5.87,6.1,t)*(1.-smoothstep(6.67,7.12,t))
 
 func _leg(i: int,t: float,eye: Vector3,yaw: float) -> void:
 	var foot: Node3D=feet[i]
@@ -112,11 +121,14 @@ func _leg(i: int,t: float,eye: Vector3,yaw: float) -> void:
 		return
 	var slip: Node3D=slippers[i]
 	var kick:=smoothstep(4.12,4.49,t-i*.17)
-	var lift:=smoothstep(4.72,5.14,t-i*.05)
-	foot.position=slip.position+Vector3(-.06,.089,0)+Vector3(-.33,.098,-.15)*kick
-	foot.position.y+=.12*sin(PI*kick)
+	var lift:=smoothstep(4.76,5.14,t-i*.05)
+	var free:=smoothstep(.74,1.,kick)
+	foot.position=slip.position+slip.basis*Vector3(0,.115*free,-.01-.46*kick)
+	foot.position.y+=.075*sin(PI*free)
 	foot.position+=Vector3(-.92,.94,.52)*lift
-	foot.rotation.z=.16*kick
+	foot.scale=Vector3(1.,lerpf(.84,1.,free),lerpf(.89,1.,free))
+	foot.rotation.y=slip.rotation.y-PI*.5
+	foot.rotation.z=.27*free+.2*lift
 	# Both legs bend through a continuous set of rings, from cuff to lap.
 	var side:=i*2-1
 	var sit:=smoothstep(3.72,4.16,t)
@@ -129,30 +141,10 @@ func _leg(i: int,t: float,eye: Vector3,yaw: float) -> void:
 	hip=(eye+facing*Vector3(.17*side,-.91,.66)).lerp(hip,sit)
 	knee=(eye+facing*Vector3(.18*side,-.99,.52)).lerp(knee,sit)
 	foot.position=(eye+facing*Vector3(.2*side,-1.75,1.15)).lerp(foot.position,sit)
-	var ankle:=foot.position+Vector3(.045,.12,0)
-	var points:=[ankle,ankle.lerp(knee,.11),ankle.lerp(knee,.15),ankle.lerp(knee,.78),knee,knee.lerp(hip,.17),hip]
-	var widths:=[.112,.117,.139,.171,.18,.185,.21]
-	var pants: MeshInstance3D=foot.get_child(2)
+	var ankle:=foot.transform*Vector3(-.176,.265,0)
+	var pants: MeshInstance3D=foot.get_child(1)
 	pants.transform=foot.transform.affine_inverse()
-	var cloth: ImmediateMesh=pants.mesh
-	cloth.clear_surfaces()
-	var rings: Array[PackedVector3Array]=[]
-	for j in points.size():
-		var axis: Vector3=points[mini(j+1,6)]-points[maxi(j-1,0)]
-		var across:=Vector3(-1,0,1).slide(axis.normalized()).normalized()
-		var up:=across.cross(axis).normalized()
-		var ring:=PackedVector3Array()
-		for n in 17:
-			var theta:=n*TAU/16
-			ring.append(points[j]+(cos(theta)*across+sin(theta)*up)*widths[j])
-		rings.append(ring)
-	for j in 6:
-		cloth.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for n in 17:
-			for k in [j,j+1]:
-				cloth.surface_set_color(Color("#515970")*(.91+.17*sin(n*TAU/16)+(.07 if k==4 else 0.)))
-				cloth.surface_add_vertex(rings[k][n])
-		cloth.surface_end()
+	Cloth.joggers(pants.mesh,ankle,knee,hip,side)
 
 func _arm(i: int,t: float,view: Transform3D,sway: float,fall: float,pull: float) -> void:
 	var side:=float(i*2-1)
@@ -173,45 +165,17 @@ func _arm(i: int,t: float,view: Transform3D,sway: float,fall: float,pull: float)
 	hand=hand.lerp(rest,leave)
 	hand=hand.lerp(view.affine_inverse()*Vector3(-2.14,1.06,-.58-.53*side),press)
 	hand=hand.lerp(Vector3(.47*side,-.29,-.61),smoothstep(3.72,4.02,t)*(1.-smoothstep(4.35,4.8,t)))
-	var edge:=_edge(.29*side,pull)
-	hand=hand.lerp(view.affine_inverse()*(edge+Vector3(-side*.035,-.07,-.052)),grab)
+	var edge:=Cloth.edge(.29*side,pull,_grasp(t))
+	hand=hand.lerp(view.affine_inverse()*(edge+Vector3(-side*.035,-.028,-.065)),grab)
 	hand+=Vector3(.075*side,-.15,.03)*release
 	var flat:=reach*(1.-leave)+press
 	var curl:=grab*(1.-release)
 	rig.flick_wrist(Vector3(-7.*flat,side*6.*curl,side*5.*flat))
 	for digit in range(1,5):
-		var bend:=lerpf(-4.,-14.,flat)+curl*16.+digit*1.2
+		var bend:=lerpf(-4.,-14.,flat)+curl*(10. if digit>1 else 14.)+digit*1.2
 		rig.pose(digit,Vector3(bend,bend*1.25,bend*.62),side*(digit-2.5)*3.)
 	rig.pose(0,Vector3(-4,0,0).lerp(Vector3(6,8,5),curl))
 	var angles:=Vector3(23.-flat*14.,-side*29.,-side*(14.-flat*7.+grab*4.))
 	angles.x+=8.*grab
 	var basis_hand:=Basis.from_euler(angles*PI/180.)*.88
 	arm.transform=view*Transform3D(basis_hand,hand-basis_hand*rig.thumb_pad())
-
-func _edge(x: float,p: float) -> Vector3:
-	return Vector3(-3.02-x,1.205+.12*p+.105*sin(PI*p)-.14*x*x+.025*sin(13*x),-1.29-.78*p+.22*x*x)
-
-func _cover(p: float) -> void:
-	var mesh: ImmediateMesh=quilt.mesh
-	mesh.clear_surfaces()
-	for j in 9:
-		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for i in 37:
-			var x:=(i-18)*.06
-			for k in [j,j+1]:
-				var u:float=k/9.
-				var v:=_edge(x,p)
-				v.z+=u*(1.42+.78*p)
-				v.y-=.27*u+.32*pow(absf(x),4)+.045*absf(sin(9*x+u*3))
-				if k==0:
-					v.y-=.48
-					v.z-=.17+.08*cos(15*x)+.045*sin(32*x)
-				elif k==1:
-					v.z-=.16+.036*cos(15*x)
-				elif k==2:
-					v.z-=.24
-					v.y+=.04
-				var tint:=Color("#e2efde") if k==1 or k==2 else Color("#99ccbe")
-				mesh.surface_set_color(tint*(.85+.085*cos(15*x+u*3)+.048*sin(33*x)-.08*u))
-				mesh.surface_add_vertex(v)
-		mesh.surface_end()
