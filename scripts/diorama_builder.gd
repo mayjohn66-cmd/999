@@ -425,11 +425,11 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	Props.place(room,"laundry_basket",Vector3(3.16,0,.45),1.37,-20,Vector2(1.42,1.32))
 	var mat_edge := ToonFactory.make_toon_mat(Color("#966644"),.004)
 	var weave := ToonFactory.make_toon_mat(Color("#b89768"),0)
-	_box(room,Vector3(.91,.018,.96),mat_edge,Vector3(-1.31,.009,.03))
-	_box(room,Vector3(.87,.007,.92),weave,Vector3(-1.31,.021,.03))
+	_box(room,Vector3(.91,.018,.96),mat_edge,Vector3(-1.4,.009,.03),Vector3(0,45,0))
+	_box(room,Vector3(.87,.007,.92),weave,Vector3(-1.4,.021,.03),Vector3(0,45,0))
 	var slippers: Array[Node3D] = []
 	for side in [-1,1]:
-		slippers.append(Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,102+side*8,Vector2(.37,.78)))
+		slippers.append(Props.place(room,"slippers_mat",Vector3(-1.4,.025,.03)+Vector3(-.16,0,.16)*side,.82,45-side*5,Vector2(.37,.78)))
 
 	var ramen_prop := Props.place(room,"ramen_cup",Vector3(.252,1.03,-2.71),.485,-9,Vector2(.43,.41))
 

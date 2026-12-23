@@ -175,7 +175,12 @@ func _ready() -> void:
 	await _frames(150)
 	assert(main._camera.position.x < -1.0 and main._desk_seated)
 	await _frames(54)
-	for foot in main._bedtime.feet:
+	var seated_right := Vector3(-1,0,1).normalized()
+	var feet: Array = main._bedtime.feet
+	var spacing: Vector3 = feet[1].position - feet[0].position
+	assert(spacing.dot(seated_right) > .32, "feet must stay apart during slipper release")
+	for foot in feet:
+		assert(absf(foot.basis.x.dot(seated_right)) < .2, "toes must follow the seated direction")
 		assert(foot.visible and foot.get_child(0).mesh.get_surface_count() == 1)
 		assert(foot.get_child(1).mesh.get_surface_count() == 1)
 	await _frames(106)

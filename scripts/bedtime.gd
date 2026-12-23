@@ -83,7 +83,7 @@ func sample(cam: Camera3D, t: float, previous: float) -> void:
 	var gait:=(t-1.96)*PI/.44
 	var weight:=sin(PI*walk)
 	var sit:=smoothstep(3.49,4.14,t)
-	var pivot:=smoothstep(3.49,4.46,t)
+	var pivot:=smoothstep(3.49,4.24,t)
 	var fall:=smoothstep(4.65,5.4,t)
 	var settle:=smoothstep(5.31,6.15,t)
 	var pull:=smoothstep(5.98,6.73,t)
@@ -92,11 +92,12 @@ func sample(cam: Camera3D, t: float, previous: float) -> void:
 	pos+=Vector3(-.36,.63,.25)*rise+Vector3(0,-.08,0)*sin(PI*rise)
 	pos=pos.lerp(Vector3(-1.08,2.14,-.24),walk)
 	pos+=weight*Vector3(.035*sin(gait),-.035*cos(2*gait),.052*sin(gait))
-	pos=pos.lerp(Vector3(-2.15,1.825,-.74),sit)
+	pos=pos.lerp(Vector3(-1.93,1.91,-.53),sit)
 	pos=pos.lerp(Vector3(-3.02,1.39,-2.58),fall)
 	pos.y+=.13*sin(PI*fall)-.075*sink
-	var yaw:=7.+76.*turn-10.*sin(PI*walk)+9.*walk+141.*pivot-51.*fall
-	var pitch:=-25.-10.*shut+6.*rise-23.*walk-18.*sit-1.*pivot
+	var yaw:=7.+76.*turn-10.*sin(PI*walk)+9.*walk+133.*pivot-43.*fall
+	var pitch:=-25.-10.*shut+6.*rise-23.*walk-23.*smoothstep(3.78,4.23,t)
+	pitch+=30.*sin(PI*smoothstep(3.29,4.21,t))
 	pitch=lerpf(pitch,78.,smoothstep(4.66,5.35,t))
 	pitch=lerpf(pitch,9.,settle)-7.*pull+2.*sink
 	var roll:=-3.*sin(PI*turn)+weight*sin(gait)*1.2-4.*sin(PI*pivot)+6.*sin(PI*fall)
@@ -105,7 +106,7 @@ func sample(cam: Camera3D, t: float, previous: float) -> void:
 	cam.global_transform=global_transform*view
 	cam.fov=lerpf(start_fov,71.,rise)-9.*settle
 	for i in 2:
-		_leg(i,t,pos,yaw)
+		_leg(i,t)
 		_arm(i,t,view,weight*sin(gait),fall,pull)
 	quilt.visible=t>5.22
 	if quilt.visible:
@@ -114,9 +115,9 @@ func sample(cam: Camera3D, t: float, previous: float) -> void:
 func _grasp(t: float) -> float:
 	return smoothstep(5.87,6.1,t)*(1.-smoothstep(6.67,7.12,t))
 
-func _leg(i: int,t: float,eye: Vector3,yaw: float) -> void:
+func _leg(i: int,t: float) -> void:
 	var foot: Node3D=feet[i]
-	foot.visible=t>3.72 and t<5.25
+	foot.visible=t>3.83 and t<5.25
 	if not foot.visible:
 		return
 	var slip: Node3D=slippers[i]
@@ -125,23 +126,23 @@ func _leg(i: int,t: float,eye: Vector3,yaw: float) -> void:
 	var free:=smoothstep(.74,1.,kick)
 	foot.position=slip.position+slip.basis*Vector3(0,.115*free,-.01-.46*kick)
 	foot.position.y+=.075*sin(PI*free)
-	foot.position+=Vector3(-.92,.94,.52)*lift
+	foot.position+=Vector3(-.44,.42,.28)*lift
 	foot.scale=Vector3(1.,lerpf(.84,1.,free),lerpf(.89,1.,free))
 	foot.rotation.y=slip.rotation.y-PI*.5
 	foot.rotation.z=.27*free+.2*lift
-	# Both legs bend through a continuous set of rings, from cuff to lap.
 	var side:=i*2-1
-	var sit:=smoothstep(3.72,4.16,t)
-	var knee:=Vector3(-2.02,.946,-.534)+Vector3(-.129,0,.183)*side
-	var hip:=Vector3(-2.68,.975,-1.18)+Vector3(-.13,0,.15)*side
-	knee.y+=.035*kick
-	knee+=Vector3(-.34,.37,.42)*lift
-	var facing:=Basis(Vector3.UP,deg_to_rad(yaw))
-	# Keep the lap below the camera as the body turns onto the mattress.
-	hip=(eye+facing*Vector3(.17*side,-.91,.66)).lerp(hip,sit)
-	knee=(eye+facing*Vector3(.18*side,-.99,.52)).lerp(knee,sit)
-	foot.position=(eye+facing*Vector3(.2*side,-1.75,1.15)).lerp(foot.position,sit)
+	var right:=Vector3(-1,0,1).normalized()
+	var hip:=Vector3(-2.34,.91,-.94)+right*(side*.18)
+	hip+=Vector3(-.34,.12,-.12)*lift
 	var ankle:=foot.transform*Vector3(-.176,.265,0)
+	# Two-bone solve with a slight outward knee bias on each side.
+	const THIGH:=.75
+	const SHIN:=.71
+	var axis:=hip.direction_to(ankle)
+	var reach:=clampf(hip.distance_to(ankle),THIGH-SHIN+.001,THIGH+SHIN)
+	var along:=(THIGH*THIGH-SHIN*SHIN+reach*reach)/(2.*reach)
+	var pole:=(Vector3.UP+right*(side*.045)).slide(axis).normalized()
+	var knee:=hip+axis*along+pole*sqrt(maxf(0.,THIGH*THIGH-along*along))
 	var pants: MeshInstance3D=foot.get_child(1)
 	pants.transform=foot.transform.affine_inverse()
 	Cloth.joggers(pants.mesh,ankle,knee,hip,side)
