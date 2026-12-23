@@ -20,8 +20,8 @@ const DESK_CAM_LOOK: Vector3 = Vector3(1.3, 1.05, 76.95)
 const DESK_HEAD_YAW := 0.62     # mouse at the left/right edge turns the head (~35°): bed on the left
 const DESK_FOV := 70.0
 const DESK_ZOOM_TIME := 0.25
-const BED_CAM_POS: Vector3 = Vector3(-2.3, 0.95, 79.0)
-const BED_CAM_LOOK: Vector3 = Vector3(-2.6, 2.6, 78.2)
+const Bedtime := preload("res://scripts/bedtime.gd")
+var _bedtime: Bedtime
 
 var _camera: Camera3D
 var _sun: DirectionalLight3D
@@ -285,6 +285,9 @@ func _enter_desk_seat(instant := false) -> void:
 	_sync_visuals()
 
 func _leave_desk() -> void:
+	if _bedtime:
+		_bedtime.queue_free()
+		_bedtime = null
 	_desk_seated = false
 	_sleep_t = -1.0
 	_desk_zoom = 0.0
@@ -396,11 +399,12 @@ func _request_desk_sleep() -> void:
 		Sfx.play_ui_click()
 		return
 	_sleep_t = 0.0
-	_seat_from = _camera.global_transform
 	_desk_zoom_to = 0.0
 	_hud.set_desk_focus(false)
 	_set_desk_hover("")
-	_desk_laptop.close_lid()
+	_bedtime = Bedtime.new()
+	_bedtime.setup(_camera,_home_refs)
+	_hud.hide_desk_controls()
 
 func _update_desk_seat(delta: float) -> void:
 	var vp_size := get_viewport().get_visible_rect().size
@@ -426,18 +430,9 @@ func _update_desk_seat(delta: float) -> void:
 	if _sleep_t >= 0.0:
 		_place_desk_badges(vp_size)
 		_sleep_t += delta
-		# 0.00-0.35 lid closes · 0.35-0.95 turn and fall onto the bed · 0.95-1.2 fade
-		var p := smoothstep(0.35, 0.95, _sleep_t)
-		var bed := Transform3D.IDENTITY.translated(BED_CAM_POS).looking_at(BED_CAM_LOOK, Vector3.UP)
-		var drop := sin(p * PI) * 0.18
-		var xf := _seat_from.interpolate_with(bed, p)
-		xf.origin.y += drop
-		_camera.global_transform = xf
-		_camera.fov = lerpf(_camera.fov, 60.0, clampf(delta * 4.0, 0.0, 1.0))
-		_hud.set_cinematic_fade(smoothstep(0.92, 1.2, _sleep_t))
-		if _sleep_t >= 0.5 and _sleep_t - delta < 0.5:
-			Sfx.play_pocket()
-		if _sleep_t >= 1.2:
+		_bedtime.sample(_camera,_sleep_t,_sleep_t-delta)
+		_hud.set_cinematic_fade(smoothstep(6.83,Bedtime.DURATION,_sleep_t))
+		if _sleep_t >= Bedtime.DURATION:
 			_leave_desk()
 			GameState.sleep_and_start_next_day()
 			var tw := create_tween()
@@ -480,6 +475,8 @@ func _place_desk_badges(vp_size: Vector2) -> void:
 ## events go onto the laptop display (SubViewport) and right-click / ESC / a click
 ## outside the display zoom back out.
 func _desk_input(event: InputEvent) -> void:
+	if _sleep_t >= 0.0:
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		if _hud.is_modal_blocking():
 			_hud.close_room_popups()
@@ -488,7 +485,7 @@ func _desk_input(event: InputEvent) -> void:
 		else:
 			_hud.toggle_settings()
 		return
-	if _sleep_t >= 0.0 or _hud.is_modal_blocking():
+	if _hud.is_modal_blocking():
 		return
 	if _desk_zoom_to > 0.5:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:

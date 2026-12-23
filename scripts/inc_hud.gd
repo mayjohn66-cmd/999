@@ -323,6 +323,9 @@ func _build_desk_layer() -> void:
 		_desk_layer.add_child(b)
 		_desk_badges[id] = b
 
+func hide_desk_controls() -> void:
+	_desk_layer.hide()
+
 func _refresh_desk_layer() -> void:
 	if _desk_layer == null:
 		return

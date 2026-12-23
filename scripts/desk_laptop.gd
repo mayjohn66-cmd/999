@@ -33,7 +33,6 @@ var _standby: MeshInstance3D
 var _board: Node3D
 var _powered := false
 var _held := false
-var _lid_tw: Tween
 var _poll := 0.0
 
 func _ready() -> void:
@@ -211,20 +210,11 @@ func set_powered(on: bool) -> void:
 		_refresh_postit()
 
 func open_lid() -> void:
-	if _lid_tw:
-		_lid_tw.kill()
 	lid.rotation_degrees.x = OPEN_DEG
 
-## 0.35s: screen powers off, lid comes down — 탁!
-func close_lid() -> void:
-	if os:
-		os.close_lid()
-	if _lid_tw:
-		_lid_tw.kill()
-	_lid_tw = create_tween()
-	_lid_tw.tween_interval(0.06)
-	_lid_tw.tween_property(lid, "rotation_degrees:x", CLOSED_DEG, 0.29).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_lid_tw.tween_callback(Sfx.play_laptop_close)
+# Sample the hinge on the same frame as the fingers tracking its rim.
+func set_lid_progress(progress: float) -> void:
+	lid.rotation_degrees.x = lerpf(OPEN_DEG, CLOSED_DEG, progress)
 
 func _process(delta: float) -> void:
 	if not _powered:
