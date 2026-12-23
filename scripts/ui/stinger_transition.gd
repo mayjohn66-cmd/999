@@ -1,16 +1,17 @@
 extends CanvasLayer
 class_name StingerTransition
-## ADR-041: 0.48초 팝-잉크 사선 스팅어. 노랑 띠가 먼저, 다크 먹지 판이 뒤따라 좌하단 → 우상단으로
+## ADR-041: 1초 팝-잉크 사선 스팅어 (기획서의 0.48초는 너무 빠르다는 [USER] 의견으로 늘렸다). 노랑 띠가 먼저, 다크 먹지 판이 뒤따라 좌하단 → 우상단으로
 ## 화면을 덮고, 목적지 스탬프가 톡 찍힌 뒤 같은 방향으로 빠져나간다.
 ##
 ## 게임 규칙은 기다리지 않는다: phase_changed가 온 순간 직전 화면을 한 장 찍어 그 위를 덮으므로,
 ## 새 화면은 판 뒤에서 이미 준비된다. 헤드리스(자동 테스트)에서는 아무것도 하지 않는다.
 
 const InkUI = preload("res://scripts/ui/ink_ui.gd")
-const LEAD := .06        # 노랑 띠가 앞서는 시간
-const CLOSED := .18
-const OPEN := .28
-const LENGTH := .48
+const LEAD := .10        # 노랑 띠가 앞서는 시간
+const CLOSED := .34
+const OPEN := .66
+const LENGTH := 1.0
+const TRAIL := .08       # 빠져나갈 때 노랑 띠가 뒤처지는 시간
 const TILT := deg_to_rad(-12.)
 
 var time := -1.          # 0 미만 = 쉬는 중
@@ -85,11 +86,15 @@ func _process(delta: float) -> void:
 		return
 	_page.queue_redraw()
 
+## 덮을 때: 살짝 출발해 미끄러지듯 멈춘다. (감속만 있으면 첫 프레임에 화면 절반이 덮인다)
 static func _out(t: float) -> float:
-	return 1. - pow(1. - clampf(t, 0., 1.), 5.)
+	return smoothstep(0., 1., pow(clampf(t, 0., 1.), .8))
 
 static func _in(t: float) -> float:
-	return pow(clampf(t, 0., 1.), 4.)
+	return smoothstep(0., 1., pow(clampf(t, 0., 1.), 1.25))
+
+static func _pop(t: float) -> float:
+	return 1. - pow(1. - clampf(t, 0., 1.), 4.)
 
 func _paint() -> void:
 	var size := _page.size
@@ -101,8 +106,8 @@ func _paint() -> void:
 	var to := size.x * cos(TILT) + 90.
 	var tall := size.y * cos(TILT) + size.x * absf(sin(TILT)) + 60.
 	var sweep := CLOSED - LEAD
-	var leave := LENGTH - OPEN - .04
-	var yellow := Vector2(lerpf(from, to, _in((time - OPEN - .04) / leave)), lerpf(from, to, _out(time / sweep)))
+	var leave := LENGTH - OPEN - TRAIL
+	var yellow := Vector2(lerpf(from, to, _in((time - OPEN - TRAIL) / leave)), lerpf(from, to, _out(time / sweep)))
 	var dark := Vector2(lerpf(from, to, _in((time - OPEN) / leave)), lerpf(from, to, _out((time - LEAD) / sweep)))
 	_sheet(yellow, tall, InkUI.YELLOW)
 	if yellow.y > yellow.x:
@@ -111,12 +116,12 @@ func _paint() -> void:
 				for row in int(tall / 17.):
 					_page.draw_circle(Vector2(edge, -20. + row * 17. + (col % 2) * 8.5), 5.2 - col * .85, Color("#E9A92A"))
 	_sheet(dark, tall, InkUI.SHEET)
-	var stamp := (time - CLOSED + .03) / (OPEN - CLOSED)
+	var stamp := (time - CLOSED + .04) / .16
 	if stamp <= 0.:
 		return
 	# 스탬프는 판에 붙어 함께 빠져나간다
 	var away := Vector2.from_angle(TILT) * (dark.x - from)
-	var pop := lerpf(1.22, 1., _out(stamp))
+	var pop := lerpf(1.22, 1., _pop(stamp))
 	_page.draw_set_transform(size * .5 + away, deg_to_rad(-4.), Vector2.ONE * pop)
 	var font := InkUI.BOLD
 	var px := 46

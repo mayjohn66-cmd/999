@@ -86,7 +86,7 @@ func _ready() -> void:
 	GameState.title_active = false
 	_phase(GameState.Phase.PARK_DAY)
 	main._swarm.flock.preview(1)
-	await frames(32)      # the stinger (ADR-041) blocks clicks while it covers the screen
+	await frames(66)      # the stinger (ADR-041) blocks clicks while it covers the screen
 	assert(not main._stinger.visible)
 	await shot("day1")
 	assert(hud._counter.visible and hud._counter.pill_text().contains("1차"))
@@ -143,7 +143,7 @@ func _ready() -> void:
 	GameState.army_counts.sparrow_base = 25
 	GameState.army_counts.crow_base = 14
 	GameState._enter_phone_market()
-	await frames(42)
+	await frames(76)
 	await shot("market")
 	assert(hud._counter.visible and hud._market_done_btn.visible)
 	var app: GuguMarketApp = hud._market_app
@@ -160,7 +160,7 @@ func _ready() -> void:
 	assert((app._sell_preview_widgets.edit as LineEdit).text == "31")
 	GameState.home_use_hallway_cutscene = true
 	_phase(GameState.Phase.HOME_PREP)
-	await frames(30)
+	await frames(66)
 	assert(main._focused_target_id == "hall_door")
 	main._trigger_home_interaction()
 	await frames(160)

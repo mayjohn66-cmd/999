@@ -96,7 +96,7 @@ func _market() -> void:
 	GameState.army_counts.pigeon_base = 52
 	GameState.army_counts.pigeon_emperor = 1
 	GameState._enter_phone_market()
-	await _frames(60)
+	await _frames(76)
 	await _tap(app.nav_buttons.comm)
 	await _shot("feed")
 	assert(app.lists.comm.get_child_count() == 2 * 10)
@@ -157,7 +157,7 @@ func _home() -> void:
 	GameState.pending_parcels.append({"kind": "bait", "id": "bread_white", "label": "bread"})
 	GameState._enter_home_prep()
 	assert(GameState.pantry_baits[0] == "bread_white" and GameState.home_sms.size() == 2)
-	await _frames(85)
+	await _frames(110)
 	assert(hud._home_sms.visible and hud._phone.visible and hud.is_modal_blocking())
 	assert(not hud._desk_badges.bag.visible and not hud._desk_sleep_btn.visible)
 	await _shot("sms")

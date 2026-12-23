@@ -473,7 +473,7 @@ func _update_desk_seat(delta: float) -> void:
 	else:
 		_camera.global_transform = view
 	_camera.fov = lerpf(_camera.fov, DESK_FOV, clampf(delta * 6.0, 0.0, 1.0))
-	if _seat_blend >= 1.0:
+	if _seat_blend >= 1.0 and not _stinger.covering():
 		_hud.show_home_sms()
 	_place_desk_badges(vp_size)
 
@@ -679,6 +679,10 @@ func _on_landmark_transformed(landmark_id: String, _landmark_name: String) -> vo
 func _on_protest_resolved(_success: bool, _warnings: int, _target: float, _army: float) -> void:
 	_hud.march_playing = true
 	_protest_zoom = 0.0
+	if not _stinger.instant:      # 출격 장면의 첫 동작이 전환 판에 가려지지 않게 한다
+		await get_tree().create_timer(StingerTransition.OPEN - 0.05).timeout
+		if not _hud.march_playing or GameState.phase != GameState.Phase.PROTEST:
+			return
 	_add_camera_shake(0.30)
 	_swarm.play_protest_march()
 

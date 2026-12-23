@@ -400,7 +400,7 @@ func play_pocket() -> void:
 func play_paper_swipe() -> void:
 	if not _swipe:
 		var samples := PackedFloat32Array()
-		samples.resize(int(SAMPLE_RATE * .3))
+		samples.resize(int(SAMPLE_RATE * .5))
 		var rng := RandomNumberGenerator.new()
 		var air := 0.0
 		for i in samples.size():

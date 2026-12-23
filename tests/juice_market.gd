@@ -49,10 +49,10 @@ func _ready() -> void:
 		GameState.day_in_cycle = day
 		GameState._enter_phone_market()
 		assert(hud.market_input_locked())
-		# ADR-041: 직전 화면 위로 스팅어가 덮고 0.48초 안에 사라진다
+		# ADR-041: 직전 화면 위로 스팅어가 덮고 1초 안에 사라진다
 		var sting: StingerTransition = main._stinger
 		assert(sting.visible and sting.covering() and sting._words == "구구마켓")
-		await _frames(44)
+		await _frames(76)
 		assert(not sting.visible and sting._before == null)
 		assert(not hud.market_input_locked())
 		assert(hud._market_panel.size.is_equal_approx(Vector2(hud._phone.app.size)))
@@ -89,7 +89,7 @@ func _ready() -> void:
 		await _frames(34)
 		assert(GameState.market_exit_pending and hud.market_input_locked())
 		assert(hud.market_walk > 0 and hud.market_walk < 1)
-		await _frames(50)
+		await _frames(80)
 		assert(GameState.phase == (GameState.Phase.PROTEST if day == 3 else GameState.Phase.HOME_PREP))
 		assert(not GameState.market_exit_pending and not hud.market_input_locked())
 		assert(is_zero_approx(hud.market_walk))
