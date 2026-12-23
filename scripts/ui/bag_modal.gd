@@ -11,20 +11,20 @@ const INK := Color("#1c1814")
 const SUB := Color("#6b5a47")
 const ORANGE := Color("#ff6b1a")
 const YELLOW := Color("#ffd648")
+const DROP := 20.0      # the whole bag sits this much below centre so its handle is never cut off
 const PAPER := Color("#fdf6ea")
 const CARD := Color("#fffdf6")
 const THREAD := Color("#a08d72")
 const FRAME := Vector2(900, 580)      # ui_bag_frame.png: body 860×520 at (10, 46)
 const ROW_W := 5
-const CELL := Vector2(73, 115)
-const PITCH := Vector2(81, 126)
+const CELL := Vector2(73, 143)
+const PITCH := Vector2(81, 156)
 
 var _frame: TextureRect
 var _count: Label
 var _wearing: Label
 var _hint: Label
 var _yesterday: Button
-var _auto: Button
 var _empty: Button
 var _slots: Control
 var _foot: Label
@@ -46,8 +46,8 @@ func _ready() -> void:
 	_frame.set_anchors_preset(Control.PRESET_CENTER)
 	_frame.offset_left = -FRAME.x * 0.5
 	_frame.offset_right = FRAME.x * 0.5
-	_frame.offset_top = -FRAME.y * 0.5
-	_frame.offset_bottom = FRAME.y * 0.5
+	_frame.offset_top = -FRAME.y * 0.5 + DROP
+	_frame.offset_bottom = FRAME.y * 0.5 + DROP
 	_frame.pivot_offset = FRAME * 0.5
 	add_child(_frame)
 	# The picture is larger than the bag: only its body swallows clicks.
@@ -86,25 +86,24 @@ func _ready() -> void:
 
 	# left: slot tray
 	var tray := _sheet(Rect2(35, 163, 434, 380))
-	_yesterday = _button("어제 그대로", CARD, INK, 13)
+	# Quiet chips in the corner: the ten slots are the subject here.
+	_yesterday = _button("이전 조합", PAPER, SUB, 12, 0)
 	_yesterday.pressed.connect(func(): GameState.refill_yesterday_bag())
-	_place(tray, _yesterday, Rect2(18, 18, 124, 34))
-	_auto = _button("자동 채우기", YELLOW, INK, 13)
-	_auto.pressed.connect(func(): GameState.auto_fill_empty_bag_slots())
-	_place(tray, _auto, Rect2(154, 18, 124, 34))
-	_empty = _button("비우기", Color("#f6dfda"), INK, 13)
+	_place(tray, _yesterday, Rect2(18, 334, 84, 30))
+	_empty = _button("비우기", PAPER, SUB, 12, 0)
 	_empty.pressed.connect(func():
 		while not GameState.bag_baits.is_empty():
 			GameState.unpack_bag_bait(GameState.bag_baits.size() - 1)
 	)
-	_place(tray, _empty, Rect2(290, 18, 98, 34))
+	_place(tray, _empty, Rect2(110, 334, 68, 30))
 	_slots = Control.new()
 	_slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(tray, _slots, Rect2(18, 68, 397, 241))
+	_place(tray, _slots, Rect2(18, 20, 397, 299))
 	_foot = InkUI.label("", 12, SUB, InkUI.MEDIUM)
 	_foot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_foot.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_place(tray, _foot, Rect2(18, 320, 397, 44))
+	_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(tray, _foot, Rect2(190, 327, 225, 44))
 
 	# right: pantry
 	var store := _sheet(Rect2(487, 163, 360, 380))
@@ -158,7 +157,7 @@ func refresh() -> void:
 	var model: Dictionary = GameState.get_laptop_model()
 	_yesterday.disabled = not model.can_refill_yesterday
 	_empty.disabled = GameState.bag_baits.is_empty()
-	_foot.text = "담긴 먹이 클릭 시 창고로 즉시 빠집니다"
+	_foot.text = "담긴 먹이를 누르면 창고로 빠집니다"
 	if str(model.sleep_note) != "":
 		_foot.text += "\n※ " + str(model.sleep_note)
 	_refresh_slots(cap)
@@ -205,12 +204,12 @@ func _bait_card(id: String, span: int, first: bool) -> Button:
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
 		b.add_theme_stylebox_override(st, _solid(CARD if st == "normal" else Color("#ffefdd"), 0 if st.ends_with("pressed") else 3, ORANGE, 3))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	_place(b, _photo(id), Rect2(5, 5, _cells(0, span).size.x - 10, 76))
+	_place(b, _photo(id), Rect2(5, 14, _cells(0, span).size.x - 10, 84))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
-	_place(b, row, Rect2(2, 84, _cells(0, span).size.x - 4, 24))
+	_place(b, row, Rect2(2, 108, _cells(0, span).size.x - 4, 24))
 	if not first:
 		row.add_child(InkUI.label("이어짐", 11, SUB, InkUI.MEDIUM))
 	elif span > 1:

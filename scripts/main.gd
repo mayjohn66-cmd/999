@@ -133,6 +133,7 @@ func _ready() -> void:
 	_swarm = SwarmSim.new()
 	_swarm.name = "SwarmSim"
 	add_child(_swarm)
+	add_child(preload("res://scripts/npc_standee.gd").new())
 	add_child(_title)
 	_title.setup(_camera,_prep)
 
@@ -154,6 +155,7 @@ func _ready() -> void:
 	GameState.phase_changed.connect(_on_phase_changed)
 	GameState.title_pickup_started.connect(_on_title_pickup_started)
 	GameState.title_dismissed.connect(_on_title_dismissed)
+	GameState.title_requested.connect(func(): get_tree().reload_current_scene.call_deferred())
 	GameState.protest_resolved.connect(_on_protest_resolved)
 
 	_sync_visuals()
@@ -392,11 +394,26 @@ func _desk_click(id: String) -> void:
 func _request_desk_sleep() -> void:
 	if _sleep_t >= 0.0 or GameState.phase != GameState.Phase.HOME_PREP:
 		return
+	if not GameState.has_home_parcels() and GameState.can_pack_more_baits():
+		_hud.ask_bag_before_sleep(_sleep_anyway.bind(_start_bedtime))
+		return
 	if not GameState.can_sleep_and_go_park():
 		var lm: Dictionary = GameState.get_laptop_model()
 		var why: String = "먼저 책상 옆 택배 상자를 열어 주세요!" if int(lm.parcel_badge) > 0 or int(lm.unboxed_waiting) > 0 or lm.has_rat_choice else ("내일 가방을 먼저 챙겨 주세요!" if str(lm.sleep_note) == "" else str(lm.sleep_note))
 		_hud.desk_notify(why)
 		Sfx.play_ui_click()
+		return
+	_start_bedtime()
+
+## Also reached with an empty bag, which cannot sleep until something is packed.
+func _sleep_anyway(go: Callable) -> void:
+	if GameState.bag_baits.is_empty():
+		GameState.refill_yesterday_bag()
+	if GameState.can_sleep_and_go_park():
+		go.call()
+
+func _start_bedtime() -> void:
+	if _sleep_t >= 0.0 or not GameState.can_sleep_and_go_park():
 		return
 	_sleep_t = 0.0
 	_desk_zoom_to = 0.0
@@ -718,10 +735,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			var ke: InputEventKey = event
 			if ke.pressed and not ke.echo:
 				if ke.keycode == KEY_ESCAPE:
-					if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
-						Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-					else:
-						_hud.toggle_settings()
+					Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+					_hud.toggle_settings()
 					return
 				if ke.keycode == KEY_E or ke.keycode == KEY_SPACE:
 					_trigger_home_interaction()
@@ -795,7 +810,10 @@ func _trigger_home_interaction() -> void:
 			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 			_hud.open_room_popup("rack")
 		"room_bed":
-			if GameState.can_sleep_and_go_park():
+			if not GameState.has_home_parcels() and GameState.can_pack_more_baits():
+				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+				_hud.ask_bag_before_sleep(_sleep_anyway.bind(GameState.sleep_and_start_next_day))
+			elif GameState.can_sleep_and_go_park():
 				Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 				Sfx.play_ui_click()
 				GameState.sleep_and_start_next_day()

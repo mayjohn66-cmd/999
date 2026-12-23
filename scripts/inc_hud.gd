@@ -13,6 +13,7 @@ signal room_popup_closed
 signal desk_sleep_requested
 signal desk_back_requested
 const InkUI = preload("res://scripts/ui/ink_ui.gd")
+const ArrivalPill = preload("res://scripts/ui/arrival_pill.gd")
 const DialogueCast = preload("res://scripts/ui/dialogue_cast.gd")
 const DisplaySettings = preload("res://scripts/ui/display_settings.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
@@ -41,7 +42,7 @@ var _toast_lbl: Label
 var _toast_timer: float = 0.0
 
 # 클로버핏식 순차 연쇄 폭발 리본 & 숫자 롤링
-var _cascade_box: HBoxContainer
+var _cascade_box: VBoxContainer
 var _cascade_queue: Array[Dictionary] = []
 var _cascade_step_timer: float = 0.0
 var _cascade_clear_timer: float = 0.0
@@ -66,6 +67,8 @@ var _desk_focus := false
 signal desk_badge_pressed(id: String)
 var _desk_badges: Dictionary = {}   # id -> Button (3D 물건 바로 위 미니 배지)
 var _home_sms: HomeSms
+var _bag_check: BagCheck
+var _menu_btn: Button          # 구구마켓 · 자취방 우상단 [메뉴] (공원은 _park_hud 안에 있음)
 var _sms_tween: Tween
 var _parcel_modal: ParcelModal
 var _bag_modal: BagModal
@@ -140,6 +143,8 @@ func _ready() -> void:
 	_parcel_modal = ParcelModal.new()
 	_parcel_modal.closed.connect(func(): room_popup_closed.emit())
 	_root.add_child(_parcel_modal)
+	_bag_check = BagCheck.new()
+	_root.add_child(_bag_check)
 	_bag_modal = BagModal.new()
 	_bag_modal.closed.connect(func(): room_popup_closed.emit())
 	_root.add_child(_bag_modal)
@@ -164,7 +169,7 @@ func _ready() -> void:
 func is_modal_blocking() -> bool:
 	if market_input_locked() or _settings_panel.visible or _equip_popover.visible:
 		return true
-	if _parcel_modal.visible or _bag_modal.visible or _home_sms.visible:
+	if _parcel_modal.visible or _bag_modal.visible or _home_sms.visible or _bag_check.visible:
 		return true
 	if _room_parcel_popup.visible or _room_rack_popup.visible or _room_board_popup.visible:
 		return true
@@ -246,6 +251,17 @@ func close_desk_lid() -> void:
 	_laptop.close_lid()
 
 func _build_desk_layer() -> void:
+	_menu_btn = Button.new()
+	_menu_btn.text = "메뉴"
+	InkUI.dark_button(_menu_btn, 17, 8)
+	_root.add_child(_menu_btn)
+	_menu_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_menu_btn.offset_right = -24
+	_menu_btn.offset_left = -100
+	_menu_btn.offset_top = 22
+	_menu_btn.offset_bottom = 62
+	_menu_btn.hide()
+	_menu_btn.pressed.connect(toggle_settings)
 	_desk_layer = Control.new()
 	_desk_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_desk_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -285,10 +301,10 @@ func _build_desk_layer() -> void:
 	_desk_back_btn = Button.new()
 	_desk_back_btn.anchor_left = 1.0
 	_desk_back_btn.anchor_right = 1.0
-	_desk_back_btn.offset_left = -156
-	_desk_back_btn.offset_right = -16
-	_desk_back_btn.offset_top = 14
-	_desk_back_btn.offset_bottom = 52
+	_desk_back_btn.offset_left = -256
+	_desk_back_btn.offset_right = -114
+	_desk_back_btn.offset_top = 22
+	_desk_back_btn.offset_bottom = 62
 	_desk_back_btn.text = "← 책상으로"
 	UISkin.app_button(_desk_back_btn, Color(0.08, 0.09, 0.12, 0.82), Color.WHITE, 19, 16)
 	_desk_back_btn.pressed.connect(func(): desk_back_requested.emit())
@@ -325,6 +341,7 @@ func _build_desk_layer() -> void:
 
 func hide_desk_controls() -> void:
 	_desk_layer.hide()
+	_menu_btn.hide()
 
 func _refresh_desk_layer() -> void:
 	if _desk_layer == null:
@@ -358,7 +375,7 @@ func place_desk_badge(id: String, pos: Vector2) -> void:
 func show_home_sms() -> void:
 	if GameState.home_sms.is_empty() or _home_sms.visible or GameState.phase != GameState.Phase.HOME_PREP:
 		return
-	_home_sms.open(GameState.home_sms)
+	_home_sms.open()
 	Sfx.play_sms_alert()
 	_refresh_all()
 	if _sms_tween:
@@ -386,6 +403,15 @@ func close_home_sms(pack_bag := false) -> void:
 func open_parcel_modal() -> void:
 	_parcel_modal.open()
 
+## ADR-039: 창고에 더 챙길 먹이가 있으면 자기 전에 한 번 물어본다. go = [그냥 출발]을 눌렀을 때 할 일.
+func ask_bag_before_sleep(go: Callable) -> void:
+	for sig: Signal in [_bag_check.open_bag, _bag_check.go_anyway]:
+		for c in sig.get_connections():
+			sig.disconnect(c.callable)
+	_bag_check.open_bag.connect(open_bag_modal)
+	_bag_check.go_anyway.connect(go)
+	_bag_check.ask()
+
 ## ADR-037: the canvas eco-bag on the desk.
 func open_bag_modal() -> void:
 	_bag_modal.open()
@@ -393,6 +419,7 @@ func open_bag_modal() -> void:
 func close_room_popups(emit_sig: bool = true) -> void:
 	_parcel_modal.visible = false
 	_bag_modal.visible = false
+	_bag_check.visible = false
 	_room_parcel_popup.visible = false
 	_room_rack_popup.visible = false
 	_room_board_popup.visible = false
@@ -409,23 +436,43 @@ func notify_room_sleep_blocked() -> void:
 	else:
 		_show_toast("먼저 책상에서 내일 먹이 가방을 채워주세요!", 2.5, Color("#ff8585"))
 
-func _input(_event: InputEvent) -> void:
+## ADR-039: ESC는 어디서든 "맨 위 창 닫기", 닫을 창이 없으면 게임 메뉴.
+## 공원 · 자취방의 나머지 ESC(노트북 확대 해제 등)는 main이 처리한다.
+func _escape() -> bool:
+	if march_playing or GameState.title_transitioning or market_input_locked():
+		return false
+	if _settings_panel.visible or _room_board_popup.visible or _equip_popover.visible:
+		close_room_popups()
+		return true
 	if _home_sms.visible:
-		var esc: bool = _event is InputEventKey and _event.pressed and not _event.echo and _event.keycode == KEY_ESCAPE
+		if not _home_sms.go_back():
+			close_home_sms()
+		return true
+	if _market_panel.visible and _market_app.detail_open:
+		_market_app.go_back()
+		return true
+	if not GameState.title_active and GameState.phase in [GameState.Phase.PARK_DAY, GameState.Phase.HOME_PREP]:
+		return false
+	toggle_settings()
+	return true
+
+func _input(_event: InputEvent) -> void:
+	if _event is InputEventKey and _event.pressed and not _event.echo and _event.keycode == KEY_ESCAPE and _escape():
+		get_viewport().set_input_as_handled()
+		return
+	if _settings_panel.visible or _room_board_popup.visible:
+		return
+	if _home_sms.visible:
 		var outside: bool = _event is InputEventMouseButton and _event.pressed and not Rect2(Vector2.ZERO, Vector2(_phone.DISPLAY)).has_point(_phone.screen_transform.affine_inverse() * _event.position)
-		if esc or outside:
+		if outside:
 			close_home_sms()
 			get_viewport().set_input_as_handled()
 			return
-	# ADR-020/027 detail page close: ③ ESC · ② click outside the phone.
+	# ADR-020/027 detail page close: ② click outside the phone (③ ESC is in _escape).
 	if _market_panel.visible and _market_app.detail_open and not market_input_locked():
-		if _event is InputEventKey and _event.pressed and not _event.echo and _event.keycode == KEY_ESCAPE:
-			_market_app.go_back()
-			get_viewport().set_input_as_handled()
-			return
 		if _event is InputEventMouseButton and _event.pressed and _event.button_index == MOUSE_BUTTON_LEFT:
 			var local: Vector2 = _phone.screen_transform.affine_inverse() * _event.position
-			var over_done: bool = _market_done_btn.visible and _market_done_btn.get_global_rect().has_point(_event.position)
+			var over_done: bool = [_market_done_btn, _menu_btn].any(func(b): return b.visible and b.get_global_rect().has_point(_event.position))
 			if not Rect2(Vector2.ZERO, Vector2(_phone.DISPLAY)).has_point(local) and not over_done:
 				_market_app.go_back()
 				get_viewport().set_input_as_handled()
@@ -519,22 +566,14 @@ func _on_bait_throw_resolved(_bait_def: Dictionary, events: Array) -> void:
 func _spawn_cascade_pill(ev: Dictionary) -> void:
 	_cascade_combo_idx += 1
 	var is_dbl: bool = bool(ev.get("is_double", false))
-	var pill := PanelContainer.new()
 	# Keep the newest results between the two corner stickers.
 	while _cascade_box.get_child_count() >= 2:
 		var oldest := _cascade_box.get_child(0)
 		_cascade_box.remove_child(oldest)
 		oldest.queue_free()
-	var tier := int(IncData.get_creature(str(ev.get("creature_id", ""))).get("tier", 0))
-	var bg := Color("#ffb719") if tier == 4 else (UISkin.BUTTER if tier == 3 else (UISkin.PINK if is_dbl else UISkin.CREAM))
-	pill.add_theme_stylebox_override("panel", UISkin.paper(bg, 8, 4, Color("#995300") if tier == 4 else UISkin.INK))
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var headline := _lbl(str(ev.get("headline", "")), 16 if is_dbl else 14, UISkin.INK, HORIZONTAL_ALIGNMENT_CENTER)
-	headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	headline.custom_minimum_size.x = 158
-	headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pill.add_child(headline)
+	var pill := ArrivalPill.build(ev)
 	_cascade_box.add_child(pill)
+	pill.pivot_offset = pill.get_combined_minimum_size() * 0.5
 	pill.scale = Vector2.ONE * 0.65
 	pill.create_tween().tween_property(pill, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if is_dbl:
@@ -563,8 +602,8 @@ func _on_money_changed(delta: int, _balance: int, reason: String) -> void:
 	tw.tween_callback(tag.queue_free)
 	Sfx.play_bank_ding()
 
-func _on_morning_cat_gift(summary_lines: Array, total_added: float) -> void:
-	_show_toast("아침 고양이의 보은! (+%s마리) — %s" % [IncData.fmt_num(total_added), " / ".join(summary_lines)], 4.0, Color("#ffbe0b"))
+func _on_morning_cat_gift(summary_lines: Array, _total_added: float) -> void:
+	_show_toast(" / ".join(summary_lines), 4.0, Color("#ffbe0b"))
 	shake_requested.emit(0.22)
 
 func _on_phase_changed(_p: int) -> void:
@@ -659,15 +698,14 @@ func _build_park_hud() -> void:
 	_equip_popover.add_child(_equip_pop_box)
 
 	# 클로버핏 순차 연쇄 폭발 리본 (투척 시에만 잠깐 뜸)
-	_cascade_box = HBoxContainer.new()
+	_cascade_box = VBoxContainer.new()
 	_cascade_box.anchor_left = 0.5
 	_cascade_box.anchor_right = 0.5
 	_cascade_box.offset_left = -205
 	_cascade_box.offset_right = 181
-	_cascade_box.offset_top = 20
-	_cascade_box.offset_bottom = 66
-	_cascade_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	_cascade_box.add_theme_constant_override("separation", 8)
+	_cascade_box.offset_top = 16
+	_cascade_box.offset_bottom = 180
+	_cascade_box.add_theme_constant_override("separation", 6)
 	_cascade_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_park_hud.add_child(_cascade_box)
 
@@ -954,6 +992,11 @@ func _build_settings_modal() -> void:
 		open_room_popup("board")
 	)
 	_settings_panel.close_requested.connect(func(): close_room_popups())
+	_settings_panel.title_requested.connect(GameState.return_to_title)
+	_settings_panel.quit_requested.connect(func():
+		GameState.save_before_leaving()
+		get_tree().quit()
+	)
 	DisplaySettings.apply()
 
 ## ============================================================================
@@ -1055,6 +1098,7 @@ func _refresh_all() -> void:
 	if was_market != _market_panel.visible:
 		_market_visibility_changed()
 	_protest_panel.visible = in_game and p == GameState.Phase.PROTEST and not march_playing
+	_menu_btn.visible = _market_panel.visible or (in_game and p == GameState.Phase.HOME_PREP)
 	_event_panel.visible = in_game and p == GameState.Phase.EVENT
 	if not _event_panel.visible:
 		_event_shown = ""

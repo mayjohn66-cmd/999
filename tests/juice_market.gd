@@ -4,9 +4,12 @@ extends Node
 ## No disk writes. The headless path without animation is covered by impl_contract_test.gd.
 var exits := 0
 
+## Long waits skip drawing (software rendering is slow); the last frames are always drawn.
 func _frames(count: int) -> void:
 	for i in count:
+		RenderingServer.render_loop_enabled = count - i <= 4
 		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
 
 func _click(hud: IncHUD, button: Control) -> void:
 	var point: Vector2 = hud._phone.screen_transform * button.get_global_rect().get_center()

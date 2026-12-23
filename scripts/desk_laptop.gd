@@ -16,7 +16,7 @@ const DISP := Vector2(0.77, 0.467)   # display quad (904:548 ≈ 1.65)
 const DISP_Y := 0.289                # display centre on the lid
 const OPEN_DEG := -14.0              # lid leans back
 const CLOSED_DEG := 89.0
-const SCALE_UI := 1.5                # viewport renders the 904×548 UI at 1.5× for crisp zoom-in
+const SCALE_UI := 2.0                # viewport renders the 904×548 UI at 2× for crisp zoom-in
 # Clear acrylic memo board clipped to the lid's right edge (like a monitor side memo bar):
 # index flags on top, then the live post-it, then a scribbled orange note, all stacked.
 const BOARD_W := 0.2
@@ -74,11 +74,24 @@ func _build_body() -> void:
 	display.mesh = q
 	display.position = Vector3(0, DISP_Y, .015)
 	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sm := StandardMaterial3D.new()
-	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_texture = vp.get_texture()
-	sm.albedo_color = Color.WHITE
-	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# No mipmaps (they blurred the text, ADR-039). Four taps per pixel keep thin strokes whole,
+	# and true_color() keeps the UI colours as designed.
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+#include "res://scripts/true_color.gdshaderinc"
+uniform sampler2D screen : source_color, filter_linear, repeat_disable;
+void fragment() {
+	vec2 dx = dFdx(UV) * 0.25, dy = dFdy(UV) * 0.25;
+	vec3 c = texture(screen, UV + dx + dy).rgb + texture(screen, UV + dx - dy).rgb
+		+ texture(screen, UV - dx + dy).rgb + texture(screen, UV - dx - dy).rgb;
+	ALBEDO = true_color(c * 0.25);
+}
+"""
+	var sm := ShaderMaterial.new()
+	sm.shader = shader
+	sm.set_shader_parameter("screen", vp.get_texture())
 	display.material_override = sm
 	lid.add_child(display)
 	display.hide()

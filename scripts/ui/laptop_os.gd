@@ -9,8 +9,8 @@ signal flavor(text: String)
 
 const UISkin = preload("res://scripts/ui_skin.gd")
 const INK := Color("#1e1e24")
-const SUB := Color("#6b7280")
-const LINE := Color("#e5e7eb")
+const SUB := Color("#374151")
+const LINE := Color("#9ca3af")
 const ORANGE := Color("#ff6f0f")
 const NAVY := Color("#1c3f8f")
 const SCREEN := Rect2(46, 30, 904, 548)    # display area inside the bezel (1280×720 layout)
@@ -120,7 +120,7 @@ func _build_desktop_icons() -> void:
 		b.add_child(v)
 		var ic := UISkin.image(d[0], Vector2(38, 38))
 		v.add_child(ic)
-		var l := UISkin.text(d[1], 10, Color.WHITE)
+		var l := UISkin.text(d[1], 13, Color.WHITE)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 		l.add_theme_constant_override("shadow_offset_y", 1)
@@ -146,7 +146,7 @@ func _build_taskbar() -> void:
 	h.add_theme_constant_override("separation", 10)
 	bar.add_child(h)
 	h.add_child(_pad_x(UISkin.image("ui_ico_pigeon_start", Vector2(26, 26)), 8))
-	var search := UISkin.text("  검색하려면 여기에 입력", 11, Color("#6b7280"))
+	var search := UISkin.text("  검색하려면 여기에 입력", 13, Color("#6b7280"))
 	search.custom_minimum_size = Vector2(220, 28)
 	search.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	search.add_theme_stylebox_override("normal", UISkin.flat(Color("#f3f4f6"), 2, 4))
@@ -158,10 +158,10 @@ func _build_taskbar() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(sp)
-	var tray := UISkin.text("^    한    ((·))    ♪", 11, Color("#e5e7eb"))
+	var tray := UISkin.text("^    한    ((·))    ♪", 13, Color("#e5e7eb"))
 	tray.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(tray)
-	_clock = UISkin.text("", 10, Color("#f3f4f6"))
+	_clock = UISkin.text("", 13, Color("#f3f4f6"))
 	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_clock.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(_clock)
@@ -196,7 +196,7 @@ func _build_browser() -> void:
 		b.custom_minimum_size = Vector2(170, 30)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_override("font", UISkin.BODY)
-		b.add_theme_font_size_override("font_size", 12)
+		b.add_theme_font_size_override("font_size", 13)
 		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 			b.add_theme_color_override(k, INK)
 		b.add_theme_stylebox_override("pressed", UISkin.flat(Color.WHITE, 8, 8))
@@ -219,7 +219,7 @@ func _build_browser() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_bar.add_child(sp)
-	_tab_bar.add_child(UISkin.text("—     ▢     ✕  ", 12, Color("#4b5563")))
+	_tab_bar.add_child(UISkin.text("—     ▢     ✕  ", 13, SUB))
 	# address bar
 	var addr := PanelContainer.new()
 	addr.add_theme_stylebox_override("panel", UISkin.flat(Color.WHITE, 0, 6))
@@ -227,12 +227,12 @@ func _build_browser() -> void:
 	var ah := HBoxContainer.new()
 	ah.add_theme_constant_override("separation", 12)
 	addr.add_child(ah)
-	ah.add_child(UISkin.text("  ←   →   ↻", 13, Color("#4b5563")))
+	ah.add_child(UISkin.text("  ←   →   ↻", 13, SUB))
 	var url_box := PanelContainer.new()
 	url_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	url_box.add_theme_stylebox_override("panel", UISkin.flat(Color("#f1f3f4"), 14, 5))
 	ah.add_child(url_box)
-	_url = UISkin.text("", 12, INK)
+	_url = UISkin.text("", 13, INK)
 	url_box.add_child(_url)
 	ah.add_child(UISkin.text("☆", 13, SUB))
 	ah.add_child(UISkin.image("ui_ico_gg_browser", Vector2(18, 18)))
@@ -245,7 +245,7 @@ func _build_browser() -> void:
 	bh.add_theme_constant_override("separation", 14)
 	bm.add_child(bh)
 	for s in [["  ■ 구포 생물위키", Color("#12a150")], ["■ 구포구청 민원24", NAVY], ["■ 구인구직 (안봄)", Color("#3b82f6")]]:
-		bh.add_child(UISkin.text(s[0], 10, s[1]))
+		bh.add_child(UISkin.text(s[0], 13, s[1]))
 	v.add_child(_hline())
 	_content = PanelContainer.new()
 	_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -288,6 +288,8 @@ func _btn(text: String, bg: Color, fg := Color.WHITE, size := 12, min_size := Ve
 	b.text = text
 	b.custom_minimum_size = min_size
 	UISkin.app_button(b, bg, fg, 6, size)
+	b.add_theme_stylebox_override("disabled", UISkin.flat(Color("#e5e7eb"), 6, 6, LINE, 2))
+	b.add_theme_color_override("font_disabled_color", SUB)
 	return b
 
 func _scroll() -> ScrollContainer:
@@ -308,7 +310,7 @@ func _refresh_wiki() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	head.add_child(UISkin.text("한울시 구포구 생물도감", 17, INK, true))
-	var badge := UISkin.text("구포 생물위키", 10, Color("#12a150"))
+	var badge := UISkin.text("구포 생물위키", 13, Color("#12a150"))
 	badge.add_theme_stylebox_override("normal", UISkin.flat(Color("#e7f8ee"), 4, 4))
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(badge)
@@ -321,7 +323,7 @@ func _refresh_wiki() -> void:
 	fh.add_theme_constant_override("separation", 6)
 	for f in m.filters:
 		var on: bool = int(f.tier) == wiki_filter
-		var fb := _btn("%s (%d)" % [str(f.label), int(f.total)] if int(f.tier) == -1 else str(f.label), INK if on else Color("#f3f4f6"), Color.WHITE if on else INK, 11)
+		var fb := _btn("%s (%d)" % [str(f.label), int(f.total)] if int(f.tier) == -1 else str(f.label), INK if on else Color("#f3f4f6"), Color.WHITE if on else INK, 13)
 		var t: int = f.tier
 		fb.pressed.connect(func():
 			wiki_filter = t
@@ -332,7 +334,7 @@ func _refresh_wiki() -> void:
 	var fsp := Control.new()
 	fsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fsp)
-	fh.add_child(UISkin.text("카드를 클릭하면 상세 생태 확인", 10, SUB))
+	fh.add_child(UISkin.text("카드를 클릭하면 상세 생태 확인", 13, SUB))
 	v.add_child(fh)
 	var sc := _scroll()
 	v.add_child(sc)
@@ -346,9 +348,9 @@ func _refresh_wiki() -> void:
 	for c in m.cards:
 		var card := Button.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(0, 118)
+		card.custom_minimum_size = Vector2(0, 128)
 		var uniq: bool = int(c.tier) == 4 and c.discovered
-		card.add_theme_stylebox_override("normal", UISkin.flat(Color("#fffbeb") if uniq else (Color.WHITE if c.discovered else Color("#f3f4f6")), 8, 6, Color("#f59e0b") if uniq else LINE, 2 if uniq else 1))
+		card.add_theme_stylebox_override("normal", UISkin.flat(Color("#fffbeb") if uniq else (Color.WHITE if c.discovered else Color("#f3f4f6")), 8, 6, Color("#f59e0b") if uniq else LINE, 2))
 		card.add_theme_stylebox_override("hover", UISkin.flat(Color("#fff7ed"), 8, 6, ORANGE, 2))
 		card.add_theme_stylebox_override("pressed", UISkin.flat(Color("#fff7ed"), 8, 6, ORANGE, 2))
 		card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -360,7 +362,7 @@ func _refresh_wiki() -> void:
 		cv.add_theme_constant_override("separation", 2)
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(cv)
-		var tb := UISkin.text(str(c.tier_label), 9, Color.WHITE)
+		var tb := UISkin.text(str(c.tier_label), 13, Color.WHITE)
 		tb.add_theme_stylebox_override("normal", UISkin.flat(tier_bg[int(c.tier)], 4, 3))
 		tb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cv.add_child(tb)
@@ -374,12 +376,12 @@ func _refresh_wiki() -> void:
 			q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			cv.add_child(q)
-		var nl := UISkin.text(str(c.name), 12, INK if c.discovered else SUB)
+		var nl := UISkin.text(str(c.name), 13, INK if c.discovered else SUB)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(nl)
 		var owned: float = float(GameState.army_counts.get(c.id, 0.0))
 		var sub := "미발견" if not c.discovered else ("특별 효과 발동 중" if uniq and owned >= 1.0 else "보유 ×%s" % IncData.fmt_num(owned))
-		var sl := UISkin.text(sub, 10, Color("#b45309") if uniq else SUB)
+		var sl := UISkin.text(sub, 13, Color("#b45309") if uniq else SUB)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(sl)
 		var desc: String = "%s — %s" % [str(c.name), str(c.desc)]
@@ -401,7 +403,7 @@ func _refresh_minwon() -> void:
 	var bv := VBoxContainer.new()
 	bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bv.add_child(UISkin.text("한울시 구포구청 민원24 — 생활환경 개선 신청", 16, Color.WHITE, true))
-	bv.add_child(UISkin.text("민원 도장으로 승인된 조례는 다음 도전에도 계속 유지됩니다.", 11, Color("#c7d2fe")))
+	bv.add_child(UISkin.text("민원 도장으로 승인된 조례는 다음 도전에도 계속 유지됩니다.", 13, Color("#c7d2fe")))
 	bh.add_child(bv)
 	var st := UISkin.text(str(m.stamps_text), 13, NAVY, true)
 	st.add_theme_stylebox_override("normal", UISkin.flat(Color("#fde68a"), 6, 6, Color("#f59e0b"), 2))
@@ -420,7 +422,7 @@ func _refresh_minwon() -> void:
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.custom_minimum_size.y = 104
-		card.add_theme_stylebox_override("panel", UISkin.flat(Color("#f8fafc") if not r.is_max else Color("#fefce8"), 6, 10, LINE, 1))
+		card.add_theme_stylebox_override("panel", UISkin.flat(Color("#f8fafc") if not r.is_max else Color("#fefce8"), 6, 10, LINE, 2))
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
@@ -428,14 +430,14 @@ func _refresh_minwon() -> void:
 		var tn := UISkin.text(str(r.name), 14, INK, true)
 		tn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		th.add_child(tn)
-		th.add_child(UISkin.text("MAX" if r.is_max else str(r.lv_text), 11, Color("#dc2626") if r.is_max else SUB))
+		th.add_child(UISkin.text("MAX" if r.is_max else str(r.lv_text), 13, Color("#dc2626") if r.is_max else SUB))
 		cv.add_child(th)
-		var d := UISkin.text(str(r.desc), 11, Color("#4b5563"))
+		var d := UISkin.text(str(r.desc), 13, SUB)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		cv.add_child(d)
 		var fh := HBoxContainer.new()
-		var cost := UISkin.text("조례 시행 중" if r.is_max else str(r.cost_text), 11, SUB if r.is_max else Color("#dc2626"))
+		var cost := UISkin.text("조례 시행 중" if r.is_max else str(r.cost_text), 13, SUB if r.is_max else Color("#dc2626"))
 		cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fh.add_child(cost)
 		if r.is_max:
@@ -447,7 +449,7 @@ func _refresh_minwon() -> void:
 			holder.add_child(stamp_img)
 			fh.add_child(holder)
 		else:
-			var ap := _btn("민원 신청", NAVY, Color.WHITE, 12, Vector2(78, 28))
+			var ap := _btn("민원 신청", NAVY, Color.WHITE, 14, Vector2(92, 32))
 			ap.disabled = not r.can_apply
 			var mid: String = r.id
 			ap.pressed.connect(func(): _apply_minwon(mid))

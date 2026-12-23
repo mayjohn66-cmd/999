@@ -7,9 +7,12 @@ var hud: IncHUD
 var capture := false
 var symbols := RegEx.create_from_string(r"[\x{1f000}-\x{1faff}\x{2600}-\x{2660}\x{2662}-\x{27bf}\x{2b00}-\x{2bff}\x{fe0f}\x{200d}]")
 
+## Long waits skip drawing (software rendering is slow); the last frames are always drawn.
 func frames(n: int) -> void:
 	for i in n:
+		RenderingServer.render_loop_enabled = n - i <= 4
 		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
 
 func shot(tag: String) -> void:
 	await frames(4)

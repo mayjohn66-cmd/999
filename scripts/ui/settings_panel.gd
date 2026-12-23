@@ -4,10 +4,12 @@ class_name SettingsPanel
 ## 다크 먹지 프레임(ui_settings_frame.png) + 세그먼트 토글(seg_on/off) + 노란 팝-잉크 볼륨 슬라이더.
 ##  화면·성능: 화면 모드(창/전체) · 해상도(3단) · 군집 밀도(3단)
 ##  사운드: 전체 / 배경음 / 효과음 0~100% (0% = 음소거)
-##  하단: 영구 업그레이드 · 30종 도감 / 닫기(게임으로 돌아가기)
+##  하단: 영구 업그레이드 · 30종 도감 / 닫기(게임으로 돌아가기) / 타이틀 화면으로 · 게임 종료 (작게)
 
 signal board_requested
 signal close_requested
+signal title_requested
+signal quit_requested
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const Display = preload("res://scripts/ui/display_settings.gd")
@@ -15,7 +17,7 @@ const FRAME: Texture2D = preload("res://assets/ui/ui_settings_frame.png")
 const SEG_ON: Texture2D = preload("res://assets/ui/ui_settings_seg_on.png")
 const SEG_OFF: Texture2D = preload("res://assets/ui/ui_settings_seg_off.png")
 const GRABBER: Texture2D = preload("res://assets/ui/ui_settings_slider_grabber.png")
-const SIZE := Vector2(632, 588)
+const SIZE := Vector2(632, 642)
 
 const SEGMENTS := {
 	"window_mode": ["창모드", "전체화면"],
@@ -29,6 +31,8 @@ var sliders := {}         # key -> HSlider
 var values := {}          # key -> Label
 var close_button: Button
 var board_button: Button
+var title_button: Button
+var quit_button: Button
 
 func _init() -> void:
 	anchor_left = .5
@@ -78,6 +82,16 @@ func _init() -> void:
 	close_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	close_button.pressed.connect(func(): close_requested.emit())
 	col.add_child(close_button)
+	# 잘못 누르지 않도록 낮고 어둡게. 둘 다 누르는 즉시 자동 저장한다.
+	var leave := HBoxContainer.new()
+	leave.add_theme_constant_override("separation", 12)
+	col.add_child(leave)
+	title_button = _quiet_button("타이틀 화면으로", Color(Ink.OFFWHITE, .72))
+	title_button.pressed.connect(func(): title_requested.emit())
+	leave.add_child(title_button)
+	quit_button = _quiet_button("게임 종료", Color("#f0958c"))
+	quit_button.pressed.connect(func(): quit_requested.emit())
+	leave.add_child(quit_button)
 
 	# 좌상단 노랑 제목 탭 · 우상단 ESC X
 	var tab := Ink.label("게임 메뉴 · 설정", 19, Ink.INK)
@@ -110,11 +124,23 @@ func _init() -> void:
 	)
 	visibility_changed.connect(func():
 		if visible:
+			title_button.visible = not GameState.title_active
 			for k in segs.keys() + sliders.keys():
 				sync(k)
 	)
 	for k in segs.keys() + sliders.keys():
 		sync(k)
+
+func _quiet_button(text: String, ink: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 38
+	Ink.dark_button(b, 15, 5)
+	b.add_theme_stylebox_override("normal", Ink.sheet(Color("#262c3a"), 5, 0, 2))
+	b.add_theme_color_override("font_color", ink)
+	b.add_theme_color_override("font_focus_color", ink)
+	return b
 
 func _section(text: String) -> Control:
 	var box := VBoxContainer.new()

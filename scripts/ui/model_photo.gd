@@ -108,13 +108,97 @@ static func _mesh(parent: Node3D, mesh: Mesh, col: Color, pos := Vector3.ZERO, r
 	mi.rotation_degrees = rot
 	parent.add_child(mi)
 
+## Items whose slot stand-in would show the wrong thing (sunglasses as a cap, a coin as a phone).
+static func _named_prop(n: Node3D, id: String) -> bool:
+	match id:
+		"hat_shades":
+			for x in [-.36, .36]:
+				var lens := CylinderMesh.new()
+				lens.top_radius = .3
+				lens.bottom_radius = .3
+				lens.height = .07
+				_mesh(n, lens, Color("#23262f"), Vector3(x, 0, 0), Vector3(90, 0, 0))
+				var rim := TorusMesh.new()
+				rim.inner_radius = .27
+				rim.outer_radius = .35
+				_mesh(n, rim, Color("#f2b632"), Vector3(x, 0, .01), Vector3(90, 0, 0))
+				var glint := BoxMesh.new()
+				glint.size = Vector3(.05, .26, .02)
+				_mesh(n, glint, Color("#dff3ff"), Vector3(x - .07, .03, .045), Vector3(0, 0, -32))
+				var arm := BoxMesh.new()
+				arm.size = Vector3(.05, .06, .72)
+				_mesh(n, arm, Color("#f2b632"), Vector3(signf(x) * .69, .06, -.35))
+			var bridge := BoxMesh.new()
+			bridge.size = Vector3(.12, .06, .06)
+			_mesh(n, bridge, Color("#f2b632"), Vector3(0, .06, 0))
+		"hat_catband":
+			var band := TorusMesh.new()
+			band.inner_radius = .5
+			band.outer_radius = .58
+			_mesh(n, band, Color("#3b3b44"), Vector3.ZERO, Vector3(90, 0, 0))
+			for x in [-.32, .32]:
+				for part in [[.21, .4, Color("#3b3b44"), 0.], [.12, .24, Color("#ff9fb2"), .1]]:
+					var ear := CylinderMesh.new()
+					ear.top_radius = 0
+					ear.bottom_radius = part[0]
+					ear.height = part[1]
+					ear.radial_segments = 4
+					_mesh(n, ear, part[2], Vector3(x, .62 - part[3] * .4, part[3]), Vector3(0, 0, -signf(x) * 18))
+		"acc_coin":
+			for part in [[.5, .1, Color("#c9ced6"), 0.], [.4, .12, Color("#e6eaf0"), 0.], [.13, .15, Color("#9aa2ae"), 0.]]:
+				var disc := CylinderMesh.new()
+				disc.top_radius = part[0]
+				disc.bottom_radius = part[0]
+				disc.height = part[1]
+				_mesh(n, disc, part[2], Vector3.ZERO, Vector3(78, 0, 0))
+		"acc_bell":
+			var collar := TorusMesh.new()
+			collar.inner_radius = .42
+			collar.outer_radius = .52
+			_mesh(n, collar, Color("#d9363e"), Vector3(0, .34, -.12), Vector3(18, 0, 0))
+			var bell := SphereMesh.new()
+			bell.radius = .27
+			bell.height = .54
+			_mesh(n, bell, Color("#f5bd2e"), Vector3(0, .02, .38))
+			var slot := BoxMesh.new()
+			slot.size = Vector3(.3, .05, .06)
+			_mesh(n, slot, Color("#3b2a14"), Vector3(0, -.06, .63))
+		"acc_cheese":
+			var wedge := PrismMesh.new()
+			wedge.size = Vector3(1., .62, .5)
+			wedge.left_to_right = 0.
+			_mesh(n, wedge, Color("#ffcb3d"))
+			for hole in [Vector3(-.28, -.1, .25), Vector3(.02, -.18, .25), Vector3(-.33, .12, .25)]:
+				var dot := SphereMesh.new()
+				dot.radius = .075
+				dot.height = .15
+				_mesh(n, dot, Color("#c98a18"), hole)
+		"acc_clip":
+			for side in [-1., 1.]:
+				var jaw := BoxMesh.new()
+				jaw.size = Vector3(.96, .13, .16)
+				_mesh(n, jaw, Color("#ff8a3d"), Vector3(0, side * .12, 0), Vector3(0, 0, side * 7))
+			var spring := CylinderMesh.new()
+			spring.top_radius = .1
+			spring.bottom_radius = .1
+			spring.height = .26
+			_mesh(n, spring, Color("#c9ced6"), Vector3(.3, 0, 0), Vector3(90, 0, 0))
+		_:
+			return false
+	return true
+
+## Items whose name says the colour.
+const NAMED_COLOR := {"hat_chick": Color("#ffd23f"), "top_hoodie": Color("#a9adb5"), "bag_plastic": Color("#f1f1ee")}
+
 ## Simple low-poly props per slot; color comes from the item id so each looks distinct.
 static func _equip_prop(id: String) -> Node3D:
 	var e: Dictionary = IncData.get_equip(id)
 	var slot := str(e.get("slot", "acc"))
 	var hue := float(abs(hash(id)) % 360) / 360.0
-	var col := Color.from_hsv(hue, 0.55, 0.92)
+	var col: Color = NAMED_COLOR.get(id, Color.from_hsv(hue, 0.55, 0.92))
 	var n := Node3D.new()
+	if _named_prop(n, id):
+		return n
 	match slot:
 		"hat":
 			var dome := SphereMesh.new()

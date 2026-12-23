@@ -1093,10 +1093,10 @@ func _test_adr026_028() -> void:
 	GS.equipped = {"hat": "", "top": "", "bag": "", "acc1": "", "acc2": ""}
 
 
-## ADR-038: CSV 38행 · 하루 목록 고정 · 무료나눔/동네소식 각 1건 잠금 · 302호에서 입고/판정/문자 · 저장
+## ADR-038: CSV 50행 · 하루 목록 고정 · 무료나눔/동네소식 각 1건 잠금 · 302호에서 입고/판정/문자 · 저장
 func _test_community() -> void:
 	var posts: Array = IncData.community_posts()
-	_check(posts.size() == 38 and posts[0].has("id") and posts[0].id == "share_bread_01", "CSV 38행 (BOM 제거)")
+	_check(posts.size() == 50 and posts[0].has("id") and posts[0].id == "share_bread_01", "CSV 50행 (BOM 제거)")
 	_check(FileAccess.get_md5(IncData.COMMUNITY_CSV) == FileAccess.get_md5("res://docs/data/community_posts.csv"), "assets/data CSV = docs/data 원본 (다르면 원본을 복사)")
 	var data_ok: bool = true
 	for p in posts:
@@ -1126,10 +1126,9 @@ func _test_community() -> void:
 		shape_ok = shape_ok and groups == ["bread", "snack", "feed"]
 		news_sizes[GS.get_community_model("news").posts.size()] = true
 	_check(shape_ok, "매일 무료나눔 빵·과자·사료 1건씩")
-	_check(news_sizes.size() == 2 and news_sizes.has(1) and news_sizes.has(2), "동네소식 하루 1~2건")
+	_check(news_sizes.keys() == [3], "동네소식 매일 3건 (ADR-039)")
+	_test_community_feed()
 	GS.total_day = 2
-	while GS.get_community_model("news").posts.size() < 2:
-		GS.total_day += 1
 	var cm: Dictionary = GS.get_community_model()
 	_check(cm.categories.map(func(c): return c.id) == ["all", "share", "news", "chat"] and GS.get_community_model().posts == cm.posts, "칩 4종 · 같은 날 같은 목록")
 	var share: Array = GS.get_community_model("share").posts
@@ -1177,11 +1176,83 @@ func _test_community() -> void:
 	GS.save_enabled = was_saving
 	GS.read_home_sms()
 	_check(GS.home_sms.is_empty(), "문자 읽음")
+	_test_sms_and_bag()
 	GS.pending_news_event_id = ""
 	# 공감
 	var row: Dictionary = GS.get_community_model().posts[0]
 	_check(GS.toggle_community_like(row.id) and GS.get_community_model().posts[0].likes == row.likes + 1, "공감 +1")
 	_check(not GS.toggle_community_like(row.id) and GS.get_community_model().posts[0].likes == row.likes, "공감 취소")
+	GS.pantry_baits.clear()
+
+## 동네생활 피드: 자연스러운 섞임 · 군집 규모별 잡담 · 판매해도 그날 목록은 그대로
+func _test_community_feed() -> void:
+	var army_was: Dictionary = GS.army_counts.duplicate()
+	var need: Dictionary = {}
+	for p in IncData.community_posts():
+		need[p.id] = int(p.get("min_army", 0))
+	var mixed: bool = true
+	var gated: bool = true
+	var orders: Dictionary = {}
+	var big_seen: bool = false
+	for army in [0, 60, 100000000]:
+		GS.army_counts.clear()
+		GS.army_counts["pigeon_base"] = army
+		for day in range(2, 40):
+			GS.total_day = day
+			GS._community_army_day = 0
+			var posts: Array = GS.get_community_model().posts
+			var cats: Array = posts.map(func(p): return p.category)
+			orders["".join(cats)] = true
+			mixed = mixed and cats.count("share") == 3 and cats.count("news") == 3 and cats.count("chat") == 4
+			for i in range(2, cats.size()):
+				mixed = mixed and not (cats[i] == cats[i - 1] and cats[i] == cats[i - 2])
+			for p in posts:
+				gated = gated and need[p.id] <= army
+				big_seen = big_seen or need[p.id] >= 1000
+	_check(mixed and orders.size() > 20, "전체 탭 3·3·4건, 같은 종류 3연속 없음 (순서 %d가지)" % orders.size())
+	_check(gated and big_seen, "잡담은 군집 규모에 맞는 글만")
+	GS.total_day = 12
+	GS._community_army_day = 0
+	var ids: Array = GS.get_community_model().posts.map(func(p): return p.id)
+	GS.army_counts["pigeon_base"] = 1
+	_check(GS.get_community_model().posts.map(func(p): return p.id) == ids, "마켓에서 팔아도 그날 목록 유지")
+	GS.army_counts = army_was
+	GS._community_army_day = 0
+
+## 문자함 보관 · 발신자별 대화 · 잠들기 전 가방 확인 · 타이틀로 나가기
+func _test_sms_and_bag() -> void:
+	GS.home_sms.clear()
+	GS.sms_log.clear()
+	GS.total_day = 5
+	GS.home_sms.append({"kind": "news", "sender": "구포 베이커리", "won": false, "text": "a", "chip": "", "day": 5})
+	_check(GS.get_sms_threads().size() == 1 and GS.get_sms_threads()[0].unread, "새 문자 = 안 읽음 대화")
+	GS.read_home_sms()
+	GS.total_day = 7
+	GS.home_sms.append({"kind": "news", "sender": "구포 베이커리", "won": true, "text": "b", "chip": "c", "day": 7})
+	var t: Array = GS.get_sms_threads()
+	_check(t.size() == 1 and t[0].messages.size() == 2 and t[0].messages.map(func(m): return m.when) == ["방금 전", "2일 전"], "같은 발신자는 한 대화 · 최신순")
+	for i in 40:
+		GS.home_sms.append({"kind": "news", "sender": "x%d" % i, "won": false, "text": "a", "chip": "", "day": 7})
+	GS.read_home_sms()
+	_check(GS.home_sms.is_empty() and GS.sms_log.size() == 24, "지난 문자 24통까지 보관")
+	var was_saving: bool = GS.save_enabled
+	GS.save_enabled = true
+	GS.save_game()
+	GS.sms_log.clear()
+	_check(GS.load_game() and GS.sms_log.size() == 24, "지난 문자 저장/복원")
+	GS.save_enabled = was_saving
+	GS.sms_log.clear()
+	var cap_was: int = GS.base_bag_capacity
+	GS.base_bag_capacity = 5
+	GS.bag_baits.clear()
+	GS.pantry_baits.clear()
+	_check(not GS.can_pack_more_baits(), "창고가 비면 묻지 않음")
+	GS.pantry_baits.append("bread_baguette")
+	_check(GS.can_pack_more_baits(), "담을 먹이가 있으면 묻는다")
+	GS.bag_baits.assign(["bread_white", "bread_white", "bread_white"])
+	_check(not GS.can_pack_more_baits(), "남은 칸보다 큰 먹이뿐이면 묻지 않음")
+	GS.base_bag_capacity = cap_was
+	GS.bag_baits.clear()
 	GS.pantry_baits.clear()
 
 ## ADR-024 · THREAD-014 확정: IncData 원본 데이터(문구·icon)까지 OS 컬러 이모지 0개

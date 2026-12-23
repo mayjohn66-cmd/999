@@ -8,9 +8,12 @@ var app: GuguMarketApp
 var finished := 0
 var shot_dir := OS.get_environment("SHOT_DIR")
 
+## Long waits skip drawing (software rendering is slow); the last frames are always drawn.
 func _frames(n: int) -> void:
 	for i in n:
+		RenderingServer.render_loop_enabled = n - i <= 4
 		await get_tree().process_frame
+	RenderingServer.render_loop_enabled = true
 
 func _shot(name: String) -> void:
 	if shot_dir != "":
@@ -22,6 +25,14 @@ func _press(point: Vector2) -> void:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.position = point
+		e.pressed = down
+		get_viewport().push_input(e, true)
+	await _frames(3)
+
+func _escape() -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = KEY_ESCAPE
 		e.pressed = down
 		get_viewport().push_input(e, true)
 	await _frames(3)
@@ -81,15 +92,14 @@ func _ready() -> void:
 
 func _market() -> void:
 	GameState.total_day = 2
-	while GameState.get_community_model("news").posts.size() < 2:
-		GameState.total_day += 1
+	assert(GameState.get_community_model("news").posts.size() == 3)
 	GameState.army_counts.pigeon_base = 52
 	GameState.army_counts.pigeon_emperor = 1
 	GameState._enter_phone_market()
 	await _frames(60)
 	await _tap(app.nav_buttons.comm)
 	await _shot("feed")
-	assert(app.lists.comm.get_child_count() == 2 * 9)
+	assert(app.lists.comm.get_child_count() == 2 * 10)
 	# 잡담 글: 신청 버튼 없음 · 공감만
 	var chat: String = GameState.get_community_model("chat").posts[0].id
 	app.open_detail("comm", GameState.get_community_model("chat").posts[0])
@@ -121,6 +131,19 @@ func _market() -> void:
 		else:
 			assert(app._sell_preview_widgets.warn.visible)
 		app.close_detail(false)
+	# ADR-039: 상세 → ESC = 목록, 목록 → ESC = 메뉴, 한 번 더 = 닫힘. [메뉴] 버튼도 같은 창
+	app.set_tab("home")
+	app.open_detail("comm", GameState.get_community_model("chat").posts[0])
+	await _frames(2)
+	await _escape()
+	assert(not app.detail_open and not hud._settings_panel.visible)
+	await _escape()
+	assert(hud._settings_panel.visible)
+	await _escape()
+	assert(not hud._settings_panel.visible and hud._market_panel.visible)
+	await _press(hud._menu_btn.get_global_rect().get_center())
+	assert(hud._settings_panel.visible and hud._settings_panel.title_button.visible)
+	hud.toggle_settings()
 	finished += 1
 
 func _home() -> void:
@@ -138,7 +161,21 @@ func _home() -> void:
 	assert(hud._home_sms.visible and hud._phone.visible and hud.is_modal_blocking())
 	assert(not hud._desk_badges.bag.visible and not hud._desk_sleep_btn.visible)
 	await _shot("sms")
-	await _press(hud._phone.screen_transform * hud._home_sms.ok_btn.get_global_rect().get_center())
+	# 수신함 → 대화 → 뒤로 (‹ 메시지, ESC) → 수신함
+	var box = hud._home_sms
+	assert(box.thread == "" and box.rows.get_child_count() >= 2)
+	var first: Button = box.rows.find_children("*", "Button", true, false)[0]
+	await _press(hud._phone.screen_transform * first.get_global_rect().get_center())
+	assert(box.thread != "", "tap a row to read it")
+	await _frames(16)
+	await _shot("sms_thread")
+	await _press(hud._phone.screen_transform * box.back_btn.get_global_rect().get_center())
+	assert(box.thread == "" and box.visible)
+	box.open_thread("구구마켓 무료나눔")
+	await _escape()
+	assert(box.thread == "" and box.visible, "ESC goes back one step")
+	await _frames(16)
+	await _press(hud._phone.screen_transform * box.ok_btn.get_global_rect().get_center())
 	await _frames(40)
 	assert(not hud._home_sms.visible and not hud._phone.visible and GameState.home_sms.is_empty())
 	assert(hud._bag_modal.visible, "OK opens the bag")
