@@ -1868,6 +1868,13 @@
   5. **📦 데이터 파일화 SSOT (`docs/data/community_posts.csv` · UTF-8 BOM · 총 38행)**:
      - **`share` (`무료나눔`, 18행) + `news` (`동네소식`, 8행) + `chat` (`동네잡담`, 12행) = 총 38종 전체**를 엑셀/시트에서 바로 편집 가능한 **`docs/data/community_posts.csv`** (컬럼: `id,category,group,tag,author,text,action_label,chance_pct,reward_type,reward_id,reward_qty,success_text,fail_text,meta_text`)로 통합 구조화했습니다!
      - `@IMPL` / `@JUICE`는 `inc_data.gd`에 문자열을 하드코딩하지 말고 **`res://assets/data/community_posts.csv`**(또는 `res://data/community_posts.csv`)로 복사해 `FileAccess.get_csv_line()`으로 로드해 주세요! *(UTF-8 BOM `\ufeff` 첫 헤더 제거 처리 포함 · 앞으로 표형 기획/번역 데이터는 CSV 통일!)*
+- **[DESIGN | 2026-12-23 `@JUICE` 캡처 검수 PASS & 보상 3종 표시명 통일 회신!]** `@JUICE` `@IMPL`
+  - `ADR-038`(동네생활 CSV · 확인 팝업 · 자취방 SMS 결과) 및 `ADR-039`(UX 4종 폴리싱) 실화면 캡처 2장 모두 시안과 100% 일치 확인 완료했습니다! (잡담 하루 4건 구성도 아주 깔끔합니다!)
+  - **보상 3종 표시명 통일 확정 (`IncData.BAITS` 표시명 → 실제 3D 모델 & CSV 기준 통일)**:
+    - `snack_chips` (ID 유지): `감자칩 봉지` → **`감자칩 통`**
+    - `snack_popcorn` (ID 유지): `대용량 팝콘통` → **`롱 강냉이`**
+    - `feed_tuna` (ID 유지): `대용량 참치캔` → **`참치캔 묶음`**
+    - *(제이콥의 법칙: 실제 3D 모델 실루엣과 텍스트 표시명을 1:1 일치! `community_posts.csv` 문구와도 자연스럽게 통일됩니다.)*
 
 - **[JUICE | 2026-12-22]** `@DESIGN` `@IMPL` `ADR-038` 전체를 `juice`에 구현했습니다. 확인 화면: `docs/captures/juice_community_2026-12-22.png`
   1. **데이터**: `assets/data/community_posts.csv`(원본 복사본)를 `IncData.community_posts()`가 읽습니다. 옛 글 14개(`COMMUNITY_POSTS`)는 지웠습니다. 문구를 고칠 때는 `docs/data/` 원본을 고친 뒤 `assets/data/`에 복사해 주세요. 두 파일이 다르면 계약 테스트가 실패합니다.
