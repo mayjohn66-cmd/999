@@ -680,7 +680,7 @@ func _on_protest_resolved(_success: bool, _warnings: int, _target: float, _army:
 	_hud.march_playing = true
 	_protest_zoom = 0.0
 	if not _stinger.instant:      # 출격 장면의 첫 동작이 전환 판에 가려지지 않게 한다
-		await get_tree().create_timer(StingerTransition.OPEN - 0.05).timeout
+		await get_tree().create_timer(StingerTransition.RALLY_OPEN - 0.05).timeout
 		if not _hud.march_playing or GameState.phase != GameState.Phase.PROTEST:
 			return
 	_add_camera_shake(0.30)
