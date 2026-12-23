@@ -51,7 +51,7 @@ func _ready() -> void:
 		assert(hud.market_input_locked())
 		# ADR-041: 직전 화면 위로 스팅어가 덮고 1초 안에 사라진다
 		var sting: StingerTransition = main._stinger
-		assert(sting.visible and sting.covering() and sting._words == "구구마켓")
+		assert(sting.visible and sting.covering() and sting._words == "구구마켓" and not sting._chip.visible)
 		await _frames(76)
 		assert(not sting.visible and sting._before == null)
 		assert(not hud.market_input_locked())

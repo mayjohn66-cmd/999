@@ -400,7 +400,7 @@ func play_pocket() -> void:
 func play_paper_swipe() -> void:
 	if not _swipe:
 		var samples := PackedFloat32Array()
-		samples.resize(int(SAMPLE_RATE * .5))
+		samples.resize(int(SAMPLE_RATE * .35))
 		var rng := RandomNumberGenerator.new()
 		var air := 0.0
 		for i in samples.size():
@@ -409,6 +409,10 @@ func play_paper_swipe() -> void:
 			samples[i] = air * pow(sin(PI * sqrt(u)), 1.6) * .5
 		_swipe = _make_wav(samples)
 	_play(_swipe, -9.0)
+
+## 위치 카드가 찍히는 가벼운 "탁" (결산 도장보다 작고 높게)
+func play_stinger_stamp() -> void:
+	_play(_paper_wav("stamp"), -7.0, 1.25)
 
 func play_step(pitch := 1.0) -> void:
 	if not _foot:
