@@ -28,18 +28,19 @@ const PUNCH := [1.5, 2.2, 3.2]
 const CRUMBS := [4, 8, 14]
 # The centre piece resolves the throw. A clip adds a separate last drop.
 const DROP_ORDER := [4,7,1,6,0,2,3,5,8,9]
-# First-person centimetres along the loaf and across its cut face.
+# Long crusts are baked at their own proportions. Scale uniformly by length.
 const LONG_LOAVES := {
-	"bread_baguette": Vector3(57.5,6.7,6.7),
-	"bread_castella": Vector3(54,16,14.5),
-	"bread_pizza": Vector3(55,18,12),
-	"bread_loaf": Vector3(55,18,16),
+	"bread_baguette": 57.5,
+	"bread_castella": 54.0,
+	"bread_pizza": 55.0,
+	"bread_loaf": 55.0,
 }
 
 static func loaf_scale(id: String, bounds: Vector3) -> Vector3:
+	var width := .39 if bread_slots(id)==1 else .47
 	if LONG_LOAVES.has(id):
-		return LONG_LOAVES[id] * .021 / bounds
-	return Vector3.ONE * ((.39 if bread_slots(id)==1 else .47) / bounds.x)
+		width = float(LONG_LOAVES[id]) * .021
+	return Vector3.ONE * (width / bounds.x)
 
 const SLICE_COUNT := 9
 const SLICE_MIDDLE := 4
@@ -103,6 +104,16 @@ static func part_mesh(id: String, part: String) -> Mesh:
 						mesh.surface_set_material(i,matte)
 				_mesh[id][child.name] = mesh
 		model.free()
+		if id in LONG_LOAVES:
+			# Share the original atlas and crumb materials, including in the bag.
+			var long_model := (load("res://assets/models/baits/long/%s.scn" % id) as PackedScene).instantiate()
+			for section: MeshInstance3D in long_model.get_children():
+				var key := str(section.name)
+				var original: Mesh = _mesh[id][key]
+				for i in section.mesh.get_surface_count():
+					section.mesh.surface_set_material(i,original.surface_get_material(i))
+				_mesh[id][key] = section.mesh
+			long_model.free()
 	return _mesh[id][part]
 
 # Cut pieces are authored in the parent portion's coordinates and reuse

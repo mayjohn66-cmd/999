@@ -7,7 +7,18 @@ func _initialize():
 		out = OS.get_cmdline_user_args()[0]
 	var holder := Node3D.new()
 	holder.name = "Bites"
+	var only_long := OS.get_environment("LONG_ONLY")=="1"
+	if only_long:
+		var previous := (load("res://tests/bread_bites.scn") as PackedScene).instantiate()
+		for piece in previous.get_children():
+			if ("bread_"+str(piece.name).get_slice("_",1)) not in Bait.LONG_LOAVES:
+				piece.owner = null
+				piece.reparent(holder,false)
+				piece.owner = holder
+		previous.free()
 	for id in Bait.BREADS:
+		if only_long and id not in Bait.LONG_LOAVES:
+			continue
 		var slots := Bait.bread_slots(id)
 		for portion in slots:
 			var part := Bait.portion_part(slots,portion)
@@ -25,7 +36,7 @@ func _initialize():
 					if d<best:
 						best = d
 						rim = v
-				var zoom := float(Bait.BREAD_WIDTH[slots-1])/Bait.part_mesh(id,"Held").get_aabb().size.x
+				var zoom := Bait.loaf_scale(id,Bait.part_mesh(id,"Held").get_aabb().size).x
 				radius = minf(.092/zoom,minf(b.size.y*.44,b.size.x*.48))
 			var result := cut(refine(src) if id=="bread_white" else src,b,rim,radius)
 			assert(result.size()==2)

@@ -1,7 +1,7 @@
 extends SceneTree
 # godot --headless -s res://tools/bake_bread_tears.gd
 # Bake in loaf coordinates. Surface 0 and 1 inherit crust and crumb at runtime.
-const Bait = preload("res://scripts/bait_visual.gd")
+const Bait = preload("res://scripts/bait_prep_visual.gd")
 var edges: Array[Vector3] = []
 
 func _initialize():
@@ -10,6 +10,8 @@ func _initialize():
 		out = "res://assets/models/baits/tears"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out))
 	for id in Bait.BREADS:
+		if OS.get_environment("LONG_ONLY")=="1" and id not in Bait.LONG_LOAVES:
+			continue
 		if OS.get_environment("TEAR_SINGLE_ONLY")=="1" and Bait.bread_slots(id)!=1:
 			continue
 		var slots := Bait.bread_slots(id)
@@ -19,8 +21,7 @@ func _initialize():
 			var part := Bait.portion_part(slots,p)
 			var original := Bait.part_mesh(id,part)
 			var bounds := original.get_aabb()
-			var zoom := float(Bait.BREAD_WIDTH[slots-1])
-			zoom /= Bait.part_mesh(id,"Held").get_aabb().size.x
+			var zoom := Bait.loaf_scale(id,Bait.part_mesh(id,"Held").get_aabb().size).x
 			var target := 0.0
 			for j in 3:
 				var crumb := MeshInstance3D.new()
@@ -105,7 +106,7 @@ func vertex(st: SurfaceTool, v: Vector3, uv):
 		st.set_uv(uv)
 	st.add_vertex(v)
 
-func cut(mesh: Mesh, bounds: AABB, center: Vector3, radius: float) -> Array[ArrayMesh]:
+func cut(mesh: Mesh, bounds: AABB, center: Vector3, radius: float, plane := false) -> Array[ArrayMesh]:
 	var result: Array[ArrayMesh] = [ArrayMesh.new(),ArrayMesh.new()]
 	edges.clear()
 	colored = bool(mesh.surface_get_format(0)&Mesh.ARRAY_FORMAT_COLOR)
@@ -127,6 +128,9 @@ func cut(mesh: Mesh, bounds: AABB, center: Vector3, radius: float) -> Array[Arra
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var distance := PackedFloat32Array()
 		for v in positions:
+			if plane:
+				distance.append(v.x-center.x)
+				continue
 			var q := (v-bounds.position)/bounds.size
 			var ragged := .07*sin(43*q.y+29*q.z)+.045*cos(72*q.z-38*q.y)
 			distance.append(radius*(1+ragged)-v.distance_to(center))
