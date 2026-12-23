@@ -9,7 +9,7 @@ const POSES := {
 	"bread_redbean":   [-24,  3, Vector2(.23,.39), Vector3(-44,33, 9), [5,-3, 1, 2, 9]],
 	"bread_salt":      [-15, 28, Vector2(.32,.53), Vector3(-31,15,10), [4,-3,-1,7,12]],
 	"bread_baguette":  [-12, 32, Vector2(.37,.49), Vector3(-23,15,9), [5,6,9,17,20]],
-	"bread_croissant": [-19, 16, Vector2(.29,.43), Vector3(-40,20, 1), [7, 4, 0, 8,10]],
+	"bread_croissant": [-19, 16, Vector2(.29,.43), Vector3(-40,20, 1), [7,-6,-6,-3,10]],
 	"bread_twist":     [-14, 35, Vector2(.32,.34), Vector3(-30,16,15), [8, 5, 7,15,19]],
 	"bread_garlic":    [-12, -4, Vector2(.27,.28), Vector3(-53,17, 9), [4,-7,-5,-1, 3]],
 	"bread_pizza":     [-10, -6, Vector2(.25,.26), Vector3(-54,16,11), [3,-8,-6,-2, 2]],
@@ -68,11 +68,16 @@ static func contact(id: String, mesh: Mesh, dimensions: Vector3, whole_uv := Vec
 	pads[whole_uv]=orient.inverse()*nearest
 	return pads[whole_uv]
 
+# Limit rear fingers after adding strain and bite flex. The thumb anchors the crust.
+const REAR_LIMIT := [0., 1., 0., 4., 12.]
+
 static func fingers(rig, id: String, part: float, squeeze: float, eating := 0.0, weight := 1.0):
 	var curls: Array = POSES[id][4]
 	for i in 5:
 		var curl := lerpf(float(curls[i])*(.56 if id=="bread_baguette" else .45),float(curls[i]),part)
 		curl += squeeze*[2.,2.5,1.6,1.,.6][i]+eating*[2.,6.,4.,-1.,-2.][i]
+		if i > 0:
+			curl = minf(curl,REAR_LIMIT[i])
 		var angles := Vector3(curl,1.35*curl,.72*curl)
 		if i==0:
 			angles=Vector3(curl,4+curl*.7,3+curl*.45)

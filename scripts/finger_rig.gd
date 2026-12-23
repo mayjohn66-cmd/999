@@ -85,16 +85,23 @@ func hold_food(open: float, size_index := 0) -> void:
 		var amount := smoothstep(0.04*(i-1), 0.84+0.04*(i-1), open)
 		pose(i as Finger, Vector3(3, 5, 3) - Vector3(1, 2, 2)*size_index - Vector3(15, 22, 15)*amount, (i-2.5)*3*amount)
 
-func hold_bread(amount: float) -> void:
+func hold_bread(amount: float, bread_id := "") -> void:
 	pose(Finger.THUMB, Vector3(2,5,3)+Vector3(4,4,3)*amount)
-	if _right:
+	if _right and bread_id != "" and bread_id != "bread_white":
+		# Support rounded crusts from behind. The curled horn needs extra clearance.
+		var horn := bread_id == "bread_croissant"
+		pose(Finger.INDEX, Vector3(-14,-19,-10) if horn else Vector3.ZERO,3*amount)
+		pose(Finger.MIDDLE, Vector3(-11,-15,-8) if horn else Vector3(-2,-3,-1))
+		pose(Finger.RING, Vector3(-4,-6,-3) if horn else Vector3(4,5,3))
+	elif _right:
 		pose(Finger.INDEX, Vector3(3,5,3)+Vector3(6,8,4)*amount,3*amount)
 		pose(Finger.MIDDLE, Vector3(3,5,3)+Vector3(10,11,5)*amount)
+		pose(Finger.RING, Vector3(3,5,3)+Vector3(14,14,7)*amount)
 	else:
 		# The left mesh starts with a tighter curl. Keep fingertips behind the crust.
 		pose(Finger.INDEX,Vector3(-6,-9,-4)*amount)
 		pose(Finger.MIDDLE,Vector3(-3,-6,-3)*amount)
-	pose(Finger.RING, Vector3(3,5,3)+Vector3(14,14,7)*amount)
+		pose(Finger.RING, Vector3(3,5,3)+Vector3(14,14,7)*amount)
 	pose(Finger.LITTLE, Vector3(3,5,3)+Vector3(18,16,9)*amount,-4*amount)
 
 func gather_bread(pinch: float, amount: float, spread := 0.0, support := 0.0) -> void:

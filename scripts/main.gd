@@ -1338,7 +1338,7 @@ func _animate_throw(delta: float) -> void:
 		if food.id in PrepBait.LONG_LOAVES:
 			_prep.hold_long_loaf(food.id)
 		else:
-			_fingers.hold_bread(.68)
+			_fingers.hold_bread(.68,food.id)
 		return
 	var pouring: bool = food.id in ["snack_popcorn","feed_kibble","feed_tuna"]
 	_fingers.hold_food(opened*(.23 if pouring else 1.0),k)

@@ -283,7 +283,10 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	right.rotation_degrees = right.rotation_degrees.lerp(Vector3(-18,10-9*retract,-5-10*first*(1-stack)),reach).lerp(READY_ANGLE,draw)
 	var close := smoothstep(.02,.26,phase)*(1-smoothstep(.53,.9,phase))
 	# Ease out of the supporting grip as the right hand starts picking.
-	var spread := smoothstep(.15,.32,depth)*reach*(1.0-stack) if long_loaf else 0.0
+	var spread := 0.0
+	if not pickup and id != "bread_white":
+		# Keep the rear fingers clear until the spare portion leaves the hand.
+		spread = .78*(1.0-handover)
 	if long_loaf and not pickup:
 		hold_long_loaf(id,1.0-handover,close,draw)
 	else:
