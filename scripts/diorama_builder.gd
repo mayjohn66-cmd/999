@@ -429,7 +429,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	_box(room,Vector3(.87,.007,.92),weave,Vector3(-1.31,.021,.03))
 	var slippers: Array[Node3D] = []
 	for side in [-1,1]:
-		slippers.append(Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,-78+side*8,Vector2(.37,.78)))
+		slippers.append(Props.place(room,"slippers_mat",Vector3(-1.31,.025,.03+side*.207),.82,102+side*8,Vector2(.37,.78)))
 
 	var ramen_prop := Props.place(room,"ramen_cup",Vector3(.252,1.03,-2.71),.485,-9,Vector2(.43,.41))
 
