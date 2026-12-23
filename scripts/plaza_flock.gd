@@ -254,6 +254,10 @@ func _resize(next: Vector3i, instant := false) -> void:
 		_size = _bird_size()
 		_simulate(.001)
 
+## Current size of a ground pigeon. Visitors and residents are sized from it.
+func bird_scale() -> float:
+	return _size
+
 func _bird_size() -> float:
 	return lerpf(Layout.PIGEON_SCALE,.47,smoothstep(60,550,count.x))
 

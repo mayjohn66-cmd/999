@@ -439,6 +439,28 @@ static func build_creature_visual(species_id: String, is_boss: bool = false, is_
 
 ## Accessories go by creature id: tiers shifted when the roster grew from 18 to 30.
 ## 구구단 v4.0 — 18종 도심 생물 변종(닭둘기·메카비둘기·재벌 까마귀·요리사 쥐·삼색냥 등) 3D 빌더!
+## Real body length in cm. Every animal in the plaza is sized from this one table, so a rare
+## sparrow stays sparrow-sized next to the flock. Uniques are only a little larger than life.
+const BODY_CM := {
+	"pigeon_base": 32.5, "pigeon_chicken": 36.0, "pigeon_hen": 42.0, "pigeon_mecha": 38.0, "pigeon_emperor": 46.0,
+	"sparrow_base": 14.5, "sparrow_chick": 14.5, "sparrow_bushtit": 14.0, "sparrow_parrot": 17.0, "sparrow_owl": 22.0,
+	"crow_base": 47.5, "crow_magpie": 45.0, "crow_kestrel": 36.0, "crow_chaebol": 52.0, "crow_eagle": 66.0,
+	"seagull_base": 55.0, "seagull_duck": 57.0, "seagull_gang": 60.0, "seagull_squad": 62.0, "seagull_penguin": 66.0,
+	"rat_base": 20.0, "rat_hamster": 16.0, "rat_shrew": 14.0, "rat_chef": 22.0, "rat_capybara": 60.0,
+	"cat_base": 48.0, "cat_cheese": 52.0, "cat_raccoon": 54.0, "cat_calico": 54.0, "cat_lucky": 56.0,
+}
+# Body length of each model at scale 1 (without tail feathers or a raised tail).
+const MODEL_LENGTH := {"pigeon": .925496, "sparrow": 1.221568, "crow": 1.237210, "seagull": 1.335067, "rat": .80, "cat": 2.10}
+const PROCEDURAL_BIRD_LENGTH := 1.50
+
+## Uniform scale for a creature standing among pigeons drawn at `pigeon_scale`.
+static func world_scale(creature_id: String, pigeon_scale: float) -> float:
+	var species := str(IncData.get_creature(creature_id).base)
+	var length: float = PROCEDURAL_BIRD_LENGTH if creature_id in ["pigeon_chicken", "pigeon_mecha"] else float(MODEL_LENGTH[species])
+	var cm: float = BODY_CM.get(creature_id, BODY_CM[species + "_base"])
+	return pigeon_scale * cm / float(BODY_CM.pigeon_base) * float(MODEL_LENGTH.pigeon) / length
+
+## `scale` in IncData only sets the size inside thumbnails; use world_scale() in the plaza.
 static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	var cdef: Dictionary = IncData.get_creature(creature_id)
 	var base_sp: String = str(cdef["base"])

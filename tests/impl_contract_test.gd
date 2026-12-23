@@ -1105,6 +1105,11 @@ func _test_community() -> void:
 		data_ok = data_ok and ((p.category == "chat") == (p.action_label == ""))
 	_check(data_ok, "보상 먹이 ID · 버튼 문구")
 	_check(["snack_chips", "snack_popcorn", "feed_tuna"].map(func(id): return IncData.get_bait(id).name) == ["감자칩 통", "롱 강냉이", "참치캔 묶음"], "보상 3종 표시명 통일 (THREAD-026)")
+	# 광장 동물 크기: 모두 몸길이 표 하나에서 나온다
+	for c in IncData.CREATURES:
+		_check(ToonFactory.BODY_CM.has(c.id), "광장 크기 표에 있음 (%s)" % c.id)
+	_check(is_equal_approx(ToonFactory.world_scale("pigeon_base", .5), .5), "비둘기 크기 = 무리 크기")
+	_check(ToonFactory.world_scale("sparrow_owl", .5) < .5 and ToonFactory.world_scale("pigeon_emperor", .5) < .75, "희귀 새도 실제 크기 비율")
 	var photos: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/bait_photos/sources.json"))
 	for b in IncData.BAITS:
 		_check(photos.get(b.id, "") == FileAccess.get_md5("res://assets/models/baits/%s.glb" % b.id) and ModelPhoto.bait(b.id) is CompressedTexture2D,

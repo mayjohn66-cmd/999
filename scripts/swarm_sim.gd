@@ -10,12 +10,6 @@ signal throw_sequence_finished
 
 # Reference lengths in cm, divided by each idle rig's beak-to-tail span.
 # Uniform scaling keeps the walk, peck reach and flight silhouette together.
-const BASE_BIRD_RATIO := {
-	"pigeon_base": 1.0,
-	"sparrow_base": (14.5 / 32.5) * (.925496 / 1.221568),
-	"crow_base": (47.5 / 32.5) * (.925496 / 1.237210),
-	"seagull_base": (55.0 / 32.5) * (.925496 / 1.335067),
-}
 const PIGEON_SCALE := preload("res://scripts/plaza_layout.gd").PIGEON_SCALE
 
 var residents := preload("res://scripts/plaza_residents.gd").new()
@@ -356,17 +350,13 @@ func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_r
 				_spawn_popup_label(visual.global_position, headline, Color("#ffd166"), true)
 			return
 		visual.set_meta("visiting",true)
-		visual.scale = Vector3.ONE*float(IncData.get_creature(cid).scale)
 		is_rare_pop = true
 	else:
 		visual = ToonFactory.build_variant_creature_visual(cid)
 		preload("res://scripts/flock_lod.gd").attach_contact(visual)
 	if target == Vector3.INF:
 		target = eat_pos
-	if BASE_BIRD_RATIO.has(cid):
-		visual.scale = Vector3.ONE * (PIGEON_SCALE * float(BASE_BIRD_RATIO[cid]))
-	if target.z>4.:
-		visual.scale *= .49
+	visual.scale = Vector3.ONE * ToonFactory.world_scale(cid, flock.bird_scale())
 	var camera := get_viewport().get_camera_3d()
 	var start_pos := ToonFactory.outside_view(camera,-1,.16,3.1 if not rat_bonus else 5.0)
 	start_pos.x = minf(start_pos.x,eat_pos.x-10.5)
@@ -468,6 +458,7 @@ func clear_park_fx() -> void:
 ## 60fps 업데이트
 ## ============================================================================
 func _process(delta: float) -> void:
+	residents.pigeon_scale = flock.bird_scale()
 
 	# 1. 비행 중인 먹이
 	for i in range(_flying_baits.size() - 1, -1, -1):

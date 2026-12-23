@@ -25,6 +25,8 @@ func _init(side: int) -> void:
 		fabric.set_shader_parameter("palette",palette.albedo_texture)
 		surface.material_override = fabric
 		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Always in front of the lens. Never let the bounds of the skinned mesh cull a hand.
+		surface.extra_cull_margin = 16384.0
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	_wrist = skeleton.find_bone("Wrist")
 	_wrist_rest = skeleton.get_bone_global_rest(_wrist)

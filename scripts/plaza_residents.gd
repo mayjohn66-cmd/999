@@ -9,6 +9,7 @@ const SPOTS := {
 }
 var actors := {}
 var _time := 0.
+var pigeon_scale: float = preload("res://scripts/plaza_layout.gd").PIGEON_SCALE   # kept in step with the flock by swarm_sim
 const Shadow = preload("res://scripts/home_prop.gd")
 
 func _ready() -> void:
@@ -30,8 +31,6 @@ func sync(ids: Array) -> void:
 		actor.name = cid
 		_detail(actor,species)
 		actor.set_meta("perch",SPOTS[species])
-		var size := .76 if species=="rat" else (.43 if species=="cat" else .62)
-		actor.set_meta("rest_scale",actor.scale*size)
 		var halo := MeshInstance3D.new()
 		halo.name = "Halo"
 		var ring := TorusMesh.new()
@@ -59,9 +58,12 @@ func sync(ids: Array) -> void:
 		actors[cid] = actor
 		rest(actor)
 
+func _rest_scale(actor: Node3D) -> Vector3:
+	return Vector3.ONE*ToonFactory.world_scale(actor.name,pigeon_scale)
+
 func rest(actor: Node3D) -> void:
 	actor.position = actor.get_meta("perch")
-	actor.scale = actor.get_meta("rest_scale")
+	actor.scale = _rest_scale(actor)
 	actor.rotation = Vector3(0,PI-actor.position.x*.118,0)
 	actor.set_meta("visiting",false)
 	if actor.has_meta("gait"):
@@ -90,7 +92,7 @@ func return_to_place(actor: Node3D, start: Vector3, initial_scale: Vector3, t: f
 	else:
 		actor.position.y += .12*absf(sin(PI*t*6))
 		actor.rotation.x = 0
-	actor.scale = initial_scale.lerp(actor.get_meta("rest_scale"),advance)
+	actor.scale = initial_scale.lerp(_rest_scale(actor),advance)
 	actor.rotation.y = lerp_angle(direction,PI-end.x*.118,smoothstep(.60,1.,t))
 
 func _process(delta: float) -> void:
@@ -104,6 +106,7 @@ func _process(delta: float) -> void:
 		var phase := _time*2.65+actor.get_index()*1.7
 		halo.position.y = float(halo.get_meta("height"))+.045*sin(phase)
 		if not actor.get_meta("visiting"):
+			actor.scale = _rest_scale(actor)
 			actor.rotation.y = PI-actor.position.x*.118+.13*sin(.73*phase)
 			if actor.has_meta("rig_player"):
 				var player: AnimationPlayer = actor.get_meta("rig_player")

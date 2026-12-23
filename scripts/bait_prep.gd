@@ -68,6 +68,7 @@ func clear(reset_wrist := true) -> void:
 func animate(food: Dictionary, base: Vector3, rot: Vector3, t: float) -> void:
 	var id: String = food.id
 	stage.visible = right.visible and t < 1
+	left.show()
 	var k := int(food.size)-1
 	var reach := smoothstep(0,.29,t)
 	var away := smoothstep(.74,1,t)
