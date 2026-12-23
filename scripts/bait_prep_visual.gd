@@ -31,13 +31,10 @@ const DROP_ORDER := [4,7,1,6,0,2,3,5,8,9]
 # Long crusts are baked at their own proportions. Scale uniformly by length.
 const LONG_LOAVES := {
 	"bread_baguette": 57.5,
-	"bread_castella": 54.0,
-	"bread_pizza": 55.0,
-	"bread_loaf": 55.0,
 }
 
 static func loaf_scale(id: String, bounds: Vector3) -> Vector3:
-	var width := .39 if bread_slots(id)==1 else .47
+	var width := float([.39,.47,.565][bread_slots(id)-1])
 	if LONG_LOAVES.has(id):
 		width = float(LONG_LOAVES[id]) * .021
 	return Vector3.ONE * (width / bounds.x)

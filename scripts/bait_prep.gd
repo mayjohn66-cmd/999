@@ -162,6 +162,7 @@ func drop_slice_piece(index: int, at: float) -> Vector3:
 func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	held.hide()
 	var three := slots == 3
+	var long_loaf := id in Bait.LONG_LOAVES
 	var reach := smoothstep(0,.12,t)
 	var first := smoothstep(.14,.24,t)
 	var regrip := smoothstep(.225,.31,t) if three else 0.0
@@ -180,10 +181,10 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	var width := box.size.x*zoom.x
 	var depth := box.size.z*zoom.z
 	var center := Vector3(-.026,-.055,-.68-maxf(0,depth-.15)*.46)
-	if three:
+	if long_loaf:
 		center = Vector3(-.015,-.137,-.84-maxf(0,depth-.15)*.65)
 	var idle := right.basis*held.basis
-	var axes := Basis(Vector3.BACK,-.115 if three else .055)*Basis(Vector3.RIGHT,-.27)
+	var axes := Basis(Vector3.BACK,-.115 if long_loaf else .055)*Basis(Vector3.RIGHT,-.27)
 	var pose := Transform3D(idle.orthonormalized().slerp(axes,reach).scaled_local(zoom),
 			(base+right.basis*held.position).lerp(center,reach))
 	var parts := [half,middle,other] if three else [half,other]
@@ -229,7 +230,7 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 		offset += Vector3(-.072,.013,0)*second if i==0 else Vector3(.052,.016,.01)*second
 		if outer:
 			# Cradle the first third behind the right thumb while it grips Mid.
-			offset += Vector3(-width*.36,.09,-depth*.83)*regrip
+			offset += (Vector3(-width*.36,.09,-depth*.83) if long_loaf else Vector3(-.27,.075,-.088))*regrip
 		var turn := -.19*first if outer else (.13 if i==0 else -.10)*second
 		var start := pose*pivot+offset
 		var orientation := Basis(Vector3.BACK,turn)*pose.basis.orthonormalized()
@@ -262,17 +263,17 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	elif id == "bread_soboro":
 		# The round crust extends toward the wrist before the first split.
 		support += Vector3(.018,.012,.057)
-	if three and not pickup:
+	if long_loaf and not pickup:
 		var left_uv := Vector2(.22,.48 if id=="bread_baguette" else .39)
 		support = section.transform*BreadGrip.contact(id,Bait.part_mesh(id,"Held"),zoom,left_uv)
 	if pickup:
 		support = REST
 	var lower := Vector3(-.37,-.71,.04)*smoothstep(.83,.97,t)
-	support_wrist=BreadGrip.set_left(off_grip,left,id,section,support,1.0 if pickup else reach,stack,strain,lower,three and not pickup,pickup)
+	support_wrist=BreadGrip.set_left(off_grip,left,id,section,support,1.0 if pickup else reach,stack,strain,lower,long_loaf and not pickup,pickup)
 	var end := center+axes*Vector3(span,0,depth*.24)+Vector3(.085,.038,.018)*first
 	if id == "bread_white":
 		end.x -= .013
-	end += Vector3(-width*.36,.01,.0)*regrip+Vector3(.101,.032,.01)*second
+	end += (Vector3(-width*.36,.01,.0) if long_loaf else Vector3(-.286,-.033,0))*regrip+Vector3(.101,.032,.01)*second
 	var pinch := contact+Vector3(.072,-.016,.022)
 	var retract := pull*(1-back)
 	pinch = pinch.lerp(carry,retract)
@@ -282,13 +283,13 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	right.rotation_degrees = right.rotation_degrees.lerp(Vector3(-18,10-9*retract,-5-10*first*(1-stack)),reach).lerp(READY_ANGLE,draw)
 	var close := smoothstep(.02,.26,phase)*(1-smoothstep(.53,.9,phase))
 	# Ease out of the supporting grip as the right hand starts picking.
-	var spread := smoothstep(.15,.32,depth)*reach*(1.0-stack) if three else 0.0
-	if three and not pickup:
+	var spread := smoothstep(.15,.32,depth)*reach*(1.0-stack) if long_loaf else 0.0
+	if long_loaf and not pickup:
 		hold_long_loaf(id,1.0-handover,close,draw)
 	else:
 		grip.gather_bread(lerpf(.58,maxf(close,.74*draw),stack),reach,spread)
 	_cup(LOADED_WRIST*draw,draw,0)
-	if three and not pickup and handover < 1:
+	if long_loaf and not pickup and handover < 1:
 		var mesh := Bait.part_mesh(id,"Held")
 		var height := _grip_height(id)
 		var near_pad := BreadGrip.contact(id,mesh,zoom,Vector2(.63,height))
@@ -344,7 +345,7 @@ func loaf_pose(id: String, slots: int) -> Transform3D:
 	var bounds := Bait.part_mesh(id,"Held").get_aabb().size
 	var width := bounds.x
 	var zoom := Bait.loaf_scale(id,bounds)
-	if slots == 3:
+	if id in Bait.LONG_LOAVES:
 		var long_axes := (Basis(Vector3.BACK,-.18)*Basis(Vector3.RIGHT,-.24)).scaled_local(zoom)
 		hold_long_loaf(id)
 		var hold := BreadGrip.contact(id,Bait.part_mesh(id,"Held"),zoom,Vector2(.63,_grip_height(id)))

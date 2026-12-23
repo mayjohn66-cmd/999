@@ -1232,7 +1232,7 @@ func _animate_throw(delta: float) -> void:
 	_hand_lag = _hand_lag.lerp(_look_offset,1.0-exp(-9.0*delta))
 	var offset := _look_offset - _hand_lag
 	var base := _hand_base_pos + Vector3(-offset.x*.08,bob-k*.02+offset.y*.07,0)
-	if family == "bread" and k == 2:
+	if family == "bread" and food.id in PrepBait.LONG_LOAVES:
 		base += Vector3(-.205,.083,.125)
 	var rot := Vector3(size_pitch,0,-_look_offset.x*4)
 	var opened := 0.0
@@ -1335,7 +1335,7 @@ func _animate_throw(delta: float) -> void:
 	_hand_rig.rotation_degrees = rot
 	_hand_rig.visible = not _hud.is_modal_blocking() and (not _throw.is_empty() or GameState.intro_throw_pending or GameState.get_remaining_baits_count()>0) and not (_throw.is_empty() and _waiting_for_bread())
 	if family == "bread":
-		if k == 2:
+		if food.id in PrepBait.LONG_LOAVES:
 			_prep.hold_long_loaf(food.id)
 		else:
 			_fingers.hold_bread(.68)

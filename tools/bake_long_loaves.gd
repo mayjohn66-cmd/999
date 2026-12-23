@@ -3,9 +3,6 @@ extends "res://tools/bake_bread_tears.gd"
 # Entries are turning points along the original mesh, measured from its centre.
 const SEAMS := {
 	"bread_baguette": [.245,-.215,.235,-.235],
-	"bread_castella": [.21,-.19,.225,-.20],
-	"bread_pizza": [.22,-.16,.19,-.14],
-	"bread_loaf": [.19,-.18,.23,-.185],
 }
 
 func _initialize():
@@ -41,9 +38,6 @@ func _initialize():
 # The source models are posed for display. Level their axes before reflection.
 const AXES := {
 	"bread_baguette": Vector3(1,.035,0),
-	"bread_castella": Vector3(1,.36,.15),
-	"bread_pizza": Vector3(1,.41,0),
-	"bread_loaf": Vector3(1,.30,.04),
 }
 
 func align_crust(mesh: Mesh,id: String) -> ArrayMesh:

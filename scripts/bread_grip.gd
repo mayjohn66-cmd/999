@@ -12,9 +12,9 @@ const POSES := {
 	"bread_croissant": [-19, 16, Vector2(.29,.43), Vector3(-40,20, 1), [7, 4, 0, 8,10]],
 	"bread_twist":     [-14, 35, Vector2(.32,.34), Vector3(-30,16,15), [8, 5, 7,15,19]],
 	"bread_garlic":    [-12, -4, Vector2(.27,.28), Vector3(-53,17, 9), [4,-7,-5,-1, 3]],
-	"bread_pizza":     [-10, -6, Vector2(.30,.35), Vector3(-51,18,9), [4,-7,-5,2,6]],
-	"bread_castella":  [-17,  2, Vector2(.26,.44), Vector3(-39,22, 6), [5,-3,-1,4,9]],
-	"bread_loaf":      [-20,  5, Vector2(.28,.42), Vector3(-42,24, 7), [5,-6,-3,1,8]]
+	"bread_pizza":     [-10, -6, Vector2(.25,.26), Vector3(-54,16,11), [3,-8,-6,-2, 2]],
+	"bread_castella":  [-17,  2, Vector2(.17,.35), Vector3(-36,29, 2), [4,-4,-2, 2,12]],
+	"bread_loaf":      [-20,  5, Vector2(.19,.31), Vector3(-38,31, 4), [5,-5,-2, 2,13]]
 }
 static var _contacts := {}
 
