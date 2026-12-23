@@ -86,7 +86,8 @@ func _ready() -> void:
 	GameState.title_active = false
 	_phase(GameState.Phase.PARK_DAY)
 	main._swarm.flock.preview(1)
-	await frames(8)
+	await frames(32)      # the stinger (ADR-041) blocks clicks while it covers the screen
+	assert(not main._stinger.visible)
 	await shot("day1")
 	assert(hud._counter.visible and hud._counter.pill_text().contains("1차"))
 	# ADR-033: 수첩 배경 없음 · 슬림 게이지 210×14
