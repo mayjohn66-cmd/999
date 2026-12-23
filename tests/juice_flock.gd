@@ -119,6 +119,16 @@ func _ready() -> void:
 	assert(main._hud._protest_panel.visible and not main._hud.march_playing)
 	await _shot("result")
 	assert(main._hud._protest_panel.cta.text.contains("취임"))
+	assert(not main._stinger.visible, "headless skips the stinger")
+	# ADR-041 결산 카드: 종족 합계 = 군단 전체 · 규모별 한 줄 · 9자리도 칸 안
+	var card: ResultCard = main._hud._protest_panel
+	var kinds := ResultCard.count_kinds(GameState.army_counts)
+	assert(is_equal_approx(kinds[0]+kinds[1]+kinds[2]+kinds[3],GameState.get_total_army()))
+	assert(is_equal_approx(ResultCard.count_kinds({"pigeon_emperor":3.,"rat_base":2.})[3],5.))
+	var said := [99.,100.,2999.,49999.,50000.].map(ResultCard.joke_for)
+	assert(said[0]!=said[1] and said[1]!=said[2] and said[2]!=said[3] and said[3]!=said[4])
+	card.fill(true,"",999999999.,"",[["","",Color.WHITE],["","",Color.WHITE]],"도장으로 강해져서 다시 도전!",120)
+	assert(card.number.text=="999,999,999" and card.number.size.x<=ResultCard.NUMBER_ROOM+2)
 	main._hud._protest_panel.cta.pressed.emit()
 	await _frames(5)
 	assert(GameState.phase==GameState.Phase.VICTORY)

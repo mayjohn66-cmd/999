@@ -182,11 +182,11 @@ func _ready() -> void:
 	GameState.last_protest_result = {"success":false,"warnings":2,"max_warnings":3,"army":18,"target":19}
 	_phase(GameState.Phase.PROTEST)
 	await shot("warn")
-	assert(hud._verdict.text=="경고")
+	assert(hud._protest_panel.pill.text.contains("실패") and hud._protest_panel._color == ResultCard.CORAL)
 	GameState.last_protest_result.merge({"success":true,"army":24,"title":"구트럴파크","quote":"구구단의 승리!"},true)
 	hud._refresh_all()
 	await shot("win")
-	assert(hud._verdict.text=="승인")
+	assert(hud._protest_panel.pill.text.contains("성공") and hud._protest_panel._color != ResultCard.CORAL)
 	_phase(GameState.Phase.GAME_OVER)
 	await shot("over")
 	GameState._init_empty_army()

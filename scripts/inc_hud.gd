@@ -31,7 +31,6 @@ var _opening_sms := false
 
 # === 공원 낮 (초슬림 미니 알약 + 하단 먹이 블록) ===
 var _park_hud: Control
-var _verdict: Label
 var _counter: OpenCounter  # ADR-033 오픈 타이포 (구 KraftNote 수첩 대체)
 var _gear_btn: Button
 var _coin_floats: Control
@@ -738,14 +737,14 @@ func _build_room_hud_and_popups() -> void:
 	var hint_pill := PanelContainer.new()
 	hint_pill.anchor_left = 1.0
 	hint_pill.anchor_right = 1.0
-	hint_pill.offset_left = -355
-	hint_pill.offset_right = -18
-	hint_pill.offset_top = 16
+	hint_pill.offset_left = -455      # [메뉴] 버튼 왼쪽
+	hint_pill.offset_right = -118
+	hint_pill.offset_top = 22
 	hint_pill.add_theme_stylebox_override("panel", UISkin.paper(UISkin.CREAM, 10))
 	_room_hud.add_child(hint_pill)
 	UISkin.tape(hint_pill,.54,65,4,16)
 	UISkin.tilt(hint_pill,.9)
-	hint_pill.add_child(_lbl("WASD 이동 · 마우스 시점 · [클릭/E] 상호작용 · [ESC] 커서", 13, Color("#cbd5e1"), HORIZONTAL_ALIGNMENT_CENTER))
+	hint_pill.add_child(_lbl("WASD 이동 · 마우스 시점 · [클릭/E] 상호작용 · [ESC] 메뉴", 13, Color("#cbd5e1"), HORIZONTAL_ALIGNMENT_CENTER))
 
 	# 중앙 미니 점 크로스헤어
 	_room_dot = PanelContainer.new()
@@ -955,10 +954,10 @@ func _build_phone_market_and_modals() -> void:
 	dv.add_child(_market_done_sub)
 	_root.add_child(_market_done_btn)
 
-	# --- 구청 시위 결과 (ADR-039 3칸 성과 카드) ---
+	# --- 구청 시위 결과 (ADR-041 사선 스플릿 결산 카드) ---
 	_protest_panel = ResultCard.new()
 	_root.add_child(_protest_panel)
-	_verdict = _protest_panel.seal
+	_protest_panel.extra.pressed.connect(func(): _board_mode = "meta"; open_room_popup("board"))
 	_protest_panel.cta.pressed.connect(func(): GameState.continue_after_protest())
 
 	# --- 귀갓길 이벤트: ADR-034 2인 티키타카 대화창 (구 모달 대체) ---
@@ -978,7 +977,6 @@ func _build_phone_market_and_modals() -> void:
 	# --- / 엔딩 모달 ---
 	_end_panel = ResultCard.new()
 	_root.add_child(_end_panel)
-	_end_panel.extra.visible = true
 	_end_panel.extra.pressed.connect(func(): _board_mode = "meta"; open_room_popup("board"))
 	_end_panel.cta.pressed.connect(func(): GameState.restart_full_run())
 
@@ -1313,25 +1311,20 @@ func _refresh_protest() -> void:
 	var success: bool = bool(r.get("success", false))
 	var target: float = float(r.get("target", 30.0))
 	var army: float = float(r.get("army", 0.0))
+	var nth: int = int(r.get("deadline_num", 1))
+	if success:
+		_protest_panel.fill(true, "%d차 마감 돌파 · 시위 성공!" % nth, army,
+			"성금 %s 입금 완료" % IncData.fmt_won(int(r.get("reward", 0))), [
+				["생존 일수", "%d일차" % GameState.total_day, InkUI.OFFWHITE],
+				["획득 도장", "+%d개" % int(r.get("stamp_gain", 0)), InkUI.YELLOW],
+			], "구구구청장 취임식으로!" if GameState.deadline_idx+1>=IncData.DEADLINES.size() else "의기양양하게 302호 복귀!", GameState.stamps)
+		return
 	var warns: int = int(r.get("warnings", 0))
 	var max_w: int = int(r.get("max_warnings", GameState.get_max_police_warnings()))
-	if success:
-		_protest_panel.fill("%s 성공!" % UISkin.plain(str(r.get("title", "시위"))), InkUI.YELLOW, [
-			["출격 군단", IncData.fmt_num(army), "마리 (목표 %s)" % IncData.fmt_num(target), InkUI.YELLOW],
-			["받은 성금", IncData.fmt_won(int(r.get("reward", 0))), "통장 입금", ResultCard.BLUE],
-			["획득 도장", "+%d" % int(r.get("stamp_gain", 0)), "영구 강화", InkUI.GREEN],
-		], UISkin.plain(str(r.get("quote", ""))),
-			"구구구청장 취임식으로!" if GameState.deadline_idx+1>=IncData.DEADLINES.size() else "의기양양하게 302호로 복귀!", "승인")
-		return
-	var cop_line: String = "\"청년, 비둘기 몰고 구청 앞에 서 있으면 안 돼요… 일단 돌아가세요!\"" if warns < max_w - 1 else (
-		"\"또 당신이야?! 마지막 경고입니다! 다음엔 진짜 연행입니다!!\"" if warns == max_w - 1 else
-		"\"경고 %d회 누적!! 구포경찰서로 동행하시죠!\"" % max_w
-	)
-	_protest_panel.fill("시위 실패! 경찰 아저씨가 왔다", InkUI.RED, [
-		["출격 군단", IncData.fmt_num(army), "마리", InkUI.YELLOW],
-		["모자란 수", IncData.fmt_num(maxf(1.0, target - army)), "마리 (목표 %s)" % IncData.fmt_num(target), ResultCard.BLUE],
-		["경찰 경고", "%d / %d" % [warns, max_w], "%d번 받으면 연행" % max_w, InkUI.RED],
-	], cop_line, "302호 복귀해 재도전 준비" if warns < max_w else "경찰서로 연행되기…", "경고")
+	_protest_panel.fill(false, "%d차 마감 실패 · 경찰 출동!" % nth, army, "목표 %s마리" % IncData.fmt_num(target), [
+		["모자란 수", "%s마리" % IncData.fmt_num(maxf(1.0, target - army)), InkUI.OFFWHITE],
+		["경찰 경고", "%d / %d회" % [warns, max_w], Color("#FF8A80")],
+	], "302호 복귀해 재도전 준비" if warns < max_w else "경찰서로 연행되기…", GameState.stamps)
 
 func _refresh_event() -> void:
 	var ev: Dictionary = GameState.current_event
@@ -1347,14 +1340,11 @@ func _refresh_event() -> void:
 
 func _refresh_end_screen() -> void:
 	var won: bool = GameState.phase == GameState.Phase.VICTORY
-	_end_panel.extra.text = "도장 쓰러 가기 (%d개)" % GameState.stamps
-	_end_panel.fill("구구구청 취임! BILLIGEON 완결" if won else "구포경찰서 연행 엔딩!", InkUI.YELLOW if won else InkUI.RED, [
-		["최종 군단", IncData.fmt_target(GameState.get_total_army()), "마리", InkUI.YELLOW],
-		["걸린 일수" if won else "생존 일수", str(GameState.total_day), "일차", ResultCard.BLUE],
-		["획득 도장", "+%d" % GameState.run_earned_stamps, "영구 강화", InkUI.GREEN],
-	], "비둘기 군단과 함께 구포구청을 점령했습니다!\n오늘부터 구청장실 간식은 식빵입니다." if won else
-		"\"경찰서에서 컵라면 먹고 나왔습니다.\n도장으로 강해져서 다시 구청 가자!\"",
-		"도장으로 강해져서 다시 도전!", "승인" if won else "")
+	_end_panel.fill(won, "구구구청 취임! BILLIGEON 완결" if won else "경고 누적 · 구포경찰서 연행", GameState.get_total_army(),
+		"오늘부터 구청장실 간식은 식빵입니다" if won else "경찰서에서 컵라면 먹고 나왔습니다", [
+			["걸린 일수" if won else "생존 일수", "%d일차" % GameState.total_day, InkUI.OFFWHITE],
+			["획득 도장", "+%d개" % GameState.run_earned_stamps, InkUI.YELLOW],
+		], "도장으로 강해져서 다시 도전!", GameState.stamps)
 
 var _veil: ColorRect
 var _motion: Tween
@@ -1411,15 +1401,16 @@ func _market_visibility_changed() -> void:
 		_market_done_btn.offset_bottom = 36
 		# Separate tween: the input veil must still lift with the phone (0.45s).
 		var slide := create_tween().set_parallel()
-		slide.tween_property(_market_done_btn, "modulate:a", 1.0, 0.25).set_delay(0.2)
-		slide.tween_property(_market_done_btn, "offset_top", -158.0, 0.3).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		slide.tween_property(_market_done_btn, "offset_bottom", -24.0, 0.3).set_delay(0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		slide.tween_property(_market_done_btn, "modulate:a", 1.0, 0.25).set_delay(0.38)
+		slide.tween_property(_market_done_btn, "offset_top", -158.0, 0.3).set_delay(0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		slide.tween_property(_market_done_btn, "offset_bottom", -24.0, 0.3).set_delay(0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_veil.color = Color(0, 0, 0, 0)
 		_pocket(1.0)
+		_motion.tween_interval(StingerTransition.CLOSED)   # 스팅어가 열리면서 폰이 올라온다
 		_motion.tween_method(_pocket, 1.0, 0.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_motion.parallel().tween_callback(Sfx.play_ui_click).set_delay(0.16)
 	else:
-		_motion.tween_property(_veil, "color:a", 0.0, 0.30)
+		_motion.tween_interval(StingerTransition.OPEN)
 	_motion.tween_callback(_veil.hide)
 
 func _market_exit(_next_phase: int) -> void:
@@ -1430,8 +1421,8 @@ func _market_exit(_next_phase: int) -> void:
 	slide.tween_property(_market_done_btn, "modulate:a", 0.0, 0.25)
 	Sfx.play_pocket()
 	_motion.tween_method(_pocket, 0.0, 1.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_motion.tween_property(self, "market_walk", 1.0, 0.65)
-	_motion.parallel().tween_callback(Sfx.play_step).set_delay(0.24)
-	_motion.parallel().tween_callback(Sfx.play_step.bind(0.89)).set_delay(0.48)
-	_motion.parallel().tween_property(_veil, "color:a", 1.0, 0.38).set_delay(0.27)
+	# 암전 대신 스팅어(ADR-041)가 덮으므로 두 걸음만 짧게 걷고 넘어간다
+	_motion.tween_property(self, "market_walk", 1.0, 0.45)
+	_motion.parallel().tween_callback(Sfx.play_step).set_delay(0.16)
+	_motion.parallel().tween_callback(Sfx.play_step.bind(0.89)).set_delay(0.34)
 	_motion.tween_callback(GameState.notify_market_exit_finished)

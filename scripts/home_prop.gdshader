@@ -16,7 +16,7 @@ void vertex(){
 void fragment(){
 	vec3 tint = use_palette ? COLOR.rgb : texture(base,UV).rgb;
 	vec3 n = normalize(world_normal);
-	vec3 to_lamp = vec3(-.19,1.57,77.21)-world;
+	vec3 to_lamp = vec3(-1.04,1.57,77.21)-world;
 	float warm = max(dot(n,normalize(to_lamp)),0.)/(.58+dot(to_lamp,to_lamp));
 	float diffuse = max(0.,dot(n,normalize(vec3(-.4,.8,.45))));
 	vec3 lit = vec3(.76,.74,.72) + .25*diffuse + vec3(.35,.23,.07)*warm;

@@ -324,6 +324,10 @@ static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fs
 ## - 방 안(Z_local -3.6..+3.6): 책상 택배 · 먹이 가방 · 벽 시위 작전판 · 옷걸이 · 침대!
 ## ============================================================================
 const Props = preload("res://scripts/home_prop.gd")
+const Corner = preload("res://scripts/room_corner.gd")
+## THREAD-029: 책상(노트북 · 스탠드 · 가방 · 의자 · 달력)을 침대 쪽으로 붙인 거리.
+## 좌석 카메라(main)와 취침 동작의 출발점(bedtime)도 이 값을 따른다.
+const DESK_X := -.85
 
 static func build_home_room(parent: Node3D) -> Dictionary:
 	var room := Node3D.new()
@@ -386,7 +390,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 		for inside in [true,false]:
 			var pos := Vector3(1.16,layer*.448,4.47+row*.65)
 			if inside:
-				pos = Vector3(1.14+row*.69,layer*.448,2.87)
+				pos = Vector3(1.14+row*.62,layer*.448,2.87)
 			var parcel := Props.place(room,"parcel_box",pos,.888,-12.0+layer*8.0,shade)
 			parcel.visible = false
 			if inside:
@@ -399,30 +403,39 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	lamp.light_color = Color("#ffd59e")
 	lamp.light_energy = .66
 	lamp.omni_range = 2.2
-	lamp.position = Vector3(-.19,1.57,-2.79)
+	lamp.position = Vector3(DESK_X-.19,1.57,-2.79)
 	room.add_child(lamp)
-	_box(room,Vector3(3.35,.12,1.2),desk_mat,Vector3(1.15,.97,-2.98))
-	_box(room,Vector3(3.16,.16,.09),desk_mat,Vector3(1.15,.84,-2.53))
-	for lx in [-.37,2.67]:
+	_box(room,Vector3(3.35,.12,1.2),desk_mat,Vector3(DESK_X+1.15,.97,-2.98))
+	_box(room,Vector3(3.16,.16,.09),desk_mat,Vector3(DESK_X+1.15,.84,-2.53))
+	for lx in [DESK_X-.37,DESK_X+2.67]:
 		for lz in [-3.43,-2.54]:
 			_box(room,Vector3(.106,.91,.106),desk_mat,Vector3(lx,.455,lz))
 			Props.shadow(room,Vector3(lx,0,lz),Vector2(.37,.35))
-	Props.shadow(room,Vector3(1.16,0,-2.93),Vector2(4.12,2.01))
-	Props.place(room,"desk_lamp",Vector3(-.125,1.03,-3.18),1.03,106,Vector2(.52,.51))
+	Props.shadow(room,Vector3(DESK_X+1.16,0,-2.93),Vector2(4.12,2.01))
+	Props.place(room,"desk_lamp",Vector3(DESK_X-.125,1.03,-3.18),1.03,106,Vector2(.52,.51))
 	# ADR-028 rev. A: a real 3D laptop whose display is a live SubViewport (DeskLaptop).
 	var laptop := DeskLaptop.new()
 	laptop.name = "DeskLaptop"
-	laptop.position = Vector3(1.05,1.03,-2.9)
+	laptop.position = Vector3(DESK_X+1.05,1.03,-2.9)
 	laptop.rotation_degrees.y = -7
 	room.add_child(laptop)
 	Props.shadow(laptop,Vector3(0,.004,0),Vector2(1.05,.74))
-	var bag := Props.place(room,"food_bag",Vector3(2.62,1.03,-3.1),1.08,-18,Vector2(.86,.64))
-	var chair := Props.place(room,"chair_jacket",Vector3(1.59,0,-1.66),1.77,142,Vector2(1.29,1.16))
-	Props.place(room,"water_ramen_pack",Vector3(3.48,0,-3.06),1.24,-7,Vector2(1.68,1.22))
-	var bin := Props.place(room,"trash_bin",Vector3(-1.105,0,-2.97),1.09,-12,Vector2(.94,.88))
+	var bag := Props.place(room,"food_bag",Vector3(DESK_X+2.62,1.03,-3.1),1.08,-18,Vector2(.86,.64))
+	var chair := Props.place(room,"chair_jacket",Vector3(DESK_X+1.59,0,-1.66),1.77,142,Vector2(1.29,1.16))
+	Props.place(room,"water_ramen_pack",Vector3(1.15,0,-3.1),1.24,-7,Vector2(1.68,1.22))
+	var bin := Props.place(room,"trash_bin",Vector3(2.4,0,-2.98),1.09,-12,Vector2(.94,.88))
 	var bed := Props.place(room,"bed",Vector3(-3.04,0,-1.48),4.16,0,Vector2(2.99,4.32))
-	var rack := Props.place(room,"hanger",Vector3(3.37,0,-1.08),2.66,71,Vector2(2.56,1.44))
-	Props.place(room,"laundry_basket",Vector3(3.16,0,.45),1.37,-20,Vector2(1.42,1.32))
+	var rack := Props.place(room,"hanger",Vector3(2.2,0,-1.42),2.66,84,Vector2(2.3,1.44))
+	Props.place(room,"laundry_basket",Vector3(2.27,0,.22),1.37,74,Vector2(1.42,1.32))
+	var fridge := Corner.fridge()
+	fridge.position = Vector3(2.36,0,1.42)
+	fridge.rotation_degrees.y = -90
+	room.add_child(fridge)
+	Props.shadow(fridge,Vector3.ZERO,Vector2(1.75,1.65))
+	var entry_mat := Corner.door_mat()
+	entry_mat.position = Vector3(2.47,0,2.72)
+	room.add_child(entry_mat)
+	Props.shadow(entry_mat,Vector3.ZERO,Vector2(1.05,1.6))
 	var mat_edge := ToonFactory.make_toon_mat(Color("#966644"),.004)
 	var weave := ToonFactory.make_toon_mat(Color("#b89768"),0)
 	_box(room,Vector3(.91,.018,.96),mat_edge,Vector3(-1.4,.009,.03),Vector3(0,45,0))
@@ -431,11 +444,11 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	for side in [-1,1]:
 		slippers.append(Props.place(room,"slippers_mat",Vector3(-1.4,.025,.03)+Vector3(-.16,0,.16)*side,.82,45-side*5,Vector2(.37,.78)))
 
-	var ramen_prop := Props.place(room,"ramen_cup",Vector3(.252,1.03,-2.71),.485,-9,Vector2(.43,.41))
+	var ramen_prop := Props.place(room,"ramen_cup",Vector3(DESK_X+.252,1.03,-2.71),.485,-9,Vector2(.43,.41))
 
 	# 3) 책상 위 벽면: 월세 마감 빨간 동그라미 달력
 	var cal_prop := Node3D.new()
-	cal_prop.position = Vector3(1.94, 2.55, -3.68)
+	cal_prop.position = Vector3(1.72, 2.55, -3.68)
 	var paper := ToonFactory.make_toon_mat(Color("#d6bfa0"),.006)
 	var ink := ToonFactory.make_toon_mat(Color("#503524"),0)
 	_box(cal_prop,Vector3(.86,.77,.027),paper,Vector3.ZERO)
@@ -463,7 +476,7 @@ void fragment() { ALBEDO = COLOR.rgb; }
 	room.add_child(cal_prop)
 
 	# ADR-028: tonight's ordered parcels wait as one real 3D box right of the laptop.
-	var desk_box := Props.place(room,"parcel_box",Vector3(1.86,1.03,-2.62),.44,-24,Vector2(.5,.46))
+	var desk_box := Props.place(room,"parcel_box",Vector3(DESK_X+1.86,1.03,-2.62),.44,-24,Vector2(.5,.46))
 	desk_box.visible = false
 
 	return {

@@ -88,7 +88,7 @@ func sample(cam: Camera3D, t: float, previous: float) -> void:
 	var settle:=smoothstep(5.31,6.15,t)
 	var pull:=smoothstep(5.98,6.73,t)
 	var sink:=sin(PI*smoothstep(5.28,5.69,t))
-	var pos:=Vector3(1.18,1.7,-1.68)+Vector3(-.08,-.11,-.072)*shut
+	var pos:=Vector3(DioramaBuilder.DESK_X+1.18,1.7,-1.68)+Vector3(-.08,-.11,-.072)*shut
 	pos+=Vector3(-.36,.63,.25)*rise+Vector3(0,-.08,0)*sin(PI*rise)
 	pos=pos.lerp(Vector3(-1.08,2.14,-.24),walk)
 	pos+=weight*Vector3(.035*sin(gait),-.035*cos(2*gait),.052*sin(gait))
@@ -158,7 +158,7 @@ func _arm(i: int,t: float,view: Transform3D,sway: float,fall: float,pull: float)
 	var release:=smoothstep(6.65,7.18,t)
 	var rest:=Vector3(.49*side,-.57+side*sway*.055,-.85+side*sway*.085)
 	rest+=Vector3(.16*side,.23,-.035)*sin(PI*fall)
-	var desk:=Vector3(.58 if i==0 else 1.68,1.08,-2.46)
+	var desk:=Vector3(DioramaBuilder.DESK_X+(.58 if i==0 else 1.68),1.08,-2.46)
 	if i==1:
 		var rim:=laptop.transform*laptop.lid.transform*Vector3(.255,DeskLaptop.LID_H,.0)
 		desk=(rim+Vector3(.018,.012,.02)).lerp(desk,smoothstep(.91,1.14,t))

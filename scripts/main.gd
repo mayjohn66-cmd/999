@@ -15,8 +15,8 @@ const SMS_INTRO_DURATION := 5.2
 # ADR-025 · ADR-028 rev. A desk seat: DESK_OVERVIEW = seated full-3D view of the desk
 # (laptop · parcel box · food bag · ramen · lamp · calendar) with the mint bed on the left.
 # Eye of the player sitting on the desk chair (chair seat ≈ desk front edge + 0.5).
-const DESK_CAM_POS: Vector3 = Vector3(1.28, 1.7, 78.32)
-const DESK_CAM_LOOK: Vector3 = Vector3(1.3, 1.05, 76.95)
+const DESK_CAM_POS: Vector3 = Vector3(0.42, 1.78, 78.92)
+const DESK_CAM_LOOK: Vector3 = Vector3(0.24, 1.0, 76.95)
 const DESK_HEAD_YAW := 0.62     # mouse at the left/right edge turns the head (~35°): bed on the left
 const DESK_FOV := 70.0
 const DESK_ZOOM_TIME := 0.25
@@ -29,6 +29,7 @@ var _world_env: WorldEnvironment
 var _sky_mat: ProceduralSkyMaterial
 var _landmark_refs: Dictionary = {}
 var _home_refs: Dictionary = {}
+var _stinger: StingerTransition
 var _swarm: SwarmSim
 var _hud: IncHUD
 var _bench_baits: BenchBaits
@@ -155,6 +156,8 @@ func _ready() -> void:
 	GameState.phase_changed.connect(_on_phase_changed)
 	GameState.title_pickup_started.connect(_on_title_pickup_started)
 	GameState.title_dismissed.connect(_on_title_dismissed)
+	_stinger = StingerTransition.new()
+	add_child(_stinger)
 	GameState.title_requested.connect(func(): get_tree().reload_current_scene.call_deferred())
 	GameState.protest_resolved.connect(_on_protest_resolved)
 
@@ -452,6 +455,9 @@ func _update_desk_seat(delta: float) -> void:
 		if _sleep_t >= Bedtime.DURATION:
 			_leave_desk()
 			GameState.sleep_and_start_next_day()
+			if _stinger.covering():
+				_hud.set_cinematic_fade(0.0)   # 암전 화면을 스팅어가 이어받는다
+				return
 			var tw := create_tween()
 			tw.tween_interval(0.15)
 			tw.tween_method(_hud.set_cinematic_fade, 1.0, 0.0, 0.45)
@@ -484,8 +490,12 @@ func _place_desk_badges(vp_size: Vector2) -> void:
 				top = Vector3(box.end.x - 0.7, box.position.y + box.size.y * 0.75, box.position.z + 0.7)
 			if not _camera.is_position_behind(top):
 				var p := _camera.unproject_position(top)
-				if Rect2(Vector2.ZERO, vp_size).has_point(p):
-					at = p.clamp(Vector2(70, 60), vp_size - Vector2(70, 20))
+				# 침대는 머리맡만 화면 왼쪽에 걸쳐도 배지를 가장자리에 붙여 보여 준다 (THREAD-029: 한 시야)
+				var reach := Rect2(Vector2.ZERO, vp_size)
+				if id == "bed":
+					reach = reach.grow_side(SIDE_LEFT, vp_size.x * 0.35)
+				if reach.has_point(p):
+					at = p.clamp(Vector2(84 if id == "bed" else 70, 60), vp_size - Vector2(70, 20))
 		_hud.place_desk_badge(id, at)
 
 ## ADR-028 rev. A desk input: 3D objects are clicked directly; while zoomed in, mouse
@@ -1634,11 +1644,11 @@ func _update_home_first_person(delta: float) -> void:
 		if _fp_pos.z > 85.24:
 			_fp_pos.x = maxf(-1.36,_fp_pos.x)
 	else:
-		_fp_pos.x = clampf(_fp_pos.x, -3.55, 3.55)
+		_fp_pos.x = clampf(_fp_pos.x, -3.55, 2.4)
 		_fp_pos.z = clampf(_fp_pos.z, 78.25, 83.10)
-		if _fp_pos.z < 81.48:
-			_fp_pos.x = minf(_fp_pos.x,2.48)
-		if _fp_pos.z < 79.05 and _fp_pos.x > .69:
+		if _fp_pos.z < 82.05:      # 행거 · 빨래바구니 · 냉장고 앞
+			_fp_pos.x = minf(_fp_pos.x, 1.3)
+		if _fp_pos.z < 79.05 and _fp_pos.x > -.16:
 			_fp_pos.z = 79.05
 		if _fp_pos.x < -1.69 and _fp_pos.z < 80.75:
 			_fp_pos.x = maxf(_fp_pos.x, -1.69)

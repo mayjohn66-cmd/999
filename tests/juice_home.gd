@@ -33,6 +33,21 @@ func _ready() -> void:
 			main._update_home_focus_target()
 			assert(main._focused_target_id==key,key)
 		print("FOCUS_OK")
+	# THREAD-029 5평: 오른쪽 벽 소품이 순서대로, 벽 안쪽에, 서로 겹치지 않게 서 있다
+	var room: Node3D = main._home_refs.root
+	var last := -INF
+	for id in ["trash_bin","hanger","laundry_basket","MiniFridge","EntryMat"]:
+		var node: Node3D = room.find_child(id,false,false)
+		var box := AABB()
+		for mesh in node.find_children("*","MeshInstance3D",true,false):
+			if mesh.mesh is PlaneMesh or mesh.mesh is QuadMesh: continue
+			var part: AABB = room.global_transform.affine_inverse()*mesh.global_transform*mesh.get_aabb()
+			box = part if box.size==Vector3.ZERO else box.merge(part)
+		assert(box.end.x<2.91 and box.position.x>1.0,"%s x %s"%[id,box])
+		assert(box.position.z>last-.03,"%s overlaps z %s"%[id,box])
+		last = box.end.z
+	assert(last<3.6)
+	print("ROOM_OK")
 	GameState.phase = GameState.Phase.PARK_DAY
 	GameState.phase_changed.emit(GameState.phase)
 	assert(main.get_node("MapoVistaDiorama").visible)

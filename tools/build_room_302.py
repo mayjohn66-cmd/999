@@ -10,7 +10,9 @@ from pathlib import Path
 
 rng = random.Random(302)
 parts = {}
-W, H, FRONT, BACK = 4.31, 4.36, -3.71, 3.65
+# THREAD-029: 5평. The bed is 3.5 units for 2 m, so 7.2 x 7.4 units is about 4.1 x 4.2 m.
+# Only the right wall moved in (4.31 -> 2.9); the bed, window, door and hall kept their places.
+WEST, EAST, H, FRONT, BACK = -4.31, 2.9, 4.36, -3.71, 3.65
 L, R, B, T = -2.45, 1.0, 1.67, 3.94
 
 
@@ -24,11 +26,11 @@ def scale(c, k):
 
 def light(p, c):
     x, y, z = p
-    d = (x-.18)**2 + (y-1.55)**2 + (z+3.2)**2
+    d = (x+.67)**2 + (y-1.55)**2 + (z+3.2)**2
     glow = 1/(1+.44*d)
     fill = math.exp(-.055*(x*x + (z+.9)**2))
     # Warm pool over the desk, soft falloff at the baseboards and corners.
-    edge = sorted([W-abs(x), min(z-FRONT, BACK-z), min(y,H-y)])[1]
+    edge = sorted([min(x-WEST,EAST-x), min(z-FRONT, BACK-z), min(y,H-y)])[1]
     shade = (.704+.18*fill-.20*math.exp(-max(edge,0)*4))
     return tuple(min(255, a*shade+b*glow) for a,b in zip(c,(87,62,30)))
 
@@ -69,23 +71,23 @@ def plaster(name, project, x0,x1,y0,y1, code):
 
 
 def walls():
-    for x0,x1,y0,y1 in [(-W,L,0,H),(R,W,0,H),(L,R,0,B),(L,R,T,H)]:
+    for x0,x1,y0,y1 in [(WEST,L,0,H),(R,EAST,0,H),(L,R,0,B),(L,R,T,H)]:
         plaster('Plaster',lambda x,y:(x,y,FRONT),x0,x1,y0,y1,'ebd8bd')
-    for s in [-1,1]:
+    for s,wall in [(-1,WEST),(1,EAST)]:
         for z in [FRONT+.006,BACK-.006]:
-            box('Corners',(s*(W-.006),H/2,z),(.014,H,.014),'a39079')
-        plaster('Plaster',lambda z,y:(s*W,y,s*z),*(sorted([s*FRONT,s*BACK])),0,H,'e6d4bc')
-    for x0,x1,y0,y1 in [(-W,-.705,0,H),(.705,W,0,H),(-.705,.705,2.33,H)]:
+            box('Corners',(wall-s*.006,H/2,z),(.014,H,.014),'a39079')
+        plaster('Plaster',lambda z,y:(wall,y,s*z),*(sorted([s*FRONT,s*BACK])),0,H,'e6d4bc')
+    for x0,x1,y0,y1 in [(-EAST,-.705,0,H),(.705,-WEST,0,H),(-.705,.705,2.33,H)]:
         plaster('Entry',lambda x,y:(-x,y,BACK),x0,x1,y0,y1,'e9d8c1')
-    plaster('Ceiling',lambda x,z:(x,H,z),-W,W,FRONT,BACK,'dfcdb5')
+    plaster('Ceiling',lambda x,z:(x,H,z),WEST,EAST,FRONT,BACK,'dfcdb5')
     for y,h,depth,code in [(.081,.162,.072,'956444'),(.166,.022,.079,'704833'),
                            (H-.056,.112,.094,'84563b'),(H-.12,.018,.071,'60402e')]:
-        for s in [-1,1]:
-            box('Trim',(s*(W-depth/2),y,-.025),(depth,h,BACK-FRONT),code)
-        box('Trim',(0,y,FRONT+depth/2),(2*W,h,depth),code)
+        for s,wall in [(-1,WEST),(1,EAST)]:
+            box('Trim',(wall-s*depth/2,y,-.025),(depth,h,BACK-FRONT),code)
+        box('Trim',((WEST+EAST)/2,y,FRONT+depth/2),(EAST-WEST,h,depth),code)
         gap = .78 if y<1 else 0
-        for s in [-1,1]:
-            box('Trim',(s*(W+gap)/2,y,BACK-depth/2),(W-gap,h,depth),code)
+        for x0,x1 in [(WEST,-gap),(gap,EAST)]:
+            box('Trim',((x0+x1)/2,y,BACK-depth/2),(x1-x0,h,depth),code)
     for s in [-1,1]:
         box('Jamb',(s*.686,1.16,3.692),(.056,2.32,.084),'554438')
         box('DoorCasing',(s*.75,1.21,3.622),(.10,2.42,.076),'675245')
@@ -95,10 +97,10 @@ def walls():
 
 
 def oak():
-    box('Subfloor',(0,-.126,0),(8.65,.24,7.6),'855b40')
-    w = 2*W/32
-    for i in range(32):
-        x = -W+i*w+.003
+    box('Subfloor',((WEST+EAST)/2,-.126,0),(EAST-WEST+.03,.24,7.6),'855b40')
+    w = (EAST-WEST)/27
+    for i in range(27):
+        x = WEST+i*w+.003
         z = FRONT
         while z < BACK:
             end = min(BACK,z+(rng.uniform(.4,2.1) if z==FRONT else rng.uniform(1.7,2.7)))
@@ -214,5 +216,6 @@ if __name__ == '__main__':
     walls()
     oak()
     window()
+    rng.seed(3027)          # the view must not change when the room does
     skyline()
     export(Path('assets/models/room_302.glb'))

@@ -387,6 +387,7 @@ func _generate_all_sounds() -> void:
 
 var _rustle: AudioStreamWAV
 var _foot: AudioStreamWAV
+var _swipe: AudioStreamWAV
 var _slice_swish: AudioStreamWAV
 
 func play_pocket() -> void:
@@ -394,6 +395,20 @@ func play_pocket() -> void:
 		_rustle = _cloth_or_step(true)
 	_play(_rustle, -6.0)
 	play_ui_click()
+
+## ADR-041 스팅어: 종이 한 장이 짧게 스치는 소리.
+func play_paper_swipe() -> void:
+	if not _swipe:
+		var samples := PackedFloat32Array()
+		samples.resize(int(SAMPLE_RATE * .3))
+		var rng := RandomNumberGenerator.new()
+		var air := 0.0
+		for i in samples.size():
+			var u := float(i) / samples.size()
+			air = lerpf(air, rng.randf_range(-1, 1), .28 + .4 * u)
+			samples[i] = air * pow(sin(PI * sqrt(u)), 1.6) * .5
+		_swipe = _make_wav(samples)
+	_play(_swipe, -9.0)
 
 func play_step(pitch := 1.0) -> void:
 	if not _foot:
