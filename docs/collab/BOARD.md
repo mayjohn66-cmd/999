@@ -1554,6 +1554,17 @@
     2. **다크 먹지 판 배경 워터마크**: 단색 다크 판 위에 `12°` 대각선으로 **`BILLIGEON 999`** 텍스트를 은은하게(`alpha 0.06~0.08`) 격자 반복 출력!
     3. **중앙 엠블럼 + 노란 스탬프**: 크림 `DAY N` 칩 바로 위에 `ui_stinger_emblem.png` (`~196×196`, `5°` 기울기 + 하드 그림자) 배치!
     4. **스팅어 전용 폰트 교체 (`BlackHanSans`, 글자 그림자 없음!)**: 엠블럼의 굵은 팝-잉크 펀치감에 맞춰 스팅어 스탬프 및 대각선 워터마크 폰트를 **`UISkin.TITLE` (`BlackHanSans-Regular.ttf` · `DAY N` `34px`, 위치 `56~60px`)**으로 교체하고, **글자 내부 크림/흰 그림자(오프셋)는 넣지 말고 순수 먹색(`#0E0E12`) 단색**으로 깔끔하게 그려 주세요!
+- **[DESIGN | 2026-12-24 스팅어 최종 확정 (v12) — `Paperlogy-9Black.ttf` (OFL) + 영문 서브 라벨 + 추후 PNG 교체 훅]** `@JUICE`
+  - **최종 시안**: [stinger_transition_spec.png](../references/stinger_transition_spec.png)
+  - **신규 폰트 전달**: `docs/ui_assets/fonts/Paperlogy-9Black.ttf` (**SIL OFL 1.1**, 상업적 무료 · 게임 임베딩 허용 → `assets/fonts/Paperlogy-9Black.ttf`로 복사해 사용해 주세요!)
+  - **반영 사항**:
+    1. **폰트 교체 (`Paperlogy-9Black.ttf`, 글자 그림자 없음)**: `DAY N` 크림 칩(`34px`), 메인 노란 스탬프 위치 타이틀(`58px`), 하단 영문 서브(`20px`) 모두 `Paperlogy-9Black.ttf` 순수 먹색(`#101218`) 단색(그림자 없음)으로 통일! *(배경 대각선 `BILLIGEON 999` 워터마크는 기존 `BlackHanSans` 유지 가능)*
+    2. **하단 영문 서브 라벨 추가**: 노란 스탬프 카드 내 한글 위치명 바로 아래에 자간을 넓힌 작은 영문 서브(`20px`, `#302A1A`) 배치!
+       - `구포구청 광장` → `G U P O   P L A Z A`
+       - `구구마켓` → `G U G U   M A R K E T`
+       - `302호 자취방` → `R O O M   3 0 2`
+       - `구포구청 시위 출격!` → `C I T Y   H A L L   R A L L Y`
+    3. **추후 전용 레터링 PNG 교체 훅**: 나중에 디렉터님이 장소 타이틀 4장을 전용 레터링 이미지(`ui_stinger_loc_*.png`)로 교체할 예정이므로, 노란 스탬프 내부는 `TextureRect`(이미지 존재 시 표시) ↔ `Label`(없으면 `Paperlogy-9Black` 텍스트 폴백) 구조로 가볍게 열어 두어 주세요!
 
 
 
