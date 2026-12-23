@@ -411,8 +411,12 @@ func play_paper_swipe() -> void:
 	_play(_swipe, -9.0)
 
 ## 위치 카드가 찍히는 가벼운 "탁" (결산 도장보다 작고 높게)
-func play_stinger_stamp() -> void:
-	_play(_paper_wav("stamp"), -7.0, 1.25)
+func play_stinger_stamp(heavy := false) -> void:
+	_play(_paper_wav("stamp"), -3.0 if heavy else -7.0, 0.95 if heavy else 1.25)
+
+## 셔터 두 짝이 맞물리는 "철컥" / 폭발 구멍이 닫히는 소리
+func play_shutter(heavy := false) -> void:
+	_play(_paper_wav("close"), -7.0 if heavy else -9.0, 0.9 if heavy else 1.35)
 
 func play_step(pitch := 1.0) -> void:
 	if not _foot:
