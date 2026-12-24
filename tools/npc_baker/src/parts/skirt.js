@@ -1,17 +1,22 @@
 // 주름치마와 속바지.
 // 주름은 정면 가운데와 뒤 가운데에서 바깥으로 겹쳐 나가는 외주름 — 옆선에서 만난다.
 import { Part } from '../mesh.js';
-import { swatch, uv } from '../atlas.js';
+import { INK, swatch, uv } from '../atlas.js';
 import { lerp, smooth, TAU } from '../util.js';
 import { blend, wLeg, wSkirt } from '../rig.js';
 import { HEM, leg, skirt } from './shapes.js';
 
 export const PLEATS = 20;
 export const SKIRT_SHADE = [0.7, 0.645, 0.69];
-export const SKIRT_INK = '#21100d';
+export const SKIRT_INK = INK.dark;
 const TOP = 0.984;
 const STEP = TAU / PLEATS;
-export const skirtV = (y) => (TOP - y) / (TOP - HEM);
+// 텍스처 칸: 위 3/4은 허리부터 밑단까지의 네 가지 폭, 아래 1/4은 앞치마 그늘이 지는 앞쪽 폭들의 밑부분
+export const STRIP = 0.68;
+const SPLIT = 0.75;
+export const skirtCell = (col, t, y, strip) => [(col + 0.012 + 0.976 * t) / 4, strip ? lerp(SPLIT + 0.008, 1, (STRIP - y) / (STRIP - HEM)) : ((TOP - y) / (TOP - HEM)) * (SPLIT - 0.008)];
+/** 앞에서 n번째 폭이 쓰는 그림: 0 가운데 맞주름, 1·2 겹친 폭, 3 옆선 */
+export const skirtArt = (n) => (n === 0 || n === 10 ? 0 : n === 5 ? 3 : 1 + (n % 2));
 
 /** 겹친 천이 물러나는 깊이. 허리에서는 납작하고 밑단에서 가장 깊다. */
 export const depth = (y) => 0.0008 + 0.0052 * smooth(0.985, 0.6, y);
@@ -25,18 +30,18 @@ const LIFT = {
 };
 
 /**
- * @param shadeAt (방위각, 높이) => 0~1 앞치마가 드리운 그늘
+ * @param hidden (방위각, 높이) => 앞치마에 완전히 덮여 외곽선이 필요 없는 자리인가
  */
-export function buildSkirt(shadeAt = () => 0, hidden = () => false) {
+export function buildSkirt(hidden = () => false) {
 	const part = new Part('Skirt', { shade: SKIRT_SHADE, ink: SKIRT_INK });
 	const ys = [HEM, 0.566, 0.6, 0.611, 0.63, 0.68, 0.74, 0.8, 0.85, 0.895, 0.93, 0.955, 0.972, TOP];
 	const rows = ys.length - 1;
-	const color = (a, y) => 1 - 0.36 * shadeAt(a, y);
 	const rim = []; // 밑단 테두리(안감과 잇는다)
 	for (let k = -PLEATS / 2; k < PLEATS / 2; k++) {
 		const n = Math.abs(k);
 		const kind = n === 0 || n === 10 ? 'mid' : n === 5 ? 'side' : 'fold';
-		const col = kind === 'mid' ? 0 : kind === 'side' ? 3 : 1 + (n % 2);
+		const col = skirtArt(n);
+		const front = n <= 3; // 앞치마 그늘이 그려진 띠를 쓰는 폭
 		const s = k >= 0 ? 1 : -1;
 		// 안쪽 모서리가 어느 방향인가(앞쪽 폭은 정면을, 뒤쪽 폭은 등을 향한다)
 		const inner = kind === 'fold' ? (n < 5 ? -s : s) : -1;
@@ -55,7 +60,8 @@ export function buildSkirt(shadeAt = () => 0, hidden = () => false) {
 			const y = ys[j] + (j === 0 ? 0.0035 * (1 + Math.min(0, LIFT[kind](t))) * -1 : 0);
 			const { a, p } = place(t, y);
 			if (j === 0) rim.push([a, p]);
-			return { p, uv: uv('skirt', (col + 0.012 + 0.976 * t) / 4, skirtV(ys[j])), w: wSkirt(p), c: color(a, ys[j]), line: hidden(a, ys[j]) ? 0 : kind === 'mid' ? 1 : smooth(0.1, 0.6, t) };
+			const strip = front && ys[j] <= STRIP;
+			return { p, uv: uv('skirt', ...skirtCell(strip ? n : col, t, ys[j], strip)), uv2: strip && ys[j] === STRIP ? uv('skirt', ...skirtCell(col, t, STRIP)) : null, w: wSkirt(p), line: hidden(a, ys[j]) ? 0 : kind === 'mid' ? 1 : smooth(0.1, 0.6, t) };
 		});
 		// 덮은 모서리의 옆면: 이웃 폭 밑으로 파고든다
 		if (kind !== 'side')

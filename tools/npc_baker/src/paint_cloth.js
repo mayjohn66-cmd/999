@@ -4,7 +4,7 @@ import { cellPen, stage } from './project.js';
 import { mixHex, rgba } from './pen.js';
 import { curve, lerp, rng, smooth } from './util.js';
 import { torsoV } from './parts/body.js';
-import { skirtV } from './parts/skirt.js';
+import { skirtArt, skirtCell, STRIP } from './parts/skirt.js';
 import { POCKET } from './parts/apron.js';
 
 const KNIT = '#745849';
@@ -96,7 +96,9 @@ export function paintSweater(at, P) {
 	for (let i = 0; i < 8; i++) knit.line([[(i + 0.5) / 8, 0.05], [(i + 0.5) / 8, 0.41]], 4.4, KNIT_RIB, { alpha: 0.7, ends: [0.5, 0.8], d: -0.6, dw: 1.6 });
 	knit.line([[0, 0.425], [1, 0.425]], 9, '#432b24', { ends: [1, 1], alpha: 0.85, d: -0.8 });
 	knit.line([[0, 0.032], [1, 0.032]], 5, '#866a59', { ends: [1, 1], alpha: 0.8 });
-	for (let i = 0; i < 12; i++) knit.line([[(i + 0.5) / 12, 0.52], [(i + 0.5) / 12, 0.96]], 3.6, KNIT_RIB, { alpha: 0.72, ends: [0.8, 0.8], d: -0.6, dw: 1.6 });
+	for (let i = 0; i < 22; i++) knit.line([[(i + 0.5) / 22, 0.52], [(i + 0.5) / 22, 0.96]], 2.8, KNIT_RIB, { alpha: 0.72, ends: [0.8, 0.8], d: -0.6, dw: 1.6 });
+	// 소매단에서 몸을 향한 쪽 그늘
+	knit.fill([[[0.6, 0.5], [0.66, 0.6], [0.7, 0.76], [0.64, 0.9], [0.6, 1]], { corner: true, pts: [[0.6, 1], [1, 1], [1, 0.5], [0.6, 0.5]] }], KNIT_DARK, { alpha: 0.8, d: -0.2 });
 
 	// ── 접힌 그늘 ──
 	const dark = (duo, curves, alpha = 0.9, d = -0.35) => duo.fill(curves, KNIT_DARK, { alpha, d });
@@ -138,10 +140,20 @@ export function paintSweater(at, P) {
 
 // ── 치마 ────────────────────────────────────────────────
 export function paintSkirt(at) {
-	base(at, 'skirt', '#644b3e');
+	base(at, 'skirt', '#5d4639');
 	const r = rng(77);
-	for (let c = 0; c < 4; c++) {
-		const duo = cellPen(at, (t, y) => px('skirt', (c + 0.012 + 0.976 * t) / 4, skirtV(y / 1000)));
+	const [X, Y, W, H] = RECT.skirt;
+	// 앞 네 칸은 허리부터 밑단까지, 뒤 네 칸은 앞치마 바로 아래에 보이는 앞쪽 폭
+	for (let k = 0; k < 8; k++) {
+		const strip = k > 3;
+		const c = strip ? skirtArt(k - 4) : k;
+		for (const x of [at.color, at.relief]) {
+			x.save();
+			x.beginPath();
+			x.rect(X + ((k % 4) * W) / 4, Y + (strip ? H * 0.75 : 0), W / 4, H * (strip ? 0.25 : 0.75));
+			x.clip();
+		}
+		const duo = cellPen(at, (t, y) => px('skirt', ...skirtCell(k % 4, t, y / 1000, strip)));
 		const pen = duo.c;
 		const dark = '#432f28';
 		// 세로로 흐르는 옅은 결
@@ -173,6 +185,13 @@ export function paintSkirt(at) {
 		pen.area(corner([0, 1000], [1, 1000], [1, 964.5], [0, 964.5])).fill('#3a2620', 0.85);
 		// 밑단 박음질
 		pen.line([[0, 541], [1, 541]], 2, '#4d382e', { ends: [1, 1], alpha: 0.8 });
+		if (strip) {
+			// 앞치마 밑단이 치마에 드리운 그늘. 주름 턱마다 조금씩 어긋난다
+			const low = [606, 607, 610, 616][k - 4];
+			const top = STRIP * 1000 + 5;
+			pen.area(corner([-0.05, top], [1.05, top], [1.05, low + 3]), [[1.05, low + 3], [0.6, low + 0.5], [0.2, low - 2], [-0.05, low - 1]]).fill('#21100d', 0.34);
+		}
+		for (const x of [at.color, at.relief]) x.restore();
 	}
 }
 

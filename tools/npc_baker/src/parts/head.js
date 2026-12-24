@@ -1,11 +1,11 @@
 // 얼굴과 머리 — 시트에서 잰 정면 폭·옆모습 깊이로 단면을 만들고, 가운데에서 사방으로 쏘아 격자를 얻는다.
 import { Part } from '../mesh.js';
-import { swatch, uv } from '../atlas.js';
+import { INK, swatch, uv } from '../atlas.js';
 import { clamp, curve, deg, gauss, lerp, mad, mix, norm, smooth } from '../util.js';
 import { wHead } from '../rig.js';
 
 export const SKIN_SHADE = [0.9, 0.735, 0.715];
-export const SKIN_INK = '#6d4338';
+export const SKIN_INK = INK.skin;
 
 const mm = (rows) => curve(rows.map(([y, v]) => [y / 1000, v / 1000]));
 

@@ -6,7 +6,7 @@ import { buildHead } from './parts/head.js';
 import { buildBun, buildHair } from './parts/hair.js';
 import { buildLegs, buildNeck, buildSweater } from './parts/body.js';
 import { buildShorts, buildSkirt } from './parts/skirt.js';
-import { apronShade, buildApron, underApron } from './parts/apron.js';
+import { buildApron, underApron } from './parts/apron.js';
 import { buildArms } from './parts/arms.js';
 import { buildShoes } from './parts/shoes.js';
 
@@ -26,7 +26,6 @@ export function toGeometry(part) {
 	f('normal', 3, (i) => part.N[i]);
 	f('hull', 3, (i) => part.H[i]);
 	f('uv', 2, (i) => part.UV[i]);
-	f('color', 3, (i) => (Array.isArray(part.C[i]) ? part.C[i] : [part.C[i], part.C[i], part.C[i]]));
 	f('shade', 3, (i) => part.SH[i]);
 	f('bias', 1, (i) => part.S[i]);
 	f('line', 1, (i) => part.L[i]);
@@ -67,7 +66,7 @@ export function buildParts() {
 		Head: [].concat(buildHead()),
 		Hair: [].concat(buildHair()),
 		HairBun: buildBun(),
-		Body: [buildNeck(), buildSweater(), ...buildArms(), ...buildLegs(), ...buildShoes(), buildShorts(), buildSkirt(apronShade, underApron), ...buildApron()],
+		Body: [buildNeck(), buildSweater(), ...buildArms(), ...buildLegs(), ...buildShoes(), buildShorts(), buildSkirt(underApron), ...buildApron()],
 	};
 }
 

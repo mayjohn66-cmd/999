@@ -1,13 +1,13 @@
 // 앞치마: 가슴판·주머니·허리띠·치마판·목끈·뒤 리본, 그리고 주머니 속 소품
 import { Part } from '../mesh.js';
-import { swatch, uv } from '../atlas.js';
+import { INK, swatch, uv } from '../atlas.js';
 import { add, clamp, cross, curve, deg, dot, gauss, lerp, mad, mix, mul, norm, smooth, spline, sub, TAU } from '../util.js';
 import { blend, wSkirt, wTorso } from '../rig.js';
 import { wave } from './body.js';
 import { skirt, surfAt, torso } from './shapes.js';
 
 export const LINEN_SHADE = [0.875, 0.83, 0.8];
-export const LINEN_INK = '#5b463b';
+export const LINEN_INK = INK.linen;
 const D = Math.PI / 180;
 const linen = (name, o = {}) => new Part(name, { shade: LINEN_SHADE, ink: LINEN_INK, ...o });
 
@@ -82,8 +82,6 @@ function waist() {
 const AP_TOP = 0.982;
 const AP_LOW = 0.628;
 const AP_EDGE = curve([[0.62, 65.5], [0.65, 66], [0.7, 67], [0.76, 69], [0.83, 72], [0.89, 76], [0.93, 80], [0.96, 85], [0.985, 92]]);
-/** 앞치마 밑단 바로 아래 치마에 지는 그늘. */
-export const apronShade = (a, y) => (Math.abs(a) < (AP_EDGE(Math.max(y, 0.62)) + 2.5) * D && y > 0.605 && y < 0.985 ? 1 : 0);
 /** 앞치마에 완전히 덮이는 치마 부분(외곽선을 그리지 않는다). */
 export const underApron = (a, y) => Math.abs(a) < (AP_EDGE(Math.max(y, 0.62)) - 4) * D && y > 0.642 && y < 0.985;
 export const apronV = (y) => (0.99 - y) / 0.37;
@@ -219,7 +217,7 @@ function straps() {
 }
 
 function dome(c, N, r, h, tex) {
-	const part = new Part('dome', { shade: [0.72, 0.68, 0.7], ink: '#4a3a35' });
+	const part = new Part('dome', { shade: [0.72, 0.68, 0.7], ink: INK.prop });
 	const X = norm(cross([0, 1, 0], N));
 	const Y = cross(N, X);
 	part.grid(12, 3, (u, v) => {
@@ -350,7 +348,7 @@ function tube(part, pts, rad, tex, n = 6, caps = true, seg = 0) {
 function props() {
 	const out = [];
 	// 스프링 수첩
-	const note = new Part('Notepad', { shade: [0.84, 0.8, 0.84], ink: '#4a3a35' });
+	const note = new Part('Notepad', { shade: [0.84, 0.8, 0.84], ink: INK.prop });
 	const N = frameAt(-0.0315, 1.143, 0.0046, 0.033);
 	const tilt = deg(2.6);
 	const F = (a, b, c) => N(a * Math.cos(tilt) - b * Math.sin(tilt), a * Math.sin(tilt) + b * Math.cos(tilt), c);
@@ -358,7 +356,7 @@ function props() {
 	box(note, F, -33, 32, -7, 22.5, -0.5, 2.4, { front: paper });
 	box(note, F, -32, 35.5, -7, 21, -2.4, -0.5, { front: () => swatch('metal'), side: () => swatch('metal'), top: () => swatch('metal'), back: () => swatch('metal') });
 	note.normals(30);
-	const ring = new Part('Spiral', { shade: [0.7, 0.66, 0.68], ink: '#3a2f2c', line: 0.35 });
+	const ring = new Part('Spiral', { shade: [0.7, 0.66, 0.68], ink: INK.prop, line: 0.35 });
 	for (let i = 0; i < 7; i++) {
 		const x = -28.5 + i * 9.4;
 		const pts = Array.from({ length: 5 }, (_, k) => {
@@ -370,14 +368,14 @@ function props() {
 	ring.normals();
 	out.push(note, ring);
 	// 펜
-	const pen = new Part('Pen', { shade: [0.7, 0.66, 0.68], ink: '#33241f', line: 0.7 });
+	const pen = new Part('Pen', { shade: [0.7, 0.66, 0.68], ink: INK.dark, line: 0.7 });
 	const G = frameAt(0.0318, 1.143, 0.0142);
 	tube(pen, [G(-0.4, -26, -0.5), G(-0.2, -16, 0.2), G(0, 0, 0.6), G(0.2, 18, 0.2), G(0.3, 30, -0.6)], (t) => 0.0037 * Math.min(1, 0.35 + 5 * Math.min(t, 1 - t)), (t) => swatch(t < 0.18 ? 'metal' : t > 0.52 && t < 0.6 ? 'metal' : 'pen'), 8);
 	tube(pen, [G(0, 24, 4), G(0, 14, 5.2), G(0, 3, 4.6)], 0.0011, swatch('metalDark'), 5);
 	pen.normals(50);
 	out.push(pen);
 	// 반죽 도장(동그란 머리의 금속 도구)
-	const tool = new Part('Tool', { shade: [0.72, 0.69, 0.72], ink: '#4a3f3c', line: 0.8 });
+	const tool = new Part('Tool', { shade: [0.72, 0.69, 0.72], ink: INK.prop, line: 0.8 });
 	const H = frameAt(0.0545, 1.143, 0.0146);
 	tube(tool, [H(-7.6, -72, 1.4), H(-4.6, -44, 1.6), H(-0.6, -8, 1.2), H(4.6, 25, 0)], 0.0021, swatch('metal'), 6);
 	const cen = H(8.6, 32.5, -2);
@@ -398,7 +396,7 @@ function props() {
 	tool.normals(50);
 	out.push(tool);
 	// 크루아상 배지
-	const cro = new Part('Croissant', { shade: [0.86, 0.7, 0.6], ink: '#6b3a1c' });
+	const cro = new Part('Croissant', { shade: [0.86, 0.7, 0.6], ink: INK.crust });
 	const C = frameAt(0.0795, 1.2, 0.0105);
 	const arc = Array.from({ length: 9 }, (_, i) => {
 		const a = deg(196 - i * 25.5);

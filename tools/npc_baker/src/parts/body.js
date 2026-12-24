@@ -1,13 +1,13 @@
 // 목·스웨터·다리·양말
 import { Part } from '../mesh.js';
-import { swatch, uv } from '../atlas.js';
+import { INK, swatch, uv } from '../atlas.js';
 import { clamp, curve, deg, gauss, lerp, mix, norm, smooth, sub, TAU } from '../util.js';
 import { blend, wArm, wLeg, wNeck, wTorso } from '../rig.js';
 import { LEG_F, LEG_R, leg, neck, torso } from './shapes.js';
 import { SKIN_INK, SKIN_SHADE } from './head.js';
 
 export const KNIT_SHADE = [0.66, 0.565, 0.59];
-export const KNIT_INK = '#27130f';
+export const KNIT_INK = INK.dark;
 
 // ── 목 ──────────────────────────────────────────────────
 export const NECK_TOP = 1.385;
@@ -239,8 +239,8 @@ export function buildSweater() {
 				const k = CUFF.length - 1 - j;
 				const p = ellipseRing(row, uu * TAU);
 				p[0] *= s;
-				const knit = (q) => uv('knit', wave(uu * 2), 0.5 + 0.47 * clamp(q / 6));
-				return { p, uv: k >= 7 ? swatch('sweaterIn') : knit(k), uv2: k === 7 ? knit(6) : null, w: wArm(p), c: 1 - 0.24 * smooth(-0.1, -0.5, Math.cos(uu * TAU)) };
+				const knit = (q) => uv('knit', wave(uu), 0.5 + 0.47 * clamp(q / 6)); // 바깥 0 → 몸 쪽 1 → 바깥 0
+				return { p, uv: k >= 7 ? swatch('sweaterIn') : knit(k), uv2: k === 7 ? knit(6) : null, w: wArm(p) };
 			},
 			{ flip: s > 0 },
 		);

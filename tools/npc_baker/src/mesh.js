@@ -17,7 +17,6 @@ export class Part {
 		this.ink = o.ink || '#3a211b'; // 외곽선 색
 		this.P = [];
 		this.UV = [];
-		this.C = []; // 정점색(구운 음영). 1이면 원래 색
 		this.L = []; // 외곽선 굵기
 		this.S = []; // 그림자 문턱 보정(+면 그늘지기 쉬움)
 		this.W = []; // [[뼈, 무게], ...]
@@ -31,7 +30,6 @@ export class Part {
 	v(p, uv = [0, 0], o = {}) {
 		this.P.push([p[0], p[1], p[2]]);
 		this.UV.push(uv);
-		this.C.push(o.c ?? 1);
 		this.L.push(o.line ?? this.line);
 		this.S.push(o.bias ?? 0);
 		this.W.push(o.w || null);
@@ -152,7 +150,6 @@ export class Part {
 		const swap = (b) => (b.startsWith('Left') ? 'Right' + b.slice(4) : b.startsWith('Right') ? 'Left' + b.slice(5) : b.endsWith('_L') ? b.slice(0, -1) + 'R' : b);
 		m.P = this.P.map((p) => [-p[0], p[1], p[2]]);
 		m.UV = this.UV.map((u) => [...u]);
-		m.C = [...this.C];
 		m.L = [...this.L];
 		m.S = [...this.S];
 		m.T = [...this.T];
@@ -171,7 +168,7 @@ export class Part {
 		if (!o.N) o.normals();
 		this.N = (this.N || []).concat(o.N);
 		this.H = (this.H || []).concat(o.H || o.N);
-		for (const k of ['P', 'UV', 'C', 'L', 'S', 'W', 'T']) this[k] = this[k].concat(o[k]);
+		for (const k of ['P', 'UV', 'L', 'S', 'W', 'T']) this[k] = this[k].concat(o[k]);
 		this.SH = (this.SH || this.T.slice(0, base).map((t) => t || this.shade)).concat(o.SH || o.T.map((t) => t || o.shade));
 		this.IK = (this.IK || new Array(base).fill(this.ink)).concat(o.IK || new Array(o.P.length).fill(o.ink));
 		const names = new Set([...Object.keys(this.morph), ...Object.keys(o.morph)]);

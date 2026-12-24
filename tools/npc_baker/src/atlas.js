@@ -52,7 +52,7 @@ export const SWATCH = {
 	apron: '#f5eada',
 	apronIn: '#d9c8b5',
 	linenEdge: '#6f584a',
-	skirt: '#644b3f',
+	skirt: '#5d4639',
 	skirtIn: '#35231f',
 	skirtFold: '#523c32',
 	shorts: '#33241f',
@@ -64,7 +64,16 @@ export const SWATCH = {
 	crust: '#e6a45a',
 	pen: '#7b6a60', // metal 바로 아래 칸 — 펜촉과 몸통이 깨끗하게 갈린다
 	tie: '#4a4340',
+	// 외곽선 색. 어두운 칸끼리 모아 둔다
+	inkHair: '#79685d',
+	inkSkin: '#6d4338',
+	inkLinen: '#5b463b',
+	inkProp: '#443833',
+	inkCrust: '#6b3a1c',
+	inkDark: '#24120e',
 };
+/** 파트의 외곽선 색 → 팔레트 칸. 이 표에 있는 색만 쓴다. */
+export const INK = { hair: SWATCH.inkHair, skin: SWATCH.inkSkin, linen: SWATCH.inkLinen, prop: SWATCH.inkProp, crust: SWATCH.inkCrust, dark: SWATCH.inkDark };
 const KEYS = Object.keys(SWATCH);
 
 export function swatchCell(name) {
@@ -73,6 +82,8 @@ export function swatchCell(name) {
 	const [x, y] = RECT.pal;
 	return [x + (i % 4) * 32, y + Math.floor(i / 4) * 32];
 }
+
+export const inkSwatch = (color) => swatch(KEYS.find((k) => k.startsWith('ink') && SWATCH[k] === color) || 'inkDark');
 
 export function swatch(name) {
 	const [x, y] = swatchCell(name);

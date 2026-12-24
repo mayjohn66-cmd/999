@@ -1,0 +1,66 @@
+:root {
+	--paper: #f6efe4;
+	--card: #fffaf2;
+	--ink: #3a261f;
+	--soft: #7d6455;
+	--rule: #e2d3bf;
+	--knit: #54392f;
+	--crust: #d98a35;
+	font-family: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+	color: var(--ink);
+	color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
+
+#wait { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--soft); font-size: 15px; transition: opacity .35s; pointer-events: none; }
+#wait i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--rule); border-top-color: var(--crust); animation: spin .9s linear infinite; }
+#wait.bad i { display: none; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+#panel { position: fixed; top: 16px; right: 16px; width: 292px; max-height: calc(100% - 32px); overflow: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 18px 16px; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+#panel[hidden] { display: none; }
+h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+#facts { margin: 4px 0 0; color: var(--soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); }
+h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #efe4d3; }
+.seg button { flex: 1 1 auto; min-height: 32px; padding: 0 6px; border-radius: 8px; font-size: 13px; color: var(--soft); white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--knit); color: #fff6e8; }
+
+.scrub { display: grid; grid-template-columns: 32px 1fr 42px; align-items: center; gap: 8px; margin-top: 10px; }
+#play { width: 32px; height: 32px; border-radius: 8px; background: #efe4d3; display: grid; place-content: center; }
+#play::before { content: ""; width: 11px; height: 12px; background: linear-gradient(90deg, var(--ink) 0 4px, transparent 4px 7px, var(--ink) 7px); }
+#play.off::before { clip-path: polygon(0 0, 100% 50%, 0 100%); background: var(--ink); margin-left: 2px; }
+output { font-size: 12.5px; color: var(--soft); text-align: right; font-variant-numeric: tabular-nums; }
+
+.ticks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-top: 10px; }
+.ticks label { display: flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13.5px; cursor: pointer; }
+input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: var(--knit); }
+input[type="range"] { width: 100%; min-width: 0; margin: 0; accent-color: var(--knit); }
+.slide { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; margin-top: 8px; font-size: 13.5px; min-height: 30px; }
+
+#export { width: 100%; min-height: 46px; border-radius: 10px; background: var(--crust); color: #2b170c; font-size: 15px; font-weight: 700; }
+#export:hover { background: #e59a48; }
+#export:disabled { opacity: .55; cursor: progress; }
+#note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--soft); }
+
+:is(button, input, canvas):focus-visible { outline: 2px solid var(--crust); outline-offset: 2px; }
+canvas:focus-visible { outline-offset: -3px; }
+
+/* 좁은 화면: 아래쪽 서랍. 모델은 그 위 빈자리에 선다 */
+@media (max-width: 720px) {
+	#panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 44%; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); }
+	section { margin-top: 12px; padding-top: 12px; }
+	.seg button { min-height: 38px; }
+	.ticks label { min-height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	#wait i { animation-duration: 3s; }
+	#wait { transition: none; }
+}

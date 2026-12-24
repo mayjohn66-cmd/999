@@ -1,6 +1,6 @@
 // 갈색 페니 로퍼
 import { Part } from '../mesh.js';
-import { swatch, uv } from '../atlas.js';
+import { INK, swatch, uv } from '../atlas.js';
 import { clamp, curve, lerp, smooth, TAU } from '../util.js';
 import { wLeg } from '../rig.js';
 
@@ -27,7 +27,7 @@ function upper(z, t, off = 0) {
 }
 
 export function buildShoes() {
-	const part = new Part('LeftShoe', { shade: [0.74, 0.66, 0.67], ink: '#2a1510' });
+	const part = new Part('LeftShoe', { shade: [0.74, 0.66, 0.67], ink: INK.dark });
 	const zs = [-76, -75, -73, -69, -63, -54, -42, -28, -14, -3, 6, 10, 14, 18, 24, 30, 38, 48, 58, 68, 78, 88, 98, 107, 115, 122, 128, 132.5, 135.5, 137].map((v) => v / 1000);
 	const NT = 18;
 	const uvOf = (z, t) => uv('shoe', (z + 0.078) / 0.217, t);
@@ -38,7 +38,7 @@ export function buildShoes() {
 		return { p, uv: uvOf(z, t), w: wLeg([p[0], 0.05, 0]) };
 	}, { flip: true });
 	// 발등을 가로지르는 띠(페니 스트랩)
-	const s = new Part('Strap', { shade: [0.74, 0.66, 0.67], ink: '#2a1510' });
+	const s = new Part('Strap', { shade: [0.74, 0.66, 0.67], ink: INK.dark });
 	const NS = 20;
 	const edge = (t) => {
 		const k = Math.pow(Math.abs(t - 0.5) / 0.38, 1.7);
@@ -61,7 +61,7 @@ export function buildShoes() {
 	part.merge(s);
 
 	// 밑창과 굽
-	const sole = new Part('Sole', { shade: [0.72, 0.66, 0.68], ink: '#20100c' });
+	const sole = new Part('Sole', { shade: [0.72, 0.66, 0.68], ink: INK.dark });
 	const dark = swatch('sole');
 	const N = 44;
 	const zAt = (a) => 0.0305 - 0.1065 * Math.cos(a) * 1;
