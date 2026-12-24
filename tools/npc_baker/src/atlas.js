@@ -3,6 +3,7 @@ export const SIZE = 2048;
 
 export const RECT = {
 	face: [0, 0, 1024, 1024],
+	ear: [884, 752, 132, 264], // 얼굴 칸에서 턱선 밖이라 아무 면도 쓰지 않는 모서리
 	hair: [1024, 0, 512, 1024],
 	neck: [1536, 0, 512, 384],
 	arm: [1536, 384, 256, 640],
@@ -73,6 +74,7 @@ export const SWATCH = {
 	inkCrust: '#6b3a1c',
 	inkDark: '#24120e',
 	sweaterShade: '#55392f', // 스웨터 색에 그 파트의 그늘색을 곱한 값. 늘 그늘인 면에 쓴다
+	skinDeep: '#cd8b7c', // 턱 바로 밑의 짙은 그늘
 };
 /** 파트의 외곽선 색 → 팔레트 칸. 이 표에 있는 색만 쓴다. */
 export const INK = { hair: SWATCH.inkHair, skin: SWATCH.inkSkin, linen: SWATCH.inkLinen, prop: SWATCH.inkProp, crust: SWATCH.inkCrust, dark: SWATCH.inkDark };

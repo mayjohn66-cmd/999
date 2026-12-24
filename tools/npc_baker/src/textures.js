@@ -1,6 +1,7 @@
 // 색 텍스처와 노멀맵(각 2048²)을 캔버스에 직접 그린다.
 import * as THREE from 'three';
 import { PAD, RECT, SIZE, SWATCH, swatchCell } from './atlas.js';
+import { paintEar } from './paint_ear.js';
 import { paintFace } from './paint_face.js';
 import { paintHair } from './paint_hair.js';
 import { paintApron, paintSkirt, paintSocks, paintSweater } from './paint_cloth.js';
@@ -48,7 +49,8 @@ export function paintAtlas(P) {
 		fn();
 		for (const c of [at.color, at.relief]) c.restore();
 	};
-	cell('face', () => paintFace(at.color, RECT.face));
+	cell('face', () => paintFace(at.color));
+	cell('ear', () => paintEar(at.color, RECT.ear));
 	cell('hair', () => paintHair(at.color, RECT.hair));
 	cell(['neck', 'arm', 'leg'], () => paintSkin(at, P));
 	cell(['torso', 'sleeve', 'knit'], () => paintSweater(at, P));

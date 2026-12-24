@@ -4,7 +4,7 @@ import { Part } from '../mesh.js';
 import { INK, inkSwatch, swatch, uv } from '../atlas.js';
 import { add, clamp, cross, curve, deg, dot, lerp, mad, mix, mul, norm, rng, smooth, spline, sub } from '../util.js';
 import { wHair } from '../rig.js';
-import { castHairHead, hairFaceZ } from './head.js';
+import { castHairHead, hairFaceZ } from './scalp.js';
 
 const mm = (rows) => curve(rows.map(([y, v]) => [y / 1000, v / 1000]));
 
