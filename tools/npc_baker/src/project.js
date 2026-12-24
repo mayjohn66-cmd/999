@@ -97,64 +97,67 @@ export function stage(at, part, view, cell, draw, o = {}) {
 		const p = k.map((i) => [UV[i][0] * SIZE - cx - 0.5, UV[i][1] * SIZE - cy - 0.5]);
 		const area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
 		if (Math.abs(area) < 1e-6) continue;
+		const big = Math.abs(area);
 		const e = [0, 1, 2].map((q) => {
 			const a = p[(q + 1) % 3];
 			const b = p[(q + 2) % 3];
-			return [a, b, Math.hypot(b[0] - a[0], b[1] - a[1]) || 1];
+			return { x: a[0], y: a[1], dx: b[0] - a[0], dy: b[1] - a[1], l: Math.hypot(b[0] - a[0], b[1] - a[1]) || 1 };
 		});
+		const [e0, e1, e2] = e;
+		const [k0, k1, k2] = k;
 		const xa = Math.max(0, Math.floor(Math.min(p[0][0], p[1][0], p[2][0]) - PADDING));
 		const xb = Math.min(cw - 1, Math.ceil(Math.max(p[0][0], p[1][0], p[2][0]) + PADDING));
 		const ya = Math.max(0, Math.floor(Math.min(p[0][1], p[1][1], p[2][1]) - PADDING));
 		const yb = Math.min(ch - 1, Math.ceil(Math.max(p[0][1], p[1][1], p[2][1]) + PADDING));
 		for (let y = ya; y <= yb; y++)
 			for (let x = xa; x <= xb; x++) {
-				let d = 1e9;
-				const w = [0, 0, 0];
-				for (let q = 0; q < 3; q++) {
-					const [a, b, l] = e[q];
-					const s = ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) / area;
-					w[q] = s;
-					d = Math.min(d, (s * Math.abs(area)) / l);
-				}
+				// w = 세 꼭짓점의 몫, d = 가장 가까운 변까지의 거리(밖이면 음수)
+				const w0 = (e0.dx * (y - e0.y) - e0.dy * (x - e0.x)) / area;
+				let d = (w0 * big) / e0.l;
+				if (d < -PADDING) continue;
+				const w1 = (e1.dx * (y - e1.y) - e1.dy * (x - e1.x)) / area;
+				d = Math.min(d, (w1 * big) / e1.l);
+				if (d < -PADDING) continue;
+				const w2 = (e2.dx * (y - e2.y) - e2.dy * (x - e2.x)) / area;
+				d = Math.min(d, (w2 * big) / e2.l);
 				if (d < -PADDING) continue;
 				const i = y * cw + x;
 				if (d <= best[i]) continue;
 				best[i] = d;
-				gh[i] = w[0] * P[k[0]][H] + w[1] * P[k[1]][H] + w[2] * P[k[2]][H];
-				gy[i] = w[0] * P[k[0]][1] + w[1] * P[k[1]][1] + w[2] * P[k[2]][1];
-				gk[i] = clamp(w[0] * face[k[0]] + w[1] * face[k[1]] + w[2] * face[k[2]]);
+				gh[i] = w0 * P[k0][H] + w1 * P[k1][H] + w2 * P[k2][H];
+				gy[i] = w0 * P[k0][1] + w1 * P[k1][1] + w2 * P[k2][1];
+				gk[i] = clamp(w0 * face[k0] + w1 * face[k1] + w2 * face[k2]);
 			}
 	}
-	for (const [ctx, src] of [[at.color, sc], [at.relief, sr]]) {
-		const S = src.getImageData(0, 0, W, Hh).data;
-		const out = ctx.getImageData(cx, cy, cw, ch);
-		const D = out.data;
-		for (let i = 0; i < n; i++) {
-			if (best[i] < -1e8 || gk[i] <= 0) continue;
-			const fx = clamp((gh[i] - h0) * 1000 * RES - 0.5, 0, W - 1.001);
-			const fy = clamp((y1 - gy[i]) * 1000 * RES - 0.5, 0, Hh - 1.001);
-			const ix = Math.floor(fx);
-			const iy = Math.floor(fy);
-			const tx = fx - ix;
-			const ty = fy - iy;
-			let r = 0, g = 0, b = 0, a = 0;
-			for (let q = 0; q < 4; q++) {
-				const j = ((iy + (q >> 1)) * W + ix + (q & 1)) * 4;
-				const w = (q & 1 ? tx : 1 - tx) * (q >> 1 ? ty : 1 - ty) * S[j + 3];
-				r += w * S[j];
-				g += w * S[j + 1];
-				b += w * S[j + 2];
-				a += w;
-			}
+	const layers = [[at.color, sc], [at.relief, sr]].map(([ctx, src]) => ({ ctx, S: src.getImageData(0, 0, W, Hh).data, out: ctx.getImageData(cx, cy, cw, ch) }));
+	for (let i = 0; i < n; i++) {
+		if (best[i] < -1e8 || gk[i] <= 0) continue;
+		const fx = clamp((gh[i] - h0) * 1000 * RES - 0.5, 0, W - 1.001);
+		const fy = clamp((y1 - gy[i]) * 1000 * RES - 0.5, 0, Hh - 1.001);
+		const ix = Math.floor(fx);
+		const iy = Math.floor(fy);
+		const tx = fx - ix;
+		const ty = fy - iy;
+		// 둘레 네 픽셀을 불투명한 만큼씩 섞는다
+		const j0 = (iy * W + ix) * 4;
+		const j1 = j0 + 4;
+		const j2 = j0 + W * 4;
+		const j3 = j2 + 4;
+		for (const { S, out: { data: D } } of layers) {
+			const w0 = (1 - tx) * (1 - ty) * S[j0 + 3];
+			const w1 = tx * (1 - ty) * S[j1 + 3];
+			const w2 = (1 - tx) * ty * S[j2 + 3];
+			const w3 = tx * ty * S[j3 + 3];
+			const a = w0 + w1 + w2 + w3;
 			if (a < 0.5) continue;
 			const k = (a / 255) * gk[i];
-			const j = i * 4;
-			D[j] += (r / a - D[j]) * k;
-			D[j + 1] += (g / a - D[j + 1]) * k;
-			D[j + 2] += (b / a - D[j + 2]) * k;
+			for (let c = 0; c < 3; c++) {
+				const j = i * 4 + c;
+				D[j] += ((w0 * S[j0 + c] + w1 * S[j1 + c] + w2 * S[j2 + c] + w3 * S[j3 + c]) / a - D[j]) * k;
+			}
 		}
-		ctx.putImageData(out, cx, cy);
 	}
+	for (const { ctx, out } of layers) ctx.putImageData(out, cx, cy);
 }
 
 /** 칸 안에서 직접 그리는 펜(map: 임의 좌표 → 픽셀). */
@@ -172,23 +175,32 @@ export function reliefToNormal(ctx, strength) {
 		const t = new Float32Array(a.length);
 		for (const k in RECT) {
 			const [x0, y0, w, hh] = RECT[k];
+			const x1 = x0 + w - 1;
+			const y1 = y0 + hh - 1;
+			const n = 2 * r + 1;
+			const sum = new Float64Array(w); // 열마다의 합. 메모리 순서대로 가려고 세로 흐림도 한 줄씩 나아간다
 			for (let pass = 0; pass < 2; pass++) {
-				for (let y = y0; y < y0 + hh; y++) {
+				for (let y = y0; y <= y1; y++) {
+					const row = y * S;
 					let s = 0;
-					const at = (x) => o[y * S + clamp(x, x0, x0 + w - 1)];
-					for (let x = -r; x <= r; x++) s += at(x0 + x);
-					for (let x = x0; x < x0 + w; x++) {
-						t[y * S + x] = s / (2 * r + 1);
-						s += at(x + r + 1) - at(x - r);
+					for (let x = x0 - r; x <= x0 + r; x++) s += o[row + clamp(x, x0, x1)];
+					for (let x = x0; x <= x1; x++) {
+						t[row + x] = s / n;
+						s += o[row + (x + r < x1 ? x + r + 1 : x1)] - o[row + (x - r > x0 ? x - r : x0)];
 					}
 				}
-				for (let x = x0; x < x0 + w; x++) {
-					let s = 0;
-					const at = (y) => t[clamp(y, y0, y0 + hh - 1) * S + x];
-					for (let y = -r; y <= r; y++) s += at(y0 + y);
-					for (let y = y0; y < y0 + hh; y++) {
-						o[y * S + x] = s / (2 * r + 1);
-						s += at(y + r + 1) - at(y - r);
+				sum.fill(0);
+				for (let y = y0 - r; y <= y0 + r; y++) {
+					const row = clamp(y, y0, y1) * S + x0;
+					for (let i = 0; i < w; i++) sum[i] += t[row + i];
+				}
+				for (let y = y0; y <= y1; y++) {
+					const row = y * S + x0;
+					const next = (y + r < y1 ? y + r + 1 : y1) * S + x0;
+					const past = (y - r > y0 ? y - r : y0) * S + x0;
+					for (let i = 0; i < w; i++) {
+						o[row + i] = sum[i] / n;
+						sum[i] += t[next + i] - t[past + i];
 					}
 				}
 			}

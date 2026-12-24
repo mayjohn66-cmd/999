@@ -288,7 +288,13 @@ function refine({ D, Q, hem, between, seam }) {
 	/** 마주 붙은 두 삼각형은 덜 벗어나는 쪽 대각선으로 가른다 */
 	const flip = () => {
 		const edge = new Map();
-		tris.forEach((t, i) => sides(t.v).forEach(([a, b]) => edge.set(key(a, b), [...(edge.get(key(a, b)) || []), i])));
+		tris.forEach((t, i) => {
+			for (const [a, b] of sides(t.v)) {
+				const k = key(a, b);
+				if (edge.has(k)) edge.get(k).push(i);
+				else edge.set(k, [i]);
+			}
+		});
 		const done = new Set();
 		for (const [k, pair] of edge) {
 			if (pair.length !== 2 || pair.some((i) => done.has(i))) continue;

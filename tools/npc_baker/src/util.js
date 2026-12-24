@@ -64,8 +64,13 @@ export function curve(table) {
 	return (q) => {
 		if (q <= x[0]) return y[0];
 		if (q >= x[n - 1]) return y[n - 1];
+		// q가 놓인 구간 i를 반씩 좁혀 찾는다
 		let i = 0;
-		while (q > x[i + 1]) i++;
+		for (let hi = n - 2; i < hi; ) {
+			const mid = (i + hi) >> 1;
+			if (q > x[mid + 1]) i = mid + 1;
+			else hi = mid;
+		}
 		const h = x[i + 1] - x[i];
 		const t = (q - x[i]) / h;
 		const t2 = t * t;

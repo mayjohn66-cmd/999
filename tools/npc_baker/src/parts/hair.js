@@ -511,15 +511,25 @@ export function buildHair() {
 export function tuckLines(parts, keep = null) {
 	const NEAR = 0.0002;
 	const FAR = 0.0045;
+	const CELL = 0.008; // 삼각형을 나눠 담는 칸(m). 정점마다 가까운 칸만 뒤진다
 	const bound = (ps) => [0, 1, 2].flatMap((c) => [Math.min(...ps.map((p) => p[c])), Math.max(...ps.map((p) => p[c]))]);
 	const meet = (a, b) => a[0] <= b[1] && a[1] >= b[0] && a[2] <= b[3] && a[3] >= b[2] && a[4] <= b[5] && a[5] >= b[4];
-	const solid = parts.map(({ P, I }) => {
-		const tris = [];
+	/** 상자가 걸친 칸을 차례로 fn에 넘긴다. fn이 참이면 멈춘다 */
+	const cells = (box, fn) => {
+		const [x0, x1, y0, y1, z0, z1] = box.map((v) => Math.floor(v / CELL) + 512);
+		for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) if (fn(x * 2 ** 20 + y * 2 ** 10 + z)) return true;
+		return false;
+	};
+	const grid = new Map();
+	parts.forEach(({ P, I }, j) => {
 		for (let t = 0; t < I.length; t += 3) {
 			const q = [P[I[t]], P[I[t + 1]], P[I[t + 2]]];
-			tris.push({ q, box: bound(q) });
+			const tri = { j, q, box: bound(q) };
+			cells(tri.box, (c) => {
+				if (grid.has(c)) grid.get(c).push(tri);
+				else grid.set(c, [tri]);
+			});
 		}
-		return { tris, box: bound(P) };
 	});
 	const hit = (p, dir, [a, b, c]) => {
 		const [e1, e2, s] = [sub(b, a), sub(c, a), sub(p, a)];
@@ -544,7 +554,7 @@ export function tuckLines(parts, keep = null) {
 			if (cover[id[i]] !== undefined || part.L[i] < 0.02) return;
 			const dir = hairOut(p);
 			const box = bound([p, mad(p, dir, FAR)]);
-			cover[id[i]] = solid.some((o, j) => j !== k && meet(box, o.box) && o.tris.some((t) => meet(box, t.box) && hit(p, dir, t.q)));
+			cover[id[i]] = cells(box, (c) => grid.get(c)?.some((t) => t.j !== k && meet(box, t.box) && hit(p, dir, t.q)));
 		});
 		const open = new Set();
 		for (let t = 0; t < part.I.length; t += 3) {

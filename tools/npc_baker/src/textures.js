@@ -21,12 +21,24 @@ const blank = (fill) => {
 
 /** 칸마다 가장자리 한 줄을 여백까지 늘린다. */
 function bleed(ctx, cells = Object.keys(RECT).filter((k) => k !== 'pal')) {
-	const cv = ctx.canvas;
-	ctx.imageSmoothingEnabled = false;
+	// 캔버스를 제 위에 겹쳐 그리면(drawImage) 그때마다 2048²이 통째로 복사되므로, 한 줄만 읽어서 옮긴다
+	const read = (...box) => new Uint32Array(ctx.getImageData(...box).data.buffer);
+	const put = (x, y, w, h, pick) => {
+		const out = ctx.createImageData(w, h);
+		const to = new Uint32Array(out.data.buffer);
+		for (let j = 0, i = 0; j < h; j++) for (let q = 0; q < w; q++) to[i++] = pick(q, j);
+		ctx.putImageData(out, x, y);
+	};
 	for (const k of cells) {
 		const [x, y, w, h] = RECT[k];
-		for (const [from, to] of [[x + PAD, x], [x + w - PAD - 1, x + w - PAD]]) ctx.drawImage(cv, from, y, 1, h, to, y, PAD, h);
-		for (const [from, to] of [[y + PAD, y], [y + h - PAD - 1, y + h - PAD]]) ctx.drawImage(cv, x, from, w, 1, x, to, w, PAD);
+		for (const [from, to] of [[x + PAD, x], [x + w - PAD - 1, x + w - PAD]]) {
+			const line = read(from, y, 1, h);
+			put(to, y, PAD, h, (_, j) => line[j]);
+		}
+		for (const [from, to] of [[y + PAD, y], [y + h - PAD - 1, y + h - PAD]]) {
+			const line = read(x, from, w, 1);
+			put(x, to, w, PAD, (q) => line[q]);
+		}
 	}
 }
 
@@ -55,11 +67,11 @@ export function paintAtlas(P, long = true) {
 	};
 	const restyle = (isLong) => {
 		cell('face', () => paintFace(at.color, isLong));
+		cell('ear', () => paintEar(at.color, RECT.ear)); // 얼굴 칸 안에 있어서 얼굴을 다시 칠하면 함께 지워진다
 		cell('hair', () => (isLong ? paintLongHair : paintHair)(at.color, RECT.hair));
-		bleed(at.color, ['face', 'hair']);
+		bleed(at.color, ['face', 'ear', 'hair']);
 	};
 	restyle(long);
-	cell('ear', () => paintEar(at.color, RECT.ear));
 	cell(['neck', 'arm', 'leg'], () => paintSkin(at, P));
 	cell(['torso', 'sleeve', 'knit'], () => paintSweater(at, P));
 	cell('skirt', () => paintSkirt(at));
