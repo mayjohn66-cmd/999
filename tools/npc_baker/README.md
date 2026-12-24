@@ -104,6 +104,7 @@ anim.queue("Idle")       # 인사가 끝나면 다시 쉬는 동작
 | `src/atlas.js` · `src/textures.js` | 텍스처 배치, 색과 노멀맵 만들기 |
 | `src/rig.js` · `src/anim.js` | 뼈대와 정점 무게, `Idle`과 `Greet` |
 | `src/util.js` · `src/mesh.js` | 면 만드는 도구. `pace`는 많이 휘는 곳에 점을 촘촘히 놓고, `Part.normals`는 외곽선이 부푸는 방향을 맞닿은 면의 평균으로 구합니다 |
+| `src/kit/` | 다른 인물도 함께 쓰는 공용 도구. 얼굴 면, 눈, 귀, 뼈대, 동작 굽기, 채색, 내보내기의 방법만 있고, 사장님의 치수는 위 파일들에 있습니다. 고치면 `tools/npc_base`의 소체도 함께 달라집니다 |
 | `src/materials.js` | 툰 셰이더와 외곽선 (빛 단계, 경계 폭, 선 굵기) |
 | `src/export.js` | `.glb` 내보내기 |
 | `src/main.js` · `src/stage.js` · `src/style.css` | 미리보기 앱 |

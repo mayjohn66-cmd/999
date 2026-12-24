@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildClips } from './anim.js';
 import { buildCharacter, buildParts } from './character.js';
-import { download, exportGLB, FILE, standardMaterial, TOON_FILE, unlitMaterial } from './export.js';
+import { download, exportGLB, FILE, NAME, standardMaterial, TOON_FILE, unlitMaterial } from './export.js';
 import { outlineMaterial, toonMaterial } from './materials.js';
 import { createStage, SHOTS } from './stage.js';
 import { paintAtlas, toTexture } from './textures.js';
@@ -35,7 +35,7 @@ async function start() {
 	tex.color.name = 'npc_baker_color';
 	tex.normal.name = 'npc_baker_normal';
 	await say('손 인사를 연습하는 중');
-	const paint = { toon: toonMaterial(tex.color), pbr: standardMaterial(tex.color, tex.normal), unlit: unlitMaterial(tex.color) };
+	const paint = { toon: toonMaterial(tex.color), pbr: standardMaterial(tex.color, tex.normal, NAME), unlit: unlitMaterial(tex.color, NAME) };
 	const ink = outlineMaterial();
 	const baker = buildCharacter(parts, paint.toon, ink);
 	scene.add(baker.root);

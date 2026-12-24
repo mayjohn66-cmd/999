@@ -1,7 +1,9 @@
 // 얼굴 입체 — 시트에서 잰 윤곽(정면 폭, 옆모습) 위에 눈썹뼈, 눈두덩, 코, 볼, 입술, 턱을 부위별로 빚는다.
 // 이 파일의 길이는 전부 mm. x는 가운데에서 좌우로(대칭), y는 바닥에서 위로, z는 앞으로.
 // field(x, y, z)는 바깥이 +인 대략의 거리이고, 얼굴 표면은 이 값이 0인 자리다.
-import { clamp, curve, gauss, lerp, smooth, spline } from '../util.js';
+import { ball, carve, evened, join, reachTable, root, swell } from '../kit/field.js';
+import { eyeEdge } from '../kit/head.js';
+import { clamp, curve, gauss, lerp, smooth } from '../util.js';
 
 // ── 겉틀: 높이 y마다의 가로 단면 ────────────────────────
 /** 앞 윤곽 z. 코와 입술, 턱 끝은 아래에서 따로 얹는다 */
@@ -36,12 +38,6 @@ const SLANT = curve([[1344, 0.2], [1370, 0.46], [1384, 0.62], [1396, 0.72], [141
 const BLUNT = 11;
 const SQUARE_BACK = curve([[1344, 1.4], [1396, 1.4], [1425, 2.2], [1594, 2.2]]);
 
-/** 두 덩어리를 k만큼 둥글게 이어 붙인다 */
-const join = (a, b, k) => {
-	const h = Math.max(k - Math.abs(a - b), 0) / k;
-	return Math.min(a, b) - h * h * k * 0.25;
-};
-
 export const TOP = 1593.9;
 export const BOTTOM = 1343.6;
 /** 겉틀 단면 안쪽인가 */
@@ -62,59 +58,9 @@ function inside(ax, y, z) {
 
 // 머릿속 한 점에서 사방으로 쏜 거리를 표로 만들어 두고 부드럽게 잇는다
 export const CORE = 1455;
-const STEP = 1.5;
-const [NA, NE] = [180 / STEP, 180 / STEP];
-const TABLE = (() => {
-	const t = new Float64Array((NA + 1) * (NE + 1));
-	for (let j = 0; j <= NE; j++)
-		for (let i = 0; i <= NA; i++) {
-			const a = (i * STEP * Math.PI) / 180;
-			const e = ((j * STEP - 90) * Math.PI) / 180;
-			const d = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
-			let lo = 0;
-			let hi = 240;
-			for (let k = 0; k < 20; k++) {
-				const m = (lo + hi) / 2;
-				if (inside(Math.abs(d[0] * m), CORE + d[1] * m, d[2] * m)) lo = m;
-				else hi = m;
-			}
-			t[j * (NA + 1) + i] = lo;
-		}
-	// 턱선 둘레는 이웃한 값의 가운데로 두 번 당겨, 표를 이은 자리가 윤곽에서 꺾이지 않게 한다(라플라시안)
-	const at = (a, b) => t[clamp(b, 0, NE) * (NA + 1) + (a < 0 ? -a : a > NA ? 2 * NA - a : a)];
-	for (let n = 0; n < 2; n++) {
-		const even = t.map((v, k) => {
-			const [i, j] = [k % (NA + 1), Math.floor(k / (NA + 1))];
-			const e = j * STEP - 90;
-			const w = 0.5 * smooth(-82, -70, e) * smooth(-14, -26, e) * smooth(126, 104, i * STEP);
-			return w ? lerp(v, (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)) / 4, w) : v;
-		});
-		t.set(even);
-	}
-	return t;
-})();
-const cubic = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
-function reach(ax, dy, z, r) {
-	const u = (Math.atan2(ax, z) * 180) / Math.PI / STEP;
-	const v = ((Math.asin(clamp(dy / r, -1, 1)) * 180) / Math.PI + 90) / STEP;
-	const i = Math.min(NA - 1, Math.floor(u));
-	const j = Math.min(NE - 1, Math.floor(v));
-	const at = (a, b) => TABLE[clamp(b, 0, NE) * (NA + 1) + (a < 0 ? -a : a > NA ? 2 * NA - a : a)];
-	const row = (b) => cubic(at(i - 1, b), at(i, b), at(i + 1, b), at(i + 2, b), u - i);
-	return cubic(row(j - 1), row(j), row(j + 1), row(j + 2), v - j);
-}
+/** 턱선 둘레만 고르게 편다 */
+const reach = reachTable(inside, CORE, { even: (e, a) => 0.5 * smooth(-82, -70, e) * smooth(-14, -26, e) * smooth(126, 104, a) });
 
-// ── 덩어리 도구 ─────────────────────────────────────────
-/** a에서 b 바깥쪽을 둥글게 깎아 낸다 */
-const carve = (a, b, k) => -join(-a, -b, k);
-const ball = (x, y, z, c, r) => {
-	const [a, b, d] = [(x - c[0]) / r[0], (y - c[1]) / r[1], (z - c[2]) / r[2]];
-	const k0 = Math.hypot(a, b, d);
-	const k1 = Math.hypot(a / r[0], b / r[1], d / r[2]);
-	return k1 < 1e-9 ? -Math.min(...r) : (k0 * (k0 - 1)) / k1;
-};
-/** 살을 살짝 올리거나(+) 파는(−) 자리. 정면에서 본 가운데와 퍼진 정도 */
-const swell = (ax, y, cx, cy, sx, sy) => Math.exp(-((ax - cx) ** 2) / (2 * sx * sx) - (y - cy) ** 2 / (2 * sy * sy));
 /** 콧방울 옆에서 볼로 넘어가는 자리를 메운 두께. 층이 지면 고개를 45°쯤 돌렸을 때 접힌 선이 얼굴 안쪽에 뜬다 */
 const fill = (ax, y) => 5.4 * swell(ax, y, 29, 1402, ax < 29 ? 8.5 : 12, 7.5);
 
@@ -144,19 +90,7 @@ export const EYE = {
 	],
 	iris: { x: 48, y: 1442, rx: 13.9, ry: 14.7 }, // 정면에서 보이는 흰자의 한가운데
 };
-/** 눈꺼풀 둘레의 위쪽 선(안쪽 → 바깥 눈꼬리)과 아래쪽 선(바깥 → 안쪽). t = 0~1 */
-const RIM = [[EYE.top, 0, 1], [EYE.low, 1, 0]].map(([f, a, b]) => {
-	// 눈꼬리 쪽을 촘촘히 재서 길이로 고르게 나눈다
-	const s = spline(Array.from({ length: 25 }, (_, i) => {
-		const x = lerp(EYE.x[a], EYE.x[b], 0.5 - 0.5 * Math.cos((i / 24) * Math.PI));
-		return [x, f(x)];
-	}), 2);
-	return s.at;
-});
-/** 위쪽 선을 a칸, 아래쪽 선을 b칸으로 나눴을 때 k번째 자리(소수도 된다) */
-export const rimAt = (k, a, b) => (k < a ? RIM[0](k / a) : RIM[1]((k - a) / b));
-/** 눈꺼풀 둘레: 안쪽 눈꼬리에서 위로 a칸, 바깥 눈꼬리에서 아래로 b칸 */
-export const eyeRim = (a, b) => Array.from({ length: a + b }, (_, k) => rimAt(k, a, b));
+export const { rimAt, eyeRim } = eyeEdge(EYE);
 
 // ── 눈두덩 ──────────────────────────────────────────────
 // 눈이 놓이는 완만한 면(x → z, 높이 1437 기준). 얼굴 곡면을 그대로 쓰면 옆에서 볼 때 눈이 얼굴 옆면에 펴 바른 것처럼 길어진다
@@ -255,24 +189,7 @@ const CHIN = curve([
 /** 높이마다 둘레와 고르게 섞는 폭(mm). 코끝은 또렷하게 두고, 코 밑에서 턱까지는 넓게 고른다 */
 const EVEN = curve([[1342, 0.4], [1348, 1], [1356, 2], [1396, 2], [1408, 1.1], [1415.5, 0.6], [1424, 1.2], [1440, 3]]);
 /** 표를 잇는 마디마다 꺾이지 않게, 촘촘히 읽어 가우스 평균을 낸 매끈한 곡선 */
-export const profile = (() => {
-	const [lo, step, n] = [1338, 0.25, 560];
-	const rows = Array.from({ length: n + 1 }, (_, i) => {
-		const y = lo + i * step;
-		let [sum, all] = [0, 0];
-		for (let k = -3; k <= 3; k += 0.25) {
-			const [q, w] = [y + k * EVEN(y), Math.exp((-k * k) / 2)];
-			sum += w * (q < 1404 ? CHIN(q) : FRONT(q) + NOSE(q));
-			all += w;
-		}
-		return sum / all;
-	});
-	return (y) => {
-		const u = clamp((y - lo) / step, 1, n - 2.001);
-		const i = Math.floor(u);
-		return cubic(rows[i - 1], rows[i], rows[i + 1], rows[i + 2], u - i);
-	};
-})();
+export const profile = evened((q) => (q < 1404 ? CHIN(q) : FRONT(q) + NOSE(q)), EVEN, 1338, 0.25, 560);
 
 /** 겉틀 앞면에 얹는 부위들의 높낮이(+가 앞으로) */
 function relief(ax, y) {
@@ -310,15 +227,6 @@ function raw(ax, y, z, fit) {
 	return f;
 }
 
-/** 부호가 바뀌는 자리를 찾는다. at(t)는 t가 커질수록 바깥 */
-function root(at, lo, hi, n = 26) {
-	for (let i = 0; i < n; i++) {
-		const m = (lo + hi) / 2;
-		if (at(m) < 0) lo = m;
-		else hi = m;
-	}
-	return (lo + hi) / 2;
-}
 const FIT = (() => {
 	const rows = [];
 	for (let y = 1343.8; y <= 1470; y += 0.2) {

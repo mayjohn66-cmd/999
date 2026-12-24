@@ -1,7 +1,9 @@
 // 뼈대 — 이름은 Godot SkeletonProfileHumanoid와 같다. 치마·머리·리본 보조 뼈만 덧붙였다.
 // +X가 캐릭터의 왼쪽(정면에서 볼 때 화면 오른쪽), +Z가 앞.
-import * as THREE from 'three';
-import { clamp, cross, dot, norm, smooth, sub } from './util.js';
+import { blend, both, chain, makeRig } from './kit/bones.js';
+import { clamp, dot, smooth, sub } from './util.js';
+
+export { blend } from './kit/bones.js';
 
 const ARM = {
 	shoulder: [0.032, 1.262, -0.03],
@@ -18,24 +20,19 @@ const LEG = {
 };
 
 // [이름, 부모, 머리 위치, 꼬리 위치]
-const LEFT = (name, parent, a, b) => [
-	['Left' + name, parent.replace('*', 'Left'), a, b],
-	['Right' + name, parent.replace('*', 'Right'), [-a[0], a[1], a[2]], [-b[0], b[1], b[2]]],
-];
-
 export const BONES = [
 	['Hips', null, [0, 0.93, -0.004], [0, 1.0, -0.004]],
 	['Spine', 'Hips', [0, 1.0, -0.004], [0, 1.115, -0.008]],
 	['Chest', 'Spine', [0, 1.115, -0.008], [0, 1.285, -0.026]],
 	['Neck', 'Chest', [0, 1.285, -0.026], [0, 1.362, -0.008]],
 	['Head', 'Neck', [0, 1.362, -0.008], [0, 1.62, 0.0]],
-	...LEFT('Shoulder', 'Chest', ARM.shoulder, ARM.upper),
-	...LEFT('UpperArm', '*Shoulder', ARM.upper, ARM.lower),
-	...LEFT('LowerArm', '*UpperArm', ARM.lower, ARM.hand),
-	...LEFT('Hand', '*LowerArm', ARM.hand, ARM.tip),
-	...LEFT('UpperLeg', 'Hips', LEG.upper, LEG.lower),
-	...LEFT('LowerLeg', '*UpperLeg', LEG.lower, LEG.foot),
-	...LEFT('Foot', '*LowerLeg', LEG.foot, LEG.tip),
+	...both('Shoulder', 'Chest', ARM.shoulder, ARM.upper),
+	...both('UpperArm', '*Shoulder', ARM.upper, ARM.lower),
+	...both('LowerArm', '*UpperArm', ARM.lower, ARM.hand),
+	...both('Hand', '*LowerArm', ARM.hand, ARM.tip),
+	...both('UpperLeg', 'Hips', LEG.upper, LEG.lower),
+	...both('LowerLeg', '*UpperLeg', LEG.lower, LEG.foot),
+	...both('Foot', '*LowerLeg', LEG.foot, LEG.tip),
 	['Skirt_F', 'Hips', [0, 0.96, 0.09], [0, 0.55, 0.17]],
 	['Skirt_B', 'Hips', [0, 0.96, -0.085], [0, 0.55, -0.165]],
 	['Skirt_L', 'Hips', [0.11, 0.96, 0], [0.215, 0.55, 0]],
@@ -53,59 +50,10 @@ export const BONES = [
 	['Hair_Back', 'Head', [0, 1.42, -0.11], [0, 1.13, -0.13]],
 ];
 
-export const BONE_INDEX = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
-
-/** +Y가 자식을 향하는 뼈 축. 팔은 앞(+Z), 다리는 앞(+Z)을 기준면으로 잡는다. */
-function restBasis(a, b) {
-	const y = norm(sub(b, a));
-	const hint = Math.abs(y[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1];
-	const x = norm(cross(y, hint));
-	const z = cross(x, y);
-	const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), new THREE.Vector3(...z));
-	return new THREE.Quaternion().setFromRotationMatrix(m);
-}
-
-/** THREE.Bone 배열을 만든다. userData.rest = 기준 자세의 월드 회전(애니메이션 제작용). */
-export function buildBones() {
-	const bones = BONES.map(([name, , a, b]) => {
-		const bone = new THREE.Bone();
-		bone.name = name;
-		bone.userData = {};
-		bone._rest = restBasis(a, b);
-		bone._pos = new THREE.Vector3(...a);
-		return bone;
-	});
-	BONES.forEach(([, parent], i) => {
-		const bone = bones[i];
-		if (parent === null) {
-			bone.position.copy(bone._pos);
-			bone.quaternion.copy(bone._rest);
-			return;
-		}
-		const p = bones[BONE_INDEX[parent]];
-		p.add(bone);
-		const inv = p._rest.clone().invert();
-		bone.position.copy(bone._pos).sub(p._pos).applyQuaternion(inv);
-		bone.quaternion.copy(inv).multiply(bone._rest);
-	});
-	bones.forEach((b) => (b._restLocal = b.quaternion.clone()));
-	return bones;
-}
+export const { BONE_INDEX, buildBones, pack } = makeRig(BONES);
 
 // ── 가중치 ──────────────────────────────────────────────
 // 전부 "위치의 함수"라서, 겹쳐 놓은 옷감(스웨터·앞치마·끈)도 같은 자리면 똑같이 움직인다.
-
-/** 순서대로 이어진 뼈 사슬을 값 q의 경계들로 나눈다. stops = [[뼈, 시작, 끝], ...] */
-function chain(q, first, stops) {
-	let w = [[first, 1]];
-	for (const [bone, a, b] of stops) {
-		const k = smooth(a, b, q);
-		if (k <= 0) continue;
-		w = w.map(([n, v]) => [n, v * (1 - k)]);
-		w.push([bone, k]);
-	}
-	return w.filter((e) => e[1] > 1e-3);
-}
 
 export function wTorso(p) {
 	const [x, y] = p;
@@ -121,14 +69,6 @@ export function wTorso(p) {
 	const sh = smooth(0.05, 0.12, ax) * up * 0.7;
 	const ua = smooth(0.105, 0.16, ax) * up * 0.8;
 	return blend(blend(base, [[s + 'Shoulder', 1]], sh), [[s + 'UpperArm', 1]], ua);
-}
-
-export function blend(a, b, k) {
-	if (k <= 0) return a;
-	const m = new Map();
-	for (const [n, v] of a) m.set(n, (m.get(n) || 0) + v * (1 - k));
-	for (const [n, v] of b) m.set(n, (m.get(n) || 0) + v * k);
-	return [...m].filter((e) => e[1] > 1e-3);
 }
 
 /** 팔을 따라 잰 위치 q(어깨 관절 0, 팔꿈치 1, 손목 2). */
@@ -198,19 +138,5 @@ export function wHair(p, amount) {
 export const wLock = (p) => blend([['Head', 1]], [[p[0] >= 0 ? 'Hair_LockL' : 'Hair_LockR', 1]], smooth(1.44, 1.34, p[1]));
 /** 등으로 흐르는 뒷머리 */
 export const wBack = (p) => blend([['Head', 1]], [['Hair_Back', 1]], smooth(1.45, 1.31, p[1]));
-
-/** three.js용 상위 4개 가중치로 정리. */
-export function pack(w) {
-	const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4);
-	const sum = top.reduce((s, e) => s + e[1], 0) || 1;
-	const J = [0, 0, 0, 0];
-	const W = [0, 0, 0, 0];
-	top.forEach(([n, v], i) => {
-		if (!(n in BONE_INDEX)) throw new Error('없는 뼈: ' + n);
-		J[i] = BONE_INDEX[n];
-		W[i] = v / sum;
-	});
-	return [J, W];
-}
 
 export { ARM, LEG };

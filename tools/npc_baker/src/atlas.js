@@ -1,4 +1,6 @@
 // 텍스처 한 장(2048²)을 부위별 칸으로 나눈 지도. 좌표는 왼쪽 위 기준 픽셀.
+import { makeAtlas } from './kit/atlas.js';
+
 export const SIZE = 2048;
 
 export const RECT = {
@@ -23,22 +25,6 @@ export const RECT = {
 	pal: [1920, 1536, 128, 256],
 	strap: [1920, 1792, 128, 256],
 };
-
-/** 칸 둘레 여백. 가장자리 색을 여기까지 늘려 두어, 멀리서 텍스처가 줄어들 때 옆 칸 색이 섞이지 않게 한다. */
-export const PAD = 8;
-
-/** 칸 안의 0~1 좌표(v는 위에서 아래로) → 텍스처 UV. */
-export function uv(name, u, v) {
-	const [x, y, w, h] = RECT[name];
-	const c = (t) => Math.min(1, Math.max(0, t)); // 옆 칸으로 새지 않게
-	return [(x + PAD + c(u) * (w - PAD * 2)) / SIZE, (y + PAD + c(v) * (h - PAD * 2)) / SIZE];
-}
-
-/** 칸 안의 0~1 좌표 → 캔버스 픽셀. */
-export function px(name, u, v) {
-	const [x, y, w, h] = RECT[name];
-	return [x + PAD + u * (w - PAD * 2), y + PAD + v * (h - PAD * 2)];
-}
 
 // 단색 칸(팔레트). 한 칸 32×32
 export const SWATCH = {
@@ -76,20 +62,5 @@ export const SWATCH = {
 	sweaterShade: '#55392f', // 스웨터 색에 그 파트의 그늘색을 곱한 값. 늘 그늘인 면에 쓴다
 	skinDeep: '#1b0e0c', // 턱 바로 밑, 목에 드리운 가장 짙은 그늘
 };
-/** 파트의 외곽선 색 → 팔레트 칸. 이 표에 있는 색만 쓴다. */
-export const INK = { hair: SWATCH.inkHair, skin: SWATCH.inkSkin, linen: SWATCH.inkLinen, prop: SWATCH.inkProp, crust: SWATCH.inkCrust, dark: SWATCH.inkDark };
-const KEYS = Object.keys(SWATCH);
 
-export function swatchCell(name) {
-	const i = KEYS.indexOf(name);
-	if (i < 0) throw new Error('없는 색: ' + name);
-	const [x, y] = RECT.pal;
-	return [x + (i % 4) * 32, y + Math.floor(i / 4) * 32];
-}
-
-export const inkSwatch = (color) => swatch(KEYS.find((k) => k.startsWith('ink') && SWATCH[k] === color) || 'inkDark');
-
-export function swatch(name) {
-	const [x, y] = swatchCell(name);
-	return [(x + 16) / SIZE, (y + 16) / SIZE];
-}
+export const { PAD, INK, uv, px, swatchCell, swatch, inkSwatch } = makeAtlas({ SIZE, RECT, SWATCH });
