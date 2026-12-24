@@ -515,7 +515,7 @@ export function buildHair() {
  * 다른 가닥에 얇게 덮인 자리의 외곽선을 지운다. 그대로 두면 덮은 가닥을 살짝 뚫고 나와 점선처럼 보인다.
  * 둘레까지 모두 덮인 정점만 지우므로, 덮개 밖으로 나오는 선은 끊기지 않는다.
  */
-function tuckLines(parts) {
+export function tuckLines(parts) {
 	const NEAR = 0.0002;
 	const FAR = 0.0045;
 	const bound = (ps) => [0, 1, 2].flatMap((c) => [Math.min(...ps.map((p) => p[c])), Math.max(...ps.map((p) => p[c]))]);

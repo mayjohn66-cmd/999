@@ -4,6 +4,7 @@ import { PAD, RECT, SIZE, SWATCH, swatchCell } from './atlas.js';
 import { paintEar } from './paint_ear.js';
 import { paintFace } from './paint_face.js';
 import { paintHair } from './paint_hair.js';
+import { paintLongHair } from './paint_hair_long.js';
 import { paintApron, paintSkirt, paintSocks, paintSweater } from './paint_cloth.js';
 import { paintProps, paintShoes } from './paint_props.js';
 import { paintSkin } from './paint_skin.js';
@@ -19,20 +20,23 @@ const blank = (fill) => {
 };
 
 /** 칸마다 가장자리 한 줄을 여백까지 늘린다. */
-function bleed(ctx) {
+function bleed(ctx, cells = Object.keys(RECT).filter((k) => k !== 'pal')) {
 	const cv = ctx.canvas;
 	ctx.imageSmoothingEnabled = false;
-	for (const k in RECT) {
-		if (k === 'pal') continue;
+	for (const k of cells) {
 		const [x, y, w, h] = RECT[k];
 		for (const [from, to] of [[x + PAD, x], [x + w - PAD - 1, x + w - PAD]]) ctx.drawImage(cv, from, y, 1, h, to, y, PAD, h);
 		for (const [from, to] of [[y + PAD, y], [y + h - PAD - 1, y + h - PAD]]) ctx.drawImage(cv, x, from, w, 1, x, to, w, PAD);
 	}
 }
 
-/** @param P 이름 → 파트. 투영 채색에 실제 메쉬가 필요하다. */
-export function paintAtlas(P) {
-	const at = { color: blank('#ffe9d8'), relief: blank('#808080') };
+/**
+ * @param P 이름 → 파트. 투영 채색에 실제 메쉬가 필요하다.
+ * @param long 긴 머리인가. 머리결과 얼굴에 드리운 그늘이 달라진다
+ * @returns {{ color: HTMLCanvasElement, normal: HTMLCanvasElement, restyle: (long: boolean) => void }} restyle은 머리 모양이 바뀔 때 그 두 칸만 다시 그린다
+ */
+export function paintAtlas(P, long = true) {
+	const at = { color: blank(SWATCH.skin), relief: blank('#808080') };
 	for (const k in SWATCH) {
 		const [x, y] = swatchCell(k);
 		at.color.fillStyle = SWATCH[k];
@@ -49,9 +53,13 @@ export function paintAtlas(P) {
 		fn();
 		for (const c of [at.color, at.relief]) c.restore();
 	};
-	cell('face', () => paintFace(at.color));
+	const restyle = (isLong) => {
+		cell('face', () => paintFace(at.color, isLong));
+		cell('hair', () => (isLong ? paintLongHair : paintHair)(at.color, RECT.hair));
+		bleed(at.color, ['face', 'hair']);
+	};
+	restyle(long);
 	cell('ear', () => paintEar(at.color, RECT.ear));
-	cell('hair', () => paintHair(at.color, RECT.hair));
 	cell(['neck', 'arm', 'leg'], () => paintSkin(at, P));
 	cell(['torso', 'sleeve', 'knit'], () => paintSweater(at, P));
 	cell('skirt', () => paintSkirt(at));
@@ -61,7 +69,7 @@ export function paintAtlas(P) {
 	cell('props', () => paintProps(at, P));
 	bleed(at.color);
 	bleed(at.relief);
-	return { color: at.color.canvas, normal: reliefToNormal(at.relief, { face: 0, hair: 0.5, neck: 0.5, arm: 0.5, leg: 0.5, pal: 0 }) };
+	return { restyle, color: at.color.canvas, normal: reliefToNormal(at.relief, { face: 0, hair: 0.5, neck: 0.5, arm: 0.5, leg: 0.5, pal: 0 }) };
 }
 
 export function toTexture(canvas, srgb = true) {

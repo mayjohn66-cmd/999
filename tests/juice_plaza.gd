@@ -69,7 +69,11 @@ func _baker(npcs: Node3D) -> void:
 	assert(player.get_animation("Idle").loop_mode==Animation.LOOP_LINEAR)
 	var bounds := AABB(her.global_position,Vector3.ZERO)
 	var parts := her.find_children("Baker_*","MeshInstance3D",true,false)
-	assert(parts.size()==6)
+	var names := parts.map(func(m: Node) -> String: return str(m.name))
+	for need in ["Baker_Head","Baker_Hair","Baker_Body","Baker_Line"]:   # 번이 있는 머리로 내보내면 두 개가 더 있다
+		assert(names.has(need))
+	var line_data: Array = (her.find_child("Baker_Line",true,false) as MeshInstance3D).mesh.surface_get_arrays(0)
+	assert(line_data[Mesh.ARRAY_TEX_UV2].size()==line_data[Mesh.ARRAY_VERTEX].size())   # 외곽선 셰이더가 읽는 굵기
 	for mesh: MeshInstance3D in parts:
 		bounds = bounds.merge(mesh.global_transform*mesh.get_aabb())
 		var line := str(mesh.name).ends_with("_Line")

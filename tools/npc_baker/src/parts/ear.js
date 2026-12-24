@@ -6,7 +6,8 @@ import { add, lerp, mix, norm } from '../util.js';
 import { field } from './face.js';
 import { FACE_LIT, SKIN_INK, SKIN_SHADE } from './skull.js';
 
-const [Y0, Z0] = [1420.5, -13]; // 귀 한가운데의 높이와 앞뒤 자리
+const [X0, Y0, Z0] = [75.5, 1431.5, -42]; // 귀 한가운데의 자리
+const BIG = 1.19;
 /** 그림이 놓이는 범위 [u0, u1, v0, v1] */
 const SPAN = [-15, 15.5, -26.5, 26.5];
 export const earUV = (u, v) => [(u - SPAN[0]) / (SPAN[1] - SPAN[0]), (SPAN[3] - v) / (SPAN[3] - SPAN[2])];
@@ -48,7 +49,7 @@ export const EAR = Object.fromEntries(['rim', 'helix', 'groove', 'ridge', 'bowl'
 const TOPS = loop((s) => s.tops);
 
 /** 귀가 놓이는 비스듬한 판: 위쪽과 뒤쪽이 머리에서 조금 벌어진다 */
-const plane = (u, v, w) => [80.2 + 0.36 * u + 0.3 * v + w * 0.92, Y0 + v - w * 0.27, Z0 - u + w * 0.33];
+const plane = (u, v, w) => [X0 + BIG * (0.36 * u + 0.3 * v + w * 0.92), Y0 + BIG * (v - w * 0.27), Z0 - BIG * (u - w * 0.33)];
 /** 머리 옆면의 x */
 function sideX(y, z) {
 	let lo = 20;

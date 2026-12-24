@@ -1,40 +1,47 @@
-// 얼굴 그림 — 좌표는 시트에서 잰 정면 mm 그대로(x 가운데 0, y 바닥에서 높이).
-import { px } from './atlas.js';
+// 얼굴 그림 — 좌표는 시트에서 잰 정면 mm 그대로(x 가운데 0, y 바닥에서 높이). 왼눈(+X)을 그리고 뒤집어 오른눈을 그린다.
+import { px, SWATCH } from './atlas.js';
 import { Pen, rgba } from './pen.js';
-import { EYE, faceXY } from './parts/head.js';
-import { clamp, smooth } from './util.js';
+import { EYE, faceSide, faceXY } from './parts/head.js';
+import { MOUTH } from './parts/face.js';
+import { clamp, lerp, smooth, spline } from './util.js';
 
-const SKIN = '#ffe9d8';
+const PINK = '#dfa093'; // 머리카락이 얼굴에 드리운 그늘
 
-export function paintFace(ctx) {
+/** @param long 긴 머리면 앞머리와 옆머리 판의 가장자리를 따라 그늘을 얹는다 */
+export function paintFace(ctx, long = true) {
 	const map = (x, y) => px('face', ...faceXY(x, y));
 	const pen = new Pen(ctx, map);
-	ctx.fillStyle = SKIN;
+	ctx.fillStyle = SWATCH.skin;
 	ctx.fillRect(0, 0, 1024, 1024);
 
-	// 앞머리 그늘 — 이마 위쪽만 발그레하게
-	const g0 = map(0, 1520)[1];
-	const g1 = map(0, 1464)[1];
-	const g = ctx.createLinearGradient(0, g0, 0, g1);
-	g.addColorStop(0, rgba('#e6ad9a', 0.85));
-	g.addColorStop(0.45, rgba('#f0bfac', 0.7));
-	g.addColorStop(1, rgba('#f6cdbb', 0));
+	// 앞머리 그늘 — 이마 위쪽은 발그레하고 눈썹께에서 살색으로 풀린다
+	const [y0, y1] = [map(0, 1522)[1], map(0, 1462)[1]];
+	const g = ctx.createLinearGradient(0, y0, 0, y1);
+	g.addColorStop(0, rgba('#dda194', 1));
+	g.addColorStop(0.3, rgba('#e4aa9b', 0.95));
+	g.addColorStop(0.62, rgba('#f0bfae', 0.75));
+	g.addColorStop(1, rgba('#f9d4c2', 0));
 	ctx.fillStyle = g;
-	ctx.fillRect(0, g0, 1024, g1 - g0);
-	ctx.fillStyle = rgba('#e6ad9a', 0.85);
-	ctx.fillRect(0, 0, 1024, g0);
+	ctx.fillRect(0, y0, 1024, y1 - y0);
+	ctx.fillStyle = '#dda194';
+	ctx.fillRect(0, 0, 1024, y0);
 
-	for (const s of [-1, 1]) eye(ctx, new Pen(ctx, (x, y) => map(x * s, y)), s);
+	for (const s of [-1, 1]) eye(ctx, new Pen(ctx, (x, y) => map(x * s, y)));
+	// 옆머리 판이 볼에 드리운 그늘. 판 끝에서 가늘게 사라진다
+	if (long) for (const s of [-1, 1]) {
+		const side = new Pen(ctx, (x, y) => map(x * s, y));
+		side.area([[76.4, 1443], [75.4, 1437], [72.6, 1429], [68.6, 1421], [63.6, 1414], [58.6, 1408.8]], { corner: true, pts: [[58.6, 1408.8], [70, 1409], [86, 1412], [86, 1443], [76.4, 1443]] }).fill(PINK, 0.8);
+		// 끝갈래 밑의 그늘은 옆에서 본 (z, y)로 적는다. 위쪽은 가닥 밑에 숨고, 아래쪽은 가닥 밑선에 나란하다
+		const jaw = new Pen(ctx, (z, y) => px('face', ...faceSide(s, z, y)));
+		jaw.area([[60, 1393], [54, 1390.9], [47, 1390.4], [38, 1392.4], [30, 1395.4], [22, 1398.6], [12, 1401.4], [2, 1403]], { corner: true, pts: [[2, 1403], [2, 1420], [12, 1419], [24, 1410], [40, 1403.5], [52, 1399], [60, 1393]] }).fill(PINK, 0.8);
+	}
 
-	// 코: 코끝 밑면에 드는 작은 세모 그늘과, 그 밑의 짧은 세로선
-	pen.area([[-3.3, 1411.3], [-1.6, 1412.3], [0.1, 1412.7], [1.8, 1412.3], [3.5, 1411.3]], { corner: true, pts: [[3.5, 1411.3], [0.8, 1404.4], [-0.3, 1404.4], [-3.3, 1411.3]] }).fill('#efb7a2', 0.8);
-	pen.line([[0.5, 1407.2], [0.3, 1402.8]], 3.4, '#a0634f', { alpha: 0.85, ends: [0.35, 0.1], peak: 0.35 });
+	// 코: 콧날 아래의 작은 마름모 그늘과, 그 끝의 짧은 세로선
+	pen.area([[-0.3, 1418.6], [-2.6, 1414.4], [-4, 1411]], { corner: true, pts: [[-4, 1411], [-0.6, 1405.4], [1, 1405.4], [4, 1411]] }, [[4, 1411], [2.3, 1414.6], [-0.3, 1418.6]]).fill('#d9a79c');
+	pen.line([[0.2, 1408], [0.3, 1403.2]], 6.4, '#33180f', { ends: [0.2, 0.15], peak: 0.45 });
 
-	// 입: 다문 입술 골을 따라가는 잔잔한 미소. 양쪽 두 획이고 가운데는 숨처럼 옅게 끊긴다
-	for (const m of [-1, 1]) pen.line([[17.2 * m, 1383.1], [13.6 * m, 1380.9], [9 * m, 1379.9], [4 * m, 1379.8]], 6.6, '#6d3a2e', { ends: [0.25, 0.06], peak: 0.36 });
-	pen.line([[-5, 1379.9], [0, 1380.1], [5, 1379.9]], 2, '#b98270', { alpha: 0.42, ends: [0.6, 0.6] });
-	// 아랫입술 밑의 옅은 그늘
-	pen.area([[-5.2, 1372.9], [0, 1371.8], [5.2, 1372.9]], [[5.2, 1372.9], [0, 1370.4], [-5.2, 1372.9]]).fill('#ecb7a3', 0.6);
+	// 입: 다문 입술 골을 따라가는 짧은 두 획. 가운데는 숨처럼 비워 둔다
+	for (const m of [-1, 1]) pen.line(along(MOUTH, 16.8, 3, (x) => 0.1 + 0.5 * smooth(12, 17, x)).map(([x, y]) => [x * m, y]), 6.8, '#1b0c0a', { ends: [0.2, 0.12], peak: 0.45 });
 }
 
 /** 선 f를 a에서 b까지 따라가는 점들. d = 위(+)아래(−)로 띄우는 거리(mm) */
@@ -43,85 +50,76 @@ const along = (f, a, b, d = 0, n = 18) =>
 		const x = a + ((b - a) * i) / n;
 		return [x, f(x) + (typeof d === 'function' ? d(x) : d)];
 	});
-/** 양 끝이 0이고 가운데가 1인 볼록한 모양 */
-const bell = (x, a, b, p = 1) => Math.pow(Math.sin(clamp((x - a) / (b - a)) * Math.PI), p);
+/** 띠 하나: 선 f에서 아래로 lo(x)만큼 떨어진 자리부터 hi(x)만큼 떨어진 자리까지 */
+const belt = (pen, f, a, b, lo, hi) => pen.area(along(f, a, b, (x) => -lo(x), 30), along(f, b, a, (x) => -hi(x), 30));
+const hump = (x, a, b, p = 1) => Math.pow(Math.sin(clamp((x - a) / (b - a)) * Math.PI), p);
 
-function eye(ctx, pen, s) {
+function eye(ctx, pen) {
 	const { top, low, lashLow, lashTop, crease, iris } = EYE;
-	// 볼 홍조 — 다크서클과 떨어져 그 아래에서 따뜻하게 번진다
-	pen.blot(51, 1405.5, 26, 12, '#f39a80', 0.44);
-	pen.blot(49, 1407, 17, 6.5, '#f08c74', 0.2);
-	for (const [x, y] of [[43, 1405.5], [49.5, 1406.5], [56, 1405.5]]) pen.line([[x + 2, y + 3.2], [x - 1.6, y - 3.2]], 2.6, '#e2846c', { alpha: 0.34 });
+	// 볼의 옅은 홍조
+	pen.blot(51, 1409, 27, 14, '#f29a80', 0.3);
 
-	// 무거운 윗눈꺼풀: 쌍꺼풀 선과 속눈썹 사이의 옅은 그늘
-	const fold = (x) => (crease(x) - lashTop(x)) * Math.sqrt(clamp((x - 22.5) / 7) * clamp((72.4 - x) / 7));
-	pen.area(along(lashTop, 22.5, 72.4, fold, 36), along(lashTop, 72.4, 22.5, -1.2)).fill('#eab5a4', 0.5);
-	// 눈두덩이 접힌 자리의 쐐기 그늘. 안쪽 눈꼬리 가까이에서 가장 깊고 바깥으로 갈수록 가늘어진다
-	const wedge = (x) => 0.62 * fold(x) * smooth(22.6, 31, x) * (1 - 0.97 * smooth(27, 58, x));
-	pen.area(along(crease, 22.8, 58, 0, 34), along(crease, 58, 22.8, (x) => -wedge(x), 34)).fill('#d08f80', 0.6);
+	// 눈두덩: 안쪽으로 갈수록 붉고, 속눈썹 바로 위에는 밝은 살이 한 줄 남는다
+	pen.blot(30, 1459.5, 17, 9.5, '#d9857a', 0.5);
+	pen.blot(48, 1461, 22, 6, '#eba08e', 0.3);
+	pen.area(along(lashTop, 27, 68, 0, 24), along(crease, 68, 27, -1.4, 24)).fill('#ffeee4', 0.75);
+	pen.line([[27, 1462.8], [31.4, 1465.4], [37, 1466.5], [45.8, 1466.1]], 6, '#6b3d35', { ends: [0.2, 0.04], peak: 0.28 });
 
-	// 다크서클: 아래 눈꺼풀에 바로 붙은 차가운 자갈색 초승달. 눈꺼풀에 가까울수록 짙다
-	const sag = (d, p) => (x) => 0.4 - d * bell(x, 24.5, 73, p);
-	pen.area(along(low, 25.5, 72, 0.4), along(low, 72, 25.5, sag(10.4, 0.85))).fill('#ab7479', 0.42);
-	pen.area(along(low, 26, 71.5, 0.4), along(low, 71.5, 26, sag(7, 0.8))).fill('#724a55', 0.5);
-	pen.area(along(low, 28, 71, 0.4), along(low, 71, 28, sag(3.4, 0.7))).fill('#4b2f39', 0.55);
+	// 다크서클: 눈 밑에 번진 자갈색 → 가장 짙은 띠 → 아래 눈꺼풀 선
+	const sag = [[27, 1430.4], [30.4, 1424.4], [36, 1419.6], [43, 1416.4], [50, 1415.2], [57, 1416.4], [62.6, 1420.2], [67, 1426.6], [70.4, 1436]];
+	pen.blot(66, 1425, 14, 14, '#c9756c', 0.5);
+	pen.area(along(low, 27, 69.6, 0.4), sag.slice().reverse()).fill('#b98a85');
+	const lower = spline(sag, 2);
+	const inner = (k) => Array.from({ length: 25 }, (_, i) => {
+		const [x, y] = lower.at(i / 24);
+		return [x, lerp(low(clamp(x, 25.4, 71)), y, k * hump(i / 24, -0.12, 1.1, 0.5))];
+	});
+	pen.area(along(low, 28, 69, 0.4), inner(0.72).reverse()).fill('#8d5f5f', 0.85);
+	pen.area(along(low, 29.5, 67.5, 0.4), inner(0.5).reverse()).fill('#432527', 0.9);
 
-	// 흰자 — 안쪽은 선 없이 열려 있다
-	const white = [along(top, 24.4, 72.6, 2.8), along(low, 72.6, 24.4)];
-	pen.area(...white).fill('#fbf5ef');
+	// 흰자. 안쪽 끝은 선 없이 살로 번진다
+	const white = [along(top, 25.2, 71.2, 3), along(low, 71.2, 25.2)];
+	pen.area(...white).fill('#fefbf9');
 	pen.area(...white).clip();
+	pen.line([[24.6, 1446], [24.9, 1438], [26.6, 1431]], 9, '#fbdccd', { alpha: 0.8, ends: [1, 0.6] });
+	// 속눈썹이 흰자에 드리운 푸른 그늘
+	pen.area({ corner: true, pts: [[57, 1450], [74, 1450], [74, 1439.4], [57, 1439.8]] }).fill('#b7bddd');
+	pen.area({ corner: true, pts: [[24, 1450], [34, 1450], [34, 1441], [24, 1441.6]] }).fill('#cdcfe6');
 
-	// 홍채: 세로로 조금 납작하다
+	// 홍채: 굵은 테 안쪽이 위는 그늘진 갈색, 아래는 밝은 호박색
 	const { x: cx, y: cy, rx, ry } = iris;
-	const ring = (d) => pen.area(Array.from({ length: 33 }, (_, i) => {
-		const a = (i / 32) * Math.PI * 2;
+	const ring = (d) => pen.area(Array.from({ length: 41 }, (_, i) => {
+		const a = (i / 40) * Math.PI * 2;
 		return [cx + Math.sin(a) * (rx - d), cy + Math.cos(a) * (ry - d)];
 	}));
-	ring(0).fill('#4a281d');
-	const [, yTop] = pen.map(cx, cy + ry);
-	const [, yBot] = pen.map(cx, cy - ry);
-	const g = ctx.createLinearGradient(0, yTop, 0, yBot);
-	g.addColorStop(0, '#4a2419');
-	g.addColorStop(0.4, '#8a4f22');
-	g.addColorStop(0.6, '#c0822f');
-	g.addColorStop(0.8, '#e3b35a');
-	g.addColorStop(1, '#f4dc9c');
-	ring(1.5).clip();
-	ctx.fillStyle = g;
-	const [ax, ay] = pen.map(cx - rx * s, cy + ry);
-	const [bx, by] = pen.map(cx + rx * s, cy - ry);
-	ctx.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
-	// 방사 무늬
-	for (let i = 0; i < 26; i++) {
-		const a = (i / 26) * Math.PI * 2 + 0.1;
-		const r0 = 0.44 + (i % 3) * 0.05;
-		const p = (r) => [cx + Math.sin(a) * rx * r, cy + Math.cos(a) * ry * r];
-		pen.line([p(r0), p(0.84)], 2.4, i % 2 ? '#fff0b8' : '#8e4f1f', { alpha: 0.24 });
-	}
-	// 아래쪽에 옅게 고이는 빛
-	pen.area([[cx - 9.6, cy - 5], [cx, cy - 8.2], [cx + 9.6, cy - 5]], [[cx + 9.6, cy - 5], [cx, cy - 12], [cx - 9.6, cy - 5]]).fill('#fff0c0', 0.45);
+	ring(0).fill('#0d0605');
+	const at = (y) => pen.map(cx, y)[1];
+	const [yt, yb] = [at(cy + ry), at(cy - ry)];
+	const glow = ctx.createLinearGradient(0, yt, 0, yb);
+	const stop = (y, c) => glow.addColorStop(clamp((at(y) - yt) / (yb - yt)), c);
+	for (const [y, c] of [[1448, '#54433c'], [1443.6, '#5c4431'], [1440, '#7a5325'], [1439.7, '#d6a156'], [1437, '#e9c67e'], [1433.6, '#f8eab4'], [1429.6, '#fdfade']]) stop(y, c);
+	ring(2).clip();
+	ctx.fillStyle = glow;
+	const [ax, bx] = [pen.map(cx - rx, cy)[0], pen.map(cx + rx, cy)[0]];
+	ctx.fillRect(Math.min(ax, bx), yt, Math.abs(bx - ax), yb - yt);
+	// 가운데가 더 밝게 트이고 양옆에 짙은 호박색이 남는다
+	pen.area([[cx - 7.4, 1439.7], [cx - 6.4, 1435.8], [cx, 1433.4], [cx + 6.4, 1435.8], [cx + 7.4, 1439.7]]).fill('#f7e2a6', 0.7);
+	pen.area({ corner: true, pts: [[cx - 14, 1445], [cx + 14, 1445], [cx + 14, 1443.6], [cx - 14, 1443.6]] }).fill('#8b7c80', 0.5);
 	pen.unclip();
-	const oval = (x, y, a, b) => pen.area(Array.from({ length: 25 }, (_, i) => [x + Math.sin((i / 24) * Math.PI * 2) * a, y + Math.cos((i / 24) * Math.PI * 2) * b]));
-	oval(cx, cy - 0.4, 4.3, 5.3).fill('#26110d');
-
-	// 눈꺼풀이 드리운 그늘: 눈꺼풀과 나란한 또렷한 띠 하나
-	const shade = [along(lashLow, 22, 76, 7), along(lashLow, 76, 22, (x) => -3 - 1.5 * bell(x, 20, 78))];
-	pen.area(...shade).fill('#b7a6ba', 0.72);
-	ring(0).clip();
-	pen.area(...shade).fill('#2c1410', 0.66);
-	pen.unclip();
-	oval(cx, cy - 0.4, 4.3, 5.3).fill('#1f0d0a', 0.75);
-	// 마른 눈에 남은 작은 반짝임
-	oval(cx - 5.2 * s, 1434.9, 1.2, 1.1).fill('#fff6e0', 0.8);
+	pen.area(Array.from({ length: 29 }, (_, i) => [cx + Math.sin((i / 28) * Math.PI * 2) * 4.2, 1440.2 + Math.cos((i / 28) * Math.PI * 2) * 4.7])).fill('#0d0504');
+	// 속눈썹 바로 밑의 가는 그늘
+	pen.area(along(lashLow, 22, 76, 7), along(lashLow, 76, 22, -0.7)).fill('#160b0a', 0.85);
 	pen.unclip();
 
-	// 아래 속눈썹 — 바깥 눈꼬리의 꼬리에서 이어받아 안쪽으로 갈수록 가늘어진다
-	pen.line(along(low, 30, 66, -0.5), 5.6, '#33191a', { alpha: 0.95, ends: [0.04, 0.3], peak: 0.82 });
+	// 아래 눈꺼풀 선: 바깥 눈꼬리의 꼬리에서 이어받아 안쪽으로 가늘어진다
+	pen.line(along(low, 27.6, 67, -0.55, 26), 8.4, '#140a09', { ends: [0.05, 0.35], peak: 0.74 });
 	// 쌍꺼풀
-	pen.line(along(crease, 24, 72.8), 4.2, '#74402f', { ends: [0.08, 0.04], peak: 0.4 });
-	// 눈썹: 안쪽이 도톰하고 바깥으로 가늘어지며 힘없이 처진다
-	pen.area(
-		[[22.8, 1478.6], [24.8, 1477.9], [31, 1478.8], [39, 1479.2], [49, 1478.3], [61, 1475], [73, 1469.5]],
-		[[73, 1469.5], [61, 1475.9], [49, 1479.7], [39, 1480.9], [31, 1480.8], [25.4, 1479.9], [22.8, 1478.6]],
-	).fill('#73513f', 0.95);
+	pen.line(along(crease, 25.6, 60, 0, 24), 9.4, '#2a130d', { ends: [0.1, 0.16], peak: 0.27 });
+
+	// 눈썹: 짙은 윗선과 옅은 아랫선 사이를 회갈색으로 메운다. 바깥으로 힘없이 처진다
+	const up = [[18.6, 1477.2], [28, 1478.7], [39, 1479], [50, 1478], [60, 1475.7], [69, 1473.1], [77, 1470.8]];
+	const down = [[18.6, 1475.8], [29, 1475.9], [41, 1475.9], [51, 1475.2], [60, 1473.9], [69, 1472.3], [77, 1470.6]];
+	pen.area(up, down.slice().reverse()).fill('#a98f86', 0.85);
+	pen.line(up, 6.6, '#3b2a26', { ends: [0.35, 0.1], peak: 0.4 });
+	pen.line(down.slice(0, 6), 3.4, '#6d5550', { ends: [0.2, 0.1], peak: 0.4 });
 }

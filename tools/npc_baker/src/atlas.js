@@ -42,13 +42,13 @@ export function px(name, u, v) {
 
 // 단색 칸(팔레트). 한 칸 32×32
 export const SWATCH = {
-	skin: '#ffe9d8',
-	skinShade: '#dfaa9a',
-	lash: '#2b1714',
+	skin: '#fee3d0',
+	skinShade: '#d99e95',
+	lash: '#0d0605',
 	line: '#3a211b',
-	hair: '#f3e9de',
-	hairIn: '#c3b0a4',
-	hairDeep: '#a8948a',
+	hair: '#f6eadf',
+	hairIn: '#bfa6a3',
+	hairDeep: '#a38886',
 	sweater: '#745849',
 	sweaterIn: '#472d28',
 	apron: '#f5eada',
@@ -67,14 +67,14 @@ export const SWATCH = {
 	pen: '#7b6a60', // metal 바로 아래 칸 — 펜촉과 몸통이 깨끗하게 갈린다
 	tie: '#4a4340',
 	// 외곽선 색. 어두운 칸끼리 모아 둔다
-	inkHair: '#79685d',
-	inkSkin: '#6d4338',
-	inkLinen: '#5b463b',
-	inkProp: '#443833',
-	inkCrust: '#6b3a1c',
-	inkDark: '#24120e',
+	inkHair: '#171010',
+	inkSkin: '#1d100e',
+	inkLinen: '#2b1d18',
+	inkProp: '#261b18',
+	inkCrust: '#3b1d0d',
+	inkDark: '#150a08',
 	sweaterShade: '#55392f', // 스웨터 색에 그 파트의 그늘색을 곱한 값. 늘 그늘인 면에 쓴다
-	skinDeep: '#cd8b7c', // 턱 바로 밑의 짙은 그늘
+	skinDeep: '#1b0e0c', // 턱 바로 밑, 목에 드리운 가장 짙은 그늘
 };
 /** 파트의 외곽선 색 → 팔레트 칸. 이 표에 있는 색만 쓴다. */
 export const INK = { hair: SWATCH.inkHair, skin: SWATCH.inkSkin, linen: SWATCH.inkLinen, prop: SWATCH.inkProp, crust: SWATCH.inkCrust, dark: SWATCH.inkDark };

@@ -4,6 +4,7 @@ import { join } from './mesh.js';
 import { buildBones, pack } from './rig.js';
 import { buildHead } from './parts/head.js';
 import { buildBun, buildHair } from './parts/hair.js';
+import { buildLongHair } from './parts/hair_long.js';
 import { buildLegs, buildNeck, buildSweater } from './parts/body.js';
 import { buildLining, buildSkirt } from './parts/skirt.js';
 import { buildApron, underApron } from './parts/apron.js';
@@ -28,7 +29,7 @@ function toGeometry(part) {
 	f('uv', 2, (i) => part.UV[i]);
 	f('shade', 3, (i) => part.SH[i]);
 	f('bias', 1, (i) => part.S[i]);
-	f('line', 1, (i) => part.L[i]);
+	f('line', 2, (i) => [part.L[i], part.K[i]]);
 	const ink = new Map();
 	f('ink', 3, (i) => {
 		const k = part.IK[i];
@@ -38,7 +39,7 @@ function toGeometry(part) {
 	const J = new Uint16Array(n * 4);
 	const W = new Float32Array(n * 4);
 	for (let i = 0; i < n; i++) {
-		if (!part.W[i]) throw new Error(`${part.name}: ${i}번 정점에 가중치가 없다`);
+		if (!(part.W[i]?.reduce((s, [, k]) => s + k, 0) > 0.5)) throw new Error(`${part.name}: ${i}번 정점에 가중치가 없다`);
 		const [j, w] = pack(part.W[i]);
 		J.set(j, i * 4);
 		W.set(w, i * 4);
@@ -65,7 +66,8 @@ export function buildParts() {
 	const body = [buildNeck(), buildSweater()];
 	return {
 		Head: [].concat(buildHead()),
-		Hair: [].concat(buildHair()),
+		Hair: buildLongHair(),
+		HairBob: [].concat(buildHair()),
 		HairBun: buildBun(),
 		Body: [...body, ...buildArms(), ...buildLegs(), ...buildShoes(), buildLining(), buildSkirt(underApron), ...buildApron(body)],
 	};

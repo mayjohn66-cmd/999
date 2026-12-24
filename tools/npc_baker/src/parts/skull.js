@@ -6,7 +6,7 @@ import { INK, swatch, uv } from '../atlas.js';
 import { clamp, curve, deg, gauss, lerp, mix, norm, smooth } from '../util.js';
 import { CORE, EDGE, eyeRim, field, FRONT, front, MOUTH, MOUTH_END, ray, WIDTH } from './face.js';
 
-export const SKIN_SHADE = [0.9, 0.735, 0.715];
+export const SKIN_SHADE = [0.855, 0.697, 0.715];
 /** 얼굴은 옆에서 봐도 쉽게 그늘지지 않게 한다(음수일수록 밝게 남는다). */
 export const FACE_LIT = -0.15;
 export const SKIN_INK = INK.skin;
@@ -17,7 +17,7 @@ const A_MAX = 64;
 function plain(x, y, z) {
 	const ax = Math.abs(x);
 	const k = z < 40 ? 1 : smooth(14, 34, ax);
-	return k === 1 ? z : lerp(FRONT(Math.max(y, 1350)) - (ax * ax) / 210, z, k);
+	return k === 1 ? z : lerp(FRONT(Math.max(y, 1350)) - (ax * ax) / 95, z, k);
 }
 export function faceUV(p) {
 	const a = (Math.atan2(p[0] * 1000, plain(p[0] * 1000, p[1] * 1000, p[2] * 1000) + 30) * 180) / Math.PI;
@@ -42,6 +42,16 @@ function depth(x, y) {
 }
 /** 정면 좌표(mm) → 얼굴 칸 0~1 좌표. 그림 그릴 때 쓴다. */
 export const faceXY = (x, y) => faceUV([x / 1000, y / 1000, depth(x, y) / 1000]);
+/** 옆에서 본 (z, y)(mm) → 얼굴 칸 0~1 좌표. s = +1이면 캐릭터의 왼쪽 볼 */
+export function faceSide(s, z, y) {
+	let [lo, hi] = [40, 88];
+	for (let i = 0; i < 20; i++) {
+		const x = (lo + hi) / 2;
+		if (depth(x, y) > z) lo = x;
+		else hi = x;
+	}
+	return faceUV([(s * lo) / 1000, y / 1000, z / 1000]);
+}
 
 /** 얼굴용 구형 법선: 코·턱에 지저분한 그늘이 생기지 않는다. */
 export function faceNormal(p, n) {
@@ -72,7 +82,7 @@ const angle = (y, r) => (Math.atan2(y, r) * 180) / Math.PI;
 const JAW = curve([
 	[0, -54.8],
 	...[1344.6, 1347, 1351.5, 1358, 1363, 1370, 1379, 1388, 1396].map((y) => [angle(WIDTH(y), EDGE(y)), angle(y - CORE, Math.hypot(WIDTH(y), EDGE(y)))]),
-	[96, -33], [104, -30.5], [120, -31], [145, -35], [180, -37],
+	[104, -36], [113, -32.5], [126, -31.5], [146, -35], [180, -37],
 ]);
 /** 볼 위쪽 줄. 귀 쪽으로 갈수록 올라가 줄들이 귀로 고르게 모인다 */
 const CHEEK = curve([[0, -24.5], [40, -24.5], [63, -23], [79, -19.5], [100, -14], [180, -14]]);
@@ -123,7 +133,7 @@ function layout() {
 	for (let j = 0; j < J.end; j++)
 		for (let i = 0; i < NC; i++) {
 			if (cell(i, j)) continue;
-			const deep = j < J.jaw ? null : AZ[i] < 99 ? 'skinDeep' : 'skinShade'; // 턱 밑, 귀 뒤
+			const deep = j < J.jaw ? null : AZ[i] < 40 && j > J.jaw + 2 ? 'skinDeep' : 'skinShade'; // 턱 밑은 목에 닿는 안쪽만 검다
 			if (i >= THIN && j >= J.brow && j < J.jaw) {
 				const m = (j - J.brow) % 3;
 				if (m) continue;
@@ -233,7 +243,10 @@ export function skull() {
 	const seen = D.map((d) => ray(d)); // 겉면에 놓인 자리(mm)
 	const P = seen.map((p, v) => p.map((c, k) => (hem.has(v) ? (k === 1 ? CORE + (c - CORE) * 0.95 : c * 0.8) : c) / 1000));
 	const from = []; // 메쉬 정점 → 판의 점
-	const nook = (v) => Math.hypot(seen[v][0] - MOUTH_END - 1.5, seen[v][1] - MOUTH(MOUTH_END), Math.min(0, seen[v][2] - 40)); // 입꼬리까지의 거리
+	const nook = (v) => Math.hypot(Math.max((seen[v][0] - MOUTH_END) * 0.62, seen[v][0] - MOUTH_END - 1.5), seen[v][1] - MOUTH(MOUTH_END), Math.min(0, seen[v][2] - 40)); // 입꼬리까지의 거리. 입 안쪽으로는 더 멀리까지 친다
+	// 콧등은 옆모습의 윤곽이 되는 한가운데에만 외곽선이 있다. 비스듬히 볼 때 콧대가 먼 쪽 눈에 줄을 긋지 않는다
+	const ridge = (v) => (seen[v][2] > 78 && seen[v][1] < 1462 && seen[v][0] < 18 ? 1 - smooth(0.8, 3.2, seen[v][0]) * smooth(1391, 1402, seen[v][1]) : 1);
+	const calm = (v) => (seen[v][0] < (seen[v][1] > 1408 ? 70 : 56) && seen[v][1] > 1366 && seen[v][1] < 1480 && seen[v][2] > 30 ? 1 : 0); // 눈 · 코 · 입 둘레
 	for (const s of [1, -1]) {
 		const seat = new Map();
 		const at = (v, dark) => {
@@ -243,7 +256,7 @@ export function skull() {
 				const q = faceUV([P[v][0], p[1], p[2]]);
 				if (P[v][0] < 1e-9 && p[2] < 0) q[0] = 1; // 뒤통수 가운데의 이음매
 				from.push(v);
-				seat.set(key, dark ? part.v(p, swatch(dark), { shade: [1, 1, 1] }) : part.v(p, uv('face', s > 0 ? q[0] : 1 - q[0], q[1]), { line: smooth(2, 4.2, nook(v)), bias: FACE_LIT })); // 입꼬리의 골에는 외곽선 조각이 비치지 않게 한다
+				seat.set(key, dark ? part.v(p, swatch(dark), { shade: [1, 1, 1] }) : part.v(p, uv('face', s > 0 ? q[0] : 1 - q[0], q[1]), { line: smooth(3, 9.5, nook(v)) * ridge(v), calm: calm(v), bias: FACE_LIT })); // 입꼬리의 골에는 외곽선 조각이 비치지 않게, 완만하게 없앤다
 			}
 			return seat.get(key);
 		};

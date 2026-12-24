@@ -1,5 +1,6 @@
 // 미리보기용 툰 셰이더와 외곽선.
 import * as THREE from 'three';
+import { LINE } from './mesh.js';
 
 const VERT = /* glsl */ `
 attribute vec3 shade;
@@ -81,10 +82,12 @@ export function toonMaterial(map) {
 const OUT_VERT = /* glsl */ `
 attribute vec3 ink;
 attribute vec3 hull;
-attribute float line;
+attribute vec2 line; // 굵기 배율, 먹선이면 양쪽을 합친 배율. 외곽선이면 0 ~ -1 = 멀리서 덜 굵어지는 정도, -2 = 굵어지되 뒤로 물리는 선
 uniform float uWidth;
 uniform vec2 uRes;
 uniform vec2 uPx;
+uniform vec2 uThin;
+uniform float uBack;
 varying vec3 vInk;
 varying float vLine;
 #include <common>
@@ -92,7 +95,7 @@ varying float vLine;
 #include <skinning_pars_vertex>
 void main() {
 	vInk = ink;
-	vLine = line;
+	vLine = line.x;
 	vec3 objectNormal = hull; // 각진 모서리에서도 선이 끊기지 않게 이어 붙인 법선
 	#include <morphnormal_vertex>
 	#include <skinbase_vertex>
@@ -108,8 +111,18 @@ void main() {
 	#endif
 	// 실제 굵기(미터)를 기본으로 하되, 화면에서 uPx 픽셀 범위를 벗어나지 않게 잡는다. 내보내는 껍데기처럼 앞뒤로도 부풀려야 옷에 붙은 소품의 선이 끊기지 않는다
 	float worldPx = uWidth * projectionMatrix[1][1] * uRes.y * 0.5 / (projectionMatrix[3][3] > 0.5 ? 1.0 : gl_Position.w);
-	float k = clamp(worldPx, uPx.x, uPx.y) / max(worldPx, 1e-4);
-	gl_Position = projectionMatrix * vec4(mvPosition.xyz + dirN * uWidth * k * line, 1.0);
+	float calm = line.y < -1.5 ? 0.0 : min(line.y, 0.0);
+	float k = clamp(worldPx, uPx.x * (1.0 + calm), uPx.y) / max(worldPx, 1e-4);
+	// 먹선은 자리마다 굵기가 달라서 따로 붙잡는다: 너무 가늘어지면 점선처럼 끊겨 보이므로 uThin.x 픽셀로 받치고, 제 굵기가 uThin.y에도 못 미치면 지운다
+	float ink = line.y * worldPx;
+	if (line.y > 0.0) k = max(1.0, uThin.x / max(ink, 1e-4)) * smoothstep(uThin.y * 0.6, uThin.y * 1.4, ink);
+	vec3 at = mvPosition.xyz + dirN * uWidth * k * line.x;
+	// 굵어진 먹선이 둥근 머리에 파묻히지 않게 그만큼 보는 쪽으로 당긴다
+	vec3 eye = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : normalize(-at);
+	if (line.y > 0.0 && k > 1.0) at += eye * uWidth * line.y * (k - 1.0) * 0.7;
+	// 가닥 가운데를 받치는 외곽선은 반대로 조금 물린다: 바로 밑의 겉면과 맞닿을 듯한 자리에서 점선처럼 새지 않고, 뒤가 트인 윤곽에만 남는다
+	at -= eye * uBack * smoothstep(0.4, 1.0, -line.y);
+	gl_Position = projectionMatrix * vec4(at, 1.0);
 }
 `;
 
@@ -131,8 +144,10 @@ export function outlineMaterial() {
 		fragmentShader: OUT_FRAG,
 		side: THREE.BackSide,
 		uniforms: {
-			uWidth: { value: 0.0019 },
-			uPx: { value: new THREE.Vector2(0.9, 3.6) },
+			uWidth: { value: LINE },
+			uPx: { value: new THREE.Vector2(1.1, 14) },
+			uThin: { value: new THREE.Vector2(0.9, 0.3) },
+			uBack: { value: 0.003 },
 			uRes: { value: new THREE.Vector2(1024, 1024) },
 		},
 	});

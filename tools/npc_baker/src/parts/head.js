@@ -9,7 +9,7 @@ import { EYE, eyeRim, front, socket, socketSlope } from './face.js';
 import { faceNormal, faceXY, FACE_LIT, SKIN_INK, SKIN_SHADE, skull } from './skull.js';
 
 export { EYE } from './face.js';
-export { faceXY, SKIN_INK, SKIN_SHADE } from './skull.js';
+export { faceSide, faceXY, SKIN_INK, SKIN_SHADE } from './skull.js';
 
 /** 정면에서 본 (x, y)의 얼굴 표면 z(m). */
 const faceZ = (x, y) => front(x * 1000, y * 1000) / 1000;
@@ -27,7 +27,7 @@ function facePoint(x, y, off = 0) {
 }
 
 /** 눈알이 눈꺼풀보다 들어간 깊이(mm). 홍채에서 가장 깊고, 눈꼬리로 갈수록 눈꺼풀에 붙는다. */
-const SUNK = curve([[22, 0.5], [24.4, 0.7], [28, 1.8], [32, 3], [38, 4.1], [45, 4.6], [52, 4.4], [58, 3.6], [64, 2.1], [68, 1], [72.6, 0.35], [78, 0.3]]);
+const SUNK = curve([[22, 0.4], [25.2, 0.6], [28.5, 1.7], [32, 2.9], [38, 4], [45, 4.5], [52, 4.3], [58, 3.5], [63, 2.2], [67, 1], [71.2, 0.35], [78, 0.3]]);
 /** 눈알 표면의 z(m) */
 function eyeZ(x, y) {
 	const slope = socketSlope(x);
@@ -69,7 +69,7 @@ const skinPoint = (x, y, off) => facePoint(x / 1000, y / 1000, off / 1000);
 function lashPoint(x, y, off) {
 	const q = Math.min(x, 71);
 	const p = skinPoint(q, y, off);
-	return x > q ? add(p, [(x - q) / 1000, 0, (-1.35 * (x - q)) / 1000]) : p;
+	return x > q ? add(p, [(x - q) / 1000, 0, (-1.3 * (x - q)) / 1000]) : p;
 }
 /** 평소 자리 p에서 감은 자리 q로 옮기는 모프 */
 const blink = (part, shut) => (part.morph.Blink = part.P.map((p, i) => sub(shut[i], p)));
@@ -82,7 +82,7 @@ function lid() {
 	const FOLD = [[-0.4, 0.14], [0.6, 0.9], [2.6, 0.5], [5.4, 0.1]]; // 쌍꺼풀 선에서의 높이, 뜬 정도(mm)
 	const ROWS = 1 + NEAR.length + 2 + FOLD.length;
 	part.grid(20, ROWS - 1, (u, v, i, j) => {
-		const x = lerp(22, 73.5, u);
+		const x = lerp(23.4, 75, u);
 		const bell = Math.pow(Math.sin(clamp(u, 0.001, 0.999) * Math.PI), 0.6);
 		const [crease, top, shutTop] = [EYE.crease(x), EYE.lashTop(x), EYE.shutTop(x)];
 		const [lash, shut] = [lerp(top, EYE.lashLow(x), 0.5), lerp(shutTop, EYE.shutLow(x), 0.5)];
@@ -98,8 +98,7 @@ function lid() {
 		const [k, ks] = [(yo - lash) / (edge - lash), (ys - shut) / (hang - shut)];
 		skin.push(skinPoint(x, ys, off ?? 0.45 + (0.3 + 1.2 * bell) * Math.sin(Math.PI * (0.35 + ks * 0.6))));
 		const yuv = Math.max(yo, top + 0.8); // 눈 그림이 묻어 내려오지 않게 살색만 문다
-		// 콧대 너머로 보일 때 윤곽이 끊기지 않게 바깥 절반에만 외곽선을 둔다
-		return { p: skinPoint(x, yo, off ?? 0.45 + 0.6 * bell * Math.sin(Math.PI * (0.35 + k * 0.65))), uv: uv('face', ...faceXY(x, yuv)), bias: FACE_LIT, line: smooth(0.32, 0.55, u) };
+		return { p: skinPoint(x, yo, off ?? 0.45 + 0.6 * bell * Math.sin(Math.PI * (0.35 + k * 0.65))), uv: uv('face', ...faceXY(x, yuv)), bias: FACE_LIT };
 	});
 	part.normals();
 	part.N = part.P.map((p) => faceNormal(p, [0, 0, 1]));
@@ -115,15 +114,15 @@ function lid() {
 	const lash = new Part('LeftLash', { shade: [0.8, 0.7, 0.75], line: 0 });
 	const shut = [];
 	const dark = swatch('lash');
-	const bell = (x) => 0.12 + 0.88 * Math.pow(Math.sin(clamp((x - 21.4) / 58.1) * Math.PI), 0.7); // 양 끝은 얼굴에 붙는다
+	const bell = (x) => 0.12 + 0.88 * Math.pow(Math.sin(clamp((x - 22) / 60.4) * Math.PI), 0.7); // 양 끝은 얼굴에 붙는다
 	const add2 = (x, y, ys, off) => {
-		shut.push(lashPoint(x, ys, 0.6 + off * bell(x) + 0.9 * Math.sin(clamp((x - 21.6) / 57.4) * Math.PI)));
+		shut.push(lashPoint(x, ys, 0.6 + off * bell(x) + 0.9 * Math.sin(clamp((x - 22.2) / 60) * Math.PI)));
 		return { p: lashPoint(x, y, 0.4 + off * bell(x)), uv: dark };
 	};
 	// 앞면. 윗선도 눈꺼풀 살보다 떠 있어야 톱니처럼 파묻히지 않는다
 	const FACE = [[0, 2.5], [0.5, 2.3], [1, 1]];
 	lash.grid(36, 2, (u, v, i, j) => {
-		const x = lerp(22.3, 79, u);
+		const x = lerp(25.6, 82, u);
 		const [f, off] = FACE[j];
 		return add2(x, lerp(EYE.lashLow(x), EYE.lashTop(x), f), lerp(EYE.shutLow(x), EYE.shutTop(x), f), off);
 	});
@@ -136,7 +135,7 @@ function lid() {
 		return { p: [x / 1000, y / 1000, eyeZ(x, y) + 0.0002], uv: dark };
 	});
 	/** 감은 속눈썹의 두께 안쪽 자리(0 아랫선, 1 윗선) */
-	const within = (x, k) => lerp(EYE.shutLow(clamp(x, 21.6, 79)), EYE.shutTop(clamp(x, 21.6, 79)), k);
+	const within = (x, k) => lerp(EYE.shutLow(clamp(x, 22.4, 82)), EYE.shutTop(clamp(x, 22.4, 82)), k);
 	// 바깥 눈꼬리의 꼬리. 감으면 내려온 속눈썹 속으로 숨는다
 	const [inner, outer] = EYE.tail.map((pts) => spline(pts, 2));
 	lash.grid(14, 1, (u, v, i, j) => {

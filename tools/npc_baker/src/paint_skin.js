@@ -2,33 +2,30 @@
 import { px, RECT, SWATCH } from './atlas.js';
 import { cellPen, stage } from './project.js';
 
-const SKIN = '#ffe9d8';
-const SHADE = '#e2ad9d';
+const SHADE = '#dba398';
 const LINE = '#b98672';
 const corner = (...pts) => ({ corner: true, pts });
 
 export function paintSkin(at, P) {
 	for (const c of ['neck', 'arm', 'leg']) {
-		at.color.fillStyle = SKIN;
+		at.color.fillStyle = SWATCH.skin;
 		at.color.fillRect(...RECT[c]);
 	}
 	// ── 목 ──
 	const around = cellPen(at, (deg, y) => px('neck', 0.5 + deg / 360, (1385 - y) / 150));
-	// 턱과 머리카락이 드리운 그늘이 목을 한 바퀴 감싼다
-	around.fill([corner([-181, 1400]), [[-181, 1330], [-140, 1331], [-110, 1336], [-80, 1338], [-58, 1333], [-40, 1323], [-20, 1317], [0, 1315], [20, 1317], [40, 1323], [58, 1333], [80, 1338], [110, 1336], [140, 1331], [181, 1330]], corner([181, 1400])], SWATCH.skinShade);
-	// 턱 바로 밑은 한 단계 더 짙다. 턱선과 나란히 가다가 귀 밑에서 끝난다
-	const jaw = [[-116, 1396], [-106, 1382], [-92, 1370], [-75, 1359.5], [-55, 1349], [-36, 1340.5], [-18, 1335], [0, 1333]];
-	around.fill([[...jaw, ...jaw.slice(0, -1).reverse().map(([a, y]) => [-a, y])], corner([116, 1396], [116, 1400], [-116, 1400], [-116, 1396])], SWATCH.skinDeep);
-	stage(at, P.Neck, 'front', 'neck', (duo, ctx) => {
+	// 턱과 머리카락이 드리운 그늘: 앞에서는 턱 밑으로 뾰족하게 내려오고 옆과 뒤는 귀 밑까지 올라간다
+	const ring = (half, top) => [[...half.map(([a, y]) => [-a, y]).reverse(), ...half.slice(1)], corner([181, top], [-181, top])];
+	around.fill(ring([[0, 1305.6], [14, 1306.8], [27, 1310.4], [45, 1319.6], [67, 1331.5], [84, 1341], [108, 1350], [140, 1347], [181, 1345]], 1400), SWATCH.skinShade);
+	// 턱 바로 밑에 달라붙은 검은 그늘. 턱선과 나란히 가다가 귀 밑에서 뾰족하게 끝난다
+	around.fill(ring([[0, 1330.8], [11, 1333], [25, 1340], [40, 1347], [54, 1353.5], [68, 1360], [81, 1369], [92, 1383], [98, 1400]], 1400), SWATCH.skinDeep);
+	stage(at, P.Neck, 'front', 'neck', (duo) => {
 		for (const s of [1, -1]) {
 			const m = (pts) => pts.map(([x, y]) => [x * s, y]);
-			duo.c.blot(80 * s, 1296, 26, 16, '#f1b9a6', 0.55);
-			duo.c.blot(40 * s, 1272, 26, 10, '#f6cbb8', 0.45);
-			// 쇄골
-			duo.line(m([[60, 1288.6], [46, 1290.4], [32, 1288.4], [17, 1279]]), 1.5 * duo.px, LINE, { alpha: 0.8, ends: [0.1, 0.1], peak: 0.55, d: -0.4 });
-			duo.c.area(m([[50, 1290], [34, 1288], [17, 1279]]), m([[17, 1279], [32, 1284], [50, 1290]])).fill('#efbfab', 0.55);
+			duo.c.blot(80 * s, 1296, 26, 16, '#e9a596', 0.5);
+			// 쇄골: 가는 먹선 끝에 작은 그늘이 고인다
+			duo.line(m([[69, 1289.4], [54, 1288], [38, 1285.4], [21.4, 1282.4]]), 1.7 * duo.px, '#3f221c', { ends: [0.1, 0.1], peak: 0.45, d: -0.4 });
+			duo.c.area(m([[27, 1283.4], [17, 1282.2], [8.6, 1274.8]]), m([[8.6, 1274.8], [16, 1277.6], [27, 1283.4]])).fill('#d59a90');
 		}
-		void ctx;
 	}, { fade: [0, 0.2] });
 	// 목끈 바깥쪽을 따라 드리운 그늘 — 끈이 얹힌 자리를 눌러 준다
 	const hem = P.NeckStrap.hem.map((pair) => pair.map(([x, y, z]) => [(Math.atan2(x, z) * 180) / Math.PI, y * 1000]));

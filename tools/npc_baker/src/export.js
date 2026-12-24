@@ -6,13 +6,12 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { buildClips } from './anim.js';
 import { inkSwatch } from './atlas.js';
-import { join } from './mesh.js';
+import { join, LINE } from './mesh.js';
 import { buildBones, pack } from './rig.js';
 
 export const FILE = 'npc_baker.glb';
 export const TOON_FILE = 'npc_baker_toon.glb';
 const TOON_ART = 1024; // 게임에서는 화면 높이의 1/3쯤으로 서므로 텍스처를 반으로 줄인다
-const LINE = 0.0019; // 외곽선 굵기(m)
 const FULL = 65535;
 
 const array = (Type, n, size, get) => {
@@ -40,7 +39,7 @@ const indices = (n, list) => new THREE.BufferAttribute(n > FULL ? new Uint32Arra
 /** 화면에 보이는 겉면. 안 쓰는 정점은 버린다. */
 function surface(part, toon) {
 	const seat = new Map();
-	const id = part.I.map((i) => {
+	const id = part.skin.map((i) => {
 		if (!seat.has(i)) seat.set(i, seat.size);
 		return seat.get(i);
 	});
@@ -91,7 +90,7 @@ function tangents(g) {
 }
 
 /**
- * 외곽선: 겉면을 바깥으로 살짝 부풀리고 앞뒤를 뒤집은 껍데기.
+ * 외곽선: 겉면을 바깥으로 살짝 부풀리고 앞뒤를 뒤집은 껍데기. 머리카락의 먹선도 여기서 양옆으로 벌어진다.
  * toon이면 부풀리지 않고 방향(법선)과 굵기 배율만 담는다. 화면에서의 굵기는 셰이더가 정한다.
  */
 function shell(parts, toon) {
@@ -103,10 +102,10 @@ function shell(parts, toon) {
 			const [p, h, k] = [part.P[i], part.H[i], toon ? 0 : LINE * part.L[i]];
 			const q = [p[0] + h[0] * k, Math.max(0, p[1] + h[1] * k), p[2] + h[2] * k]; // 바닥 아래로는 나가지 않는다
 			const w = part.W[i];
-			const key = `${q.map((v) => Math.round(v * 2e5))}|${part.IK[i]}|${w.map(([b, v]) => b + Math.round(v * 500))}|${toon ? part.L[i] : ''}`;
+			const key = `${q.map((v) => Math.round(v * 2e5))}|${part.IK[i]}|${w.map(([b, v]) => b + Math.round(v * 500))}|${toon ? [part.L[i], part.K[i], ...h.map((v) => Math.round(v * 200))] : ''}`;
 			if (!seat.has(key)) {
 				seat.set(key, list.length);
-				list.push({ q, n: toon ? h : h.map((v) => -v), uv: inkSwatch(part.IK[i]), w, line: [part.L[i], 0] });
+				list.push({ q, n: toon ? h : h.map((v) => -v), uv: inkSwatch(part.IK[i]), w, line: [part.L[i], part.K[i]] });
 			}
 			return seat.get(key);
 		};
@@ -142,7 +141,8 @@ export function unlitMaterial(map) {
 
 /**
  * @param art { color, normal } 그려 둔 텍스처(THREE.Texture)
- * @param o { bun, line, unlit, toon } 옆머리 묶음 · 외곽선 껍데기 · 빛을 받지 않는 재질 · 게임 툰 셰이더용(앞의 둘 대신)
+ * @param o { hair, line, unlit, toon } 머리 모양(long 긴 머리 · bob 단발 · bun 단발과 옆머리 번) · 외곽선 껍데기 · 빛을 받지 않는 재질 · 게임 툰 셰이더용(앞의 둘 대신)
+ *   텍스처의 머리결은 부르는 쪽에서 같은 머리 모양으로 칠해 둔다
  */
 export function buildExportScene(parts, art, o) {
 	const scene = new THREE.Scene();
@@ -166,16 +166,16 @@ export function buildExportScene(parts, art, o) {
 		stats.vertices += geometry.attributes.position.count;
 	};
 	const whole = Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, join('Baker_' + k, v)]));
-	const main = ['Head', 'Hair', 'Body'];
-	const skinOf = (k) => {
-		const g = surface(whole[k], o.toon);
+	const main = { Head: whole.Head, Hair: o.hair === 'long' ? whole.Hair : whole.HairBob, Body: whole.Body };
+	const skinOf = (part) => {
+		const g = surface(part, o.toon);
 		if (!flat) tangents(g);
 		return g;
 	};
-	for (const k of main) add('Baker_' + k, skinOf(k), paint);
-	if (line) add('Baker_Line', shell(main.map((k) => whole[k]), o.toon), ink);
-	if (o.bun) {
-		add('Baker_HairBun', skinOf('HairBun'), paint);
+	for (const k in main) add('Baker_' + k, skinOf(main[k]), paint);
+	if (line) add('Baker_Line', shell(Object.values(main), o.toon), ink);
+	if (o.hair === 'bun') {
+		add('Baker_HairBun', skinOf(whole.HairBun), paint);
 		if (line) add('Baker_HairBun_Line', shell([whole.HairBun], o.toon), ink);
 	}
 	const clips = Object.values(buildClips(bones));
@@ -186,7 +186,7 @@ export function buildExportScene(parts, art, o) {
 
 /** @returns {Promise<{ buffer: ArrayBuffer, stats: object }>} */
 export async function exportGLB(parts, art, o = {}) {
-	const { scene, clips, stats } = buildExportScene(parts, art, { bun: false, line: true, unlit: false, toon: false, ...o });
+	const { scene, clips, stats } = buildExportScene(parts, art, { hair: 'long', line: true, unlit: false, toon: false, ...o });
 	const exporter = new GLTFExporter();
 	// 엔진이 텍스처를 꺼낼 때 쓰는 이름을 붙인다
 	exporter.register((writer) => ({

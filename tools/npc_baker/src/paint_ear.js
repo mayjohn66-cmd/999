@@ -1,17 +1,16 @@
 // 귀 그림 — 귓바퀴 안쪽 골의 초승달 그늘과, 귓구멍 둘레의 짙은 자리.
-import { px } from './atlas.js';
+import { px, SWATCH } from './atlas.js';
 import { Pen } from './pen.js';
 import { EAR, earUV } from './parts/ear.js';
 import { lerp } from './util.js';
 
-const SKIN = '#ffe9d8';
 /** 귀 둘레의 자리 a에서 b까지 곡선 f를 따라가는 점들. f는 자리 → [u, v] */
 const along = (f, a, b, n = 22) => Array.from({ length: n + 1 }, (_, i) => f(lerp(a, b, i / n), i / n));
 const between = (p, q, k) => [lerp(p[0], q[0], k), lerp(p[1], q[1], k)];
 
 export function paintEar(ctx, rect) {
 	const pen = new Pen(ctx, (u, v) => px('ear', ...earUV(u, v)));
-	ctx.fillStyle = SKIN;
+	ctx.fillStyle = SWATCH.skin;
 	ctx.fillRect(...rect);
 	const { rim, helix, groove, ridge, bowl } = EAR;
 	const bell = (k) => Math.sin(k * Math.PI) ** 0.55;

@@ -16,7 +16,12 @@ const say = (text) => {
 	return new Promise((r) => setTimeout(r, test ? 0 : 30));
 };
 
-const state = { clip: 'Idle', playing: !matchMedia('(prefers-reduced-motion: reduce)').matches, shade: 'toon', line: true, bun: false, wire: false, bone: false, sun: -20 };
+const state = { hair: 'long', clip: 'Idle', playing: !matchMedia('(prefers-reduced-motion: reduce)').matches, shade: 'toon', line: true, wire: false, bone: false, sun: -20 };
+
+// 머리 모양: long 긴 머리 · bob 단발 · bun 단발과 옆머리 번
+const WEAR = { Hair: ['long'], HairBob: ['bob', 'bun'], HairBun: ['bun'] };
+/** 고른 머리 모양에서 보이는 메쉬인가 */
+const shown = (k) => !WEAR[k] || WEAR[k].includes(state.hair);
 
 async function start() {
 	const t0 = performance.now();
@@ -38,7 +43,7 @@ async function start() {
 	// 와이어프레임은 칠한 모델 위에 겹쳐 그린다
 	const mesh = new THREE.MeshBasicMaterial({ color: '#1f6f8f', wireframe: true, transparent: true, opacity: 0.42, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 	const wires = {};
-	for (const k of ['Head', 'Hair', 'HairBun', 'Body']) {
+	for (const k in parts) {
 		const m = baker.meshes[k];
 		const w = (wires[k] = new THREE.SkinnedMesh(m.geometry, mesh));
 		w.bind(baker.skeleton, new THREE.Matrix4());
@@ -71,8 +76,8 @@ async function start() {
 	mixer.update(0);
 
 	function apply() {
-		for (const k of ['Head', 'Hair', 'HairBun', 'Body']) {
-			const on = k !== 'HairBun' || state.bun;
+		for (const k in parts) {
+			const on = shown(k);
 			baker.meshes[k].visible = on;
 			baker.meshes[k].material = paint[state.shade];
 			baker.meshes[k + '_Line'].visible = on && state.line;
@@ -86,9 +91,19 @@ async function start() {
 		renderer.getDrawingBufferSize(ink.uniforms.uRes.value);
 		renderer.render(scene, camera);
 	}
-	const exportFile = (o) => exportGLB(parts, tex, { bun: state.bun, line: $('outLine').checked, unlit: $('outUnlit').checked, toon: $('outToon').checked, ...o });
+	/** 머리 모양을 바꾼다. 긴 머리와 단발은 머리결 그림과 얼굴에 드리운 그늘도 다르다 */
+	function wear(hair) {
+		const swap = (hair === 'long') !== (state.hair === 'long');
+		state.hair = hair;
+		if (swap) {
+			art.restyle(hair === 'long');
+			tex.color.needsUpdate = true;
+		}
+		apply();
+	}
+	const exportFile = (o) => exportGLB(parts, tex, { hair: state.hair, line: $('outLine').checked, unlit: $('outUnlit').checked, toon: $('outToon').checked, ...o });
 
-	bindPanel({ stage, baker, parts, actions, play, apply, exportFile });
+	bindPanel({ stage, baker, parts, actions, play, apply, wear, exportFile });
 	apply();
 	layout(stage);
 	addEventListener('resize', () => layout(stage));
@@ -108,7 +123,7 @@ async function start() {
 	}
 	if (!test) requestAnimationFrame(tick);
 
-	window.__npc = probe({ THREE, stage, scene, cam, renderer, baker, parts, clips, mixer, actions, paint, toon: paint.toon, line: ink, atlas: art.color, normal: art.normal, state, apply, draw, exportFile, built: performance.now() - t0 });
+	window.__npc = probe({ THREE, stage, scene, cam, renderer, baker, parts, clips, mixer, actions, paint, toon: paint.toon, line: ink, atlas: art.color, normal: art.normal, state, apply, wear, draw, exportFile, built: performance.now() - t0 });
 	window.__npcReady = true;
 }
 
@@ -129,9 +144,9 @@ function showTime(actions) {
 	$('clock').value = a.time.toFixed(1) + '초';
 }
 
-function bindPanel({ stage, baker, parts, actions, play, apply, exportFile }) {
-	const count = (on) => Object.entries(parts).reduce((s, [k, v]) => (k === 'HairBun' && !on ? s : s + [].concat(v).reduce((n, p) => n + p.tris, 0)), 0);
-	const facts = () => ($('facts').textContent = `삼각형 ${count(state.bun).toLocaleString()} · 뼈 ${baker.bones.length} · 키 1.62 m`);
+function bindPanel({ stage, baker, parts, actions, play, apply, wear, exportFile }) {
+	const count = () => Object.entries(parts).reduce((s, [k, v]) => s + (shown(k) ? [].concat(v).reduce((n, p) => n + p.tris, 0) : 0), 0);
+	const facts = () => ($('facts').textContent = `삼각형 ${count().toLocaleString()} · 뼈 ${baker.bones.length} · 키 1.62 m`);
 	facts();
 	$('panel').hidden = false;
 
@@ -152,6 +167,10 @@ function bindPanel({ stage, baker, parts, actions, play, apply, exportFile }) {
 	seg('shade', () => state.shade, (v) => {
 		state.shade = v;
 		apply();
+	});
+	seg('hair', () => state.hair, (v) => {
+		wear(v);
+		facts();
 	});
 	let shot = 'front';
 	seg('shot', () => shot, (v) => {
@@ -182,11 +201,10 @@ function bindPanel({ stage, baker, parts, actions, play, apply, exportFile }) {
 		a.time = Math.min(time.value, 0.9999) * a.getClip().duration;
 		a.getMixer().update(0);
 	});
-	for (const k of ['line', 'bun', 'wire', 'bone'])
+	for (const k of ['line', 'wire', 'bone'])
 		$(k).addEventListener('change', (e) => {
 			state[k] = e.target.checked;
 			apply();
-			facts();
 		});
 	$('sun').addEventListener('input', (e) => (state.sun = +e.target.value));
 

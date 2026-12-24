@@ -2,6 +2,9 @@
 // 파트 하나 = 정점 표 + 삼각형. 파트마다 뼈 가중치·그림자색·외곽선 굵기를 함께 들고 다닌다.
 import { cross, dot, norm, sub, len, add } from './util.js';
 
+/** 외곽선 굵기(m). 파트와 정점의 배율이 1일 때의 값 */
+export const LINE = 0.0023;
+
 const KEY = (p) => `${Math.round(p[0] * 2e5)},${Math.round(p[1] * 2e5)},${Math.round(p[2] * 2e5)}`;
 
 export class Part {
@@ -18,6 +21,7 @@ export class Part {
 		this.P = [];
 		this.UV = [];
 		this.L = []; // 외곽선 굵기
+		this.K = []; // 먹선이면 그 자리의 전체 굵기(외곽선 배율, 양수). 외곽선이면 멀리서 덜 굵어지는 정도(0 ~ -1). -2는 멀리서 굵어지되 조금 뒤로 물리는 선
 		this.S = []; // 그림자 문턱 보정(+면 그늘지기 쉬움)
 		this.W = []; // [[뼈, 무게], ...]
 		this.T = []; // 정점별 그림자색(없으면 파트 색)
@@ -31,6 +35,7 @@ export class Part {
 		this.P.push([p[0], p[1], p[2]]);
 		this.UV.push(uv);
 		this.L.push(o.line ?? this.line);
+		this.K.push(o.ink ?? -(o.calm ?? 0));
 		this.S.push(o.bias ?? 0);
 		this.W.push(o.w || null);
 		this.T.push(o.shade || null);
@@ -138,6 +143,11 @@ export class Part {
 		this.I = out;
 	}
 
+	/** 바탕에 그리는 삼각형. 먹선은 외곽선 메쉬에서만 벌어지므로 뺀다. */
+	get skin() {
+		return this.I.filter((_, i) => this.K[this.I[i - (i % 3)]] <= 0);
+	}
+
 	/** 모든 정점에 fn(p, i) → [[뼈, 무게], ...] */
 	weigh(fn) {
 		this.W = this.P.map((p, i) => this.W[i] || fn(p, i));
@@ -151,6 +161,7 @@ export class Part {
 		m.P = this.P.map((p) => [-p[0], p[1], p[2]]);
 		m.UV = this.UV.map((u) => [...u]);
 		m.L = [...this.L];
+		m.K = [...this.K];
 		m.S = [...this.S];
 		m.T = [...this.T];
 		m.W = this.W.map((w) => w && w.map(([b, k]) => [swap(b), k]));
@@ -168,7 +179,7 @@ export class Part {
 		if (!o.N) o.normals();
 		this.N = (this.N || []).concat(o.N);
 		this.H = (this.H || []).concat(o.H || o.N);
-		for (const k of ['P', 'UV', 'L', 'S', 'W', 'T']) this[k] = this[k].concat(o[k]);
+		for (const k of ['P', 'UV', 'L', 'K', 'S', 'W', 'T']) this[k] = this[k].concat(o[k]);
 		this.SH = (this.SH || this.T.slice(0, base).map((t) => t || this.shade)).concat(o.SH || o.T.map((t) => t || o.shade));
 		this.IK = (this.IK || new Array(base).fill(this.ink)).concat(o.IK || new Array(o.P.length).fill(o.ink));
 		const names = new Set([...Object.keys(this.morph), ...Object.keys(o.morph)]);
@@ -182,7 +193,7 @@ export class Part {
 	}
 
 	get tris() {
-		return this.I.length / 3;
+		return this.skin.length / 3;
 	}
 }
 

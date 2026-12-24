@@ -199,7 +199,7 @@ function greetPose(t) {
 }
 
 // ── 뒤따라오는 것들(용수철) ──
-// [뼈, 빠르기(rad/s), 멈추는 힘, 바람 세기(도), 바람 어긋남]
+// [뼈, 빠르기(rad/s), 멈추는 힘, 바람 세기(도), 바람 어긋남, 가슴을 따라가는 정도(어깨와 등에 얹힌 긴 머리)]
 const SPRINGS = [
 	['Skirt_F', 9, 0.4, 0.5, 0.0],
 	['Skirt_B', 9, 0.4, 0.9, 1.7],
@@ -212,6 +212,9 @@ const SPRINGS = [
 	['Hair_B', 13, 0.34, 1.3, 2.1],
 	['Hair_L', 13, 0.32, 1.4, 1.2],
 	['Hair_R', 13, 0.32, 1.4, 2.9],
+	['Hair_LockL', 11, 0.5, 0.5, 0.9, 0.8],
+	['Hair_LockR', 11, 0.5, 0.5, 2.4, 0.8],
+	['Hair_Back', 9, 0.5, 0.6, 1.6, 0.7],
 ];
 
 const REST_POS = Object.fromEntries(BONES.map((b) => [b[0], V(b[2])]));
@@ -255,9 +258,9 @@ function bake(poseAt, length, fps, loop) {
 	const STEP = 1 / 240;
 	const every = Math.round(240 / fps);
 	const total = Math.round(length * 240);
-	const sim = SPRINGS.map(([name, w, z, wind, ph]) => {
+	const sim = SPRINGS.map(([name, w, z, wind, ph, lean = 0]) => {
 		const rest = TAIL[name].clone().sub(REST_POS[name]);
-		return { name, w, z, wind, ph, rest, L: rest.length(), x: null, v: new Vector3(), was: null, q: new Quaternion() };
+		return { name, w, z, wind, ph, lean, seat: TAIL[name].clone().sub(REST_POS.Chest), rest, L: rest.length(), x: null, v: new Vector3(), was: null, q: new Quaternion() };
 	});
 	const out = { times: [], hips: [], Blink: [], Smile: [], bones: Object.fromEntries(NAMES.map((n) => [n, []])) };
 	const wrap = (t) => (loop ? ((t % length) + length) % length : clamp(t, 0, length));
@@ -275,6 +278,8 @@ function bake(poseAt, length, fps, loop) {
 			const g = s.wind * pose.wind;
 			const gust = rot(g * Math.sin(k * 2 * t + s.ph), 0, g * 0.8 * Math.sin(k * 3 * t + s.ph * 1.7));
 			const goal = s.rest.clone().applyQuaternion(gust).applyQuaternion(w.q).add(head);
+			// 옷 위에 얹힌 머리끝은 고개를 돌려도 가슴 위 제자리 가까이에 남는다
+			if (s.lean) goal.lerp(s.seat.clone().applyQuaternion(world.Chest.q).add(world.Chest.p), s.lean);
 			if (!s.x) {
 				s.x = goal.clone();
 				s.was = goal.clone();

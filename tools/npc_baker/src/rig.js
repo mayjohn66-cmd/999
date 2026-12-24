@@ -47,6 +47,10 @@ export const BONES = [
 	['Hair_B', 'Head', [0, 1.5, -0.1], [0, 1.35, -0.11]],
 	['Hair_L', 'Head', [0.115, 1.5, 0.01], [0.13, 1.36, 0.01]],
 	['Hair_R', 'Head', [-0.115, 1.5, 0.01], [-0.13, 1.36, 0.01]],
+	// 긴 머리: 어깨 앞으로 내려온 옆머리 둘과 등으로 흐르는 뒷머리
+	['Hair_LockL', 'Head', [0.084, 1.41, 0.0], [0.084, 1.23, 0.07]],
+	['Hair_LockR', 'Head', [-0.084, 1.41, 0.0], [-0.084, 1.23, 0.07]],
+	['Hair_Back', 'Head', [0, 1.42, -0.11], [0, 1.13, -0.13]],
 ];
 
 export const BONE_INDEX = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
@@ -189,6 +193,11 @@ export function wHair(p, amount) {
 	const tip = [['Hair_F', f], ['Hair_B', b], ['Hair_L', l], ['Hair_R', r]].filter((e) => e[1] > 1e-3);
 	return blend([['Head', 1]], tip, clamp(amount) * 0.9);
 }
+
+/** 어깨 앞의 긴 옆머리: 턱 높이부터 자기 뼈를 따른다 */
+export const wLock = (p) => blend([['Head', 1]], [[p[0] >= 0 ? 'Hair_LockL' : 'Hair_LockR', 1]], smooth(1.44, 1.34, p[1]));
+/** 등으로 흐르는 뒷머리 */
+export const wBack = (p) => blend([['Head', 1]], [['Hair_Back', 1]], smooth(1.45, 1.31, p[1]));
 
 /** three.js용 상위 4개 가중치로 정리. */
 export function pack(w) {
