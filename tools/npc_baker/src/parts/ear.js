@@ -64,7 +64,7 @@ function sideX(y, z) {
 
 export function ear() {
 	const part = new Part('LeftEar', { shade: SKIN_SHADE, ink: SKIN_INK });
-	const n = 28;
+	const n = 64;
 	const mm = (p) => p.map((v) => v / 1000);
 	const rows = Array.from({ length: n }, (_, i) => {
 		const t = (i / n) * N;

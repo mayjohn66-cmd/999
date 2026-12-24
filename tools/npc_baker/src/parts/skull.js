@@ -3,8 +3,8 @@
 // 오른쪽 절반(+x)만 짜서 뒤집어 붙인다.
 import { Part } from '../mesh.js';
 import { INK, swatch, uv } from '../atlas.js';
-import { clamp, curve, deg, gauss, lerp, mix, norm, smooth } from '../util.js';
-import { CORE, EDGE, eyeRim, field, FRONT, front, MOUTH, MOUTH_END, ray, WIDTH } from './face.js';
+import { clamp, cross, curve, deg, dot, gauss, len, lerp, mix, norm, smooth, sub } from '../util.js';
+import { CORE, EDGE, field, FRONT, front, MOUTH, MOUTH_END, nape, ray, rimAt, WIDTH } from './face.js';
 
 export const SKIN_SHADE = [0.855, 0.697, 0.715];
 /** 얼굴은 옆에서 봐도 쉽게 그늘지지 않게 한다(음수일수록 밝게 남는다). */
@@ -70,7 +70,7 @@ const THIN = 19; // 이 줄 뒤(관자놀이 뒤)로는 가로줄을 셋에 하�
 // 가로줄: 정수리 틀 → 눈썹 → 코 밑 → 입 → 턱선 → 목 안쪽. 값은 얼굴 한가운데에서의 높이각
 const CROWN = [52, 43, 34.5, 26.5, 19, 12.5];
 const EYES = [6.5, 3.2, 0.2, -2.6, -5.2, -7.6, -9.8, -11.8, -13.6, -15.2, -16.8, -18.4, -19.75, -20.9, -22, -23.2]; // -19.75가 코끝
-const LOWER = [-24.5, -25.9, -27.4, -29, -30.6, -32.2, -33.8, -35.4, -37.1, -38.8, -40.4, -42.1, -43.8, -45.5, -47.6, -49.8, -52.1];
+const LOWER = [-24.5, -25.9, -27.4, -29, -30.6, -32.2, -33.8, -35.4, -37.1, -38.8, -40.4, -42.1, -43.8, -45.6, -48, -50.8, -54.1];
 const UNDER = [0, 0.2, 0.4, 0.6, 0.79, 0.95, 1]; // 턱선에서 목 안쪽까지의 가로줄
 const CHIN = UNDER.length - 1;
 const J = { brow: CROWN.length, nose: CROWN.length + EYES.length, lip: [CROWN.length + EYES.length + 3, CROWN.length + EYES.length + 13], jaw: CROWN.length + EYES.length + LOWER.length };
@@ -80,7 +80,7 @@ const EYE_MID = J.brow + 6; // 눈꼬리 높이의 줄
 const angle = (y, r) => (Math.atan2(y, r) * 180) / Math.PI;
 /** 방위각 → 턱선의 높이각. 귀 뒤로는 뒤통수 밑선을 따라간다 */
 const JAW = curve([
-	[0, -54.8],
+	[0, -57.7], // 턱의 가장 낮은 자리. 이보다 위면 턱 밑의 그늘색이 정면에서 비친다
 	...[1344.6, 1347, 1351.5, 1358, 1363, 1370, 1379, 1388, 1396].map((y) => [angle(WIDTH(y), EDGE(y)), angle(y - CORE, Math.hypot(WIDTH(y), EDGE(y)))]),
 	[104, -36], [113, -32.5], [126, -31.5], [146, -35], [180, -37],
 ]);
@@ -179,7 +179,8 @@ function layout() {
 	for (let j = EYE_MID; j < J.nose; j++) eye.push(id[j][e1]);
 	for (let i = e1; i > e0; i--) eye.push(id[J.nose][i]);
 	for (let j = J.nose; j > EYE_MID; j--) eye.push(id[j][e0]);
-	rings(eyeRim(over, eye.length - over).map(([x, y]) => aim(x, y)), eye, [0, 0.09, 0.21, 0.37, 0.58, 0.79, 1], true);
+	const lids = (k) => aim(...rimAt(k, over, eye.length - over));
+	const rim = rings(eye.map((_, k) => lids(k)), eye, [0, 0.09, 0.21, 0.37, 0.58, 0.79, 1], true)[0];
 
 	// 입: 가운데 위에서 입꼬리를 돌아 가운데 아래까지. 안쪽 고리는 다문 입술이 만나는 선이다
 	const lip = [];
@@ -192,7 +193,7 @@ function layout() {
 		const x = MOUTH_END * (1 - Math.abs(i / half - 1) ** 1.25);
 		return aim(x, MOUTH(x));
 	});
-	rings(line, lip, [0, 0.08, 0.19, 0.34, 0.54, 0.77, 1], false);
+	const seam = rings(line, lip, [0, 0.08, 0.19, 0.34, 0.54, 0.77, 1], false)[0];
 
 	// 정수리: 네모난 판 하나로 덮는다
 	const side = NC / 4; // 한 변의 절반
@@ -233,19 +234,140 @@ function layout() {
 		});
 		next.forEach((d, v) => (D[v] = d));
 	}
-	return { D, Q, hem: new Set(id[J.end]) };
+	// 두 점 사이의 가운데. 눈꺼풀 둘레와 다문 입은 제 곡선 위에 남는다
+	const turn = new Map(rim.map((v, k) => [v, k]));
+	const shut = new Set(seam);
+	const between = (a, b) => {
+		if (turn.has(a) && turn.has(b)) {
+			const [s, t] = [turn.get(a), turn.get(b)].sort((p, q) => p - q);
+			const k = t - s > eye.length / 2 ? (s + t + eye.length) / 2 : (s + t) / 2;
+			return { d: lids(k), mark: (v) => turn.set(v, k) };
+		}
+		if (shut.has(a) && shut.has(b)) {
+			const x = [a, b].reduce((n, v) => n + ray(D[v])[0], 0) / 2;
+			return { d: aim(x, MOUTH(x)), mark: (v) => shut.add(v) };
+		}
+		return { d: norm(mix(D[a], D[b], 0.5)) };
+	};
+	return { D, Q, hem: new Set(id[J.end]), between, seam: shut };
+}
+
+// ── 휜 자리만 더 나누기 ─────────────────────────────────
+/**
+ * 변의 가운데가 실제 얼굴 면에서 떨어져도 되는 거리(mm). 윤곽선이 각져 보이지 않을 만큼이다.
+ * 옆모습의 윤곽이 되는 가운데는 더 곱게 나누고, 머리카락에 가려지는 정수리와 뒤통수는 그대로 둔다
+ */
+const slack = ([x, y, z]) => (y > 1492 || z < -24 ? Infinity : x < 16 && z > 50 && y < 1432 ? 0.03 : 0.07);
+
+/** 판을 삼각형으로 바꾸고 많이 휜 변만 반으로 나눈다. 새 점은 얼굴 입체 위에 다시 내려놓는다 */
+function refine({ D, Q, hem, between, seam }) {
+	const at = D.map((d) => ray(d)); // 겉면에 놓인 자리(mm)
+	let tris = Q.flatMap(({ q: [a, b, c, d], deep }) => (len(sub(at[a], at[c])) <= len(sub(at[b], at[d])) ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]).map((v) => ({ v, deep })));
+	const key = (a, b) => (a < b ? a * 1e5 + b : b * 1e5 + a);
+	const seen = new Map();
+	/** 변의 가운데: { d 방향, p 겉면의 자리, off 변에서 벗어난 거리 } */
+	const middle = (a, b) => {
+		const k = key(a, b);
+		if (!seen.has(k)) {
+			const m = between(a, b);
+			m.p = ray(m.d);
+			const e = sub(at[b], at[a]);
+			m.off = len(cross(sub(m.p, at[a]), e)) / Math.max(1e-9, len(e));
+			seen.set(k, m);
+		}
+		return seen.get(k);
+	};
+	const long = (a, b) => len(sub(at[a], at[b]));
+	const sides = ([a, b, c]) => [[a, b], [b, c], [c, a]];
+	const sharp = ([a, b, c]) => {
+		// 가장 뾰족한 각의 sin
+		const [u, v, w] = [long(b, c), long(c, a), long(a, b)];
+		return len(cross(sub(at[b], at[a]), sub(at[c], at[a]))) / Math.max(1e-9, (u * v * w) / Math.min(u, v, w));
+	};
+	const facing = ([a, b, c]) => norm(cross(sub(at[b], at[a]), sub(at[c], at[a])));
+	/** 마주 붙은 두 삼각형은 덜 벗어나는 쪽 대각선으로 가른다 */
+	const flip = () => {
+		const edge = new Map();
+		tris.forEach((t, i) => sides(t.v).forEach(([a, b]) => edge.set(key(a, b), [...(edge.get(key(a, b)) || []), i])));
+		const done = new Set();
+		for (const [k, pair] of edge) {
+			if (pair.length !== 2 || pair.some((i) => done.has(i))) continue;
+			const [s, t] = pair.map((i) => tris[i]);
+			const [a, b] = [Math.floor(k / 1e5), k % 1e5];
+			if (s.deep !== t.deep || hem.has(a) || hem.has(b) || (seam.has(a) && seam.has(b))) continue;
+			const [i, j] = [s, t].map((e) => e.v.find((v) => v !== a && v !== b));
+			if (hem.has(i) || hem.has(j) || middle(a, b).off < 0.012 || middle(i, j).off > middle(a, b).off * 0.6) continue;
+			// s의 도는 방향을 지켜 새 두 장을 만든다
+			const [p, q] = s.v[(s.v.indexOf(a) + 1) % 3] === b ? [a, b] : [b, a];
+			const next = [[i, p, j], [i, j, q]];
+			if (Math.min(...next.map(sharp)) < Math.max(0.2, Math.min(sharp(s.v), sharp(t.v)) * 0.6)) continue;
+			const n = facing(s.v);
+			if (next.some((v) => dot(facing(v), n) < 0.6)) continue;
+			next.forEach((v, m) => (tris[pair[m]] = { v, deep: s.deep }));
+			pair.forEach((e) => done.add(e));
+		}
+	};
+	for (let n = 0; n < 6; n++) {
+		const cut = new Map();
+		const mark = (a, b) => cut.set(key(a, b), -1);
+		for (const { v } of tris) for (const [a, b] of sides(v)) if (!hem.has(a) && !hem.has(b) && !cut.has(key(a, b)) && middle(a, b).off > slack(middle(a, b).p)) mark(a, b);
+		if (!cut.size) break;
+		// 길쭉한 조각이 생기지 않게, 나뉘는 변보다 훨씬 긴 변은 함께 나눈다
+		for (let more = true; more; ) {
+			more = false;
+			for (const { v } of tris) {
+				const e = sides(v).filter(([a, b]) => !hem.has(a) && !hem.has(b));
+				const split = e.filter(([a, b]) => cut.has(key(a, b)));
+				if (!split.length) continue;
+				const limit = 1.7 * Math.max(...split.map(([a, b]) => long(a, b)));
+				for (const [a, b] of e) if (!cut.has(key(a, b)) && long(a, b) > limit) mark(a, b), (more = true);
+			}
+		}
+		for (const k of cut.keys()) {
+			const m = middle(Math.floor(k / 1e5), k % 1e5);
+			D.push(m.d);
+			at.push(m.p);
+			cut.set(k, D.length - 1);
+			m.mark?.(D.length - 1);
+		}
+		tris = tris.flatMap(({ v, deep }) => {
+			const [x, y, z] = sides(v).map(([a, b]) => cut.get(key(a, b)));
+			const [a, b, c] = v;
+			const list = [];
+			const put = (...f) => list.push({ v: f, deep });
+			const count = [x, y, z].filter((e) => e !== undefined).length;
+			if (!count) put(a, b, c);
+			else if (count === 3) put(a, x, z), put(x, b, y), put(z, y, c), put(x, y, z);
+			else {
+				// 나뉘지 않는 변(둘일 때) 또는 나뉘는 변(하나일 때)이 a-b에 오게 돌린다
+				const r = [x, y, z].findIndex((e) => (count === 1 ? e !== undefined : e === undefined));
+				const [p, q, s] = [v[r], v[(r + 1) % 3], v[(r + 2) % 3]];
+				const [m0, m1, m2] = [[x, y, z][r], [x, y, z][(r + 1) % 3], [x, y, z][(r + 2) % 3]];
+				if (count === 1) put(p, m0, s), put(m0, q, s);
+				else {
+					put(m2, m1, s);
+					if (long(p, m1) < long(q, m2)) put(p, q, m1), put(p, m1, m2);
+					else put(p, q, m2), put(q, m1, m2);
+				}
+			}
+			return list;
+		});
+		flip();
+	}
+	return { at, tris };
 }
 
 export function skull() {
 	const part = new Part('Face', { shade: SKIN_SHADE, ink: SKIN_INK });
-	const { D, Q, hem } = layout();
+	const board = layout();
+	const { at: seen, tris } = refine(board); // seen = 겉면에 놓인 자리(mm)
+	const { hem } = board;
 	// 맨 아랫줄은 목 안으로 숨겨서, 두 겉면이 나란히 만나는 선만 보이게 한다
-	const seen = D.map((d) => ray(d)); // 겉면에 놓인 자리(mm)
 	const P = seen.map((p, v) => p.map((c, k) => (hem.has(v) ? (k === 1 ? CORE + (c - CORE) * 0.95 : c * 0.8) : c) / 1000));
 	const from = []; // 메쉬 정점 → 판의 점
-	const nook = (v) => Math.hypot(Math.max((seen[v][0] - MOUTH_END) * 0.62, seen[v][0] - MOUTH_END - 1.5), seen[v][1] - MOUTH(MOUTH_END), Math.min(0, seen[v][2] - 40)); // 입꼬리까지의 거리. 입 안쪽으로는 더 멀리까지 친다
+	const tuck = (v) => (seen[v][1] < 1386 ? lerp(1, smooth(1, 16, nape(...seen[v])), smooth(12, 28, seen[v][0])) : 1); // 턱선 옆이 목으로 들어가는 자리의 선은 서서히 사라진다
 	// 콧등은 옆모습의 윤곽이 되는 한가운데에만 외곽선이 있다. 비스듬히 볼 때 콧대가 먼 쪽 눈에 줄을 긋지 않는다
-	const ridge = (v) => (seen[v][2] > 78 && seen[v][1] < 1462 && seen[v][0] < 18 ? 1 - smooth(0.8, 3.2, seen[v][0]) * smooth(1391, 1402, seen[v][1]) : 1);
+	const ridge = (v) => (seen[v][2] > 78 && seen[v][1] < 1462 && seen[v][0] < 18 ? 1 - smooth(2, 4.6, seen[v][0]) * smooth(1399, 1407, seen[v][1]) : 1);
 	const calm = (v) => (seen[v][0] < (seen[v][1] > 1408 ? 70 : 56) && seen[v][1] > 1366 && seen[v][1] < 1480 && seen[v][2] > 30 ? 1 : 0); // 눈 · 코 · 입 둘레
 	for (const s of [1, -1]) {
 		const seat = new Map();
@@ -256,13 +378,13 @@ export function skull() {
 				const q = faceUV([P[v][0], p[1], p[2]]);
 				if (P[v][0] < 1e-9 && p[2] < 0) q[0] = 1; // 뒤통수 가운데의 이음매
 				from.push(v);
-				seat.set(key, dark ? part.v(p, swatch(dark), { shade: [1, 1, 1] }) : part.v(p, uv('face', s > 0 ? q[0] : 1 - q[0], q[1]), { line: smooth(3, 9.5, nook(v)) * ridge(v), calm: calm(v), bias: FACE_LIT })); // 입꼬리의 골에는 외곽선 조각이 비치지 않게, 완만하게 없앤다
+				seat.set(key, dark ? part.v(p, swatch(dark), { shade: [1, 1, 1], line: tuck(v) }) : part.v(p, uv('face', s > 0 ? q[0] : 1 - q[0], q[1]), { line: tuck(v) * ridge(v), calm: calm(v), bias: FACE_LIT }));
 			}
 			return seat.get(key);
 		};
-		for (const { q, deep: dark } of Q) {
-			const f = q.map((v) => at(v, dark));
-			part.quad(...(s > 0 ? f : f.reverse()));
+		for (const { v, deep: dark } of tris) {
+			const f = v.map((e) => at(e, dark));
+			part.tri(...(s > 0 ? f : f.reverse()));
 		}
 	}
 	part.normals();

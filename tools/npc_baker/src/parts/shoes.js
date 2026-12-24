@@ -29,7 +29,7 @@ export function upper(z, t, off = 0) {
 export function buildShoes() {
 	const part = new Part('LeftShoe', { shade: [0.74, 0.66, 0.67], ink: INK.dark });
 	const zs = [-76, -75, -73, -69, -63, -54, -42, -28, -14, -3, 6, 10, 14, 18, 24, 30, 38, 48, 58, 68, 78, 88, 98, 107, 115, 122, 128, 132.5, 135.5, 137].map((v) => v / 1000);
-	const NT = 18;
+	const NT = 30;
 	const uvOf = (z, t) => uv('shoe', (z + 0.078) / 0.217, t);
 	part.grid(zs.length - 1, NT, (u, v, i, j) => {
 		const t = j / NT;
@@ -39,7 +39,7 @@ export function buildShoes() {
 	}, { flip: true });
 	// 발등을 가로지르는 띠(페니 스트랩)
 	const s = new Part('Strap', { shade: [0.74, 0.66, 0.67], ink: INK.dark });
-	const NS = 20;
+	const NS = 30;
 	const edge = (t) => {
 		const k = Math.pow(Math.abs(t - 0.5) / 0.38, 1.7);
 		return [lerp(0.0485, 0.0135, k), lerp(0.0745, 0.04, k)];
@@ -51,7 +51,7 @@ export function buildShoes() {
 			const [a, b] = edge(t);
 			const [f, off] = rows[i];
 			const z = lerp(a, b, f);
-			const e = Math.min(j, NS - j) / 3; // 양 끝은 신발에 붙여 박은 것처럼 낮춘다
+			const e = Math.min(j, NS - j) / 4.5; // 양 끝은 신발에 붙여 박은 것처럼 낮춘다
 			const p = upper(z, t, off * (-0.35 + 1.35 * smooth(0, 1, e)));
 			return { p, uv: tex ? tex(f, t) : uvOf(z, t), w: wLeg([p[0], 0.05, 0]) };
 		}, { flip: true });
@@ -63,7 +63,7 @@ export function buildShoes() {
 	// 밑창과 굽
 	const sole = new Part('Sole', { shade: [0.84, 0.8, 0.8], ink: INK.dark });
 	const dark = swatch('sole');
-	const N = 32;
+	const N = 56;
 	const zAt = (a) => 0.0305 - 0.1065 * Math.cos(a) * 1;
 	const outline = (u, grow) => {
 		const a = u * TAU;
@@ -112,7 +112,7 @@ export function buildShoes() {
 	};
 	const heelLow = (z, q) => 0.0085 * Math.max(Math.pow(Math.abs(q), 3.4), Math.pow(clamp((-z - 0.05) / 0.026), 4));
 	// 벽(아래 → 위)과 바닥(테두리 → 가운데)이 같은 고리를 나눠 써서 틈이 없다. 굽은 밑창보다 조금 좁다
-	const HN = 34;
+	const HN = 48;
 	const wall = [[0, -0.0046], [0.0022, -0.0036], [null, -0.0024]];
 	sole.grid(HN, wall.length - 1, (u, v, i, j) => {
 		const [h, g] = wall[j];

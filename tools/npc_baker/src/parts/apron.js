@@ -29,7 +29,7 @@ const bibAt = (x, y, extra = 0) => surfAt(bibPoint, x, y, extra);
 function bib() {
 	const part = linen('Bib');
 	const nu = 26;
-	const nv = 20;
+	const nv = 32;
 	const ys = (v) => lerp(BIB_LOW, BIB_TOP, v);
 	const pt = (u, v, extra = 0) => {
 		const y = ys(v);
@@ -67,7 +67,7 @@ function rim(part, nu, nv, pt, th, tex, weight, sides = {}) {
 function waist() {
 	const part = linen('Waistband');
 	const rows = [[1.0085, 0.0035, 0], [1.0085, 0.0085, 0.02], [1.0, 0.0098, 0.27], [0.985, 0.0095, 0.7], [0.976, 0.0085, 0.96], [0.975, 0.002, 1]];
-	part.grid(40, rows.length - 1, (u, v, i, j) => {
+	part.grid(56, rows.length - 1, (u, v, i, j) => {
 		const [y, off, q] = rows[rows.length - 1 - j];
 		const a = (u - 0.5) * TAU;
 		const sag = -0.002 * Math.cos(a) - 0.0105 * smooth(-0.55, -1, Math.cos(a));
@@ -94,7 +94,7 @@ const apronPoint = (a, y, extra = 0) => skirt(a, y, apronOff(a, y) + extra);
 function apronSkirt() {
 	const part = linen('ApronSkirt');
 	const nu = 30;
-	const nv = 16;
+	const nv = 26;
 	const pt = (u, v, extra = 0) => {
 		const y0 = lerp(AP_LOW, AP_TOP, v);
 		const e = AP_EDGE(y0) * D;
@@ -219,9 +219,9 @@ function straps(under) {
 	const line = spline([...L, side(180, 1.324), ...[...L].reverse().map((p) => [-p[0], p[1], p[2]])]);
 	// 끝 모서리, 가슴판을 벗어나는 자리, 옷깃을 넘는 자리는 촘촘히
 	const half = [0, 0.004, 0.011, 0.022];
-	for (let t = 0.022; t < 0.5 - 0.012; ) {
+	for (let t = 0.022; t < 0.5 - 0.008; ) {
 		const y = line.at(t)[1];
-		t += (y > 1.274 && y < 1.306) || Math.abs(y - 1.216) < 0.008 ? 0.0085 : y > 1.306 && line.at(t)[2] > -0.03 ? 0.0125 : 0.02;
+		t += (y > 1.274 && y < 1.306) || Math.abs(y - 1.216) < 0.008 ? 0.0056 : y > 1.306 && line.at(t)[2] > -0.03 ? 0.0075 : 0.012;
 		half.push(t);
 	}
 	const k0 = 0.5 / half.at(-1);
@@ -248,7 +248,7 @@ function straps(under) {
 			const B = cross(T[j], F[j]);
 			return [-0.9, -0.45, 0, 0.45, 0.9].reduce((m, q) => add(m, outward(mad(c, B, q * width[j]))), [0, 0, 0]);
 		});
-		F = square(relax(wide.map(norm), 4));
+		F = square(relax(wide.map(norm), 10));
 	}
 	const REACH = 0.03;
 	const drop = (p, f) => {
@@ -279,7 +279,7 @@ function straps(under) {
 			return m;
 		}),
 	);
-	const seat = relax(along, 2).map((h, j) => h.map((v, i) => Math.max(v, floor[j][i])));
+	const seat = relax(along, 6).map((h, j) => h.map((v, i) => Math.max(v, floor[j][i])));
 
 	const tex = (q, t) => uv('cloth', 0.52 + 0.44 * (q * 0.5 + 0.5), 0.64 + 0.3 * Math.abs(t * 2 - 1));
 	const at = (j, i, h) => mad(mad(C[j], B[j], Q[i] * width[j]), F[j], h);
@@ -346,7 +346,7 @@ function dome(c, N, r, h, tex) {
 	const part = new Part('dome', { shade: [0.72, 0.68, 0.7], ink: INK.prop });
 	const X = norm(cross([0, 1, 0], N));
 	const Y = cross(N, X);
-	part.grid(12, 3, (u, v) => {
+	part.grid(28, 4, (u, v) => {
 		const a = u * TAU;
 		const k = 1 - v;
 		const p = add(add(c, add(mul(X, Math.cos(a) * r * k), mul(Y, Math.sin(a) * r * k))), mul(N, h * (1 - k * k * k * k)));
@@ -383,15 +383,15 @@ function bow() {
 			0.0026,
 			(u, t) => clothTex(u, s > 0 ? t : 1 - t),
 			w,
-			{ n: 24, inside: swatch('apronIn') },
+			{ n: 36, inside: swatch('apronIn') },
 		);
 		// 꼬리: 치마를 따라 내려오다 끝이 살짝 뜬다. 끝은 비스듬히 자른다
 		const tail = [P(7, 972, -101), P(20, 941, -107), P(32, 900, -116), P(41, 850, -130), P(49, 803, -146), P(53, 770, -157)].map(m);
-		ribbon(part, tail, (t) => [(0.1 + 0.4 * t) * s, 0.25 + 0.15 * t, -1], (t) => lerp(0.0052, 0.0128, smooth(0, 0.42, t)), 0.0024, clothTex, w, { n: 14, cut: -0.0092 * s });
+		ribbon(part, tail, (t) => [(0.1 + 0.4 * t) * s, 0.25 + 0.15 * t, -1], (t) => lerp(0.0052, 0.0128, smooth(0, 0.42, t)), 0.0024, clothTex, w, { n: 22, cut: -0.0092 * s });
 	}
 	// 매듭
-	const N = 14;
-	part.grid(N, 8, (u, v) => {
+	const N = 20;
+	part.grid(N, 10, (u, v) => {
 		const a = u * TAU;
 		const e = (v - 0.5) * Math.PI;
 		const sq = (c) => Math.sign(c) * Math.pow(Math.abs(c), 0.72);
@@ -410,19 +410,24 @@ function pocket() {
 	const part = linen('Pocket');
 	const { x0, x1, top, low, r } = POCKET;
 	const nu = 18;
-	const nv = 12;
-	const pt = (u, v, extra = 0) => {
+	// 아래 두 모서리를 둥글린다: 둥근 자리는 각도로 고르게, 그 위는 높이로 고르게 나눈다
+	const round = 7;
+	const nv = round + 6;
+	const bend = r / (top - low);
+	const high = (j) => (j < round ? bend * (1 - Math.cos((j / round) * Math.PI * 0.5)) : lerp(bend, 1, (j - round) / (nv - round)));
+	const pt = (u, row, extra = 0) => {
+		const v = high(row * nv);
 		const y = lerp(low, top, v);
-		// 아래 두 모서리를 둥글린다
 		const k = clamp((low + r - y) / r);
 		const inset = r * (1 - Math.sqrt(1 - k * k)) + 0.003 * (1 - v);
 		const x = lerp(x0 + inset, x1 - inset, u);
 		const off = 0.0038 + 0.0072 * smooth(0.25, 1, v) * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.16) - 0.003 * gauss(x - POCKET.split, 0.005) * smooth(0, 0.6, v);
 		return bibAt(x, y, off + extra);
 	};
+	const [deep, tall] = [pt(0.5, 0)[1], pt(0.5, 1)[1]]; // 가운데가 가장 낮고 가장 높다. 그림이 칸 밖으로 밀려나 번지지 않게 여기에 맞춘다
 	part.grid(nu, nv, (u, v) => {
 		const p = pt(u, v);
-		return { p, uv: uv('pocket', (p[0] - x0) / (x1 - x0), (top - p[1]) / (top - low)), w: wTorso(p) };
+		return { p, uv: uv('pocket', (p[0] - x0) / (x1 - x0), (tall - p[1]) / (tall - deep)), w: wTorso(p) };
 	});
 	rim(part, nu, nv, pt, 0.0045, swatch('linenEdge'), wTorso, {});
 	return part.normals(50);
@@ -516,7 +521,7 @@ function props() {
 	const uz = cross(ux, ax);
 	const prof = [[0, -4], [11, -3.4], [17, -0.8], [19, 1.2], [17.2, 2.6], [0, 2.2]];
 	tool.grid(
-		18,
+		40,
 		prof.length - 1,
 		(u, v, i, j) => {
 			const [r, h] = prof[prof.length - 1 - j];
@@ -535,8 +540,8 @@ function props() {
 		return C(Math.cos(a) * 20.5 + 1, Math.sin(a) * 12.5 - 1 - (i / 8) * 9, 2 + 3.5 * Math.sin((i / 8) * Math.PI));
 	});
 	const cs = spline(arc);
-	const M = 24;
-	const K = 10;
+	const M = 54; // 마디 하나를 아홉 칸으로 나눠 볼록한 테두리가 둥글게 이어진다
+	const K = 18;
 	const rows = [];
 	for (let j = 0; j <= M; j++) {
 		const t = j / M;

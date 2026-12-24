@@ -90,12 +90,15 @@ uniform vec2 uThin;
 uniform float uBack;
 varying vec3 vInk;
 varying float vLine;
+varying float vPen;
+varying vec3 vAt;
 #include <common>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 void main() {
 	vInk = ink;
 	vLine = line.x;
+	vPen = line.y;
 	vec3 objectNormal = hull; // 각진 모서리에서도 선이 끊기지 않게 이어 붙인 법선
 	#include <morphnormal_vertex>
 	#include <skinbase_vertex>
@@ -122,16 +125,25 @@ void main() {
 	if (line.y > 0.0 && k > 1.0) at += eye * uWidth * line.y * (k - 1.0) * 0.7;
 	// 가닥 가운데를 받치는 외곽선은 반대로 조금 물린다: 바로 밑의 겉면과 맞닿을 듯한 자리에서 점선처럼 새지 않고, 뒤가 트인 윤곽에만 남는다
 	at -= eye * uBack * smoothstep(0.4, 1.0, -line.y);
+	vAt = at;
 	gl_Position = projectionMatrix * vec4(at, 1.0);
 }
 `;
 
 const OUT_FRAG = /* glsl */ `
+uniform float uEdge;
 varying vec3 vInk;
 varying float vLine;
+varying float vPen;
+varying vec3 vAt;
 #include <common>
 void main() {
 	if (vLine < 0.02) discard; // 외곽선을 두지 않는 면
+	// 먹선 띠를 거의 옆날로 보면 화소 사이로 끊긴 점선이 되므로 지운다. 그 자리의 윤곽은 외곽선이 맡는다
+	if (vPen > 0.0) {
+		vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vAt);
+		if (abs(dot(normalize(cross(dFdx(vAt), dFdy(vAt))), eye)) < uEdge) discard;
+	}
 	gl_FragColor = vec4(vInk, 1.0);
 	#include <colorspace_fragment>
 }
@@ -148,6 +160,7 @@ export function outlineMaterial() {
 			uPx: { value: new THREE.Vector2(1.1, 14) },
 			uThin: { value: new THREE.Vector2(0.9, 0.3) },
 			uBack: { value: 0.003 },
+			uEdge: { value: 0.16 },
 			uRes: { value: new THREE.Vector2(1024, 1024) },
 		},
 	});

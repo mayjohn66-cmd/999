@@ -80,6 +80,17 @@ const TABLE = (() => {
 			}
 			t[j * (NA + 1) + i] = lo;
 		}
+	// 턱선 둘레는 이웃한 값의 가운데로 두 번 당겨, 표를 이은 자리가 윤곽에서 꺾이지 않게 한다(라플라시안)
+	const at = (a, b) => t[clamp(b, 0, NE) * (NA + 1) + (a < 0 ? -a : a > NA ? 2 * NA - a : a)];
+	for (let n = 0; n < 2; n++) {
+		const even = t.map((v, k) => {
+			const [i, j] = [k % (NA + 1), Math.floor(k / (NA + 1))];
+			const e = j * STEP - 90;
+			const w = 0.5 * smooth(-82, -70, e) * smooth(-14, -26, e) * smooth(126, 104, i * STEP);
+			return w ? lerp(v, (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)) / 4, w) : v;
+		});
+		t.set(even);
+	}
 	return t;
 })();
 const cubic = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
@@ -104,6 +115,8 @@ const ball = (x, y, z, c, r) => {
 };
 /** 살을 살짝 올리거나(+) 파는(−) 자리. 정면에서 본 가운데와 퍼진 정도 */
 const swell = (ax, y, cx, cy, sx, sy) => Math.exp(-((ax - cx) ** 2) / (2 * sx * sx) - (y - cy) ** 2 / (2 * sy * sy));
+/** 콧방울 옆에서 볼로 넘어가는 자리를 메운 두께. 층이 지면 고개를 45°쯤 돌렸을 때 접힌 선이 얼굴 안쪽에 뜬다 */
+const fill = (ax, y) => 5.4 * swell(ax, y, 29, 1402, ax < 29 ? 8.5 : 12, 7.5);
 
 // ── 눈 ──────────────────────────────────────────────────
 // 왼눈(+X) 정면 좌표, mm. 그림(paint_face.js)도 이 선들을 그대로 따라 그린다.
@@ -119,31 +132,31 @@ export const EYE = {
 	// 감았을 때의 속눈썹 자리. 아랫선은 아래 눈꺼풀 선을 덮어 흰자가 새지 않는다
 	shutLow: curve([[22.4, 1439.4], [24.8, 1435], [27, 1431.8], [30, 1429.3], [34, 1427.8], [40, 1426.7], [47, 1426.3], [55, 1426.6], [63, 1428.8], [70, 1433.4], [76, 1438.2], [82, 1442.4]]),
 	shutTop: curve([[22.4, 1439.9], [24.8, 1437], [27, 1434.9], [30, 1433.1], [34, 1431.8], [40, 1430.7], [47, 1430.2], [55, 1430.5], [63, 1432.6], [70, 1436.2], [76, 1439.8], [82, 1442.9]]),
-	// 바깥 눈꼬리의 꼬리 [안쪽 선, 바깥 선]: 눈꼬리를 뾰족하게 감싸고 내려와 아래 눈꺼풀 선으로 가늘어진다
+	// 바깥 눈꼬리의 꼬리 [안쪽 선, 바깥 선]: 눈꼬리를 뾰족하게 감싸고 내려와, 그려 둔 아래 눈꺼풀 선 속으로 가늘게 스며든다
 	tail: [
-		[[71, 1443.2], [70.4, 1441.2], [69.4, 1438.9], [68.2, 1436.6], [66.8, 1434.6], [65.2, 1433], [63.4, 1431.5], [61.4, 1430.2]],
-		[[81.6, 1446.5], [79.2, 1444.9], [76.4, 1442.2], [73.6, 1439.1], [70.8, 1436.3], [68.2, 1434], [65.2, 1432], [61.4, 1429.9]],
+		[[71, 1443.2], [70.4, 1441.2], [69.4, 1438.9], [68.2, 1436.6], [66.8, 1434.6], [65.2, 1432.95], [63.4, 1431.4], [61.4, 1430], [59.6, 1428.9], [57.8, 1428]],
+		[[81.6, 1446.5], [79.2, 1444.9], [76.4, 1442.2], [73.6, 1439.1], [70.8, 1436.3], [68.2, 1434], [65.2, 1431.8], [61.6, 1429.6], [59.8, 1428.6], [57.8, 1427.9]],
 	],
 	// 안쪽 눈꼬리에서 갈라져 나온 가닥 [아래쪽 뿌리, 위쪽 뿌리, 끝, 감았을 때 끝의 높이]
 	hairs: [
-		[[28.4, 1445.4], [26.6, 1447.6], [21.8, 1444.1], 1440],
-		[[28.4, 1448.2], [31.4, 1451.2], [23.6, 1449.2], 1441.5],
+		[[28.4, 1445.4], [28.8, 1448.4], [21.8, 1444.1], 1440],
+		[[28.8, 1447.9], [31.6, 1451.3], [23.6, 1449.2], 1441.5],
 	],
 	iris: { x: 48, y: 1442, rx: 13.9, ry: 14.7 }, // 정면에서 보이는 흰자의 한가운데
 };
+/** 눈꺼풀 둘레의 위쪽 선(안쪽 → 바깥 눈꼬리)과 아래쪽 선(바깥 → 안쪽). t = 0~1 */
+const RIM = [[EYE.top, 0, 1], [EYE.low, 1, 0]].map(([f, a, b]) => {
+	// 눈꼬리 쪽을 촘촘히 재서 길이로 고르게 나눈다
+	const s = spline(Array.from({ length: 25 }, (_, i) => {
+		const x = lerp(EYE.x[a], EYE.x[b], 0.5 - 0.5 * Math.cos((i / 24) * Math.PI));
+		return [x, f(x)];
+	}), 2);
+	return s.at;
+});
+/** 위쪽 선을 a칸, 아래쪽 선을 b칸으로 나눴을 때 k번째 자리(소수도 된다) */
+export const rimAt = (k, a, b) => (k < a ? RIM[0](k / a) : RIM[1]((k - a) / b));
 /** 눈꺼풀 둘레: 안쪽 눈꼬리에서 위로 a칸, 바깥 눈꼬리에서 아래로 b칸 */
-export function eyeRim(a, b) {
-	const [x0, x1] = EYE.x;
-	const side = (f, n, from, to) => {
-		// 눈꼬리 쪽을 촘촘히 재서 길이로 고르게 나눈다
-		const s = spline(Array.from({ length: 25 }, (_, i) => {
-			const x = lerp(from, to, 0.5 - 0.5 * Math.cos((i / 24) * Math.PI));
-			return [x, f(x)];
-		}), 2);
-		return Array.from({ length: n }, (_, i) => s.at(i / n));
-	};
-	return [...side(EYE.top, a, x0, x1), ...side(EYE.low, b, x1, x0)];
-}
+export const eyeRim = (a, b) => Array.from({ length: a + b }, (_, k) => rimAt(k, a, b));
 
 // ── 눈두덩 ──────────────────────────────────────────────
 // 눈이 놓이는 완만한 면(x → z, 높이 1437 기준). 얼굴 곡면을 그대로 쓰면 옆에서 볼 때 눈이 얼굴 옆면에 펴 바른 것처럼 길어진다
@@ -152,7 +165,7 @@ const SOCKET = curve([[6, 88], [16, 81.6], [24.4, 77.4], [32, 74], [38, 71], [45
 const FLOW = curve([[1380, 7.4], [1390, 7.8], [1400, 6.6], [1410, 4.2], [1418, 1.6], [1423, 0], [1427, -1.225]]);
 export function socket(ax, y) {
 	if (y >= 1427) return SOCKET(ax) + 0.06 * (y - 1437) - (y - 1437) ** 2 / 160;
-	return SOCKET(ax) + FLOW(y);
+	return SOCKET(ax) + FLOW(y) + fill(ax, y);
 }
 /** 눈이 놓이는 면의 가로 기울기 */
 export const socketSlope = (ax) => (SOCKET(ax + 0.8) - SOCKET(ax - 0.8)) / 1.6;
@@ -172,10 +185,20 @@ export function bulge(ax, y) {
 	const round = Math.max(0, 1439 - y) ** 2 / 64; // 아래쪽은 눈알답게 살짝 물러난다
 	return Math.max(0, hump(ax) - round) * lift * settle(ax, y);
 }
+/** 좌우로 고르게 펴 둔 hump. 표의 마디에서 꺾이지 않는다 */
+const HUMP = curve(Array.from({ length: 61 }, (_, i) => {
+	let [sum, all] = [0, 0];
+	for (let k = -3; k <= 3; k += 0.5) {
+		const w = Math.exp((-k * k) / 2);
+		sum += w * hump(18 + i + 4 * k);
+		all += w;
+	}
+	return [18 + i, sum / all];
+}));
 /** 감은 속눈썹이 앞으로 나온 정도(mm). 완만하게만 휘어서, 옆에서 봐도 감은 선이 꺾이지 않는다 */
 export function shutLash(ax, y) {
 	const low = EYE.low(ax);
-	return 0.5 * hump(ax) * smooth(low - 3, low + 3, y);
+	return 0.5 * HUMP(ax) * smooth(low - 3, low + 3, y);
 }
 /** 감은 눈꺼풀 살이 앞으로 나온 정도(mm). 속눈썹에서 눈알의 둥근 면으로 차오른다 */
 export function shutLid(ax, y) {
@@ -217,19 +240,39 @@ export const MOUTH_END = 15.6;
 function lips(ax, y) {
 	const v = y - MOUTH(ax);
 	const wide = (w, p) => Math.pow(clamp(1 - (ax / w) ** 2), p);
-	const up = 1.7 * wide(18, 1.6) * (1 - 0.2 * gauss(ax, 2)) * smooth(-0.2, 2, v) * (1 - smooth(2.6, 6.2, v));
-	const low = 2.3 * wide(17.5, 1.9) * smooth(0.2, -3, v) * (1 - smooth(-4.2, -9, v));
-	const crease = 1.5 * wide(MOUTH_END, 0.6) * gauss(v, 0.75);
+	const up = wide(18, 1.6) * smooth(-1.5, 3.5, v) * (1 - smooth(4, 14, v));
+	const low = 1.4 * wide(17.5, 1.9) * smooth(1.5, -4, v) * (1 - smooth(-4.5, -13, v));
+	const crease = 0.15 * wide(MOUTH_END + 1, 1.4) * gauss(v, 1.8); // 입꼬리에서 층이 지지 않게 스르르 얕아진다
 	return up + low - crease;
 }
 
 // ── 옆모습 가운데 선 ────────────────────────────────────
-/** 살짝 팬 인중 → 윗입술 → 다문 입 → 아랫입술 → 턱 위의 오목한 자리 → 턱 끝 */
-const LIPS = curve([
-	[1343.5, 0], [1345, 1], [1347, 2.3], [1350, 3.6], [1353.5, 3.9], [1358, 2.9], [1362, 1.9], [1366, 1.4], [1370.5, 2.2], [1374, 2.7],
-	[1377.2, 2], [1379.8, 0.6], [1382.6, 3], [1386, 4.2], [1389.5, 2.6], [1393, 1], [1397, 0.7], [1403, 0],
+/** 코 밑에서 턱 끝까지의 윤곽 z. 두 입술은 코 밑과 턱을 이은 선에서 2 mm 남짓만 나와, 돌기 없이 한 줄기로 흐른다 */
+const CHIN = curve([
+	[1340, 62], [1343, 72.6], [1343.6, 75.4], [1344.6, 78.5], [1346, 81.5], [1348, 84.5], [1350.5, 86.5], [1353.5, 88], [1357, 89.2], [1361, 90.7], [1365, 92.35], [1369, 94.2], [1373, 96.2],
+	[1376.5, 98.05], [1379.4, 99.65], [1382, 101.5], [1384.4, 103.2], [1386.6, 104.28], [1389, 104.65], [1392, 104.75], [1395, 105.05], [1398, 105.95], [1401, 107.35], [1404, 109.55],
 ]);
-export const profile = (y) => FRONT(y) + NOSE(y) + LIPS(y);
+/** 높이마다 둘레와 고르게 섞는 폭(mm). 코끝은 또렷하게 두고, 코 밑에서 턱까지는 넓게 고른다 */
+const EVEN = curve([[1342, 0.4], [1348, 1], [1356, 2], [1396, 2], [1408, 1.1], [1415.5, 0.6], [1424, 1.2], [1440, 3]]);
+/** 표를 잇는 마디마다 꺾이지 않게, 촘촘히 읽어 가우스 평균을 낸 매끈한 곡선 */
+export const profile = (() => {
+	const [lo, step, n] = [1338, 0.25, 560];
+	const rows = Array.from({ length: n + 1 }, (_, i) => {
+		const y = lo + i * step;
+		let [sum, all] = [0, 0];
+		for (let k = -3; k <= 3; k += 0.25) {
+			const [q, w] = [y + k * EVEN(y), Math.exp((-k * k) / 2)];
+			sum += w * (q < 1404 ? CHIN(q) : FRONT(q) + NOSE(q));
+			all += w;
+		}
+		return sum / all;
+	});
+	return (y) => {
+		const u = clamp((y - lo) / step, 1, n - 2.001);
+		const i = Math.floor(u);
+		return cubic(rows[i - 1], rows[i], rows[i + 1], rows[i + 2], u - i);
+	};
+})();
 
 /** 겉틀 앞면에 얹는 부위들의 높낮이(+가 앞으로) */
 function relief(ax, y) {
@@ -237,16 +280,14 @@ function relief(ax, y) {
 	// 눈썹뼈: 눈 위를 감싸는 활 모양 능선
 	z += 0.9 * gauss(y - 1469 + (ax - 30) ** 2 / 150, 6.5) * smooth(6, 24, ax) * (1 - smooth(54, 76, ax));
 	// 입이 놓이는 완만한 언덕, 턱 위의 오목한 자리
-	z += 1.6 * swell(ax, y, 0, 1385, 16, 12) - 1.2 * swell(ax, y, 0, 1366, 13, 4.5);
-	// 인중
-	if (ax < 9) z -= (0.6 * gauss(ax, 1.5) - 0.4 * gauss(ax - 3.1, 1.3)) * smooth(1387, 1391, y) * (1 - smooth(1398, 1404, y));
+	z += 1.6 * swell(ax, y, 0, 1385, 16, 12) - 0.7 * swell(ax, y, 0, 1366, 13, 5.5);
 	if (ax < 22) z += lips(ax, y);
-	return z + nose(ax, y);
+	return z + fill(ax, y) + nose(ax, y);
 }
 
 // 목 단면(shapes.js의 neck과 같다). 뒤통수 밑이 목덜미로 매끈하게 이어지게 한다
 const NAPE = curve([[1345, 44.2], [1360, 42], [1380, 40], [1400, 40]]);
-function nape(ax, y, z) {
+export function nape(ax, y, z) {
 	const r = Math.hypot(ax, z) || 1e-6;
 	return r - Math.pow(Math.pow(ax / r / 32.8, 2.2) + Math.pow(Math.abs(z) / r / NAPE(y), 2.2), -1 / 2.2) - 0.4;
 }
@@ -259,8 +300,8 @@ function raw(ax, y, z, fit) {
 	let f = r - reach(ax, y - CORE, zz, r);
 	if (z < 4 && y < 1430) f = join(f, nape(ax, y, z), 0.1 + 16 * smooth(4, -24, z));
 	if (z < 0) return f;
-	// 턱 끝
-	f = join(f, ball(ax, y, z, [0, 1356.5, 74], [14, 9.5, 14.2]), 6);
+	// 턱 끝. 이음을 넓게 잡아 턱선에서 모서리 없이 흘러든다
+	f = join(f, ball(ax, y, z, [0, 1356.5, 72], [10, 6, 8]), 14);
 	const k = orbit(ax, y) * smooth(15, 32, z);
 	if (k > 0) {
 		const s = socketSlope(ax);
@@ -280,9 +321,11 @@ function root(at, lo, hi, n = 26) {
 }
 const FIT = (() => {
 	const rows = [];
-	for (let y = 1345; y <= 1470; y += 0.5) {
-		const z = root((t) => raw(0, y, t, null), 50, 140);
-		rows.push([y, (profile(y) - z) * smooth(1470, 1455, y)]);
+	for (let y = 1343.8; y <= 1470; y += 0.2) {
+		// 턱 끝의 덩어리까지 얹은 뒤의 앞면이 옆모습과 맞을 때까지 조금씩 옮긴다
+		let k = 0;
+		for (let n = 0; n < 5; n++) k += profile(y) - root((t) => raw(0, y, t, () => k), 50, 140);
+		rows.push([y, k * smooth(1470, 1455, y)]);
 	}
 	return curve(rows);
 })();

@@ -79,6 +79,25 @@ export function curve(table) {
 	};
 }
 
+/** f를 a~b에서 폭 spread만큼 고르게 평균 낸 곡선. 표의 마디마다 휜 정도가 튀는 버릇이 사라진다 */
+export function even(f, a, b, spread) {
+	const n = Math.ceil((b - a) / (spread / 12));
+	const list = Array.from({ length: n + 1 }, (_, i) => {
+		let [sum, all] = [0, 0];
+		for (let k = -3; k <= 3; k += 0.25) {
+			const w = gauss(k, 1);
+			sum += w * f(lerp(a, b, i / n) + k * spread);
+			all += w;
+		}
+		return sum / all;
+	});
+	return (x) => {
+		const q = clamp((x - a) / (b - a)) * n;
+		const i = Math.min(n - 1, Math.floor(q));
+		return lerp(list[i], list[i + 1], q - i);
+	};
+}
+
 /** 점들을 지나는 곡선(구심 Catmull–Rom). t 0~1은 길이 비율이라 간격이 고르다. */
 export function spline(points, dim = 3) {
 	const P = points.map((p) => p.slice(0, dim));
@@ -135,4 +154,38 @@ export function spline(points, dim = 3) {
 		return norm(b.map((v, k) => v - a[k]).concat(dim === 2 ? [0] : []));
 	};
 	return { at, tangent, length: L, knots: knots.map((k) => k / L) };
+}
+
+/**
+ * 곡면을 어디서 끊을지 고른다. trace[i] = i번째 자리의 길잡이 점들. 이웃한 마디를 곧게 이은 변이 곡선에서 tol 넘게 벗어나지 않도록
+ * 굽은 데는 촘촘히, 곧은 데는 성기게 나누고, 간격은 갑자기 바뀌지 않는다.
+ * @param o tol 허용 오차, longest · shortest 가장 긴 · 짧은 간격, tight(끝까지 남은 길이) → 그 자리의 간격 상한. 길이는 전부 trace와 같은 단위
+ * @returns 고른 자리들(0 ~ trace.length - 1, 소수)
+ */
+export function pace(trace, { tol = 0.07, longest = 13, shortest = 1.1, tight = null } = {}) {
+	const n = trace.length;
+	const x = [0];
+	for (let i = 1; i < n; i++) x.push(x[i - 1] + Math.max(1e-6, ...trace[i].map((p, k) => len(sub(p, trace[i - 1][k])))));
+	const L = x.map((v) => Math.min(longest, tight ? tight(x[n - 1] - v) : longest));
+	for (let i = 1; i < n - 1; i++)
+		trace[i].forEach((p, k) => {
+			const a = mul(sub(p, trace[i - 1][k]), 1 / (x[i] - x[i - 1]));
+			const b = mul(sub(trace[i + 1][k], p), 1 / (x[i + 1] - x[i]));
+			const bend = mul(sub(b, a), 2 / (x[i + 1] - x[i - 1]));
+			const T = norm(add(a, b));
+			L[i] = Math.min(L[i], Math.sqrt((8 * tol) / Math.max(1e-9, len(mad(bend, T, -dot(bend, T))))));
+		});
+	for (let i = 0; i < n; i++) L[i] = Math.max(shortest, L[i]);
+	for (let i = 1; i < n; i++) L[i] = Math.min(L[i], L[i - 1] + 0.5 * (x[i] - x[i - 1]));
+	for (let i = n - 2; i >= 0; i--) L[i] = Math.min(L[i], L[i + 1] + 0.5 * (x[i + 1] - x[i]));
+	const sum = [0];
+	for (let i = 1; i < n; i++) sum.push(sum[i - 1] + ((x[i] - x[i - 1]) * (1 / L[i] + 1 / L[i - 1])) / 2);
+	const count = Math.max(2, Math.ceil(sum[n - 1]));
+	let i = 1;
+	return Array.from({ length: count + 1 }, (_, j) => {
+		if (j === count) return n - 1;
+		const want = (sum[n - 1] * j) / count;
+		while (sum[i] < want) i++;
+		return i - 1 + (want - sum[i - 1]) / (sum[i] - sum[i - 1]);
+	});
 }

@@ -1,7 +1,7 @@
 // 목·스웨터·다리·양말
 import { Part } from '../mesh.js';
 import { INK, swatch, uv } from '../atlas.js';
-import { clamp, curve, gauss, lerp, mix, norm, smooth, sub, TAU } from '../util.js';
+import { clamp, curve, gauss, lerp, mix, mul, norm, pace, smooth, sub, TAU } from '../util.js';
 import { blend, wArm, wLeg, wNeck, wTorso } from '../rig.js';
 import { leg, neck, torso, torsoNormal } from './shapes.js';
 import { SKIN_INK, SKIN_SHADE } from './head.js';
@@ -16,8 +16,9 @@ const neckUV = (a, y) => uv('neck', 0.5 + a / TAU, (NECK_TOP - y) / (NECK_TOP - 
 
 export function buildNeck() {
 	const part = new Part('Neck', { shade: SKIN_SHADE, ink: SKIN_INK });
-	const ys = [1.235, 1.25, 1.263, 1.275, 1.285, 1.293, 1.299, 1.304, 1.309, 1.315, 1.322, 1.332, 1.345, 1.362, 1.385];
-	part.grid(32, ys.length - 1, (u, v, i, j) => {
+	const tall = (i) => lerp(NECK_LOW, NECK_TOP, i / 60);
+	const ys = pace(Array.from({ length: 61 }, (_, i) => [0, 0.5, 1].map((k) => mul(neck(k * Math.PI, tall(i)), 1000))), { tol: 0.1, longest: 16, shortest: 2.5 }).map(tall); // 어깨로 벌어지는 자리일수록 촘촘하다
+	part.grid(40, ys.length - 1, (u, v, i, j) => {
 		const a = (u - 0.5) * TAU;
 		const p = neck(a, ys[j]);
 		return { p, uv: neckUV(a, ys[j]), w: wNeck(p) };
@@ -103,6 +104,20 @@ const CUFF = [
 	[[262, 990], [236, 972], -36, 22], // 팔 속으로 들어가 틈을 막는다
 ];
 
+/** 마디 표를 매끈하게 잇는다. 자리(0 ~ 줄 수 - 1) → 표와 같은 꼴의 한 줄 */
+const through = (table) => {
+	const f = [(r) => r[0][0], (r) => r[0][1], (r) => r[1][0], (r) => r[1][1], (r) => r[2], (r) => r[3]].map((g) => curve(table.map((r, i) => [i, g(r)])));
+	return (t) => (([ox, oy, ix, iy, z, b]) => [[ox, oy], [ix, iy], z, b])(f.map((g) => g(t)));
+};
+/** from ~ to를 굽은 만큼 촘촘하게 나눈 자리들 */
+const joints = (row, from, to) => {
+	const n = Math.round((to - from) * 12);
+	const at = (i) => lerp(from, to, i / n);
+	return pace(Array.from({ length: n + 1 }, (_, i) => (([o, q, z, b]) => [[...o, z], [...q, z], [(o[0] + q[0]) / 2, (o[1] + q[1]) / 2, z + b], [(o[0] + q[0]) / 2, (o[1] + q[1]) / 2, z - b]])(row(at(i)))), { tol: 0.3, longest: 18, shortest: 2.4 }).map(at);
+};
+const sleeve = through(SLEEVE);
+const cuff = through(CUFF);
+
 /** 소매 칸의 세로 자리. 구멍 둘레와 첫 마디 사이(등에서는 4cm쯤 되는 넓은 띠)에 칸을 넉넉히 준다. */
 const FIRST = Math.pow(0.5 / (SLEEVE.length - 1), 0.92);
 export const SEAM_V = 0.1;
@@ -140,23 +155,24 @@ export function buildSweater() {
 		return { a: side * ad * D, y };
 	};
 	const u = (a) => Math.abs(a) / Math.PI;
+	// 옷깃과 소매 사이의 오목한 자리는 외곽선을 가늘게 — 껍데기가 겉으로 비치지 않게
+	const pit = (p) => 1 - 0.5 * smooth(0.1, 0.115, Math.abs(p[0])) * smooth(1.25, 1.27, p[1]);
 	// 목 밴드
 	const band = [
 		[-0.007, 0.0], [0.0, 0.0045], [0.35, 0.0058], [0.72, 0.0058], [0.97, 0.0045], [1.0, 0.002],
 	];
-	part.grid(COLS, band.length - 1, (_, __, i, j) => {
+	part.grid(COLS * 2, band.length - 1, (_, __, i, j) => {
 		const r = band[band.length - 1 - j];
-		const ad = Math.abs(az(i));
-		const a = az(i) * D;
+		const ad = Math.abs(az(i / 2));
+		const a = az(i / 2) * D;
 		const top = COLLAR_TOP(ad);
 		const low = COLLAR_LOW(ad);
 		const y = r[0] < 0 ? top - 0.0065 : lerp(top, low, r[0]);
 		const thin = (1 - 0.9 * Math.sin(a) ** 4) * (1 - 0.5 * smooth(110, 160, ad)); // 어깨 위에서는 얇게 — 윤곽에 턱이 생기지 않게
-		const p = torso(a, y, r[0] < 0 ? -0.0015 : r[1] * thin);
-		return { p, uv: r[0] < 0 ? swatch('sweaterIn') : uv('knit', wave(u(a) * 3), 0.03 + 0.4 * r[0]), uv2: r[0] === 0 ? swatch('sweaterIn') : null, w: wTorso(p) };
+		const sink = r[0] === 1 ? 0.0012 * Math.sin(a) ** 8 : 0; // 어깨 위에서는 끝이 몸통에 살짝 묻혀 두 외곽선이 끊기지 않고 이어진다
+		const p = torso(a, y, r[0] < 0 ? -0.0015 : r[1] * thin - sink);
+		return { p, uv: r[0] < 0 ? swatch('sweaterIn') : uv('knit', wave(u(a) * 3), 0.03 + 0.4 * r[0]), uv2: r[0] === 0 ? swatch('sweaterIn') : null, w: wTorso(p), line: r[0] === 1 ? 1 - 0.65 * Math.sin(a) ** 8 : 1 };
 	});
-	// 옷깃과 소매 사이의 오목한 자리는 외곽선을 가늘게 — 껍데기가 겉으로 비치지 않게
-	const pit = (p) => 1 - 0.7 * smooth(0.1, 0.115, Math.abs(p[0])) * smooth(1.25, 1.27, p[1]);
 	// 몸통
 	const rows = [];
 	const ids = [];
@@ -174,7 +190,7 @@ export function buildSweater() {
 			} else ({ a, y } = at(c, k));
 			const p = torso(a, y);
 			row.push(p);
-			id.push(part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p), line: k < 0 ? 0 : pit(p) }));
+			id.push(part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p), line: k < 0 ? 0.85 * Math.sin(a) ** 16 : pit(p) }));
 			const n = torsoNormal(a, y);
 			smoothN.push([id[c], n, 1]);
 			loopN.set(p, n);
@@ -193,7 +209,7 @@ export function buildSweater() {
 		const y = levelY(0, Math.abs(az(c)));
 		const p = torso(a, y);
 		if (Math.hypot(...sub(p, rows[1][c])) < 0.001) return id;
-		const q = part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p), line: 0 });
+		const q = part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p), line: pit(p) * Math.sin(a) ** 16 });
 		smoothN.push([q, torsoNormal(a, y), 1]);
 		return q;
 	});
@@ -232,46 +248,48 @@ export function buildSweater() {
 			return q;
 		});
 		const M = SLEEVE.length;
+		// 줄 자리 j: 0 = 소매 구멍, 1 ~ M = 소매 마디(그 사이도 매끈하게 잇는다)
+		const js = [0, ...joints(sleeve, 0, M - 1).map((v) => v + 1)];
 		const pos = (j, i) => {
 			const ii = i % n;
 			if (j === 0) return loop[ii];
 			const k = smooth(0, 6, j);
 			const t = lerp(un[ii], even[ii], k);
-			const p = ellipseRing(SLEEVE[j - 1], t);
-			const [o, q] = SLEEVE[j - 1];
-			const c = [(o[0] + q[0]) / 2000, (o[1] + q[1]) / 2000, SLEEVE[j - 1][2] / 1000];
+			const row = sleeve(j - 1);
+			const p = ellipseRing(row, t);
+			const [o, q] = row;
+			const c = [(o[0] + q[0]) / 2000, (o[1] + q[1]) / 2000, row[2] / 1000];
 			const d = norm(sub(p, c));
 			const f = sleeveFold(j, t);
 			return [(p[0] + d[0] * f) * s, p[1] + d[1] * f, p[2] + d[2] * f];
 		};
 		// 둘레를 도는 방향: 위 → 앞 → 아래 → 뒤. 왼팔은 바깥에서 보면 시계 반대
 		const grid = [];
-		for (let j = 0; j <= M; j++) {
+		for (const j of js) {
 			const row = [];
+			const v = j === 0 ? 0 : sleeveV(Math.pow((j < 2 ? lerp(0.5, 1, j - 1) : j - 1) / (M - 1), 0.92));
 			for (let i = 0; i <= n; i++) {
 				const p = pos(j, i);
-				const v = j === 0 ? 0 : sleeveV(Math.pow((j === 1 ? 0.5 : j - 1) / (M - 1), 0.92));
 				const base = j === 0 ? wTorso(p) : wArm(p);
 				row.push(part.v(p, uv('sleeve', i / n, v), { w: j > 0 && j < 4 ? blend(wTorso(p), base, j / 4) : base, line: j ? 1 : pit(p) }));
 				if (j < 8) smoothN.push([row[i], loopN.get(loop[i % n]), 1 - smooth(0, 8, j)]);
 			}
 			grid.push(row);
 		}
-		for (let j = 0; j < M; j++)
+		for (let j = 0; j < js.length - 1; j++)
 			for (let i = 0; i < n; i++) {
 				const q = [grid[j][i], grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1]];
 				if (s < 0) part.quad(...q);
 				else part.quad(q[3], q[2], q[1], q[0]);
 			}
 		// 걷어 올린 소매단
-		const m = 28;
+		const ks = [...joints(cuff, 0, 7), ...joints(cuff, 7, CUFF.length - 1).slice(1)];
 		part.grid(
-			m,
-			CUFF.length - 1,
+			36,
+			ks.length - 1,
 			(uu, _, i, j) => {
-				const row = CUFF[CUFF.length - 1 - j];
-				const k = CUFF.length - 1 - j;
-				const p = ellipseRing(row, uu * TAU);
+				const k = ks[ks.length - 1 - j];
+				const p = ellipseRing(cuff(k), uu * TAU);
 				p[0] *= s;
 				const knit = (q) => uv('knit', wave(uu), 0.5 + 0.47 * clamp(q / 6)); // 바깥 0 → 몸 쪽 1 → 바깥 0
 				return { p, uv: k >= 7 ? swatch('sweaterIn') : knit(k), uv2: k === 7 ? knit(6) : null, w: wArm(p) };
