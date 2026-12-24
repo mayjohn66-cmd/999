@@ -69,7 +69,7 @@ function radius(d) {
 }
 
 /** 겉틀의 바깥 방향. */
-export function hairOut(p) {
+function hairOut(p) {
 	const y = p[1];
 	return norm([p[0] / 0.0205, (y - 1.468) / (y > 1.468 ? 0.0235 : 0.05), p[2] / 0.0205]);
 }
@@ -78,23 +78,23 @@ export function hairOut(p) {
 // 가닥 두께와 외곽선이 얹히는 만큼 뼈대 선은 조금 안쪽에 둔다
 const lift = (p, off) => mad(p, hairOut(p), (off - lerp(2.5, 5.5, smooth(1.42, 1.54, p[1])) + 3 * smooth(1.57, 1.605, p[1])) / 1000);
 /** 정면 그림의 (x, y) */
-export const F = (x, y, off = 0) => {
+const F = (x, y, off = 0) => {
 	const yy = cy(y / 1000);
 	return lift([x / 1000, y / 1000, HF(yy) * sect(x / 1000 / HW(yy))], off);
 };
 /** 뒤 그림의 (x, y) — x는 캐릭터 기준(왼쪽이 +) */
-export const B = (x, y, off = 0) => {
+const B = (x, y, off = 0) => {
 	const yy = cy(y / 1000);
 	return lift([x / 1000, y / 1000, -HB(yy) * sect(x / 1000 / HW(yy))], off);
 };
 /** 옆 그림의 (z, y), 왼쪽 면(+X) */
-export const L = (z, y, off = 0) => {
+const L = (z, y, off = 0) => {
 	const yy = cy(y / 1000);
 	const d = z >= 0 ? HF(yy) : HB(yy);
 	return lift([HW(yy) * sect(z / 1000 / d), y / 1000, z / 1000], off);
 };
 /** 위에서 본 (x, z) — 정수리를 넘어가는 가닥용 */
-export const T = (x, z, off = 0) => {
+const T = (x, z, off = 0) => {
 	let lo = 1.47;
 	let hi = TOP;
 	for (let i = 0; i < 26; i++) {
@@ -125,19 +125,19 @@ function fringeN(x, y) {
 	const e = 0.003;
 	return norm([(fringeZ(x - e, y) - fringeZ(x + e, y)) / (2 * e), (fringeZ(x, y - e) - fringeZ(x, y + e)) / (2 * e), 1]);
 }
-export const G = (x, y, off = 0) => mad([x / 1000, y / 1000, fringeZ(x / 1000, y / 1000)], fringeN(x / 1000, y / 1000), off / 1000);
+const G = (x, y, off = 0) => mad([x / 1000, y / 1000, fringeZ(x / 1000, y / 1000)], fringeN(x / 1000, y / 1000), off / 1000);
 /** 직접 찍은 3D 점 */
-export const P = (x, y, z) => [x / 1000, y / 1000, z / 1000];
+const P = (x, y, z) => [x / 1000, y / 1000, z / 1000];
 const X = (path) => path.map((p) => [-p[0], p[1], p[2]]);
 
 // ── 가닥 ────────────────────────────────────────────────
-export const HAIR_SHADE = [0.865, 0.8, 0.785];
-export const HAIR_INK = INK.hair;
+const HAIR_SHADE = [0.865, 0.8, 0.785];
+const HAIR_INK = INK.hair;
 const INNER = [0.93, 0.9, 0.89]; // 안쪽 면은 늘 그늘색 한 톤
 const LIT = -0.07; // 겉면은 원화처럼 환하게 — 그늘은 주로 밑단 그림이 맡는다
 const FRONT = { 5: [-1, -0.5, 0, 0.5, 1], 6: [-1, -0.62, -0.22, 0.22, 0.62, 1], 8: [-1, -0.82, -0.52, -0.18, 0.18, 0.52, 0.82, 1] };
 
-export const hairV = (y) => clamp((1.7 - y) / 0.4);
+const hairV = (y) => clamp((1.7 - y) / 0.4);
 
 let seed = 7;
 /**
@@ -146,7 +146,7 @@ let seed = 7;
  * @param {object} o h 두께mm, n 마디 수, q 앞면 분할, wrap 겉틀에 감기는 정도, soft 법선을 겉틀로 눕히는 정도, root 뿌리 쪽 선 굵기,
  *   keel 뿌리 쪽 안쪽 두께mm(겹 사이로 건너편이 비치지 않게)
  */
-export function lock(path, width, o = {}) {
+function lock(path, width, o = {}) {
 	const { h = 6, n = 12, soft = 0.62, sway = 1, wrap = 1, flat = 0.35, face = null, roll = null, root = 1, fringe = false, up = 0, twin = false, keel = 0 } = o;
 	const front = FRONT[o.q ?? 5];
 	const part = new Part('lock', { shade: HAIR_SHADE, ink: HAIR_INK, line: o.line ?? 1 });
@@ -235,7 +235,7 @@ export function lock(path, width, o = {}) {
  * rows = [[한쪽 끝 x, y, z, 반대쪽 끝 x, y, z, 부푼 높이], ...] 위 → 아래, tip = 끝점. 단위 mm
  * root면 윗동을 겉머리 밑으로 이어 올려 숨긴다.
  */
-export function clump(rows, tip, o = {}) {
+function clump(rows, tip, o = {}) {
 	const { n = 14, q = 6, soft = 0.55, sway = 1, up = 0, flat = 0.25, root = true } = o;
 	if (root) {
 		const [a, b] = [0, 3].map((k) => Math.atan2(rows[0][k], rows[0][k + 2]));

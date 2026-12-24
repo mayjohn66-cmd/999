@@ -2,8 +2,8 @@
 import { px, RECT } from './atlas.js';
 import { cellPen, stage } from './project.js';
 import { mixHex, rgba } from './pen.js';
-import { lerp, rng } from './util.js';
-import { torsoV } from './parts/body.js';
+import { lerp, rng, smooth } from './util.js';
+import { SEAM_V, sleeveV, torsoV } from './parts/body.js';
 import { torso } from './parts/shapes.js';
 import { skirtArt, skirtCell, STRIP } from './parts/skirt.js';
 import { POCKET } from './parts/apron.js';
@@ -14,7 +14,6 @@ const KNIT_RIB = '#533a30';
 const LINEN = '#f5ead9';
 const LINEN_SOFT = '#e6d8c3';
 const LINEN_DARK = '#d6c5ae';
-const LINEN_LINE = '#8d7665';
 const EDGE = '#6f584a'; // 천 끝의 윤곽선
 
 const base = (at, cell, color) => {
@@ -64,9 +63,11 @@ export function paintSweater(at, P) {
 	};
 	const REF = 1.12;
 	const wide = (y) => torso(Math.PI / 2, y)[0];
+	const backRibs = []; // 등에서 소매 쪽으로 이어지는 골의 자리(mm)
 	for (let i = 0; i < N; i++) {
 		const a = angle((i + half) / N);
 		const x = torso(a, REF)[0];
+		if (a > Math.PI / 2 && x > 0.088) backRibs.push(x * 1000);
 		const line = [];
 		for (let j = 0; j <= 26; j++) {
 			const y = lerp(0.972, 1.3, j / 26);
@@ -87,7 +88,7 @@ export function paintSweater(at, P) {
 	}
 
 	// 소매 골 — 팔을 따라 곧게
-	const sleeve = cellPen(at, (u, v) => px('sleeve', u, v));
+	const sleeve = cellPen(at, (u, v) => px('sleeve', u, sleeveV(v)));
 	for (let i = 0; i < 31; i++) {
 		const u = (i + 0.5) / 31;
 		rib(sleeve, [[u, 0.225 - 0.05 * Math.sin(u * Math.PI * 2) ** 2], [u, 0.6], [u, 1]], 3.1);
@@ -126,15 +127,22 @@ export function paintSweater(at, P) {
 		dark(duo, [[[200, 1158], [208, 1138], [226, 1112]], [[226, 1112], [214, 1122], [205, 1138], [200, 1158]]], 0.7);
 	};
 	stage(at, S, 'front', 'sleeve', armFront, { half: 1, fade: [0.12, 0.3] });
-	stage(at, S, 'back', 'sleeve', armFront, { half: 1, fade: [0.12, 0.3] });
+	const past = SEAM_V;
+	stage(at, S, 'back', 'sleeve', armFront, { half: 1, fade: [0.12, 0.3], from: past });
+	// 등과 소매 사이의 띠: 등의 골이 접힌 선까지 이어지고, 선 옆으로 그늘이 얇게 진다
+	stage(at, S, 'back', 'sleeve', (duo) => {
+		for (const x of backRibs) rib(duo, [[x, 1088], [x, 1190], [x, 1292]], 3.1);
+		dark(duo, [[[138, 1226], [131, 1180], [124.5, 1140], [120.5, 1108], [118, 1085]], corner([118, 1085], [150, 1085], [150, 1226], [138, 1226])], 0.88);
+	}, { half: 1, fade: [0, 0.15], to: past + 0.01 });
+	sleeve.line([[0.5, 0.034], [0.6, 0.034], [0.72, 0.034], [0.88, 0.033]], 6, '#3f2822', { ends: [1, 0.1], alpha: 0.85, d: -0.8, dw: 1.5 });
 	stage(at, S, 'left', 'sleeve', (duo) => {
 		// 옆에서 본 소매: 앞쪽 비스듬한 그늘, 가운데 소시지 주름, 뒤 윤곽 그늘
 		dark(duo, [[[-26, 1172], [-17, 1140], [-6, 1106], [4, 1078], [14, 1058]], [[14, 1058], [20, 1080], [12, 1100], [2, 1112], [-10, 1138], [-26, 1172]]]);
 		dark(duo, [[[10, 1026], [-6, 1042], [-22, 1057], [-38, 1067], [-49, 1068], [-53, 1061]], [[-53, 1061], [-46, 1053], [-30, 1046], [-14, 1035], [0, 1026], [10, 1026]]], 0.95, -0.5);
 		dark(duo, [[[-60, 1040], [-74, 1047], [-88, 1044], [-104, 1046]], [[-104, 1046], [-104, 1026], [-84, 1022], [-68, 1028], [-60, 1040]]], 0.8);
 		dark(duo, [[[16, 982], [-6, 998], [-30, 1006], [-56, 1007], [-80, 998], [-100, 984]], corner([-100, 984], [-100, 960], [16, 960])], 0.9);
-		dark(duo, [[[-90, 1244], [-80, 1206], [-69, 1172], [-66, 1142], [-72, 1112], [-83, 1082], [-100, 1054]], corner([-100, 1054], [-125, 1100], [-120, 1230], [-90, 1244])], 0.75);
-	}, { half: 1, fade: [0.4, 0.6], from: 0.1 });
+		dark(duo, [[[-90, 1244], [-80, 1206], [-69, 1172], [-66, 1142], [-72, 1112], [-83, 1082], [-100, 1054]], corner([-100, 1054], [-125, 1100], [-120, 1230], [-90, 1244])], 0.6);
+	}, { half: 1, fade: [0.5, 0.62], from: past });
 
 	// 몸통: 앞치마 옆으로 보이는 옆구리와 등
 	stage(at, S, 'left', 'torso', (duo) => {
@@ -185,10 +193,8 @@ export function paintSkirt(at) {
 			stripe(0, 1, 0.13, c === 1 ? 0.17 : 0.2);
 		}
 		if (c) duo.line([[0.012, 990], [0.012, 520]], 6, '#24110d', { ends: [1, 1], d: -0.8 });
-		if (c !== 0 || true) {
-			duo.line([[0.985, 990], [0.985, 520]], 3.4, '#33201a', { ends: [1, 1], alpha: 0.95 });
-			pen.line([[0.945, 960], [0.945, 530]], 3, '#7a5e4e', { ends: [0.2, 1], alpha: 0.75 });
-		}
+		duo.line([[0.985, 990], [0.985, 520]], 3.4, '#33201a', { ends: [1, 1], alpha: 0.95 });
+		pen.line([[0.945, 960], [0.945, 530]], 3, '#7a5e4e', { ends: [0.2, 1], alpha: 0.75 });
 		if (c === 3) duo.line([[0.988, 990], [0.988, 520]], 6, '#24110d', { ends: [1, 1], d: -0.8 });
 		// 허리띠가 드리운 그늘과 허릿단
 		pen.area(corner([0, 1000], [1, 1000], [1, 964.5], [0, 964.5])).fill('#3a2620', 0.85);
@@ -205,27 +211,64 @@ export function paintSkirt(at) {
 }
 
 // ── 앞치마 ──────────────────────────────────────────────
-function flour(duo, x, y, rx, ry, seed, tilt = 0, n = 46) {
-	// 밀가루가 묻은 자국: 가운데는 뽀얗고 가장자리는 붓 자국처럼 갈라진다
+/** 칸마다 난수를 두고 사이를 부드럽게 잇는 2차원 노이즈(0~1). */
+function noise2(r, w = 64) {
+	const G = Array.from({ length: w * w }, r);
+	return (x, y) => {
+		const [ix, iy] = [Math.floor(x), Math.floor(y)];
+		const [fx, fy] = [smooth(0, 1, x - ix), smooth(0, 1, y - iy)];
+		const g = (a, b) => G[((((iy + b) % w) + w) % w) * w + ((((ix + a) % w) + w) % w)];
+		return lerp(lerp(g(0, 0), g(1, 0), fx), lerp(g(0, 1), g(1, 1), fx), fy);
+	};
+}
+
+/**
+ * 밀가루 묻은 손을 문지른 자국. 붓털이 a에서 b로 지나가며 군데군데 끊긴다(단위 mm).
+ * @param width 붓 폭, dry 마른 정도(0~1, 클수록 많이 끊긴다), round 둥글게 스러지는 자국인가
+ */
+function smear(duo, a, b, width, seed, dry = 0.5, alpha = 0.6, round = false) {
 	const r = rng(seed);
-	const c = Math.cos(tilt);
-	const s = Math.sin(tilt);
-	for (let i = 0; i < 5; i++) duo.c.blot(x + (r() - 0.5) * rx, y + (r() - 0.5) * ry * 0.8, rx * (0.5 + r() * 0.35), ry * (0.5 + r() * 0.35), '#fffdf8', 0.5);
+	const wet = noise2(r);
+	const { ctx, map } = duo.c;
+	const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+	const [ux, uy] = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+	const n = Math.round(width * 1.5);
+	const m = Math.ceil(L / 1.8);
+	ctx.save();
+	ctx.lineCap = 'round';
+	for (let k = 0; k < n; k++) {
+		const o = (k + r()) / n - 0.5;
+		const side = Math.pow(Math.abs(o) * 2, 2.2);
+		const from = r() * 0.1 - 0.02;
+		const till = 1 - r() * 0.28;
+		const [ox, oy] = [-uy * o * width, ux * o * width];
+		for (let j = 0; j < m; j++) {
+			const t = j / m;
+			if (t < from || t > till) continue;
+			const tail = smooth(0.45, 1, t); // 끝으로 갈수록 마른다
+			const q = wet(o * width * 0.22 + 9, (t * L) / 15) * 0.55 + wet(o * width * 0.8 + 31, (t * L) / 7) * 0.45;
+			const need = dry * (0.66 + 0.4 * side + 0.32 * tail) + (round ? 0.5 * smooth(0.45, 1.05, Math.hypot(o * 2, t * 2 - 1)) : 0);
+			if (q < need) continue;
+			const [x, y] = [a[0] + ux * t * L + ox, a[1] + uy * t * L + oy];
+			ctx.strokeStyle = rgba('#fffefa', alpha * smooth(-0.06, 0.3, q - need) * (0.6 + 0.4 * r()));
+			ctx.lineWidth = (0.6 + r() * 0.8) * duo.px;
+			ctx.beginPath();
+			ctx.moveTo(...map(x, y));
+			ctx.lineTo(...map(x + ux * 2.6, y + uy * 2.6));
+			ctx.stroke();
+		}
+	}
+	ctx.restore();
+}
+
+/** 둘레에 튄 가루 점. */
+function specks(duo, x, y, rx, ry, n, seed) {
+	const r = rng(seed);
 	for (let i = 0; i < n; i++) {
 		const a = r() * Math.PI * 2;
-		const q = Math.pow(r(), 0.6);
-		const u = Math.cos(a) * q * rx;
-		const v = Math.sin(a) * q * ry;
-		const k = (1 - q) * 0.75 + 0.2;
-		const l = (0.25 + r() * 0.5) * rx;
-		const X = x + u * c - v * s;
-		const Y = y + u * s + v * c;
-		duo.c.line([[X - l * 0.5 * c, Y - l * 0.5 * s], [X + l * 0.5 * c, Y + l * 0.5 * s]], (2 + r() * 5) * 1.6, '#fffdf8', { alpha: 0.26 * k + 0.1, ends: [0, 0] });
-	}
-	for (let i = 0; i < n * 0.7; i++) {
-		const a = r() * Math.PI * 2;
-		const q = 0.5 + r() * 0.75;
-		duo.c.blot(x + Math.cos(a) * q * rx, y + Math.sin(a) * q * ry, 1 + r() * 2.2, 1 + r() * 2.2, '#fffdf8', 0.8 * r());
+		const q = 0.35 + r() * 0.75;
+		const d = 0.5 + r() * r() * 2;
+		duo.c.blot(x + Math.cos(a) * q * rx, y + Math.sin(a) * q * ry, d, d, '#fffefa', 0.55 + 0.4 * r(), 0.5);
 	}
 }
 
@@ -253,14 +296,27 @@ export function paintApron(at, P) {
 		}
 		dark(duo, [[[-62, 990], [-30, 972], [0, 970], [30, 972], [62, 990]], [[62, 990], [44, 968], [0, 961.5], [-44, 968], [-62, 990]]], 0.6);
 		// 밀가루 자국
-		flour(duo, -104, 852, 34, 34, 5, 0.6, 60);
-		flour(duo, -98, 700, 34, 42, 9, 1.2, 60);
-		flour(duo, 78, 826, 74, 17, 12, 0.66, 70);
-		flour(duo, 50, 790, 52, 8, 13, 0.66, 30);
-		flour(duo, 96, 670, 40, 20, 21, 0.4, 44);
-		flour(duo, 62, 918, 16, 14, 33, 0.9, 14);
-		flour(duo, -62, 912, 14, 10, 34, 0.9, 10);
-		flour(duo, 108, 742, 12, 12, 35, 0.9, 10);
+		duo.c.blot(-106, 844, 40, 50, '#fffefa', 0.6);
+		smear(duo, [-124, 792], [-92, 898], 62, 5, 0.36, 0.62, true);
+		smear(duo, [-142, 834], [-72, 866], 60, 6, 0.5, 0.5, true);
+		specks(duo, -96, 866, 50, 50, 34, 7);
+		// 오른쪽 위로 쓸어 올린 두 줄
+		duo.c.blot(88, 836, 40, 20, '#fffefa', 0.3);
+		smear(duo, [128, 862], [20, 802], 26, 12, 0.44, 0.7);
+		smear(duo, [126, 828], [-4, 748], 24, 13, 0.42, 0.7);
+		smear(duo, [96, 826], [30, 784], 30, 14, 0.56, 0.5);
+		specks(duo, 70, 806, 78, 40, 16, 15);
+		duo.c.blot(-108, 700, 44, 52, '#fffefa', 0.42);
+		smear(duo, [-94, 646], [-120, 756], 70, 9, 0.44, 0.55, true);
+		smear(duo, [-66, 724], [-148, 684], 66, 10, 0.52, 0.45, true);
+		specks(duo, -108, 700, 50, 58, 44, 11);
+		duo.c.blot(100, 670, 44, 22, '#fffefa', 0.4);
+		smear(duo, [148, 690], [52, 654], 34, 21, 0.42, 0.65);
+		smear(duo, [132, 668], [48, 636], 20, 22, 0.5, 0.5);
+		specks(duo, 98, 672, 54, 34, 28, 23);
+		specks(duo, 62, 908, 16, 18, 16, 33);
+		specks(duo, -64, 910, 18, 12, 12, 34);
+		specks(duo, 118, 756, 26, 18, 14, 35);
 	}, { fade: [0.04, 0.2] });
 	for (const side of ['left', 'right'])
 		stage(at, P.ApronSkirt, side, 'apron', (duo) => {
@@ -292,7 +348,8 @@ export function paintApron(at, P) {
 		}
 		// 주머니 아래 그늘
 		dark(duo, [corner([-66, 1052], [70, 1052]), [[70, 1052], [50, 1042], [0, 1039], [-46, 1042], [-66, 1052]]], 0.75);
-		flour(duo, -86, 1036, 18, 10, 51, 0.2, 20);
+		smear(duo, [-58, 1041], [-108, 1029], 15, 51, 0.46, 0.65);
+		specks(duo, -84, 1036, 26, 13, 12, 52);
 	}, { fade: [0.04, 0.2] });
 	for (const side of ['left', 'right'])
 		stage(at, P.Bib, side, 'bib', (duo) => {

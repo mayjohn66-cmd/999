@@ -63,12 +63,12 @@ export function buildShoes() {
 	// 밑창과 굽
 	const sole = new Part('Sole', { shade: [0.84, 0.8, 0.8], ink: INK.dark });
 	const dark = swatch('sole');
-	const N = 44;
+	const N = 32;
 	const zAt = (a) => 0.0305 - 0.1065 * Math.cos(a) * 1;
 	const outline = (u, grow) => {
 		const a = u * TAU;
 		const z = zAt(a);
-		const w = WIDE(z) + grow;
+		const w = Math.max(WIDE(z) + grow, WIDE(z) * 0.6); // 뾰족한 끝에서 안팎이 뒤집히지 않게
 		const x = Math.sin(a) >= 0 ? w : -w;
 		const stretch = 1 + (grow / 0.1065) * 0.9;
 		return [CX + (Math.abs(Math.sin(a)) < 1e-6 ? 0 : x), (z - 0.0305) * stretch + 0.0305];
@@ -96,7 +96,7 @@ export function buildShoes() {
 		},
 		{ flip: true },
 	);
-	sole.grid(8, N / 2, (u, v, i, j) => {
+	sole.grid(6, N / 2, (u, v, i, j) => {
 		const [x, z] = outline(j / N, 0);
 		const q = 1 - 2 * u;
 		return { p: [CX + (x - CX) * q, under(z, q), z], uv: dark, w: foot(x) };
@@ -111,18 +111,20 @@ export function buildShoes() {
 		return [CX + q * (WIDE(HZ) + g), HZ, q];
 	};
 	const heelLow = (z, q) => 0.0085 * Math.max(Math.pow(Math.abs(q), 3.4), Math.pow(clamp((-z - 0.05) / 0.026), 4));
-	const heel = [[0, -0.0046], [0.0022, -0.0036], [null, -0.0024]]; // 굽은 밑창보다 조금 좁다
-	const N2 = 52;
-	sole.grid(N2, 2, (u, v, i, j) => {
-		const [h, g] = heel[j];
-		const [x, z, q] = ring(i / N2, g);
-		return { p: [x, h === null ? 0.0215 : heelLow(z, q) + h, z], uv: dark, w: foot(x), bias: -0.12 };
+	// 벽(아래 → 위)과 바닥(테두리 → 가운데)이 같은 고리를 나눠 써서 틈이 없다. 굽은 밑창보다 조금 좁다
+	const HN = 34;
+	const wall = [[0, -0.0046], [0.0022, -0.0036], [null, -0.0024]];
+	sole.grid(HN, wall.length - 1, (u, v, i, j) => {
+		const [h, g] = wall[j];
+		const [x, z, q] = ring(i / HN, g);
+		return { p: [x, h === null ? under(z, q) + 0.0015 : heelLow(z, q) + h, z], uv: dark, w: foot(x), bias: -0.12 };
 	});
-	const zs2 = [-76, -74.5, -72, -68, -62, -54, -44, -32, -21].map((v) => v / 1000);
-	sole.grid(8, zs2.length - 1, (u, v, i, j) => {
-		const z = zs2[j];
-		const q = 1 - 2 * u;
-		return { p: [CX + q * Math.max(0, WIDE(z) - 0.0046), heelLow(z, q), z], uv: dark, w: foot(CX) };
+	const inward = [1, 0.86, 0.55, 0];
+	sole.grid(HN, inward.length - 1, (u, v, i, j) => {
+		const [x0, z0, q0] = ring(i / HN, wall[0][1]);
+		const k = inward[j];
+		const [x, z] = [lerp(CX, x0, k), lerp(-0.044, z0, k)];
+		return { p: [x, heelLow(z, j ? (x - CX) / Math.max(0.004, WIDE(z) - 0.0046) : q0), z], uv: dark, w: foot(CX) };
 	}, { flip: true });
 	sole.normals(45);
 	return [part, sole].flatMap((p) => [p, p.mirror()]);

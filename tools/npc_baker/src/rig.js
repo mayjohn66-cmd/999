@@ -1,7 +1,7 @@
 // 뼈대 — 이름은 Godot SkeletonProfileHumanoid와 같다. 치마·머리·리본 보조 뼈만 덧붙였다.
 // +X가 캐릭터의 왼쪽(정면에서 볼 때 화면 오른쪽), +Z가 앞.
 import * as THREE from 'three';
-import { clamp, cross, dot, lerp, norm, smooth, sub } from './util.js';
+import { clamp, cross, dot, norm, smooth, sub } from './util.js';
 
 const ARM = {
 	shoulder: [0.032, 1.262, -0.03],
@@ -50,8 +50,6 @@ export const BONES = [
 ];
 
 export const BONE_INDEX = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
-const HEAD = Object.fromEntries(BONES.map((b) => [b[0], b[2]]));
-export const jointOf = (n) => HEAD[n];
 
 /** +Y가 자식을 향하는 뼈 축. 팔은 앞(+Z), 다리는 앞(+Z)을 기준면으로 잡는다. */
 function restBasis(a, b) {
@@ -94,7 +92,7 @@ export function buildBones() {
 // 전부 "위치의 함수"라서, 겹쳐 놓은 옷감(스웨터·앞치마·끈)도 같은 자리면 똑같이 움직인다.
 
 /** 순서대로 이어진 뼈 사슬을 값 q의 경계들로 나눈다. stops = [[뼈, 시작, 끝], ...] */
-export function chain(q, first, stops) {
+function chain(q, first, stops) {
 	let w = [[first, 1]];
 	for (const [bone, a, b] of stops) {
 		const k = smooth(a, b, q);
@@ -130,7 +128,7 @@ export function blend(a, b, k) {
 }
 
 /** 팔을 따라 잰 위치 q(어깨 관절 0, 팔꿈치 1, 손목 2). */
-export function armParam(p) {
+function armParam(p) {
 	const x = Math.abs(p[0]);
 	const q = [x, p[1], p[2]];
 	const seg = (a, b) => {
@@ -206,4 +204,4 @@ export function pack(w) {
 	return [J, W];
 }
 
-export { ARM, LEG, lerp };
+export { ARM, LEG };

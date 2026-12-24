@@ -77,20 +77,20 @@ export function castHead(dir) {
 }
 
 /** 얼굴 표면의 바깥 방향(면 기울기). */
-export function faceDir(x, y) {
+function faceDir(x, y) {
 	const e = 0.0015;
 	const dx = (faceZ(x + e, y) - faceZ(x - e, y)) / (2 * e);
 	const dy = (faceZ(x, y + e) - faceZ(x, y - e)) / (2 * e);
 	return norm([-dx, -dy, 1]);
 }
 
-export function facePoint(x, y, off = 0) {
+function facePoint(x, y, off = 0) {
 	return mad([x, y, faceZ(x, y)], faceDir(x, y), off);
 }
 
 // ── 얼굴 칸의 UV: 가로는 머리 축에서 본 각도, 세로는 높이 ──
 const A_MAX = 64;
-export function faceUVn(p) {
+function faceUVn(p) {
 	const a = (Math.atan2(p[0], p[2] + 0.03) * 180) / Math.PI;
 	const s = Math.sign(a);
 	const f = Math.abs(a) <= A_MAX ? (0.93 * Math.abs(a)) / A_MAX : 0.93 + (0.07 * (Math.abs(a) - A_MAX)) / (180 - A_MAX);
@@ -101,12 +101,11 @@ export function faceUVn(p) {
 	else v = 0.03 + (0.96 * (1.525 - y)) / 0.19;
 	return [0.5 + 0.5 * s * f, clamp(v)];
 }
-export const faceUV = (p) => uv('face', ...faceUVn(p));
 /** 정면 좌표(mm) → 얼굴 칸 0~1 좌표. 그림 그릴 때 쓴다. */
 export const faceXY = (x, y) => faceUVn([x / 1000, y / 1000, faceZ(x / 1000, y / 1000)]);
 
 /** 얼굴용 구형 법선: 코·턱에 지저분한 그늘이 생기지 않는다. */
-export function faceNormal(p, n) {
+function faceNormal(p, n) {
 	const s = norm([p[0] * 1.12, (p[1] - 1.45) * 0.42, p[2] + 0.028]);
 	const k = 0.93 * smooth(-0.05, 0.02, p[2]);
 	return norm(mix(n, s, k));
@@ -164,7 +163,7 @@ function ear() {
 
 // ── 눈꺼풀과 속눈썹: 평소엔 위에 접혀 있다가 Blink에서 눈을 덮는다 ──
 const k = (rows) => curve(rows);
-export const LID = {
+const LID = {
 	crease: k([[22, 1452], [27, 1457.6], [36, 1459.8], [50, 1460], [62, 1458], [72, 1453.6], [80, 1447]]),
 	lashTop: k([[22, 1442.6], [26, 1446.6], [32, 1449.9], [40, 1451.2], [52, 1451.2], [62, 1450], [70, 1447.6], [76, 1444.8], [80, 1442.4]]),
 	lashLow: k([[22, 1442.4], [26, 1444], [32, 1446.2], [40, 1447.3], [52, 1447], [62, 1445.6], [70, 1443.2], [76, 1442.4], [80, 1442.2]]),

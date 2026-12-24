@@ -5,7 +5,7 @@
 // 다리는 발이 바닥에 붙어 있도록 역운동학으로 풀고, 치마·머리·리본은 용수철로 뒤따라오게 한다.
 import * as THREE from 'three';
 import { ARM, BONES, BONE_INDEX, LEG } from './rig.js';
-import { clamp, lerp, smooth, TAU } from './util.js';
+import { clamp, smooth, TAU } from './util.js';
 
 const { Quaternion, Vector3 } = THREE;
 const RAD = Math.PI / 180;
@@ -110,8 +110,8 @@ function breath(t) {
 	return u < 0.42 ? 0.5 - 0.5 * Math.cos((Math.PI * u) / 0.42) : 0.5 + 0.5 * Math.cos((Math.PI * (u - 0.42)) / 0.58);
 }
 
-export const IDLE_TIME = 8;
-export function idlePose(t) {
+const IDLE_TIME = 8;
+function idlePose(t) {
 	const p = stance();
 	const w = TAU / IDLE_TIME;
 	const s = (k, ph = 0) => Math.sin(w * k * t + ph);
@@ -139,7 +139,7 @@ export function idlePose(t) {
 	return p;
 }
 
-export const GREET_TIME = 3;
+const GREET_TIME = 3;
 const WAVE = armPose([-0.6, -0.74, 0.3], [-0.35, 0.45, 0.82], [-0.2, 0.95, 0.24], [0.16, -0.18, 1], [-0.1, 0.97, 0.2], [0.14, -0.15, 1]);
 // 올라가는 길목: 팔꿈치를 굽혀 손을 배 앞으로 가져온다
 const LIFT = armPose([-0.42, -0.86, 0.3], [0, 0.3, 0.95], [-0.22, 0.1, 0.97], [0.75, -0.5, 0.2], [-0.12, 0.2, 0.97], [0.7, -0.5, 0.2]);
@@ -150,7 +150,7 @@ const settle = (a, b, t, over = 0.06) => {
 	return k + over * Math.sin(Math.PI * smooth(b - 0.12, b + 0.3, t)) * (t > b - 0.12 ? 1 : 0);
 };
 
-export function greetPose(t) {
+function greetPose(t) {
 	const p = stance();
 	const T = GREET_TIME;
 	const up = (d) => settle(0.1 + d, 0.62 + d, t) * (1 - smooth(1.98 + d, 2.62 + d, t));

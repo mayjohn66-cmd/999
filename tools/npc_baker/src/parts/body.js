@@ -1,18 +1,18 @@
 // 목·스웨터·다리·양말
 import { Part } from '../mesh.js';
 import { INK, swatch, uv } from '../atlas.js';
-import { clamp, curve, deg, gauss, lerp, mix, norm, smooth, sub, TAU } from '../util.js';
+import { clamp, curve, gauss, lerp, mix, norm, smooth, sub, TAU } from '../util.js';
 import { blend, wArm, wLeg, wNeck, wTorso } from '../rig.js';
-import { LEG_F, LEG_R, leg, neck, torso, torsoNormal } from './shapes.js';
+import { leg, neck, torso, torsoNormal } from './shapes.js';
 import { SKIN_INK, SKIN_SHADE } from './head.js';
 
-export const KNIT_SHADE = [0.73, 0.65, 0.65];
-export const KNIT_INK = INK.dark;
+const KNIT_SHADE = [0.73, 0.65, 0.65];
+const KNIT_INK = INK.dark;
 
 // ── 목 ──────────────────────────────────────────────────
-export const NECK_TOP = 1.385;
-export const NECK_LOW = 1.235;
-export const neckUV = (a, y) => uv('neck', 0.5 + a / TAU, (NECK_TOP - y) / (NECK_TOP - NECK_LOW));
+const NECK_TOP = 1.385;
+const NECK_LOW = 1.235;
+const neckUV = (a, y) => uv('neck', 0.5 + a / TAU, (NECK_TOP - y) / (NECK_TOP - NECK_LOW));
 
 export function buildNeck() {
 	const part = new Part('Neck', { shade: SKIN_SHADE, ink: SKIN_INK });
@@ -31,8 +31,8 @@ const D = Math.PI / 180;
 export const wave = (t) => 1 - Math.abs((t % 2) - 1);
 // 목둘레선과 목 밴드 아래선(방위각 → 높이)
 // 양 끝에 대칭점을 하나씩 더 둬서 앞뒤 가운데가 꺾이지 않는다
-export const COLLAR_TOP = curve([[-25, 1.2625], [0, 1.2605], [25, 1.2625], [42, 1.269], [54.6, 1.2775], [63, 1.2855], [72, 1.2945], [82, 1.3012], [90, 1.3036], [110, 1.3042], [140, 1.301], [160, 1.2965], [180, 1.2945], [200, 1.2965]]);
-export const COLLAR_LOW = curve([[-19, 1.2368], [0, 1.2345], [19, 1.2368], [43, 1.2465], [53.5, 1.254], [68, 1.27], [76, 1.2815], [84, 1.2895], [92, 1.2935], [110, 1.2925], [140, 1.281], [160, 1.271], [180, 1.267], [200, 1.271]]);
+const COLLAR_TOP = curve([[-25, 1.2625], [0, 1.2605], [25, 1.2625], [42, 1.269], [54.6, 1.2775], [63, 1.2855], [72, 1.2945], [82, 1.3012], [90, 1.3036], [110, 1.3042], [140, 1.301], [160, 1.2965], [180, 1.2945], [200, 1.2965]]);
+const COLLAR_LOW = curve([[-19, 1.2368], [0, 1.2345], [19, 1.2368], [43, 1.2465], [53.5, 1.254], [68, 1.27], [76, 1.2815], [84, 1.2895], [92, 1.2935], [110, 1.2925], [140, 1.281], [160, 1.271], [180, 1.267], [200, 1.271]]);
 
 const COLS = 48;
 const HOLE = [10, 17]; // 소매 구멍: 정면에서 75°~127.5° 사이의 칸
@@ -102,6 +102,11 @@ const CUFF = [
 	[[272, 982], [231, 957], -35.5, 30],
 	[[262, 990], [236, 972], -36, 22], // 팔 속으로 들어가 틈을 막는다
 ];
+
+/** 소매 칸의 세로 자리. 구멍 둘레와 첫 마디 사이(등에서는 4cm쯤 되는 넓은 띠)에 칸을 넉넉히 준다. */
+const FIRST = Math.pow(0.5 / (SLEEVE.length - 1), 0.92);
+export const SEAM_V = 0.1;
+export const sleeveV = (t) => (t < FIRST ? (t / FIRST) * SEAM_V : lerp(SEAM_V, 1, (t - FIRST) / (1 - FIRST)));
 
 function ellipseRing(row, theta) {
 	const [o, i, zc, b] = row;
@@ -223,7 +228,7 @@ export function buildSweater() {
 			const row = [];
 			for (let i = 0; i <= n; i++) {
 				const p = pos(j, i);
-				const v = j === 0 ? 0 : Math.pow((j === 1 ? 0.5 : j - 1) / (M - 1), 0.92);
+				const v = j === 0 ? 0 : sleeveV(Math.pow((j === 1 ? 0.5 : j - 1) / (M - 1), 0.92));
 				const base = j === 0 ? wTorso(p) : wArm(p);
 				row.push(part.v(p, uv('sleeve', i / n, v), { w: j > 0 && j < 4 ? blend(wTorso(p), base, j / 4) : base }));
 				if (j < 8) smoothN.push([row[i], loopN.get(loop[i % n]), 1 - smooth(0, 8, j)]);
@@ -259,10 +264,10 @@ export function buildSweater() {
 }
 
 // ── 다리 ────────────────────────────────────────────────
-export const legV = (y) => clamp((0.62 - y) / 0.56);
+const legV = (y) => clamp((0.62 - y) / 0.56);
 function legSkin() {
 	const part = new Part('LeftLeg', { shade: SKIN_SHADE, ink: SKIN_INK });
-	const ys = [0.08, 0.14, 0.2, 0.24, 0.28, 0.32, 0.35, 0.38, 0.405, 0.425, 0.44, 0.455, 0.47, 0.49, 0.52, 0.56, 0.62, 0.7];
+	const ys = [0.225, 0.24, 0.28, 0.32, 0.35, 0.38, 0.405, 0.425, 0.44, 0.455, 0.47, 0.49, 0.52, 0.56, 0.64]; // 양말 속과 치마 안감 위는 만들지 않는다
 	part.grid(22, ys.length - 1, (u, v, i, j) => {
 		const a = (u - 0.5) * TAU;
 		const p = leg(a, ys[j], ys[j] < 0.245 ? -0.002 : 0); // 양말 속은 살짝 줄인다
@@ -316,5 +321,3 @@ export function buildLegs() {
 	out.push(sock('SockCream', 'sockA', 0.317, 0.042, [[0.262, 0.0014, 0.003, 0.2], [0.215, 0.002, 0.006, 1.2], [0.174, 0.0062, -0.005, 0.8], [0.152, 0.0035, 0.007, 2.4], [0.133, 0.0062, 0.004, 1.6], [0.112, 0.0045, -0.004, 0.4]], [0.86, 0.81, 0.78], '#5d4a40').mirror('SockCreamR'));
 	return out;
 }
-
-export { LEG_F, LEG_R, deg };

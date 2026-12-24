@@ -5,12 +5,12 @@ import { buildBones, pack } from './rig.js';
 import { buildHead } from './parts/head.js';
 import { buildBun, buildHair } from './parts/hair.js';
 import { buildLegs, buildNeck, buildSweater } from './parts/body.js';
-import { buildShorts, buildSkirt } from './parts/skirt.js';
+import { buildLining, buildSkirt } from './parts/skirt.js';
 import { buildApron, underApron } from './parts/apron.js';
 import { buildArms } from './parts/arms.js';
 import { buildShoes } from './parts/shoes.js';
 
-export function toGeometry(part) {
+function toGeometry(part) {
 	const g = new THREE.BufferGeometry();
 	const n = part.P.length;
 	const f = (k, size, get) => {
@@ -66,7 +66,7 @@ export function buildParts() {
 		Head: [].concat(buildHead()),
 		Hair: [].concat(buildHair()),
 		HairBun: buildBun(),
-		Body: [buildNeck(), buildSweater(), ...buildArms(), ...buildLegs(), ...buildShoes(), buildShorts(), buildSkirt(underApron), ...buildApron()],
+		Body: [buildNeck(), buildSweater(), ...buildArms(), ...buildLegs(), ...buildShoes(), buildLining(), buildSkirt(underApron), ...buildApron()],
 	};
 }
 

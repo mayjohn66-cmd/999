@@ -26,7 +26,6 @@ export const norm = (a) => {
 	return [a[0] / l, a[1] / l, a[2] / l];
 };
 export const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-export const flipX = (a) => [-a[0], a[1], a[2]];
 
 /** 정해 둔 씨앗에서 늘 같은 순서로 나오는 난수. */
 export function rng(seed) {

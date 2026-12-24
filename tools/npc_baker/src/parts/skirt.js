@@ -1,15 +1,16 @@
-// 주름치마와 속바지.
+// 주름치마와 안감.
 // 주름은 정면 가운데와 뒤 가운데에서 바깥으로 겹쳐 나가는 외주름 — 옆선에서 만난다.
 import { Part } from '../mesh.js';
 import { INK, swatch, uv } from '../atlas.js';
 import { lerp, smooth, TAU } from '../util.js';
-import { blend, wLeg, wSkirt } from '../rig.js';
-import { HEM, leg, skirt } from './shapes.js';
+import { wSkirt } from '../rig.js';
+import { HEM, skirt } from './shapes.js';
 
-export const PLEATS = 20;
-export const SKIRT_SHADE = [0.7, 0.645, 0.69];
-export const SKIRT_INK = INK.dark;
+const PLEATS = 20;
+const SKIRT_SHADE = [0.7, 0.645, 0.69];
+const SKIRT_INK = INK.dark;
 const TOP = 0.984;
+const LID = 0.6; // 안쪽을 막는 판의 높이
 const STEP = TAU / PLEATS;
 // 텍스처 칸: 위 3/4은 허리부터 밑단까지의 네 가지 폭, 아래 1/4은 앞치마 그늘이 지는 앞쪽 폭들의 밑부분
 export const STRIP = 0.68;
@@ -19,7 +20,7 @@ export const skirtCell = (col, t, y, strip) => [(col + 0.012 + 0.976 * t) / 4, s
 export const skirtArt = (n) => (n === 0 || n === 10 ? 0 : n === 5 ? 3 : 1 + (n % 2));
 
 /** 겹친 천이 물러나는 깊이. 허리에서는 납작하고 밑단에서 가장 깊다. */
-export const depth = (y) => 0.0008 + 0.0046 * smooth(0.985, 0.6, y);
+const depth = (y) => 0.0008 + 0.0046 * smooth(0.985, 0.6, y);
 /** 폭 경계(방위각 e)에서 이웃 밑으로 파고드는 각도. 양쪽 폭이 같은 값을 써야 틈이 없다. */
 const under = (e, y) => 0.0044 / Math.max(0.12, Math.hypot(...skirt(e, y).filter((_, i) => i !== 1)));
 
@@ -92,11 +93,11 @@ export function buildSkirt(hidden = () => false) {
 	const m = rim.length;
 	inside.grid(
 		m,
-		3,
+		2,
 		(_, __, i, j) => {
 			const [a, p] = rim[i % m];
 			const b = i === m ? a + TAU : a;
-			const q = j === 0 ? p : skirt(b, [0, p[1] + 0.005, 0.66, 0.8][j], -0.0165 - (j > 1 ? 0.003 : 0));
+			const q = j === 0 ? p : skirt(b, j === 1 ? p[1] + 0.005 : LID + 0.006, -0.0165 - (j - 1) * 0.003);
 			return { p: q, uv: swatch('skirtIn'), w: wSkirt(q), bias: j ? 0.35 : 0 };
 		},
 		{ flip: true },
@@ -106,40 +107,14 @@ export function buildSkirt(hidden = () => false) {
 	return part;
 }
 
-/** 치마 속은 짙은 속바지로 막는다. */
-export function buildShorts() {
-	const part = new Part('Shorts', { shade: [0.75, 0.7, 0.75], line: 0 });
-	const dark = swatch('shorts');
-	for (const s of [1, -1])
-		part.grid(
-			18,
-			5,
-			(u, v) => {
-				const a = (u - 0.5) * TAU;
-				const y = lerp(0.6, 0.87, v);
-				const p = leg(a, y, 0.006 + 0.004 * v);
-				p[0] *= s;
-				return { p, uv: dark, w: blend(wLeg(p), [['Hips', 1]], smooth(0.8, 0.9, y)) };
-			},
-			{ flip: s < 0 },
-		);
-	// 골반을 덮는 통 — 어느 각도에서도 속이 비어 보이지 않는다
-	part.grid(24, 3, (u, v) => {
-		const a = (u - 0.5) * TAU;
-		const y = lerp(0.8, 0.95, v);
-		const p = skirt(a, y, -0.02 - 0.012 * (1 - v));
-		return { p, uv: dark, w: wSkirt(p) };
+/** 치마 안쪽을 통째로 막는 어두운 안감 판. 어느 각도에서 봐도 속이 비어 보이지 않는다. */
+export function buildLining() {
+	const part = new Part('SkirtLining', { shade: [0.75, 0.7, 0.75], line: 0 });
+	const each = ['Skirt_F', 'Skirt_B', 'Skirt_L', 'Skirt_R'].map((b) => [b, 0.25]);
+	part.grid(24, 2, (u, v) => {
+		const rimAt = skirt((u - 0.5) * TAU, LID, -0.012);
+		const p = [rimAt[0] * v, LID + 0.012 * (1 - v), rimAt[2] * v];
+		return { p, uv: swatch('shorts'), w: v ? wSkirt(rimAt) : each };
 	});
-	part.grid(
-		24,
-		2,
-		(u, v) => {
-			const a = (u - 0.5) * TAU;
-			const q = skirt(a, 0.8, -0.032);
-			const p = [q[0] * v, 0.8 + (1 - v) * 0.03, q[2] * v];
-			return { p, uv: dark, w: [['Hips', 1]] };
-		},
-		{ flip: true },
-	);
 	return part.normals();
 }

@@ -3,7 +3,7 @@ import { px } from './atlas.js';
 import { Pen, mixHex, rgba } from './pen.js';
 import { faceXY } from './parts/head.js';
 
-export const SKIN = '#ffe9d8';
+const SKIN = '#ffe9d8';
 
 export function paintFace(ctx) {
 	const map = (x, y) => px('face', ...faceXY(x, y));

@@ -1,12 +1,12 @@
-// 팔뚝과 손 — 굵은 틀을 손으로 짜고 Catmull–Clark로 두 번 부드럽게 나눈다.
+// 팔뚝과 손 — 굵은 틀을 손으로 짜고 Catmull–Clark로 부드럽게 나눈다.
 import { Part } from '../mesh.js';
 import { uv } from '../atlas.js';
-import { add, clamp, cross, dot, len, lerp, mad, mix, mul, norm, sub, TAU } from '../util.js';
+import { add, clamp, cross, dot, len, mad, mix, mul, norm, sub, TAU } from '../util.js';
 import { wArm } from '../rig.js';
 import { SKIN_INK, SKIN_SHADE } from './head.js';
 
 /** 사각형 그물을 한 번 부드럽게 나눈다(열린 가장자리 지원). */
-export function catmullClark(V, Q) {
+function catmullClark(V, Q) {
 	const key = (a, b) => (a < b ? a + '_' + b : b + '_' + a);
 	const F = Q.map((q) => mul(q.reduce((s, i) => add(s, V[i]), [0, 0, 0]), 0.25));
 	const E = new Map();
@@ -134,9 +134,9 @@ function cage() {
 
 const AXIS = [m3(246, 975, -34), m3(316.5, 844, -20), m3(354.5, 805, -19), m3(377, 733, -16)];
 const CUM = AXIS.reduce((s, p, i) => (i ? [...s, s[i - 1] + len(sub(p, AXIS[i - 1]))] : [0]), []);
-export const ARM_LEN = CUM[3];
+const ARM_LEN = CUM[3];
 /** 팔을 따라 잰 거리 비율과 둘레 각(0 손등, + 앞). */
-export function armUV(p) {
+function armUV(p) {
 	let best = [1e9, 0, 0];
 	for (let i = 0; i < 3; i++) {
 		const d = sub(AXIS[i + 1], AXIS[i]);
@@ -153,7 +153,8 @@ export function armUV(p) {
 export function buildArms() {
 	let [V, Q] = cage();
 	[V, Q] = catmullClark(V, Q);
-	[V, Q] = catmullClark(V, Q);
+	// 한 번만 나누되, 꼭짓점은 한 번 더 나눴을 때의 자리로 옮긴다 — 면은 1/4, 굵기는 그대로
+	V = catmullClark(V, Q)[0].slice(0, V.length);
 	const part = new Part('LeftArm', { shade: SKIN_SHADE, ink: SKIN_INK });
 	const cache = new Map();
 	const get = (i, u, v) => {

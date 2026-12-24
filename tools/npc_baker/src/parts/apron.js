@@ -6,8 +6,8 @@ import { blend, wSkirt, wTorso } from '../rig.js';
 import { wave } from './body.js';
 import { skirt, surfAt, torso } from './shapes.js';
 
-export const LINEN_SHADE = [0.875, 0.83, 0.8];
-export const LINEN_INK = INK.linen;
+const LINEN_SHADE = [0.875, 0.83, 0.8];
+const LINEN_INK = INK.linen;
 const D = Math.PI / 180;
 const linen = (name, o = {}) => new Part(name, { shade: LINEN_SHADE, ink: LINEN_INK, ...o });
 
@@ -15,16 +15,16 @@ const linen = (name, o = {}) => new Part(name, { shade: LINEN_SHADE, ink: LINEN_
 const BIB_TOP = 1.2135;
 const BIB_LOW = 1.0;
 // 옆선: 높이 → 방위각(도)
-const BIB_EDGE = curve([[1.0, 79], [1.015, 79], [1.03, 75], [1.045, 68], [1.06, 62.5], [1.08, 59], [1.1, 57.5], [1.12, 56.4], [1.14, 55], [1.16, 53.8], [1.19, 52.8], [1.2135, 51.5]]);
+const BIB_EDGE = curve([[1.0, 75.5], [1.015, 75.5], [1.03, 73], [1.045, 68], [1.06, 62.5], [1.08, 59], [1.1, 57.5], [1.12, 56.4], [1.14, 55], [1.16, 53.8], [1.19, 52.8], [1.2135, 51.5]]);
 /** 가슴판이 몸에서 떠 있는 정도 — 허리띠 위에서 살짝 부풀어 얹힌다. */
 const bibOff = (a, y) => {
 	const side = smooth(38 * D, 74 * D, Math.abs(a));
 	const puff = 0.0135 * gauss(y - 1.0245, 0.0135) * (1 - side) + 0.0012 * Math.sin(a * 9 + 0.6) * gauss(y - 1.035, 0.02);
-	return 0.0058 - 0.0036 * side + puff - 0.003 * smooth(1.012, 1.0, y) * (1 - 0.5 * side);
+	return 0.0058 - 0.0036 * side - 0.0012 * smooth(68 * D, 76 * D, Math.abs(a)) + puff - 0.003 * smooth(1.012, 1.0, y) * (1 - 0.5 * side);
 };
-export const bibPoint = (a, y, extra = 0) => torso(a, y, bibOff(a, y) + extra);
+const bibPoint = (a, y, extra = 0) => torso(a, y, bibOff(a, y) + extra);
 /** 정면 그림의 (x, y)로 가슴판 위 점 찾기. */
-export const bibAt = (x, y, extra = 0) => surfAt(bibPoint, x, y, extra);
+const bibAt = (x, y, extra = 0) => surfAt(bibPoint, x, y, extra);
 
 function bib() {
 	const part = linen('Bib');
@@ -84,12 +84,12 @@ const AP_LOW = 0.628;
 const AP_EDGE = curve([[0.62, 65.5], [0.65, 66], [0.7, 67], [0.76, 69], [0.83, 72], [0.89, 76], [0.93, 80], [0.96, 85], [0.985, 92]]);
 /** 앞치마에 완전히 덮이는 치마 부분(외곽선을 그리지 않는다). */
 export const underApron = (a, y) => Math.abs(a) < (AP_EDGE(Math.max(y, 0.62)) - 4) * D && y > 0.642 && y < 0.985;
-export const apronV = (y) => (0.99 - y) / 0.37;
+const apronV = (y) => (0.99 - y) / 0.37;
 const apronOff = (a, y) => {
 	const k = smooth(0.95, 0.66, y);
 	return 0.0066 + 0.0022 * k * Math.sin(a * 5.2 + 0.5) + 0.0014 * k * Math.sin(a * 9.1 + 1.9) + 0.0014 * k;
 };
-export const apronPoint = (a, y, extra = 0) => skirt(a, y, apronOff(a, y) + extra);
+const apronPoint = (a, y, extra = 0) => skirt(a, y, apronOff(a, y) + extra);
 
 function apronSkirt() {
 	const part = linen('ApronSkirt');
@@ -128,7 +128,7 @@ function apronSkirt() {
  * 가운데 선을 따라가는 납작한 띠.
  * normal(t, p) 바깥 방향, width(t) 반폭(m), th 두께, inside 뒷면에만 쓸 색 칸
  */
-export function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts = null, caps = true, cut = 0, bulge = 0, bias = 0, inside = null } = {}) {
+function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts = null, caps = true, cut = 0, bulge = 0, bias = 0, inside = null } = {}) {
 	if (ts) n = ts.length - 1;
 	const s = spline(path);
 	const rows = [];
