@@ -2,7 +2,7 @@
 
 원화 시트와 노멀맵 4장을 보고 Three.js 코드로만 만든 3D 캐릭터입니다. 브라우저에서 돌려 보고, 단추 하나로 Godot용 `.glb`를 내보냅니다. 형태, 텍스처, 뼈대, 동작이 모두 `src/`의 코드에서 나옵니다.
 
-> **공원 광장에 시험 배치되어 있습니다(`THREAD-031`).** 게임이 쓰는 파일은 `assets/models/npcs/npc_baker_toon.glb`이고, 세우는 코드는 `scripts/npc_standee.gd`입니다. 같은 폴더의 `npc_baker.glb`는 이 모델이 아니라 예전 파일이니 덮어쓰지 않게 조심해 주세요.
+> **공원 광장에 시험 배치되어 있습니다(`THREAD-032`).** 게임이 쓰는 파일은 `assets/models/npcs/npc_baker_toon.glb`이고, 세우는 코드는 `scripts/npc_standee.gd`입니다. 같은 폴더의 `npc_baker.glb`는 이 모델이 아니라 예전 파일이니 덮어쓰지 않게 조심해 주세요.
 
 ## 열기
 

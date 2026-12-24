@@ -1,7 +1,7 @@
 extends Node3D
 ## ADR-040: 인간 NPC는 assets/portraits/npc_<id>_<표정>.png 를 오려 붙인 2.5D 종이 입간판이다.
 ## 그림이 아직 없는 인물(police · mayor)은 자리를 비워 두고, 파일이 들어오면 코드 수정 없이 나타난다.
-## MODELS에 있는 인물은 입간판 대신 3D 모델로 선다(THREAD-031 시험 배치).
+## MODELS에 있는 인물은 입간판 대신 3D 모델로 선다(THREAD-032 시험 배치).
 
 # 표정: 평소 / 먹이를 던졌을 때
 const CAST := {
