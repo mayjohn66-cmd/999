@@ -144,10 +144,10 @@ let seed = 7;
  * @param {number[][]} path 가운데 선(3D)
  * @param {number[][]} width [[길이비율, 반폭mm], ...]
  * @param {object} o h 두께mm, n 마디 수, q 앞면 분할, wrap 겉틀에 감기는 정도, soft 법선을 겉틀로 눕히는 정도, root 뿌리 쪽 선 굵기,
- *   keel 뿌리 쪽 안쪽 두께mm(겹 사이로 건너편이 비치지 않게)
+ *   keel 뿌리 쪽 안쪽 두께mm(겹 사이로 건너편이 비치지 않게), bare 끝을 뺀 나머지에 외곽선을 두지 않을 쪽(±1 — 늘 다른 가닥에 덮이는 절반)
  */
 function lock(path, width, o = {}) {
-	const { h = 6, n = 12, soft = 0.62, sway = 1, wrap = 1, flat = 0.35, face = null, roll = null, root = 1, fringe = false, up = 0, twin = false, keel = 0 } = o;
+	const { h = 6, n = 12, soft = 0.62, sway = 1, wrap = 1, flat = 0.35, face = null, roll = null, root = 1, fringe = false, up = 0, twin = false, keel = 0, bare = 0 } = o;
 	const front = FRONT[o.q ?? 5];
 	const part = new Part('lock', { shade: HAIR_SHADE, ink: HAIR_INK, line: o.line ?? 1 });
 	const s = spline(path);
@@ -177,6 +177,7 @@ function lock(path, width, o = {}) {
 		const k = wrap * (1 - smooth(0.62, 1, t) * 0.75);
 		const line = (o.line ?? 1) * lerp(root, 1, smooth(0.05, 0.42, t));
 		const deep = c[2] - fringeZ(c[0], c[1]);
+		const mute = t < 0.7 ? bare : 0;
 		const at = (q, rise) => {
 			if (fringe) {
 				const e = mad(c, Bn, q * w);
@@ -201,14 +202,14 @@ function lock(path, width, o = {}) {
 		}
 		for (const q of front) {
 			const p = at(q, hh * (1 - Math.pow(Math.abs(q), 2.3)));
-			const id = part.v(p, uvAt(q, p), { w: weight(p), line, bias: LIT });
+			const id = part.v(p, uvAt(q, p), { w: weight(p), line: q * mute > 0 ? 0 : line, bias: LIT });
 			ring.push(id);
 			soften.push([id, N]);
 		}
 		// 뒷면(안쪽) — 늘 그늘색 한 톤
 		for (const q of [1, 0, -1]) {
 			const p = at(q, q ? 0 : -Math.max(hh * flat, (keel / 1000) * (1 - smooth(0.35, 0.65, t))));
-			ring.push(twin ? part.v(p, uvAt(-q, p), { w: weight(p), line }) : part.v(p, swatch('hairIn'), { w: weight(p), line, shade: INNER }));
+			ring.push(twin ? part.v(p, uvAt(-q, p), { w: weight(p), line }) : part.v(p, swatch('hairIn'), { w: weight(p), line: mute && q !== -mute ? 0 : line, shade: INNER }));
 		}
 		rows.push(ring);
 	}
@@ -237,6 +238,7 @@ function lock(path, width, o = {}) {
  */
 function clump(rows, tip, o = {}) {
 	const { n = 14, q = 6, soft = 0.55, sway = 1, up = 0, flat = 0.25, root = true } = o;
+	let bare = o.bare ?? 0; // 끝을 뺀 나머지에 외곽선을 두지 않을 쪽(1 = 뒤에 적은 끝의 절반)
 	if (root) {
 		const [a, b] = [0, 3].map((k) => Math.atan2(rows[0][k], rows[0][k + 2]));
 		rows = [[1552, 2, 0.75], [1505, 4, 0.92]].map(([y, h, k]) => {
@@ -257,7 +259,10 @@ function clump(rows, tip, o = {}) {
 	const out = (s, side) => norm(cross(norm(sub(mid(s + 0.05), mid(s - 0.05))), side));
 	{
 		const [a, b] = both(K * 0.4);
-		if (dot(out(K * 0.4, norm(sub(b, a))), hairOut(mid(K * 0.4))) < 0) edge = [edge[1], edge[0]];
+		if (dot(out(K * 0.4, norm(sub(b, a))), hairOut(mid(K * 0.4))) < 0) {
+			edge = [edge[1], edge[0]];
+			bare = -bare;
+		}
 	}
 	const front = FRONT[q];
 	const wide = Math.max(...rows.map((r) => Math.hypot(r[0] - r[3], r[1] - r[4], r[2] - r[5]) / 2 + r[6] * 0.5));
@@ -282,16 +287,17 @@ function clump(rows, tip, o = {}) {
 		const c = mul(add(a, b), 0.5);
 		const N = out(s, side);
 		const half = mul(sub(b, a), 0.5);
+		const mute = s < K * 0.7 ? bare : 0;
 		const ring = [];
 		for (const k of front) {
 			const p = mad(add(c, mul(half, k)), N, H(s) * (1 - Math.pow(Math.abs(k), 2.3)));
-			const id = part.v(p, skin(k, p), { w: w(p), bias: LIT * 1.6 });
+			const id = part.v(p, skin(k, p), { w: w(p), bias: LIT * 1.6, line: k * mute > 0 ? 0 : part.line });
 			ring.push(id);
 			soften.push([id, N]);
 		}
 		for (const k of [1, 0, -1]) {
 			const p = mad(add(c, mul(half, k)), N, k ? 0 : -H(s) * flat);
-			ring.push(part.v(p, swatch('hairIn'), { w: w(p), shade: INNER }));
+			ring.push(part.v(p, swatch('hairIn'), { w: w(p), shade: INNER, line: mute && k !== -mute ? 0 : part.line }));
 		}
 		rings.push(ring);
 	}
@@ -431,7 +437,7 @@ export function buildHair() {
 	both((m, s) => {
 		const M = (rows, tip, o) => tuft(rows.map((r) => [s * r[0], r[1], r[2], s * r[3], r[4], r[5], r[6]]), [s * tip[0], tip[1], tip[2]], o);
 		// 턱 옆 안쪽의 그늘진 가닥
-		M([[91, 1438, 14, 100, 1438, 2, 4], [83, 1418, 22, 97, 1418, 4, 6], [74, 1398, 30, 94, 1398, 8, 7], [64, 1372, 36, 84, 1372, 16, 7], [53, 1355, 41, 70, 1355, 26, 6], [46, 1344, 43, 60, 1345, 33, 4], [48, 1335, 42, 56, 1336, 36, 2.5]], [53, 1327, 40], { up: -46, root: false });
+		M([[91, 1438, 14, 100, 1438, 2, 4], [83, 1418, 22, 97, 1418, 4, 6], [74, 1398, 30, 94, 1398, 8, 7], [64, 1372, 36, 84, 1372, 16, 7], [53, 1355, 41, 70, 1355, 26, 6], [46, 1344, 43, 60, 1345, 33, 4], [48, 1335, 42, 56, 1336, 36, 2.5]], [53, 1327, 40], { up: -46, root: false, bare: 1 });
 		// 귀 앞으로 내려와 턱선을 감싸는 앞 뭉치
 		M([[82, 1490, 24, 108, 1490, -8, 5], [87, 1455, 12, 111, 1455, -13, 7], [87, 1425, 14, 109, 1425, -13, 8], [81, 1400, 29, 106, 1398, -12, 9], [74, 1382, 35, 101, 1380, -9, 9], [68, 1366, 38, 92, 1364, 6, 8], [62, 1348, 38, 79, 1347, 25, 5], [62, 1336, 35, 73, 1337, 27, 3]], [69, 1324, 26], { n: 18, up: 22, root: false });
 		M([[84, 1392, 14, 98, 1392, -6, 5], [81, 1366, 14, 90, 1366, 1, 4]], [76, 1344, 12], { n: 8, up: 6, root: false });
@@ -488,8 +494,8 @@ export function buildHair() {
 	bang([G(-9, 1592, 8), G(-16, 1560, 11), G(-13, 1528, 12.5), G(-1, 1504, 13), G(21, 1487, 13)], [[0, 1.5], [0.35, 4.6], [0.7, 4], [1, 0]], { h: 2.6, n: 11, root: 0.6 });
 
 	// ── 얼굴을 감싸는 옆머리: 앞 가장자리는 눈꼬리 바로 뒤, 끝은 볼을 덮는다 ─────────
-	both((m) => {
-		put(m([P(92, 1462, 34), P(89, 1437, 40), P(78, 1420, 54), P(62, 1408, 72)]), [[0, 9], [0.4, 11], [0.75, 6.5], [1, 0]], { h: 4, wrap: 0.2, n: 10 });
+	both((m, s) => {
+		put(m([P(92, 1462, 34), P(89, 1437, 40), P(78, 1420, 54), P(62, 1408, 72)]), [[0, 9], [0.4, 11], [0.75, 6.5], [1, 0]], { h: 4, wrap: 0.2, n: 10, bare: s });
 		put(
 			m([W0(13, 6), F(36, 1590, 7), P(68, 1562, 86), P(84, 1527, 58), P(93, 1492, 38), P(95, 1456, 30), P(90, 1428, 36), P(76, 1408, 54), P(55, 1394, 76)]),
 			[[0, 3], [0.14, 14], [0.3, 25], [0.5, 29], [0.68, 27], [0.82, 17], [0.92, 8], [1, 0]],
@@ -501,7 +507,60 @@ export function buildHair() {
 	const below = out.slice();
 	both((m) => out.push(stroke(m([F(11.5, 1588), F(20, 1592.5), F(31, 1588.5), F(41, 1579), F(49, 1568)]), 2.1, below, { peak: 0.3 })));
 	out.push(whorl(), ahoge());
+	tuckLines(out);
 	return out;
+}
+
+/**
+ * 다른 가닥에 얇게 덮인 자리의 외곽선을 지운다. 그대로 두면 덮은 가닥을 살짝 뚫고 나와 점선처럼 보인다.
+ * 둘레까지 모두 덮인 정점만 지우므로, 덮개 밖으로 나오는 선은 끊기지 않는다.
+ */
+function tuckLines(parts) {
+	const NEAR = 0.0002;
+	const FAR = 0.0045;
+	const bound = (ps) => [0, 1, 2].flatMap((c) => [Math.min(...ps.map((p) => p[c])), Math.max(...ps.map((p) => p[c]))]);
+	const meet = (a, b) => a[0] <= b[1] && a[1] >= b[0] && a[2] <= b[3] && a[3] >= b[2] && a[4] <= b[5] && a[5] >= b[4];
+	const solid = parts.map(({ P, I }) => {
+		const tris = [];
+		for (let t = 0; t < I.length; t += 3) {
+			const q = [P[I[t]], P[I[t + 1]], P[I[t + 2]]];
+			tris.push({ q, box: bound(q) });
+		}
+		return { tris, box: bound(P) };
+	});
+	const hit = (p, dir, [a, b, c]) => {
+		const [e1, e2, s] = [sub(b, a), sub(c, a), sub(p, a)];
+		const h = cross(dir, e2);
+		const det = dot(e1, h);
+		if (Math.abs(det) < 1e-14) return false;
+		const u = dot(s, h) / det;
+		const q = cross(s, e1);
+		const v = dot(dir, q) / det;
+		const t = dot(e2, q) / det;
+		return u >= 0 && v >= 0 && u + v <= 1 && t >= NEAR && t <= FAR;
+	};
+	const hidden = parts.map((part, k) => {
+		const seat = new Map(); // 앞뒤 면이 나눠 가진 같은 자리의 정점을 하나로 본다
+		const id = part.P.map((p) => {
+			const key = p.map((v) => Math.round(v * 1e6)).join();
+			if (!seat.has(key)) seat.set(key, seat.size);
+			return seat.get(key);
+		});
+		const cover = [];
+		part.P.forEach((p, i) => {
+			if (cover[id[i]] !== undefined || part.L[i] < 0.02) return;
+			const dir = hairOut(p);
+			const box = bound([p, mad(p, dir, FAR)]);
+			cover[id[i]] = solid.some((o, j) => j !== k && meet(box, o.box) && o.tris.some((t) => meet(box, t.box) && hit(p, dir, t.q)));
+		});
+		const open = new Set();
+		for (let t = 0; t < part.I.length; t += 3) {
+			const tri = [0, 1, 2].map((c) => id[part.I[t + c]]);
+			if (tri.some((v) => cover[v] === false)) tri.forEach((v) => open.add(v));
+		}
+		return part.P.map((_, i) => cover[id[i]] && !open.has(id[i]));
+	});
+	parts.forEach((part, k) => hidden[k].forEach((h, i) => h && (part.L[i] = 0)));
 }
 
 /** 가마: 가닥 뿌리들이 한 점에 모이며 생기는 자잘한 선을 부드럽게 덮는다. */
@@ -531,69 +590,87 @@ function ahoge() {
 }
 
 // ── 올림머리(초상화의 오른쪽 번) — 켜고 끌 수 있는 별도 메쉬 ─────────
-const BUN = P(110, 1627, -20);
-const TIE = P(83, 1593, -19);
+const BUN = P(99, 1592, -50); // 뭉치 가운데
+const BUN_R = 0.042;
+const TIE = P(84, 1588.5, -24); // 끈 가운데
+const TIE_D = norm([0.604, 0.772, -0.2]); // 끈이 바라보는 쪽
 export function buildBun() {
 	seed = 4001;
 	const out = [];
-	const R = 0.039;
-	// 소용돌이 축: 앞·오른쪽을 비스듬히 본다
-	const A = norm([0.42, 0.34, 0.84]);
-	const U = norm(cross([0, 1, 0], A));
-	const V = cross(A, U);
-	const on = (polar, phi, r) => {
-		const s = Math.sin(polar);
-		return add(BUN, add(mul(A, Math.cos(polar) * r * 0.94), add(mul(U, s * Math.cos(phi) * r * 1.06), mul(V, s * Math.sin(phi) * r))));
+	const local = (x, y, z) => add(BUN, [x / 1000, y / 1000, z / 1000]);
+	/** 초상화에서 잰 자리(가운데에서 오른쪽으로 x, 위로 y mm)를 뭉치 겉면으로. side −1이면 뒷면 */
+	const on = (side, off) => ([x, y, back]) => {
+		const k = Math.min(1, Math.hypot(x, y) / 1000 / BUN_R);
+		const z = (back ? -1 : side) * Math.sqrt(1 - k * k) * 0.92 * BUN_R;
+		const p = [x / 1000, y / 1000, z];
+		return add(BUN, mad(p, norm(p), off / 1000));
 	};
-	const face = (_, c) => norm(sub(c, BUN));
-	const core = new Part('BunCore', { shade: HAIR_SHADE, ink: HAIR_INK });
-	core.grid(14, 9, (u, v) => {
-		const p = on(Math.PI * (1 - v), u * Math.PI * 2, R - 0.001);
-		return { p, uv: swatch('hair'), bias: 0.06 };
-	});
-	out.push(core.normals());
-	const strand = (p, w, o) => out.push(lock(p, w, { h: 6, n: 16, wrap: 0, soft: 0.25, up: -0.085, face, q: 6, ...o }));
-	// 돌돌 말린 굵은 가닥들: 뒤에서 앞으로 조금씩 겹쳐 감는다
-	for (const [phi, turn, a, b, hw, up] of [
-		[1.1, 4.4, 2.95, 2.35, 15, 0.5], [3.9, 4.6, 2.5, 1.85, 16, 1.5], [0.2, 4.7, 2.05, 1.4, 16, 0.5],
-		[2.9, 4.5, 1.6, 1.0, 16, 2.5], [5.6, 4.4, 1.15, 0.55, 14.5, 1.5], [2.2, 4.0, 0.72, 0.12, 12, 3],
-	]) {
-		const path = Array.from({ length: 12 }, (_, i) => {
-			const t = i / 11;
-			return on(lerp(a, b, t), phi + turn * t, R + (up + 3 * Math.sin(t * Math.PI)) / 1000);
+	const face = (_, c) => sub(c, BUN);
+	const strand = (path, w, o) => out.push(lock(path, w, { h: 6, n: 11, wrap: 0, soft: 0.12, up: -0.085, face, flat: 0.2, ...o }));
+	const ball = (name, c, r, nu, nv) => {
+		const part = new Part(name, { shade: HAIR_SHADE, ink: HAIR_INK });
+		part.grid(nu, nv, (u, v) => {
+			const [a, b] = [u * Math.PI * 2, Math.PI * (v - 0.5)];
+			return { p: add(c, [Math.sin(a) * Math.cos(b) * r[0], Math.sin(b) * r[1], Math.cos(a) * Math.cos(b) * r[2]]), uv: swatch('hair'), bias: LIT };
 		});
-		strand(path, [[0, 2], [0.2, hw * 0.85], [0.5, hw], [0.8, hw * 0.62], [1, 0]], { n: 18, h: 5 });
-	}
-	// 머리에서 끈까지 끌어올린 부분
-	const D = norm(sub(BUN, TIE));
-	const X1 = norm(cross(D, [0, 0, 1]));
-	const Z1 = cross(X1, D);
-	const ring = (c, r, a) => add(c, add(mul(X1, Math.cos(a) * r), mul(Z1, Math.sin(a) * r * 1.1)));
+		out.push(part.normals());
+	};
+	ball('BunCore', BUN, [BUN_R - 0.002, BUN_R - 0.002, BUN_R * 0.9], 18, 9);
+	const fat = (w) => [[0, w * 0.55], [0.25, w * 0.92], [0.55, w], [0.8, w * 0.72], [1, 0]];
+	// 끝은 이웃 가닥 밑으로 밀어 넣는다
+	const tuck = (i, n) => (i === n - 1 ? 5 : 0);
+	// 테두리: 끈에서 위로 넘어가 바깥쪽을 감아 내려오는 굵은 가닥. rows = [[각도(오른쪽 0°, 위 90°), 앞뒤 z mm], ...]
+	const coil = (off, w, rows) => strand(rows.map(([a, z], i) => {
+		const s = Math.sqrt(1 - (z / 920 / BUN_R) ** 2) * BUN_R;
+		const p = [Math.cos(deg(a)) * s, Math.sin(deg(a)) * s, z / 1000];
+		return add(BUN, mad(p, norm(p), (off - (i ? tuck(i, rows.length) : 6)) / 1000));
+	}), [[0, 0.5], [0.12, w * 0.7], [0.3, w * 0.95], [0.6, w], [0.85, w * 0.7], [1, 0]], { n: 16, h: 7 });
+	coil(-2, 9, [[158, 2], [115, 8], [70, 11], [30, 11], [-10, 9], [-50, 7], [-95, 8], [-130, 12]]);
+	coil(1.6, 8.5, [[172, -14], [125, -7], [78, -2], [30, -2], [-15, -5], [-60, -8], [-105, -7], [-145, -2]]);
+	coil(-0.6, 10, [[190, -22], [142, -22], [95, -18], [50, -17], [5, -19], [-40, -22], [-85, -22], [-130, -18]]);
+	// 앞: 끈에서 부챗살처럼 나와 위로 넘어가는 다발들, 가운데 뭉치를 감아 도는 가닥
+	const lay = (off, pts, w) => strand(pts.map((q, i) => on(1, off - tuck(i, pts.length) * 2)(q)), fat(w));
+	lay(0.6, [[-24, 5], [-33, 14], [-37, 24], [-31, 32], [-18, 34, 1], [-4, 28, 1]], 7.5);
+	lay(1.8, [[-21, 6], [-22, 22], [-15, 34], [-2, 40], [10, 34, 1], [18, 22, 1]], 8);
+	lay(3, [[-16, 5], [-11, 23], [2, 32], [17, 31], [28, 21], [36, 7]], 8.5);
+	lay(2, [[20, 26], [33, 15], [38, 0], [32, -12], [18, -20], [5, -22]], 8);
+	lay(1.4, [[40, 2], [39, -16], [29, -29], [16, -31], [5, -25]], 8.5);
+	lay(-0.6, [[43, -14], [36, -34], [21, -40], [8, -32]], 7);
+	ball('BunHeart', on(1, -8)([9, 4]), [0.0175, 0.0165, 0.015], 14, 8);
+	strand([[-13, 4], [-6, 18], [8, 25.5], [22, 22], [28, 10], [25, -5], [14, -16], [4, -20]].map(on(1, 3)), [[0, 3], [0.3, 4.6], [0.7, 4.4], [1, 0]], { n: 16, h: 5 });
+	strand([[-4, 6], [4, 14], [14, 15], [21, 8]].map(on(1, 6)), [[0, 0.6], [0.4, 2.6], [1, 0]], { n: 8, h: 3 });
+	// 뒤: 가운데로 말려 들어가는 가닥
+	const rear = (off, pts, w) => strand(pts.map((q, i) => on(-1, off - tuck(i, pts.length))(q)), fat(w), { n: 13 });
+	rear(1.2, [[-30, -4], [-27, 14], [-13, 27], [6, 29], [23, 20], [29, 4], [22, -12]], 8.5);
+	rear(2, [[-24, -14], [-19, 4], [-7, 15], [8, 14], [17, 3], [13, -10], [0, -14]], 8);
+	rear(1.4, [[30, 6], [27, -13], [13, -26], [-5, -26], [-17, -16], [-14, -3]], 8);
+
+	// 머리에서 끈까지 모아 올린 부분과 검은 끈
+	const X1 = norm(cross(TIE_D, [0, 0, 1]));
+	const Z1 = cross(X1, TIE_D);
+	const ring = (along, r, a) => add(mad(TIE, TIE_D, along), add(mul(X1, Math.cos(a) * r), mul(Z1, Math.sin(a) * r)));
 	const stem = new Part('BunStem', { shade: HAIR_SHADE, ink: HAIR_INK, line: 0.6 });
-	stem.grid(16, 3, (u, v) => {
-		const r = lerp(0.036, 0.0135, Math.pow(v, 0.55));
-		const p = ring(mad(TIE, D, lerp(-0.03, 0.005, v)), r, -u * Math.PI * 2);
-		return { p, uv: uv('hair', u, hairV(1.47 + 0.08 * v)), line: v * 0.8 };
+	stem.grid(20, 4, (u, v) => {
+		const p = ring(lerp(-0.026, 0.003, v), lerp(0.036, 0.0175, Math.pow(v, 0.7)), -u * Math.PI * 2);
+		return { p, uv: uv('hair', u, hairV(1.47 + 0.08 * v)), line: v * 0.8, bias: LIT };
 	});
 	out.push(stem.normals());
 	const tie = new Part('BunTie', { shade: [0.7, 0.66, 0.7], ink: INK.dark });
-	tie.grid(14, 6, (u, v) => {
-		const a = u * Math.PI * 2;
+	tie.grid(22, 6, (u, v) => {
 		const b = v * Math.PI * 2;
-		const p = mad(ring(mad(TIE, D, 0.002), 0.0165 + 0.0052 * Math.cos(b), a), D, -0.0062 * Math.sin(b));
-		return { p, uv: swatch('tie') };
+		return { p: ring(-0.0042 * Math.sin(b), 0.0192 + 0.0034 * Math.cos(b), u * Math.PI * 2), uv: swatch('tie') };
 	});
 	out.push(tie.normals());
+
 	// 삐져나온 잔머리
-	const wisp = (pts, w, o) => strand(pts, w, { h: 2.6, n: 10, q: 5, soft: 0.1, ...o });
-	const B3 = (x, y, z) => add(BUN, [x / 1000, y / 1000, z / 1000]);
-	wisp([B3(-20, 16, 12), B3(-37, 29, 17), B3(-43, 46, 13), B3(-29, 57, 10)], [[0, 1], [0.3, 7], [0.55, 6.5], [1, 0]]);
-	wisp([B3(5, 28, 6), B3(18, 49, 7), B3(37, 54, 2), B3(50, 44, 0)], [[0, 1], [0.3, 6], [0.55, 5.5], [1, 0]]);
-	wisp([B3(26, -8, 10), B3(43, -24, 18), B3(50, -44, 17), B3(62, -60, 14)], [[0, 1], [0.3, 7], [0.5, 6.5], [1, 0]]);
-	wisp([B3(14, -24, 10), B3(24, -46, 21), B3(23, -70, 20), B3(33, -92, 17)], [[0, 1], [0.3, 6], [0.5, 5.5], [1, 0]]);
-	wisp([B3(28, 6, -8), B3(48, 11, -16), B3(61, 3, -20), B3(66, -12, -20)], [[0, 1], [0.3, 6], [0.5, 5], [1, 0]]);
+	const wisp = (pts, w) => strand(pts.map((q) => local(...q)), w, { h: 2.6, n: 9, soft: 0.1 });
+	wisp([[-27, 6, 30], [-29, 25, 26], [-23, 43, 18], [-9, 56, 12]], [[0, 2], [0.3, 4], [0.6, 3.4], [1, 0]]);
+	wisp([[-42, 8, 30], [-49, 20, 30], [-53, 33, 28]], [[0, 2.4], [0.4, 2.4], [1, 0]]);
+	wisp([[39, 2, 14], [47, -17, 14], [45, -31, 12], [36, -39, 10]], [[0, 1], [0.4, 1.9], [0.7, 1.6], [1, 0]]);
+	wisp([[2, -36, 16], [17, -44, 14], [31, -55, 10], [45, -57, 6], [57, -52, 2]], [[0, 3], [0.3, 5], [0.6, 3.6], [1, 0]]);
+	wisp([[4, -42, 22], [20, -51, 22], [34, -65, 18], [43, -79, 14], [47, -96, 12]], [[0, 3], [0.3, 5.4], [0.65, 3.6], [1, 0]]);
 	for (const p of out) p.W = p.P.map((q) => {
-		const k = smooth(-0.012, 0.016, dot(sub(q, TIE), D));
+		const k = smooth(-0.012, 0.016, dot(sub(q, TIE), TIE_D));
 		return k <= 0 ? [['Head', 1]] : k >= 1 ? [['Hair_Bun', 1]] : [['Head', 1 - k], ['Hair_Bun', k]];
 	});
 	return out;

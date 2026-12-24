@@ -346,7 +346,7 @@ function props() {
 	const out = [];
 	// 스프링 수첩
 	const note = new Part('Notepad', { shade: [0.84, 0.8, 0.84], ink: INK.prop });
-	const N = frameAt(-0.0315, 1.143, 0.0046, 0.033);
+	const N = frameAt(-0.0315, 1.143, 0.0036, 0.033);
 	const tilt = deg(2.6);
 	const F = (a, b, c) => N(a * Math.cos(tilt) - b * Math.sin(tilt), a * Math.sin(tilt) + b * Math.cos(tilt), c);
 	const paper = (i) => uv('props', [0.02, 0.48, 0.48, 0.02][i], [0.82, 0.82, 0.52, 0.52][i]);

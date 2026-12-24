@@ -75,6 +75,7 @@ export function paintSweater(at, P) {
 			let q = a;
 			if (y > REF) {
 				if (x > Math.min(0.1195, wide(y) * 0.985)) break; // 소매에 가려지는 옆줄은 겨드랑이에서 끝낸다
+				if (a > Math.PI / 2 && x > 0.106 && y > 1.24) break; // 등의 바깥 골은 소매에서 끝난다. 어깨 위에 토막만 남기지 않는다
 				let [lo, hi] = a < Math.PI / 2 ? [0, Math.PI / 2] : [Math.PI, Math.PI / 2];
 				for (let k = 0; k < 22; k++) {
 					q = (lo + hi) / 2;

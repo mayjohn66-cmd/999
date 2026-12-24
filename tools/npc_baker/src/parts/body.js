@@ -155,6 +155,8 @@ export function buildSweater() {
 		const p = torso(a, y, r[0] < 0 ? -0.0015 : r[1] * thin);
 		return { p, uv: r[0] < 0 ? swatch('sweaterIn') : uv('knit', wave(u(a) * 3), 0.03 + 0.4 * r[0]), uv2: r[0] === 0 ? swatch('sweaterIn') : null, w: wTorso(p) };
 	});
+	// 옷깃과 소매 사이의 오목한 자리는 외곽선을 가늘게 — 껍데기가 겉으로 비치지 않게
+	const pit = (p) => 1 - 0.7 * smooth(0.1, 0.115, Math.abs(p[0])) * smooth(1.25, 1.27, p[1]);
 	// 몸통
 	const rows = [];
 	const ids = [];
@@ -172,7 +174,7 @@ export function buildSweater() {
 			} else ({ a, y } = at(c, k));
 			const p = torso(a, y);
 			row.push(p);
-			id.push(part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p) }));
+			id.push(part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p), line: k < 0 ? 0 : pit(p) }));
 			const n = torsoNormal(a, y);
 			smoothN.push([id[c], n, 1]);
 			loopN.set(p, n);
@@ -184,8 +186,28 @@ export function buildSweater() {
 		const cc = c >= half ? c - half : half - 1 - c;
 		return cc >= HOLE[0] && cc < HOLE[1] && k >= 1 && k <= HOLE_ROWS;
 	};
-	for (let k = 0; k < ids.length - 1; k++)
-		for (let c = 0; c < COLS; c++) if (!inHole(c, k)) part.quad(ids[k + 1][c], ids[k + 1][c + 1], ids[k][c + 1], ids[k][c]);
+	// 소매 구멍을 둥글게 하느라 첫 줄이 내려앉은 칸에는 옷깃 끝에 맞춘 줄을 하나 더 둔다.
+	// 없으면 볼록한 어깨를 곧은 면이 가로질러 옷깃만 떠 보인다.
+	const rim = ids[1].map((id, c) => {
+		const a = az(c) * D;
+		const y = levelY(0, Math.abs(az(c)));
+		const p = torso(a, y);
+		if (Math.hypot(...sub(p, rows[1][c])) < 0.001) return id;
+		const q = part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p), line: 0 });
+		smoothN.push([q, torsoNormal(a, y), 1]);
+		return q;
+	});
+	const strip = (up, down, c) => {
+		const [a, b, d, e] = [down[c], down[c + 1], up[c + 1], up[c]];
+		if (a !== e && b !== d) part.quad(a, b, d, e);
+		else if (a !== e) part.tri(a, b, e);
+		else if (b !== d) part.tri(a, b, d);
+	};
+	for (let c = 0; c < COLS; c++) {
+		strip(ids[0], rim, c);
+		strip(rim, ids[1], c);
+		for (let k = 1; k < ids.length - 1; k++) if (!inHole(c, k)) strip(ids[k], ids[k + 1], c);
+	}
 
 	// 소매: 구멍 둘레 정점에서 그대로 이어 나간다
 	for (const s of [1, -1]) {
@@ -230,7 +252,7 @@ export function buildSweater() {
 				const p = pos(j, i);
 				const v = j === 0 ? 0 : sleeveV(Math.pow((j === 1 ? 0.5 : j - 1) / (M - 1), 0.92));
 				const base = j === 0 ? wTorso(p) : wArm(p);
-				row.push(part.v(p, uv('sleeve', i / n, v), { w: j > 0 && j < 4 ? blend(wTorso(p), base, j / 4) : base }));
+				row.push(part.v(p, uv('sleeve', i / n, v), { w: j > 0 && j < 4 ? blend(wTorso(p), base, j / 4) : base, line: j ? 1 : pit(p) }));
 				if (j < 8) smoothN.push([row[i], loopN.get(loop[i % n]), 1 - smooth(0, 8, j)]);
 			}
 			grid.push(row);

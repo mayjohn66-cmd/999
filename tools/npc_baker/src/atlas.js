@@ -23,7 +23,8 @@ export const RECT = {
 	strap: [1920, 1792, 128, 256],
 };
 
-const PAD = 3;
+/** 칸 둘레 여백. 가장자리 색을 여기까지 늘려 두어, 멀리서 텍스처가 줄어들 때 옆 칸 색이 섞이지 않게 한다. */
+export const PAD = 8;
 
 /** 칸 안의 0~1 좌표(v는 위에서 아래로) → 텍스처 UV. */
 export function uv(name, u, v) {

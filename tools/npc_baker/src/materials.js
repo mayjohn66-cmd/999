@@ -106,15 +106,10 @@ void main() {
 	#ifdef FLIP_SIDED
 	dirN = -dirN; // three가 BackSide에서 뒤집어 둔 것을 되돌린다
 	#endif
-	// 실제 굵기(미터)를 기본으로 하되, 화면에서 uPx 픽셀 범위를 벗어나지 않게 잡는다
-	vec4 off = projectionMatrix * vec4(mvPosition.xyz + dirN * uWidth, 1.0);
-	vec2 a = gl_Position.xy / gl_Position.w;
-	vec2 b = off.xy / off.w;
-	vec2 d = (b - a) * uRes * 0.5;
+	// 실제 굵기(미터)를 기본으로 하되, 화면에서 uPx 픽셀 범위를 벗어나지 않게 잡는다. 내보내는 껍데기처럼 앞뒤로도 부풀려야 옷에 붙은 소품의 선이 끊기지 않는다
 	float worldPx = uWidth * projectionMatrix[1][1] * uRes.y * 0.5 / (projectionMatrix[3][3] > 0.5 ? 1.0 : gl_Position.w);
 	float k = clamp(worldPx, uPx.x, uPx.y) / max(worldPx, 1e-4);
-	gl_Position.xy += d / (uRes * 0.5) * k * line * gl_Position.w;
-	gl_Position.z += 0.00004 * gl_Position.w;
+	gl_Position = projectionMatrix * vec4(mvPosition.xyz + dirN * uWidth * k * line, 1.0);
 }
 `;
 
