@@ -56,6 +56,37 @@ func _custom(paint: ShaderMaterial) -> void:
 		assert(base.distance_to(target)<.0001)
 	custom.free()
 
+# 빵집 사장님은 3D 모델로 서고, 먹이를 던지면 인사하고, 안 보일 때는 움직임도 멈춘다.
+func _baker(npcs: Node3D) -> void:
+	assert(npcs.ids().has("baker") and npcs.ids().has("rider"))
+	assert(npcs._boards.has("baker")!=npcs.MODELS.has("baker"))
+	if not npcs.MODELS.has("baker"):   # 입간판으로 되돌린 경우
+		return
+	npcs._show_for_phase()
+	var her: Node3D = npcs.get_node("baker")
+	var player: AnimationPlayer = npcs._actors.baker.player
+	assert(npcs.visible and player.active and player.current_animation=="Idle")
+	assert(player.get_animation("Idle").loop_mode==Animation.LOOP_LINEAR)
+	var bounds := AABB(her.global_position,Vector3.ZERO)
+	var parts := her.find_children("Baker_*","MeshInstance3D",true,false)
+	assert(parts.size()==6)
+	for mesh: MeshInstance3D in parts:
+		bounds = bounds.merge(mesh.global_transform*mesh.get_aabb())
+		var line := str(mesh.name).ends_with("_Line")
+		assert((mesh.material_override as ShaderMaterial).shader.resource_path.ends_with("npc_toon_line.gdshader" if line else "npc_toon.gdshader"))
+		assert((mesh.material_override as ShaderMaterial).get_shader_parameter("art").get_image().has_mipmaps())
+	assert(absf(bounds.position.y-Layout.FLOOR)<.02)
+	assert(absf(bounds.size.y-1.67*npcs.MODEL_SCALE)<.05)
+	GameState.bait_throw_resolved.emit({},[])
+	assert(player.current_animation=="Greet" and Array(player.get_queue())==[&"Idle"])
+	npcs.cheer()
+	assert(player.get_queue().size()==1)
+	GameState.title_active = true
+	npcs._show_for_phase()
+	assert(not npcs.visible and not player.active)
+	GameState.title_active = false
+	npcs._show_for_phase()
+
 func _ready() -> void:
 	capture = OS.get_cmdline_user_args().has("--capture") and DisplayServer.get_name()!="headless"
 	GameState.save_enabled = false
@@ -120,6 +151,7 @@ func _ready() -> void:
 		assert(not refs[id].has_node("Signboard"))
 	assert(props._crest[0].material_override!=props._gold)
 	GameState.title_active = false
+	_baker(main.get_node("NpcStandees"))
 	main._swarm.flock.hide()
 	var residents = main._swarm.residents
 	for c in IncData.CREATURES:

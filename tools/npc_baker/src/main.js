@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { buildClips } from './anim.js';
 import { buildCharacter, buildParts } from './character.js';
-import { download, exportGLB, FILE, standardMaterial, unlitMaterial } from './export.js';
+import { download, exportGLB, FILE, standardMaterial, TOON_FILE, unlitMaterial } from './export.js';
 import { outlineMaterial, toonMaterial } from './materials.js';
 import { createStage, SHOTS } from './stage.js';
 import { paintAtlas, toTexture } from './textures.js';
@@ -86,7 +86,7 @@ async function start() {
 		renderer.getDrawingBufferSize(ink.uniforms.uRes.value);
 		renderer.render(scene, camera);
 	}
-	const exportFile = (o) => exportGLB(parts, tex, { bun: state.bun, line: $('outLine').checked, unlit: $('outUnlit').checked, ...o });
+	const exportFile = (o) => exportGLB(parts, tex, { bun: state.bun, line: $('outLine').checked, unlit: $('outUnlit').checked, toon: $('outToon').checked, ...o });
 
 	bindPanel({ stage, baker, parts, actions, play, apply, exportFile });
 	apply();
@@ -192,15 +192,20 @@ function bindPanel({ stage, baker, parts, actions, play, apply, exportFile }) {
 
 	const go = $('export');
 	const note = $('note');
+	const file = () => ($('outToon').checked ? TOON_FILE : FILE);
+	$('outToon').addEventListener('change', (e) => {
+		for (const k of ['outLine', 'outUnlit']) $(k).disabled = e.target.checked; // 셰이더가 대신 그린다
+		go.textContent = 'Export ' + file();
+	});
 	go.addEventListener('click', async () => {
 		go.disabled = true;
 		note.textContent = '파일을 굽는 중입니다.';
 		await new Promise((r) => setTimeout(r, 30));
 		try {
 			const { buffer, stats } = await exportFile();
-			download(buffer);
+			download(buffer, file());
 			const mb = (stats.bytes / 1048576).toFixed(1);
-			note.textContent = `${FILE} ${mb} MB를 내려받았습니다. 삼각형 ${stats.triangles.toLocaleString()}개${stats.line ? `에 외곽선 ${stats.line.toLocaleString()}개` : ''}, 동작 ${stats.clips.length}개.`;
+			note.textContent = `${file()} ${mb} MB를 내려받았습니다. 삼각형 ${stats.triangles.toLocaleString()}개${stats.line ? `에 외곽선 ${stats.line.toLocaleString()}개` : ''}, 동작 ${stats.clips.length}개.`;
 		} catch (e) {
 			console.error(e);
 			note.textContent = `내보내지 못했습니다: ${e.message}`;

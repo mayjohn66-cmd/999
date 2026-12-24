@@ -1,6 +1,7 @@
 extends Node3D
 ## ADR-040: 인간 NPC는 assets/portraits/npc_<id>_<표정>.png 를 오려 붙인 2.5D 종이 입간판이다.
 ## 그림이 아직 없는 인물(police · mayor)은 자리를 비워 두고, 파일이 들어오면 코드 수정 없이 나타난다.
+## MODELS에 있는 인물은 입간판 대신 3D 모델로 선다(THREAD-031 시험 배치).
 
 # 표정: 평소 / 먹이를 던졌을 때
 const CAST := {
@@ -12,12 +13,20 @@ const SPOTS := {
 	"baker": Vector3(-6.0, .16, 1.8), "rider": Vector3(8.4, .42, -1.4),
 	"police": Vector3(-8.6, .16, -7.5), "mayor": Vector3(8.4, .16, -7.5),
 }
+# 줄을 지우면 다시 입간판으로 선다.
+const MODELS := {
+	"baker": {"path": "res://assets/models/npcs/npc_baker_toon.glb", "at": Vector3(-5.9, .16, 3.5)},
+}
+const MODEL_SCALE := 1.85   # 선 사람의 눈이 벤치에 앉은 플레이어의 눈높이(2.85m)에 온다
+const EVENING := Color("#ffb795")   # 노을 때 광장 소품과 같은 빛
 const HEIGHT := 2.5
 const FOOT := .30
 const CHEER := 1.6
 
 static var _shader: Shader
 var _boards := {}      # id -> {pivot, mat, faces, phase, cheer}
+var _actors := {}      # id -> {player, mats}
+var _hello := 0.0
 var _time := 0.0
 
 ## 초상화는 대화창용이라 밉맵이 없다. 멀리 선 입간판이 자글거리지 않게 여기서 만들어 쓴다.
@@ -34,7 +43,9 @@ static func portrait(id: String, face: String) -> Texture2D:
 func _ready() -> void:
 	name = "NpcStandees"
 	for id: String in CAST:
-		if ResourceLoader.exists("res://assets/portraits/npc_%s_%s.png" % [id, CAST[id][0]]):
+		if MODELS.has(id) and ResourceLoader.exists(MODELS[id].path):
+			_build_model(id)
+		elif ResourceLoader.exists("res://assets/portraits/npc_%s_%s.png" % [id, CAST[id][0]]):
 			_build(id)
 	GameState.bait_throw_resolved.connect(func(_bait, _events): cheer())
 	GameState.phase_changed.connect(func(_p): _show_for_phase())
@@ -45,9 +56,53 @@ func _ready() -> void:
 func _show_for_phase() -> void:
 	visible = not GameState.title_active and GameState.phase in [GameState.Phase.PARK_DAY, GameState.Phase.PHONE_MARKET]
 	set_process(visible)
+	for actor: Dictionary in _actors.values():
+		actor.player.active = visible
+		for mat: ShaderMaterial in actor.mats:
+			mat.set_shader_parameter("tint", EVENING if GameState.phase == GameState.Phase.PHONE_MARKET else Color.WHITE)
+	_hello = .9 if visible and GameState.phase == GameState.Phase.PARK_DAY else 0.0
 
 func ids() -> Array:
-	return _boards.keys()
+	return _boards.keys() + _actors.keys()
+
+func _build_model(id: String) -> void:
+	var root := Node3D.new()
+	root.name = id
+	root.position = MODELS[id].at
+	root.rotation.y = atan2(-root.position.x * .6, 11.75 - root.position.z)   # 벤치와 광장 가운데 사이를 본다
+	add_child(root)
+	var body: Node3D = load(MODELS[id].path).instantiate()
+	body.scale = Vector3.ONE * MODEL_SCALE
+	root.add_child(body)
+	var mats: Array[ShaderMaterial] = []
+	for shader: Shader in [preload("res://scripts/npc_toon.gdshader"), preload("res://scripts/npc_toon_line.gdshader")]:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mats.append(mat)
+	var art: Texture2D
+	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if art == null:
+			var image: Image = (mesh.get_active_material(0) as BaseMaterial3D).albedo_texture.get_image()
+			image.generate_mipmaps()
+			art = ImageTexture.create_from_image(image)
+		mesh.material_override = mats[1 if mesh.name.ends_with("_Line") else 0]
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mat in mats:
+		mat.set_shader_parameter("art", art)
+	preload("res://scripts/home_prop.gd").shadow(root, Vector3.ZERO, Vector2(1.15, .85))
+	var player: AnimationPlayer = body.get_node("AnimationPlayer")
+	player.set_blend_time("Idle", "Greet", .25)
+	player.set_blend_time("Greet", "Idle", .35)
+	player.play("Idle")
+	_actors[id] = {"player": player, "mats": mats}
+
+## 손을 흔들고 다시 쉬는 동작으로 돌아간다. 인사하는 중이면 그대로 둔다.
+func greet() -> void:
+	for actor: Dictionary in _actors.values():
+		var player: AnimationPlayer = actor.player
+		if player.current_animation != "Greet":
+			player.play("Greet")
+			player.queue("Idle")
 
 func _build(id: String) -> void:
 	if _shader == null:
@@ -127,8 +182,9 @@ void fragment() {
 	preload("res://scripts/home_prop.gd").shadow(root, Vector3.ZERO, Vector2(2.0, 1.1))
 	_boards[id] = {"pivot": pivot, "mat": mat, "faces": faces, "phase": _boards.size() * 2.1, "cheer": 0.0}
 
-## 먹이를 던지면 톡톡 튀며 표정을 바꾼다.
+## 먹이를 던지면 톡톡 튀며 표정을 바꾼다. 3D 모델은 손을 흔든다.
 func cheer() -> void:
+	greet()
 	for id in _boards:
 		_boards[id].cheer = CHEER + .12 * float(_boards[id].phase)
 		_face(id, CAST[id][1])
@@ -140,6 +196,10 @@ func _face(id: String, face: String) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _hello > 0.0:
+		_hello -= delta
+		if _hello <= 0.0:
+			greet()
 	for id in _boards:
 		var b: Dictionary = _boards[id]
 		var pivot: Node3D = b.pivot
