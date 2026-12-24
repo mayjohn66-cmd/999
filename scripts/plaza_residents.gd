@@ -46,10 +46,10 @@ func sync(ids: Array) -> void:
 		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var height := 1.74
 		if species=="rat":
-			height = .98
+			height = .78
 		elif species=="cat":
-			height = 2.2
-		halo.position = Vector3(0,height,-.23 if actor.has_meta("gait") else -.45)
+			height = 1.95
+		halo.position = Vector3(0,height,-.76 if species=="cat" else -.23)
 		halo.set_meta("height",height)
 		halo.rotation.x = -.12
 		actor.add_child(halo)
@@ -68,6 +68,8 @@ func rest(actor: Node3D) -> void:
 	actor.set_meta("visiting",false)
 	if actor.has_meta("gait"):
 		ToonFactory.sample_rigged_bird(actor,&"Idle",0)
+	if actor.has_meta("mammal"):
+		ToonFactory.mammal_motion(actor,&"Idle")
 	if actor.has_meta("morsel"):
 		actor.get_meta("morsel").queue_free()
 		actor.remove_meta("morsel")
@@ -90,7 +92,8 @@ func return_to_place(actor: Node3D, start: Vector3, initial_scale: Vector3, t: f
 		else:
 			ToonFactory.pose_bird(actor,start.distance_to(actor.position),1.-smoothstep(.78,1.,t))
 	else:
-		actor.position.y += .12*absf(sin(PI*t*6))
+		direction = lerp_angle(actor.get_meta("arrival_yaw"),direction,smoothstep(0.,.22,t))
+		ToonFactory.mammal_motion(actor,&"Run")
 		actor.rotation.x = 0
 	actor.scale = initial_scale.lerp(_rest_scale(actor),advance)
 	actor.rotation.y = lerp_angle(direction,PI-end.x*.118,smoothstep(.60,1.,t))
@@ -169,29 +172,11 @@ func _detail(actor: Node3D, species: String) -> void:
 				_trim(head,Vector3(0,.349,.02),Vector3(.303,.132,.289),amber,1.33)
 				_trim(head,Vector3(0,.351,-.155),Vector3.ONE*.069,"#fff7bd")
 		return
-	# The procedural mammal fallbacks have no skull bone. Avoid assuming
-	# anything about the hierarchy of a future imported mammal.
-	if species=="rat" and actor.has_node("Cheese"):
-		actor.get_node("Cheese").hide()
-		var fur := ToonFactory.make_toon_mat(Color("#925939"),.021).duplicate()
-		fur.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
-		for i in 3:
-			actor.get_child(i).material_override = fur
-		_trim(actor,Vector3(0,.36,-.256),Vector3(.57,.46,.55),"#b77c54")
-		_trim(actor,Vector3(0,.32,-.493),Vector3(.324,.24,.16),"#794634")
-		for side in [-1,1]:
-			_trim(actor,Vector3(.15*side,.425,-.482),Vector3.ONE*.068,ink)
-			_trim(actor,Vector3(.16*side,.076,-.05),Vector3(.145,.152,.34),"#633d32")
-		_trim(actor,Vector3(0,.67,-.189),Vector3(.193,.17,.192),"#ff941a")
-		_trim(actor,Vector3(.044,.76,-.199),Vector3(.091,.05,.053),"#609446")
-	if species=="cat":
-		for child in actor.get_children():
-			if child is MeshInstance3D and child.material_override is StandardMaterial3D:
-				var mat: StandardMaterial3D = child.material_override
-				if mat.albedo_color.b<.5 and mat.albedo_color.r>.6:
-					child.material_override = mat.duplicate()
-					child.material_override.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
-					child.material_override.albedo_color = Color("#dc8b1f")
-		_trim(actor,Vector3(0,.93,-.74),Vector3(1.02,.114,.97),"#ab3531",1.)
-		_trim(actor,Vector3(0,.838,-1.243),Vector3.ONE*.232,amber)
-		_trim(actor,Vector3(0,1.183,-1.319),Vector3(.117,.086,.09),ink)
+
+	var socket: BoneAttachment3D = actor.get_meta("skull")
+	if species == "rat":
+		_trim(socket,Vector3(0,.405,-.085),Vector3.ONE*.17,"#ff941a")
+		_trim(socket,Vector3(.034,.49,-.085),Vector3(.083,.04,.05),"#609446")
+	else:
+		_trim(socket,Vector3(0,-.102,.01),Vector3(.435,.051,.39),"#ab3531",1.)
+		_trim(socket,Vector3(0,-.125,-.19),Vector3.ONE*.085,amber)
