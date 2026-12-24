@@ -3,10 +3,10 @@ import { Part } from '../mesh.js';
 import { INK, swatch, uv } from '../atlas.js';
 import { clamp, curve, deg, gauss, lerp, mix, norm, smooth, sub, TAU } from '../util.js';
 import { blend, wArm, wLeg, wNeck, wTorso } from '../rig.js';
-import { LEG_F, LEG_R, leg, neck, torso } from './shapes.js';
+import { LEG_F, LEG_R, leg, neck, torso, torsoNormal } from './shapes.js';
 import { SKIN_INK, SKIN_SHADE } from './head.js';
 
-export const KNIT_SHADE = [0.66, 0.565, 0.59];
+export const KNIT_SHADE = [0.73, 0.65, 0.65];
 export const KNIT_INK = INK.dark;
 
 // ── 목 ──────────────────────────────────────────────────
@@ -36,7 +36,7 @@ export const COLLAR_LOW = curve([[-19, 1.2368], [0, 1.2345], [19, 1.2368], [43, 
 
 const COLS = 48;
 const HOLE = [10, 17]; // 소매 구멍: 정면에서 75°~127.5° 사이의 칸
-const LEVEL = [1.2912, 1.262, 1.238, 1.213, 1.188, 1.163, 1.14, 1.12, 1.104, 1.082, 1.058, 1.034, 1.012, 0.99, 0.972];
+const LEVEL = [1.2931, 1.262, 1.238, 1.213, 1.188, 1.163, 1.14, 1.12, 1.104, 1.082, 1.058, 1.034, 1.012, 0.99, 0.972];
 const HOLE_ROWS = 8;
 const SIDE_TOP = 1.2935;
 const BOTTOM = 0.972;
@@ -69,16 +69,17 @@ const ringMid = (o, i) => [(o[0] + i[0]) / 2, (o[1] + i[1]) / 2];
 
 // 소매 마디: 정면 그림의 [바깥점, 안쪽점], 옆 그림의 [가운데 z, 반깊이]
 const SLEEVE = [
-	[[141, 1283], [127.5, 1094], -28, 57.5],
-	[[154, 1269], [129, 1086.5], -31, 58.5],
-	[[166.5, 1246.5], [130.5, 1079.5], -34, 58.5],
-	[[179, 1222], [132, 1073], -35, 58],
+	[[133.8, 1290.4], [126.8, 1104], -26, 56],
+	[[142.8, 1286.2], [127.5, 1096], -28, 57.5],
+	[[154.5, 1273.5], [129, 1088.5], -31, 58.5],
+	[[166, 1251], [130.5, 1081], -34, 58.5],
+	[[179.5, 1223.5], [132, 1073], -35, 58],
 	[[188.5, 1206.5], [133.5, 1067.5], -36, 57],
-	[[200, 1184], [136.5, 1060], -36.5, 56],
-	[[211.5, 1162], [139.5, 1052], -37, 55.5],
-	[[223.5, 1142.5], [142, 1044.5], -37, 55.5],
-	[[234.5, 1123], [144.5, 1037], -37.5, 56],
-	[[243.5, 1107.5], [146.5, 1030], -38.5, 57.5],
+	[[196.5, 1185], [136, 1061], -36.5, 56],
+	[[205.5, 1163.5], [139, 1052], -37, 55.5],
+	[[216, 1143.5], [142, 1044.5], -37, 55.5],
+	[[229.5, 1123.5], [144.5, 1037], -37.5, 56],
+	[[241.5, 1107.5], [146.5, 1030], -38.5, 57.5],
 	[[247.5, 1095], [149, 1023.5], -39.5, 58],
 	[[245, 1083], [153.5, 1018.5], -40, 55.5],
 	[[251, 1069.5], [160, 1013.5], -40.5, 58.5],
@@ -114,7 +115,7 @@ function ellipseRing(row, theta) {
 
 /** 소매 겉면의 접힌 주름(그림자와 같은 자리). */
 function sleeveFold(j, th) {
-	const t = j;
+	const t = j - 1;
 	const w = (c, wide, a, spread) => gauss(t - c, wide) * gauss(Math.atan2(Math.sin(th - a), Math.cos(th - a)), spread);
 	return 0.0032 * w(12.6, 0.8, 1.2, 0.8) + 0.003 * w(14.2, 0.9, 2.4, 0.9) - 0.004 * w(11.2, 0.8, 0.6, 0.9) - 0.0028 * w(13.4, 0.7, 2.0, 0.6) - 0.002 * w(9, 1.4, 1.5, 0.4);
 }
@@ -145,13 +146,15 @@ export function buildSweater() {
 		const top = COLLAR_TOP(ad);
 		const low = COLLAR_LOW(ad);
 		const y = r[0] < 0 ? top - 0.0065 : lerp(top, low, r[0]);
-		const thin = 1 - 0.72 * Math.sin(a) ** 4; // 어깨 위에서는 얇게 — 윤곽에 턱이 생기지 않게
+		const thin = (1 - 0.9 * Math.sin(a) ** 4) * (1 - 0.5 * smooth(110, 160, ad)); // 어깨 위에서는 얇게 — 윤곽에 턱이 생기지 않게
 		const p = torso(a, y, r[0] < 0 ? -0.0015 : r[1] * thin);
 		return { p, uv: r[0] < 0 ? swatch('sweaterIn') : uv('knit', wave(u(a) * 3), 0.03 + 0.4 * r[0]), uv2: r[0] === 0 ? swatch('sweaterIn') : null, w: wTorso(p) };
 	});
 	// 몸통
 	const rows = [];
 	const ids = [];
+	const smoothN = []; // [정점, 몸통 곡면의 법선, 섞는 정도] — 겨드랑이 그늘이 들쭉날쭉하지 않게
+	const loopN = new Map();
 	for (let k = -1; k < LEVEL.length; k++) {
 		const row = [];
 		const id = [];
@@ -165,6 +168,9 @@ export function buildSweater() {
 			const p = torso(a, y);
 			row.push(p);
 			id.push(part.v(p, uv('torso', u(a), torsoV(y)), { w: wTorso(p) }));
+			const n = torsoNormal(a, y);
+			smoothN.push([id[c], n, 1]);
+			loopN.set(p, n);
 		}
 		rows.push(row);
 		ids.push(id);
@@ -217,9 +223,10 @@ export function buildSweater() {
 			const row = [];
 			for (let i = 0; i <= n; i++) {
 				const p = pos(j, i);
-				const v = j === 0 ? 0 : Math.pow(j / M, 0.92);
+				const v = j === 0 ? 0 : Math.pow((j === 1 ? 0.5 : j - 1) / (M - 1), 0.92);
 				const base = j === 0 ? wTorso(p) : wArm(p);
-				row.push(part.v(p, uv('sleeve', i / n, v), { w: j === 1 || j === 2 ? blend(wTorso(p), base, j / 3) : base }));
+				row.push(part.v(p, uv('sleeve', i / n, v), { w: j > 0 && j < 4 ? blend(wTorso(p), base, j / 4) : base }));
+				if (j < 8) smoothN.push([row[i], loopN.get(loop[i % n]), 1 - smooth(0, 8, j)]);
 			}
 			grid.push(row);
 		}
@@ -245,7 +252,10 @@ export function buildSweater() {
 			{ flip: s > 0 },
 		);
 	}
-	return part.normals(80);
+	part.normals(80);
+	for (const [i, n, k] of smoothN) part.N[i] = norm(mix(part.N[i], n, k));
+	part.S = part.S.map((s) => s - 0.07); // 어깨 위에 얼룩 그늘이 끼지 않게 문턱을 조금 낮춘다
+	return part;
 }
 
 // ── 다리 ────────────────────────────────────────────────

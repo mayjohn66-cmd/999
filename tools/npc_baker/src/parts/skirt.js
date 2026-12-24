@@ -19,12 +19,14 @@ export const skirtCell = (col, t, y, strip) => [(col + 0.012 + 0.976 * t) / 4, s
 export const skirtArt = (n) => (n === 0 || n === 10 ? 0 : n === 5 ? 3 : 1 + (n % 2));
 
 /** 겹친 천이 물러나는 깊이. 허리에서는 납작하고 밑단에서 가장 깊다. */
-export const depth = (y) => 0.0008 + 0.0052 * smooth(0.985, 0.6, y);
+export const depth = (y) => 0.0008 + 0.0046 * smooth(0.985, 0.6, y);
+/** 폭 경계(방위각 e)에서 이웃 밑으로 파고드는 각도. 양쪽 폭이 같은 값을 써야 틈이 없다. */
+const under = (e, y) => 0.0044 / Math.max(0.12, Math.hypot(...skirt(e, y).filter((_, i) => i !== 1)));
 
 // 한 폭 안의 정점 자리(0 = 안쪽, 이웃 밑으로 들어간 쪽 / 1 = 바깥쪽, 이웃을 덮는 쪽)
 const STOPS = [0, 0.16, 0.55, 0.92, 1];
 /** 밑단 높이: 앞뒤 가운데가 낮고 옆으로 갈수록 폭마다 한 칸씩 올라간다. 덮는 쪽 모서리는 둥글다. */
-const hem = (a, t) => HEM - 0.011 + 0.028 * Math.sin(a) ** 2 + 0.0035 * smooth(0.85, 1, t) - 0.0012 * Math.sin(Math.PI * t);
+const hem = (a, t) => HEM - 0.008 + 0.017 * Math.sin(a) ** 2 + 0.0036 * smooth(0.85, 1, t) - 0.0016 * Math.sin(Math.PI * t);
 const LIFT = {
 	mid: (t) => 0.06 * Math.sin(Math.PI * t),
 	fold: (t) => -Math.pow(1 - t, 1.25),
@@ -47,13 +49,13 @@ export function buildSkirt(hidden = () => false) {
 		const s = k >= 0 ? 1 : -1;
 		// 안쪽 모서리가 어느 방향인가(앞쪽 폭은 정면을, 뒤쪽 폭은 등을 향한다)
 		const inner = kind === 'fold' ? (n < 5 ? -s : s) : -1;
-		const under = (y) => 0.0046 / Math.max(0.12, Math.hypot(...skirt(k * STEP, y).filter((_, i) => i !== 1)));
 		const tuck = kind === 'side';
 		const place = (t, y) => {
 			let a = k * STEP - inner * STEP * (t - 0.5);
-			if (kind === 'fold' && t === 0) a += inner * under(y);
-			if (tuck && t === 0) a -= under(y);
-			if (tuck && t === 1) a += under(y);
+			// 덮는 폭의 옆면보다 조금 더 들어가야 사이가 벌어져 보이지 않는다
+			if (kind === 'fold' && t === 0) a += inner * 1.6 * under(a, y);
+			if (tuck && t === 0) a -= 1.6 * under(a, y);
+			if (tuck && t === 1) a += 1.6 * under(a, y);
 			return { a, p: skirt(a, y, LIFT[kind](t) * depth(y)) };
 		};
 		const order = inner < 0 ? STOPS : [...STOPS].reverse(); // 방위각이 커지는 순서
@@ -63,7 +65,7 @@ export function buildSkirt(hidden = () => false) {
 			const { a, p } = place(t, y);
 			if (j === 0) rim.push([a, p]);
 			const strip = front && ys[j] <= STRIP;
-			return { p, uv: uv('skirt', ...skirtCell(strip ? n : col, t, ys[j], strip)), uv2: strip && ys[j] === STRIP ? uv('skirt', ...skirtCell(col, t, STRIP)) : null, w: wSkirt(p), line: hidden(a, ys[j]) ? 0 : kind === 'mid' ? 1 : smooth(0.1, 0.6, t) };
+			return { p, uv: uv('skirt', ...skirtCell(strip ? n : col, t, ys[j], strip)), uv2: strip && ys[j] === STRIP ? uv('skirt', ...skirtCell(col, t, STRIP)) : null, w: wSkirt(p), line: hidden(a, ys[j]) ? 0 : kind === 'fold' ? 0.5 * smooth(0.1, 0.6, t) : 1 };
 		});
 		// 덮은 모서리의 옆면: 이웃 폭 밑으로 파고든다
 		if (kind !== 'side')
@@ -75,11 +77,11 @@ export function buildSkirt(hidden = () => false) {
 					(u, __, i, j) => {
 						const y = j ? ys[j] : hem(k * STEP, 1);
 						const edge = k * STEP + sign * STEP * 0.5;
-						const a = edge - sign * under(y) * i;
+						const a = edge - sign * under(edge, y) * i;
 						const p = skirt(a, y, -depth(y) * i);
-						return { p, uv: swatch('skirtFold'), w: wSkirt(p), line: i || hidden(a, y) ? 0 : 1, bias: -0.35 };
+						return { p, uv: swatch('skirtFold'), w: wSkirt(p), line: i || hidden(a, y) ? 0 : kind === 'mid' ? 1 : 0.5, bias: -0.35 };
 					},
-					{ flip: sign > 0 },
+					{ flip: sign < 0 },
 				);
 			}
 	}

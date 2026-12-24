@@ -335,4 +335,3 @@ export function buildClips(bones, faces = ['Baker_Head']) {
 	};
 }
 
-export { lerp };

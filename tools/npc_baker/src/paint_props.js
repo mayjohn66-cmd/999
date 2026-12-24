@@ -1,6 +1,7 @@
 // 신발과 주머니 속 소품
 import { px, RECT } from './atlas.js';
 import { cellPen, stage } from './project.js';
+import { upper } from './parts/shoes.js';
 
 const corner = (...pts) => ({ corner: true, pts });
 
@@ -21,21 +22,44 @@ export function paintShoes(at, P) {
 			duo.fill([[[-50, 104], [-56, 80], [-60, 60], [-58, 30]], corner([-58, 20], [-90, 20], [-90, 104])], '#4a2c20', { alpha: 0.85 });
 			duo.line([[14, 62], [-6, 71], [-28, 81], [-50, 92], [-64, 98.5]], 2.6 * duo.px, seam, { ends: [1, 1], alpha: 0.9 });
 			duo.line([[12, 57], [-8, 66], [-30, 76], [-50, 86]], 1.1 * duo.px, '#a27a5c', { ends: [0.4, 0.4], alpha: 0.75 });
-			// 앞코 이음선
-			duo.line([[42, 53], [60, 45], [80, 42], [100, 42], [114, 46], [124, 53]], 1.9 * duo.px, seam, { ends: [0.8, 0.9], alpha: 0.95, d: -0.9 });
-			duo.line([[46, 58], [64, 50], [84, 46.5], [104, 47]], 1.5 * duo.px, '#9b7052', { ends: [0.2, 0.4], alpha: 0.85, d: 0.3 });
 		}, { fade: [0.12, 0.3] });
 	stage(at, S, 'front', 'shoe', (duo) => {
 		const m = (pts) => pts.map(([x, y]) => [C + x, y]);
 		duo.fill([m([[-36, 66], [-33, 47], [-21, 38], [0, 35], [21, 38], [33, 47], [36, 66]]), m([[36, 66], [20, 74], [0, 77], [-20, 74], [-36, 66]])], lite, { alpha: 0.9 });
 		duo.fill([m([[-60, 30], [-40, 27], [-20, 23], [0, 22], [20, 23], [40, 27], [60, 30]]), corner(...m([[60, 5], [-60, 5]]))], dark, { alpha: 0.9 });
-		duo.line(m([[-36, 66], [-33, 47], [-21, 38], [0, 35], [21, 38], [33, 47], [36, 66]]), 2 * duo.px, seam, { ends: [1, 1], alpha: 0.95, d: -0.9 });
 		duo.fill([m([[-22, 47], [-13, 42.5], [-3, 41]]), m([[-3, 41], [-10, 46.5], [-22, 47]])], '#c39a78', { alpha: 0.85 });
 		duo.fill([m([[-14, 64], [-8, 68], [0, 69]]), m([[0, 69], [-4, 61], [-14, 64]])], '#9a6f52', { alpha: 0.6 });
 		// 혀: 띠 위로 올라온 부분은 그늘지고 가운데만 반짝
 		duo.fill([m([[-40, 92], [0, 97], [40, 92]]), corner(...m([[40, 130], [-40, 130]]))], dark, { alpha: 0.95 });
 		duo.fill([m([[-12, 113], [-13, 100], [-12, 94]]), m([[-12, 94], [-6, 95], [-5, 104], [-6, 114]])], '#8a6046', { alpha: 0.85 });
 	}, { fade: [0.25, 0.45] });
+	// 앞코 이음선: 표면을 따라 한 바퀴 — 칸 안에 바로 긋는다
+	const cell = cellPen(at, (u, v) => px('shoe', u, v));
+	const at3 = (z, yy) => {
+		// 그 z 단면에서 높이가 yy인 자리(바깥쪽 절반)
+		let a = 0;
+		let b = 0.5;
+		for (let i = 0; i < 24; i++) {
+			const c = (a + b) / 2;
+			if (upper(z / 1000, c)[1] * 1000 < yy) a = c;
+			else b = c;
+		}
+		return [(z + 78) / 217, (a + b) / 2];
+	};
+	const seamAt = [[41, 50], [52, 47.8], [66, 46.4], [82, 45.8], [96, 45], [108, 43.4], [117, 41.4], [124, 39.6], [129.5, 38.4]];
+	const run = seamAt.slice(0, 7).map(([z, yy]) => at3(z, yy));
+	for (const s of [0, 1]) {
+		const m = (d) => run.map(([u, v]) => [u, s ? 1 - v - d : v + d]);
+		cell.line(m(0), 5, seam, { ends: [0.9, 0.3], alpha: 0.95, d: -0.9 });
+		cell.line(m(0.022), 3, '#9b7052', { ends: [0.2, 0.1], alpha: 0.8, d: 0.3 });
+	}
+	// 코끝은 정면에서 비춰야 굵기가 고르다
+	stage(at, S, 'front', 'shoe', (duo) => {
+		const tip = seamAt.slice(4).map(([z, yy]) => upper(z / 1000, at3(z, yy)[1]).map((q) => q * 1000));
+		const loop = [...tip.map(([x, yy]) => [x, yy]), [C, 37.6], ...tip.map(([x, yy]) => [2 * C - x, yy]).reverse()];
+		duo.line(loop, 1.9 * duo.px, seam, { ends: [0.5, 0.5], alpha: 0.95, d: -0.9 });
+		duo.line(loop.map(([x, yy]) => [C + (x - C) * 0.95, yy + 2.6]), 1.1 * duo.px, '#9b7052', { ends: [0.1, 0.1], alpha: 0.7, d: 0.3 });
+	}, { fade: [0.15, 0.4] });
 	stage(at, S, 'back', 'shoe', (duo) => {
 		const m = (pts) => pts.map(([x, y]) => [C + x, y]);
 		duo.fill([m([[-21, 104], [-26, 76], [-29, 40]]), m([[-29, 40], [0, 34], [29, 40]]), m([[29, 40], [26, 76], [21, 104]])], '#765039', { alpha: 1 });

@@ -5,6 +5,8 @@ import { clamp, curve, deg, gauss, lerp, mad, mix, norm, smooth } from '../util.
 import { wHead } from '../rig.js';
 
 export const SKIN_SHADE = [0.9, 0.735, 0.715];
+/** 얼굴은 옆에서 봐도 쉽게 그늘지지 않게 한다(음수일수록 밝게 남는다). */
+const FACE_LIT = -0.15;
 export const SKIN_INK = INK.skin;
 
 const mm = (rows) => curve(rows.map(([y, v]) => [y / 1000, v / 1000]));
@@ -130,7 +132,7 @@ function skull() {
 		if (i === 0) q[0] = 0;
 		if (i === nu) q[0] = 1;
 		if (j === 0 || j === EL.length - 1) q[0] = 0.5 + az[i] / 360;
-		return { p, uv: uv('face', ...q), line: 1 };
+		return { p, uv: uv('face', ...q), line: 1, bias: FACE_LIT };
 	});
 	part.normals();
 	part.N = part.N.map((n, i) => faceNormal(part.P[i], n));
@@ -188,7 +190,7 @@ function lid() {
 		const p = pt(x, yo, o);
 		move.push([p, pt(x, ys, 0.6 + 1.2 * Math.sin(u * Math.PI))]);
 		const yuv = Math.max(yo, LID.lashTop(x) + 1.4) / 1000; // 눈 그림이 묻어 내려오지 않게 살색만 문다
-		return { p, uv: uv('face', ...faceUVn([p[0], yuv, faceZ(p[0], yuv)])) };
+		return { p, uv: uv('face', ...faceUVn([p[0], yuv, faceZ(p[0], yuv)])), bias: FACE_LIT };
 	});
 	part.normals();
 	part.N = part.P.map((p) => faceNormal(p, faceDir(p[0], p[1])));

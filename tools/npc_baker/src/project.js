@@ -39,7 +39,8 @@ export class Duo {
  * @param view 'front' | 'back' | 'left' | 'right'
  * @param cell 칠할 칸 이름
  * @param draw (duo, ctx) => void — 단위 mm, y는 위쪽
- * @param o    fade: [시작, 끝] 면이 보는 쪽을 향한 정도에 따른 번짐, half: ±1이면 그쪽 x만
+ * @param o    fade: [시작, 끝] 면이 보는 쪽을 향한 정도에 따른 번짐, half: ±1이면 그쪽 x만,
+ *             from: 칸 안에서 이 v보다 아래만(이음매 첫 줄에 번지지 않게)
  */
 export function stage(at, part, view, cell, draw, o = {}) {
 	const { h: H, n: dir } = VIEW[view];
@@ -58,6 +59,7 @@ export function stage(at, part, view, cell, draw, o = {}) {
 		const k = [I[t], I[t + 1], I[t + 2]];
 		if (!k.every(inCell) || !k.some((i) => face[i] > 0)) continue;
 		if (o.half && k.reduce((s, i) => s + P[i][0], 0) * o.half < 0) continue;
+		if (o.from && k.some((i) => (UV[i][1] * SIZE - cy) / ch < o.from)) continue;
 		tris.push(k);
 		for (const i of k) {
 			h0 = Math.min(h0, P[i][H]);

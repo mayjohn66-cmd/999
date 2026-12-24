@@ -15,12 +15,12 @@ const linen = (name, o = {}) => new Part(name, { shade: LINEN_SHADE, ink: LINEN_
 const BIB_TOP = 1.2135;
 const BIB_LOW = 1.0;
 // 옆선: 높이 → 방위각(도)
-const BIB_EDGE = curve([[1.0, 84], [1.015, 81.5], [1.03, 75], [1.045, 68], [1.06, 62.5], [1.08, 59], [1.1, 57.5], [1.12, 56.4], [1.14, 55], [1.16, 53.8], [1.19, 52.8], [1.2135, 51.5]]);
+const BIB_EDGE = curve([[1.0, 79], [1.015, 79], [1.03, 75], [1.045, 68], [1.06, 62.5], [1.08, 59], [1.1, 57.5], [1.12, 56.4], [1.14, 55], [1.16, 53.8], [1.19, 52.8], [1.2135, 51.5]]);
 /** 가슴판이 몸에서 떠 있는 정도 — 허리띠 위에서 살짝 부풀어 얹힌다. */
 const bibOff = (a, y) => {
 	const side = smooth(38 * D, 74 * D, Math.abs(a));
-	const puff = 0.0085 * gauss(y - 1.029, 0.013) * (1 - side) + 0.0012 * Math.sin(a * 9 + 0.6) * gauss(y - 1.035, 0.02);
-	return 0.0058 - 0.002 * side + puff - 0.003 * smooth(1.012, 1.0, y) * (1 - 0.5 * side);
+	const puff = 0.0135 * gauss(y - 1.0245, 0.0135) * (1 - side) + 0.0012 * Math.sin(a * 9 + 0.6) * gauss(y - 1.035, 0.02);
+	return 0.0058 - 0.0036 * side + puff - 0.003 * smooth(1.012, 1.0, y) * (1 - 0.5 * side);
 };
 export const bibPoint = (a, y, extra = 0) => torso(a, y, bibOff(a, y) + extra);
 /** 정면 그림의 (x, y)로 가슴판 위 점 찾기. */
@@ -126,12 +126,12 @@ function apronSkirt() {
 // ── 띠(목끈·리본) ───────────────────────────────────────
 /**
  * 가운데 선을 따라가는 납작한 띠.
- * normal(t, p) 바깥 방향, width(t) 반폭(m), th 두께, inside 안쪽 면에만 쓸 색 칸
+ * normal(t, p) 바깥 방향, width(t) 반폭(m), th 두께, inside 뒷면에만 쓸 색 칸
  */
 export function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts = null, caps = true, cut = 0, bulge = 0, bias = 0, inside = null } = {}) {
 	if (ts) n = ts.length - 1;
 	const s = spline(path);
-	const ring = [];
+	const rows = [];
 	for (let j = 0; j <= n; j++) {
 		const t = ts ? ts[j] : j / n;
 		const c = s.at(t);
@@ -141,33 +141,23 @@ export function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts 
 		const Bn = cross(T, N);
 		const w = width(t);
 		const k = t === 1 ? cut : 0;
-		const row = [];
-		const put = (q, h, vv) => {
-			const p = add(add(c, mul(Bn, q * w)), add(mul(N, h + bulge * (1 - q * q)), mul(T, k * q)));
-			row.push(part.v(p, vv && inside ? inside : tex(q * 0.5 + 0.5, t, vv), { w: weight(p, t), line: 1, bias }));
+		const put = ([q, h], color = null) => {
+			const p = add(add(c, mul(Bn, q * w)), add(mul(N, h * (th / 2) + bulge * (1 - q * q)), mul(T, k * q)));
+			return part.v(p, color || tex(q * 0.5 + 0.5, t), { w: weight(p, t), line: 1, bias });
 		};
-		put(-1, th / 2, 0);
-		put(0, th / 2, 0);
-		put(1, th / 2, 0);
-		put(1, -th / 2, 1);
-		put(0, -th / 2, 1);
-		put(-1, -th / 2, 1);
-		ring.push(row);
+		const [a, b, d, e, f, g] = [[-1, 1], [0, 1], [1, 1], [1, -1], [0, -1], [-1, -1]];
+		rows.push([[a, b, d].map((q) => put(q)), [d, e].map((q) => put(q)), [e, f, g].map((q) => put(q, inside)), [g, a].map((q) => put(q))]);
+		if (caps && (j === 0 || j === n)) {
+			const m = [g, f, b, a, f, e, d, b].map((q) => put(q));
+			const o = j ? [3, 2, 1, 0, 7, 6, 5, 4] : [0, 1, 2, 3, 4, 5, 6, 7];
+			for (const i of [0, 4]) part.quad(...[0, 1, 2, 3].map((x) => m[o[i + x]]));
+		}
 	}
 	for (let j = 0; j < n; j++)
-		for (let i = 0; i < 6; i++) {
-			const e = (i + 1) % 6;
-			part.quad(ring[j][i], ring[j][e], ring[j + 1][e], ring[j + 1][i]);
-		}
-	if (caps) {
-		const a = ring[0];
-		part.quad(a[5], a[4], a[1], a[0]);
-		part.quad(a[4], a[3], a[2], a[1]);
-		const b = ring[n];
-		part.quad(b[0], b[1], b[4], b[5]);
-		part.quad(b[1], b[2], b[3], b[4]);
-	}
-	return ring;
+		rows[j].forEach((strip, k) => {
+			const next = rows[j + 1][k];
+			for (let i = 0; i < strip.length - 1; i++) part.quad(strip[i], strip[i + 1], next[i + 1], next[i]);
+		});
 }
 
 const clothTex = (u, t) => uv('cloth', 0.04 + 0.4 * u, 0.3 + 0.66 * t);
@@ -181,12 +171,12 @@ function straps() {
 		surfAt(bibPoint, 0.0846, 1.2085, 0.0036),
 		surfAt(torso, 0.0805, 1.228, 0.0074),
 		surfAt(torso, 0.0752, 1.25, 0.0066),
-		surfAt(torso, 0.0702, 1.268, 0.0092),
-		surfAt(torso, 0.0652, 1.2835, 0.0098),
-		P(58.6, 1301, 27),
-		P(50, 1316.5, 2),
-		P(39.5, 1327.5, -23),
-		P(24, 1333.5, -43),
+		surfAt(torso, 0.0702, 1.268, 0.0086),
+		surfAt(torso, 0.0652, 1.2845, 0.0082),
+		P(59.8, 1301.4, 30),
+		P(50.8, 1317.6, 3),
+		P(38.4, 1328, -22),
+		P(23.5, 1333.8, -40.5),
 	];
 	const path = [...L, P(0, 1334.5, -50.5), ...[...L].reverse().map((p) => [-p[0], p[1], p[2]])];
 	const normal = (t, p) => {
@@ -194,7 +184,8 @@ function straps() {
 		const up = smooth(1.24, 1.315, p[1]);
 		const back = smooth(-0.012, -0.05, p[2]);
 		const f = norm([p[0] * 6, 0.35, 0.8]);
-		const s = norm([Math.sign(p[0] || 1) * 0.35 * smooth(0, 0.03, Math.abs(p[0])), 1, 0.35]);
+		const lean = lerp(0.3, 0.93, smooth(1.302, 1.33, p[1])); // 어깨에서는 눕고 목 옆으로 갈수록 선다
+		const s = norm([Math.sign(p[0] || 1) * lean * smooth(0, 0.03, Math.abs(p[0])), Math.sqrt(1 - lean * lean), 0.3]);
 		const b = norm([p[0] * 9, 0.28, -1]);
 		return norm(mix(mix(f, s, up), b, back));
 	};
@@ -204,7 +195,7 @@ function straps() {
 		const e = Math.min(t, 1 - t) / 0.02; // 끝 모서리를 둥글린다
 		return 0.0108 * (e >= 1 ? 1 : 0.72 + 0.28 * Math.sqrt(1 - (1 - e) ** 2));
 	};
-	ribbon(part, path, normal, round, 0.0032, (u, t) => uv('cloth', 0.52 + 0.44 * u, 0.64 + 0.34 * Math.abs(t * 2 - 1)), (p) => blend(wTorso(p), [['Neck', 1]], 0.55 * smooth(1.3, 1.33, p[1])), { ts, bulge: 0.0006, bias: -0.22 });
+	ribbon(part, path, normal, round, 0.0032, (u, t) => uv('cloth', 0.52 + 0.44 * u, 0.64 + 0.3 * Math.abs(t * 2 - 1)), (p) => blend(wTorso(p), [['Neck', 1]], 0.55 * smooth(1.3, 1.33, p[1])), { ts, bulge: 0.0006, bias: -0.22 });
 	part.normals(50);
 	// 단추(징)
 	for (const s of [1, -1]) {
@@ -382,8 +373,8 @@ function props() {
 	out.push(pen);
 	// 반죽 도장(동그란 머리의 금속 도구)
 	const tool = new Part('Tool', { shade: [0.72, 0.69, 0.72], ink: INK.prop, line: 0.8 });
-	const H = frameAt(0.0545, 1.143, 0.0146);
-	tube(tool, [H(-7.6, -72, 1.4), H(-4.6, -44, 1.6), H(-0.6, -8, 1.2), H(4.6, 25, 0)], 0.0021, swatch('metal'), 6);
+	const H = frameAt(0.0545, 1.143, 0.0125);
+	tube(tool, [bibAt(0.0472, 1.071, 0.0072), bibAt(0.0501, 1.099, 0.0094), bibAt(0.054, 1.135, 0.0142), H(4.6, 25, 0)], 0.0021, swatch('metal'), 6);
 	const cen = H(8.6, 32.5, -2);
 	const ax = norm(sub(H(8.6 + 1.7, 32.5 + 7, -2 + 5.2), cen));
 	const ux = norm(cross(ax, [0, 0, 1]));

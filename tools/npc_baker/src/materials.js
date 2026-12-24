@@ -54,7 +54,7 @@ void main() {
 	float lit = band(uStep1, h);
 	float mid = band(uStep2, h);
 	vec3 s1 = pow(vShade, vec3(2.2));
-	vec3 s2 = s1 * mix(vec3(1.0), s1, 0.75);
+	vec3 s2 = s1 * mix(vec3(1.0), s1, 0.45);
 	vec3 col = base * mix(mix(s2, s1, mid), vec3(1.0), lit);
 	col = mix(col, base, uFlat);
 	gl_FragColor = vec4(col, 1.0);

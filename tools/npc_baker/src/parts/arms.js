@@ -172,4 +172,3 @@ export function buildArms() {
 	part.normals();
 	return [part, part.mirror()];
 }
-export { lerp };

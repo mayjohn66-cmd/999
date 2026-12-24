@@ -2,8 +2,9 @@
 import { px, RECT } from './atlas.js';
 import { cellPen, stage } from './project.js';
 import { mixHex, rgba } from './pen.js';
-import { curve, lerp, rng, smooth } from './util.js';
+import { lerp, rng } from './util.js';
 import { torsoV } from './parts/body.js';
+import { torso } from './parts/shapes.js';
 import { skirtArt, skirtCell, STRIP } from './parts/skirt.js';
 import { POCKET } from './parts/apron.js';
 
@@ -37,7 +38,7 @@ export function paintSweater(at, P) {
 	// 몸통 골: 가로 단면(타원)에서 같은 간격이 되도록 각도를 고른다
 	const half = 0.5;
 	const N = 38;
-	const torso = cellPen(at, (u, v) => px('torso', u, v));
+	const body = cellPen(at, (u, v) => px('torso', u, v));
 	const RX = 0.1285;
 	const angle = (k) => {
 		// 둘레 길이 비율 → 방위각
@@ -61,17 +62,28 @@ export function paintSweater(at, P) {
 		}
 		return Math.PI;
 	};
-	const depthAt = curve([[0.972, 1], [1.15, 1], [1.2, 0.88], [1.235, 0.7], [1.26, 0.52], [1.3, 0.35]]);
+	const REF = 1.12;
+	const wide = (y) => torso(Math.PI / 2, y)[0];
 	for (let i = 0; i < N; i++) {
 		const a = angle((i + half) / N);
+		const x = torso(a, REF)[0];
 		const line = [];
-		for (let j = 0; j <= 14; j++) {
-			const y = lerp(0.972, 1.3, j / 14);
-			// 위로 갈수록 앞뒤 두께가 줄어드는 만큼 각도를 벌려서 골이 곧게 서 보이게
-			const k = Math.cos(a) > 0 ? depthAt(y) : lerp(1, 0.88, smooth(1.2, 1.3, y));
-			line.push([Math.atan2(Math.sin(a), Math.cos(a) * k) / Math.PI, torsoV(y)]);
+		for (let j = 0; j <= 26; j++) {
+			const y = lerp(0.972, 1.3, j / 26);
+			// 허리에서는 몸을 따라 모이고, 가슴 위로는 정면에서 봤을 때 곧게 올라간다
+			let q = a;
+			if (y > REF) {
+				if (x > Math.min(0.1195, wide(y) * 0.985)) break; // 소매에 가려지는 옆줄은 겨드랑이에서 끝낸다
+				let [lo, hi] = a < Math.PI / 2 ? [0, Math.PI / 2] : [Math.PI, Math.PI / 2];
+				for (let k = 0; k < 22; k++) {
+					q = (lo + hi) / 2;
+					if (torso(q, y)[0] < x) lo = q;
+					else hi = q;
+				}
+			}
+			line.push([q / Math.PI, torsoV(y)]);
 		}
-		rib(torso, line, 3.1);
+		rib(body, line, 3.1);
 	}
 
 	// 소매 골 — 팔을 따라 곧게
@@ -122,7 +134,7 @@ export function paintSweater(at, P) {
 		dark(duo, [[[-60, 1040], [-74, 1047], [-88, 1044], [-104, 1046]], [[-104, 1046], [-104, 1026], [-84, 1022], [-68, 1028], [-60, 1040]]], 0.8);
 		dark(duo, [[[16, 982], [-6, 998], [-30, 1006], [-56, 1007], [-80, 998], [-100, 984]], corner([-100, 984], [-100, 960], [16, 960])], 0.9);
 		dark(duo, [[[-90, 1244], [-80, 1206], [-69, 1172], [-66, 1142], [-72, 1112], [-83, 1082], [-100, 1054]], corner([-100, 1054], [-125, 1100], [-120, 1230], [-90, 1244])], 0.75);
-	}, { half: 1, fade: [0.4, 0.6] });
+	}, { half: 1, fade: [0.4, 0.6], from: 0.1 });
 
 	// 몸통: 앞치마 옆으로 보이는 옆구리와 등
 	stage(at, S, 'left', 'torso', (duo) => {
@@ -133,9 +145,6 @@ export function paintSweater(at, P) {
 		dark(duo, [[[128, 1240], [123, 1180], [120, 1110], [111, 1062], [92, 1028], [66, 1017], [34, 1021], [0, 1012], [-20, 1014]], corner([-20, 1014], [-20, 940], [150, 940], [150, 1200]), [[150, 1200], [140, 1222], [128, 1240]]], 0.88);
 		dark(duo, [[[2, 1026], [30, 1033], [58, 1032]], [[58, 1032], [32, 1024], [2, 1026]]], 0.6);
 	}, { half: 1, fade: [0.05, 0.3] });
-	// 옷깃 바로 아래 그늘
-	const c2 = cellPen(at, (u, v) => px('torso', u, v));
-	void c2;
 }
 
 // ── 치마 ────────────────────────────────────────────────
@@ -341,7 +350,6 @@ export function paintApron(at, P) {
 	c.fillRect(sx, s0, ex - sx, s1 - s0);
 	for (const u of [0.02, 0.98]) strap.line([[u, 0], [u, 1]], 4, EDGE, { ends: [1, 1], alpha: 0.85 });
 	for (const u of [0.12, 0.88]) strap.line([[u, 0], [u, 1]], 1.8, '#c1ad97', { ends: [1, 1], alpha: 0.8 });
-	strap.line([[0, 0.985], [1, 0.985]], 3, EDGE, { ends: [1, 1], alpha: 0.85 });
 	for (const u of [0.62, 0.7, 0.79, 0.87]) cloth.line([[u, 0.3], [u + 0.01, 0.45], [u - 0.005, 0.6]], 5, LINEN_DARK, { ends: [0.2, 0.2], alpha: 0.9, d: -0.5 });
 
 	// 아마천의 거친 결(요철에만)
