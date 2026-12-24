@@ -27,7 +27,7 @@ const LIFT = {
 /**
  * @param shadeAt (방위각, 높이) => 0~1 앞치마가 드리운 그늘
  */
-export function buildSkirt(shadeAt = () => 0) {
+export function buildSkirt(shadeAt = () => 0, hidden = () => false) {
 	const part = new Part('Skirt', { shade: SKIRT_SHADE, ink: SKIRT_INK });
 	const ys = [HEM, 0.566, 0.6, 0.611, 0.63, 0.68, 0.74, 0.8, 0.85, 0.895, 0.93, 0.955, 0.972, TOP];
 	const rows = ys.length - 1;
@@ -55,7 +55,7 @@ export function buildSkirt(shadeAt = () => 0) {
 			const y = ys[j] + (j === 0 ? 0.0035 * (1 + Math.min(0, LIFT[kind](t))) * -1 : 0);
 			const { a, p } = place(t, y);
 			if (j === 0) rim.push([a, p]);
-			return { p, uv: uv('skirt', (col + 0.012 + 0.976 * t) / 4, skirtV(ys[j])), w: wSkirt(p), c: color(a, ys[j]), line: kind === 'mid' ? 1 : smooth(0.1, 0.6, t) };
+			return { p, uv: uv('skirt', (col + 0.012 + 0.976 * t) / 4, skirtV(ys[j])), w: wSkirt(p), c: color(a, ys[j]), line: hidden(a, ys[j]) ? 0 : kind === 'mid' ? 1 : smooth(0.1, 0.6, t) };
 		});
 		// 덮은 모서리의 옆면: 이웃 폭 밑으로 파고든다
 		if (kind !== 'side')
@@ -69,7 +69,7 @@ export function buildSkirt(shadeAt = () => 0) {
 						const edge = k * STEP + sign * STEP * 0.5;
 						const a = edge - sign * under(y) * i;
 						const p = skirt(a, y, -depth(y) * i);
-						return { p, uv: swatch('skirtFold'), w: wSkirt(p), line: i ? 0 : 1, bias: -0.35 };
+						return { p, uv: swatch('skirtFold'), w: wSkirt(p), line: i || hidden(a, y) ? 0 : 1, bias: -0.35 };
 					},
 					{ flip: sign > 0 },
 				);

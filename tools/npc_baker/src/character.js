@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { join } from './mesh.js';
 import { buildBones, pack } from './rig.js';
 import { buildHead } from './parts/head.js';
-import { buildHair } from './parts/hair.js';
+import { buildBun, buildHair } from './parts/hair.js';
 import { buildLegs, buildNeck, buildSweater } from './parts/body.js';
 import { buildShorts, buildSkirt } from './parts/skirt.js';
-import { apronShade, buildApron } from './parts/apron.js';
+import { apronShade, buildApron, underApron } from './parts/apron.js';
 import { buildArms } from './parts/arms.js';
 import { buildShoes } from './parts/shoes.js';
 
@@ -66,7 +66,8 @@ export function buildParts() {
 	return {
 		Head: [].concat(buildHead()),
 		Hair: [].concat(buildHair()),
-		Body: [buildNeck(), buildSweater(), ...buildArms(), ...buildLegs(), ...buildShoes(), buildShorts(), buildSkirt(apronShade), ...buildApron()],
+		HairBun: buildBun(),
+		Body: [buildNeck(), buildSweater(), ...buildArms(), ...buildLegs(), ...buildShoes(), buildShorts(), buildSkirt(apronShade, underApron), ...buildApron()],
 	};
 }
 

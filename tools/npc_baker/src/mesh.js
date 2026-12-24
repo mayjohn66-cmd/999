@@ -21,6 +21,7 @@ export class Part {
 		this.L = []; // 외곽선 굵기
 		this.S = []; // 그림자 문턱 보정(+면 그늘지기 쉬움)
 		this.W = []; // [[뼈, 무게], ...]
+		this.T = []; // 정점별 그림자색(없으면 파트 색)
 		this.I = [];
 		this.N = null;
 		this.H = null; // 외곽선용으로 전부 이어 붙인 법선
@@ -34,6 +35,7 @@ export class Part {
 		this.L.push(o.line ?? this.line);
 		this.S.push(o.bias ?? 0);
 		this.W.push(o.w || null);
+		this.T.push(o.shade || null);
 		return this.P.length - 1;
 	}
 
@@ -58,21 +60,26 @@ export class Part {
 	/**
 	 * (nu+1)×(nv+1) 격자. f(u, v, i, j) → { p, uv, ...옵션 }
 	 * u 오른쪽, v 위쪽일 때 앞면이 바깥을 본다. flip이면 뒤집는다.
+	 * uv2를 주면 그 줄에서 텍스처 칸이 바뀐다(아래 띠는 uv, 위 띠는 uv2).
 	 */
 	grid(nu, nv, f, o = {}) {
 		const id = [];
+		const up = [];
 		for (let j = 0; j <= nv; j++) {
 			const row = [];
+			const over = [];
 			for (let i = 0; i <= nu; i++) {
 				const r = f(i / nu, j / nv, i, j);
 				row.push(this.v(r.p, r.uv, r));
+				if (r.uv2) over.push(this.v(r.p, r.uv2, r));
 			}
 			id.push(row);
+			up.push(over.length ? over : row);
 		}
 		for (let j = 0; j < nv; j++)
 			for (let i = 0; i < nu; i++) {
 				if (o.skip && o.skip(i, j)) continue;
-				const [a, b, c, d] = [id[j][i], id[j][i + 1], id[j + 1][i + 1], id[j + 1][i]];
+				const [a, b, c, d] = [up[j][i], up[j][i + 1], id[j + 1][i + 1], id[j + 1][i]];
 				if (o.flip) this.quad(a, d, c, b);
 				else this.quad(a, b, c, d);
 			}
@@ -148,6 +155,7 @@ export class Part {
 		m.C = [...this.C];
 		m.L = [...this.L];
 		m.S = [...this.S];
+		m.T = [...this.T];
 		m.W = this.W.map((w) => w && w.map(([b, k]) => [swap(b), k]));
 		for (let t = 0; t < this.I.length; t += 3) m.I.push(this.I[t], this.I[t + 2], this.I[t + 1]);
 		if (this.N) m.N = this.N.map((n) => [-n[0], n[1], n[2]]);
@@ -163,8 +171,8 @@ export class Part {
 		if (!o.N) o.normals();
 		this.N = (this.N || []).concat(o.N);
 		this.H = (this.H || []).concat(o.H || o.N);
-		for (const k of ['P', 'UV', 'C', 'L', 'S', 'W']) this[k] = this[k].concat(o[k]);
-		this.SH = (this.SH || new Array(base).fill(this.shade)).concat(o.SH || new Array(o.P.length).fill(o.shade));
+		for (const k of ['P', 'UV', 'C', 'L', 'S', 'W', 'T']) this[k] = this[k].concat(o[k]);
+		this.SH = (this.SH || this.T.slice(0, base).map((t) => t || this.shade)).concat(o.SH || o.T.map((t) => t || o.shade));
 		this.IK = (this.IK || new Array(base).fill(this.ink)).concat(o.IK || new Array(o.P.length).fill(o.ink));
 		const names = new Set([...Object.keys(this.morph), ...Object.keys(o.morph)]);
 		for (const k of names) {

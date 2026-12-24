@@ -46,7 +46,25 @@ varying vec3 vView;
 varying vec3 vShade;
 varying vec3 vCol;
 varying float vBias;
+uniform sampler2D normalMap;
+uniform float uBump;
 #include <common>
+
+// 화면 미분으로 접선 틀을 세워 노멀맵을 얹는다(+Y가 그림의 위쪽 = v가 줄어드는 쪽)
+vec3 bump(vec3 n, vec3 p, vec2 st) {
+	vec3 t = texture2D(normalMap, st).xyz * 2.0 - 1.0;
+	t.xy *= vec2(uBump, -uBump);
+	vec3 q0 = dFdx(p);
+	vec3 q1 = dFdy(p);
+	vec2 s0 = dFdx(st);
+	vec2 s1 = dFdy(st);
+	vec3 a = cross(q1, n);
+	vec3 b = cross(n, q0);
+	vec3 T = a * s0.x + b * s1.x;
+	vec3 B = a * s0.y + b * s1.y;
+	float d = max(dot(T, T), dot(B, B));
+	return d <= 0.0 ? n : normalize(T * (t.x * inversesqrt(d)) + B * (t.y * inversesqrt(d)) + n * t.z);
+}
 
 // 경계 한 줄을 화면 픽셀 폭만큼만 부드럽게 — 가까이서도 멀리서도 또렷하다
 float band(float edge, float x) {
@@ -57,6 +75,7 @@ float band(float edge, float x) {
 void main() {
 	vec3 base = texture2D(map, vUv).rgb * vCol;
 	vec3 n = normalize(vN);
+	if (uBump > 0.0) n = bump(n, -vView, vUv);
 	vec3 v = normalize(vView);
 	float h = dot(n, uLight) * 0.5 + 0.5 - vBias;
 	float lit = band(uStep1, h);
@@ -74,7 +93,7 @@ void main() {
 }
 `;
 
-export function toonMaterial(map) {
+export function toonMaterial(map, normalMap) {
 	return new THREE.ShaderMaterial({
 		name: 'Baker_Toon',
 		vertexShader: VERT,
@@ -82,6 +101,8 @@ export function toonMaterial(map) {
 		vertexColors: true,
 		uniforms: {
 			map: { value: map },
+			normalMap: { value: normalMap },
+			uBump: { value: 0.5 },
 			uLight: { value: new THREE.Vector3(-0.3, 0.7, 0.8).normalize() },
 			uStep1: { value: 0.52 },
 			uStep2: { value: 0.27 },

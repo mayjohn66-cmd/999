@@ -84,10 +84,12 @@ const AP_LOW = 0.628;
 const AP_EDGE = curve([[0.62, 65.5], [0.65, 66], [0.7, 67], [0.76, 69], [0.83, 72], [0.89, 76], [0.93, 80], [0.96, 85], [0.985, 92]]);
 /** 앞치마 밑단 바로 아래 치마에 지는 그늘. */
 export const apronShade = (a, y) => (Math.abs(a) < (AP_EDGE(Math.max(y, 0.62)) + 2.5) * D && y > 0.605 && y < 0.985 ? 1 : 0);
+/** 앞치마에 완전히 덮이는 치마 부분(외곽선을 그리지 않는다). */
+export const underApron = (a, y) => Math.abs(a) < (AP_EDGE(Math.max(y, 0.62)) - 4) * D && y > 0.642 && y < 0.985;
 export const apronV = (y) => (0.99 - y) / 0.37;
 const apronOff = (a, y) => {
 	const k = smooth(0.95, 0.66, y);
-	return 0.0062 + 0.0032 * k * Math.sin(a * 5.2 + 0.5) + 0.0022 * k * Math.sin(a * 9.1 + 1.9) + 0.0018 * k;
+	return 0.0066 + 0.0022 * k * Math.sin(a * 5.2 + 0.5) + 0.0014 * k * Math.sin(a * 9.1 + 1.9) + 0.0014 * k;
 };
 export const apronPoint = (a, y, extra = 0) => skirt(a, y, apronOff(a, y) + extra);
 
@@ -285,7 +287,7 @@ function pocket() {
 		const k = clamp((low + r - y) / r);
 		const inset = r * (1 - Math.sqrt(1 - k * k)) + 0.003 * (1 - v);
 		const x = lerp(x0 + inset, x1 - inset, u);
-		const off = 0.0036 + 0.0084 * smooth(0.25, 1, v) * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.25) - 0.003 * gauss(x - POCKET.split, 0.005) * smooth(0, 0.6, v);
+		const off = 0.0038 + 0.0072 * smooth(0.25, 1, v) * Math.pow(Math.max(0, Math.sin(u * Math.PI)), 0.16) - 0.003 * gauss(x - POCKET.split, 0.005) * smooth(0, 0.6, v);
 		return bibAt(x, y, off + extra);
 	};
 	part.grid(nu, nv, (u, v) => {
@@ -296,10 +298,11 @@ function pocket() {
 	return part.normals(50);
 }
 
-/** 정면 (x, y)를 원점으로 가슴판에 붙는 좌표틀. */
-function frameAt(x, y, lift) {
-	const o = bibAt(x, y, lift);
-	const X = norm(sub(bibAt(x + 0.01, y, lift), bibAt(x - 0.01, y, lift)));
+/** 정면 (x, y)를 원점으로 가슴판에 붙는 좌표틀. half = 가로로 닿는 반폭(판판한 물건이 굽은 가슴판을 뚫지 않게 현을 기준으로 놓는다) */
+function frameAt(x, y, lift, half = 0.01) {
+	const [a, b] = [bibAt(x - half, y, lift), bibAt(x + half, y, lift)];
+	const o = half > 0.02 ? mix(a, b, 0.5) : bibAt(x, y, lift);
+	const X = norm(sub(b, a));
 	const Y0 = norm(sub(bibAt(x, y + 0.01, lift), bibAt(x, y - 0.01, lift)));
 	const Z = norm(cross(X, Y0));
 	const Y = cross(Z, X);
@@ -348,7 +351,7 @@ function props() {
 	const out = [];
 	// 스프링 수첩
 	const note = new Part('Notepad', { shade: [0.84, 0.8, 0.84], ink: '#4a3a35' });
-	const N = frameAt(-0.0315, 1.143, 0.0045);
+	const N = frameAt(-0.0315, 1.143, 0.0046, 0.033);
 	const tilt = deg(2.6);
 	const F = (a, b, c) => N(a * Math.cos(tilt) - b * Math.sin(tilt), a * Math.sin(tilt) + b * Math.cos(tilt), c);
 	const paper = (i) => uv('props', [0.02, 0.48, 0.48, 0.02][i], [0.82, 0.82, 0.52, 0.52][i]);
@@ -368,14 +371,14 @@ function props() {
 	out.push(note, ring);
 	// 펜
 	const pen = new Part('Pen', { shade: [0.7, 0.66, 0.68], ink: '#33241f', line: 0.7 });
-	const G = frameAt(0.0318, 1.143, 0.0158);
+	const G = frameAt(0.0318, 1.143, 0.0142);
 	tube(pen, [G(-0.4, -26, -0.5), G(-0.2, -16, 0.2), G(0, 0, 0.6), G(0.2, 18, 0.2), G(0.3, 30, -0.6)], (t) => 0.0037 * Math.min(1, 0.35 + 5 * Math.min(t, 1 - t)), (t) => swatch(t < 0.18 ? 'metal' : t > 0.52 && t < 0.6 ? 'metal' : 'pen'), 8);
 	tube(pen, [G(0, 24, 4), G(0, 14, 5.2), G(0, 3, 4.6)], 0.0011, swatch('metalDark'), 5);
 	pen.normals(50);
 	out.push(pen);
 	// 반죽 도장(동그란 머리의 금속 도구)
 	const tool = new Part('Tool', { shade: [0.72, 0.69, 0.72], ink: '#4a3f3c', line: 0.8 });
-	const H = frameAt(0.0545, 1.143, 0.0165);
+	const H = frameAt(0.0545, 1.143, 0.0146);
 	tube(tool, [H(-7.6, -72, 1.4), H(-4.6, -44, 1.6), H(-0.6, -8, 1.2), H(4.6, 25, 0)], 0.0021, swatch('metal'), 6);
 	const cen = H(8.6, 32.5, -2);
 	const ax = norm(sub(H(8.6 + 1.7, 32.5 + 7, -2 + 5.2), cen));

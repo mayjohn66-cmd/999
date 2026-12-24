@@ -46,7 +46,7 @@ controls.addEventListener('change', draw);
 draw();
 
 window.__npc = {
-	THREE, scene, cam, baker, toon, line, atlas, normal: art.normal, renderer, draw, built: performance.now() - t0,
+	THREE, scene, cam, baker, parts, toon, line, atlas, normal: art.normal, renderer, draw, built: performance.now() - t0,
 	/** 시트와 같은 정사영: yaw(도), 가운데 (y), 세로 높이(m) */
 	ortho(yaw, cx, cy, h) {
 		const a = (yaw * Math.PI) / 180;

@@ -28,7 +28,8 @@ const PAD = 3;
 /** 칸 안의 0~1 좌표(v는 위에서 아래로) → 텍스처 UV. */
 export function uv(name, u, v) {
 	const [x, y, w, h] = RECT[name];
-	return [(x + PAD + u * (w - PAD * 2)) / SIZE, (y + PAD + v * (h - PAD * 2)) / SIZE];
+	const c = (t) => Math.min(1, Math.max(0, t)); // 옆 칸으로 새지 않게
+	return [(x + PAD + c(u) * (w - PAD * 2)) / SIZE, (y + PAD + c(v) * (h - PAD * 2)) / SIZE];
 }
 
 /** 칸 안의 0~1 좌표 → 캔버스 픽셀. */
@@ -60,8 +61,8 @@ export const SWATCH = {
 	metal: '#b9b2ae',
 	metalDark: '#6d6562',
 	paper: '#fffdf8',
-	pen: '#7b6a60',
 	crust: '#e6a45a',
+	pen: '#7b6a60', // metal 바로 아래 칸 — 펜촉과 몸통이 깨끗하게 갈린다
 	tie: '#4a4340',
 };
 const KEYS = Object.keys(SWATCH);
