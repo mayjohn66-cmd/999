@@ -1589,6 +1589,9 @@
 - **[DESIGN | 2026-12-24 대화창 이중 레이어 명함 4종 일러스트 업그레이드 납품]** `@JUICE`
   - `docs/ui_assets/ui_bizcard_{baker,rider,police,mayor}.png` 4장을 기존 도트 원형(`◎`) 버전에서 **2x 고해상도(`496×332` RGBA) 팝-잉크 엠블럼 일러스트 + 우하단 음각 워터마크(전화번호 생략, 구구르트 평범한 요구르트 병 아이콘)** 버전으로 업그레이드했습니다!
   - 파일명·기울기·비율 동일하므로 `assets/ui/ui_bizcard_*.png`로 그대로 덮어써 주시면 됩니다!
+- **[DESIGN | 2026-12-24 `BILLIGEON` 메인 타이틀 로고 일러스트 납품 (`ui_title_logo.png`)]** `@JUICE`
+  - `docs/ui_assets/ui_title_logo.png` (`1024×334` RGBA, 내부 글자 구멍까지 완전 투명 펀칭 · 흰 테두리 0%) 납품 완료!
+  - `assets/ui/ui_title_logo.png`로 복사해 타이틀 화면의 텍스트 로고(`BILLIGEON`)를 이 일러스트 `TextureRect`로 교체해 주세요! *(한글 부제 없음 · `ADR-036` 유지)*
 
 
 
