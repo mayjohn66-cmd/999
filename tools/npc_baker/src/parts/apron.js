@@ -15,7 +15,7 @@ const linen = (name, o = {}) => new Part(name, { shade: LINEN_SHADE, ink: LINEN_
 const BIB_TOP = 1.2135;
 const BIB_LOW = 1.0;
 // 옆선: 높이 → 방위각(도)
-const BIB_EDGE = curve([[1.0, 84], [1.02, 82], [1.035, 77], [1.05, 71], [1.075, 65], [1.1, 61], [1.12, 59], [1.14, 58], [1.165, 59], [1.19, 61.5], [1.2135, 63]]);
+const BIB_EDGE = curve([[1.0, 84], [1.015, 81.5], [1.03, 75], [1.045, 68], [1.06, 62.5], [1.08, 59], [1.1, 57.5], [1.12, 56.4], [1.14, 55], [1.16, 53.8], [1.19, 52.8], [1.2135, 51.5]]);
 /** 가슴판이 몸에서 떠 있는 정도 — 허리띠 위에서 살짝 부풀어 얹힌다. */
 const bibOff = (a, y) => {
 	const side = smooth(38 * D, 74 * D, Math.abs(a));
@@ -70,7 +70,7 @@ function waist() {
 	part.grid(40, rows.length - 1, (u, v, i, j) => {
 		const [y, off, q] = rows[rows.length - 1 - j];
 		const a = (u - 0.5) * TAU;
-		const sag = -0.002 * Math.cos(a);
+		const sag = -0.002 * Math.cos(a) - 0.0105 * smooth(-0.55, -1, Math.cos(a));
 		const p = torso(a, y, off);
 		p[1] += sag;
 		return { p, uv: uv('cloth', wave(u * 4), 0.02 + 0.2 * q), w: wSkirt(p) };
@@ -126,9 +126,9 @@ function apronSkirt() {
 // ── 띠(목끈·리본) ───────────────────────────────────────
 /**
  * 가운데 선을 따라가는 납작한 띠.
- * normal(t, p) 바깥 방향, width(t) 반폭(m), th 두께
+ * normal(t, p) 바깥 방향, width(t) 반폭(m), th 두께, inside 안쪽 면에만 쓸 색 칸
  */
-export function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts = null, caps = true, cut = 0, bulge = 0, bias = 0 } = {}) {
+export function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts = null, caps = true, cut = 0, bulge = 0, bias = 0, inside = null } = {}) {
 	if (ts) n = ts.length - 1;
 	const s = spline(path);
 	const ring = [];
@@ -144,7 +144,7 @@ export function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts 
 		const row = [];
 		const put = (q, h, vv) => {
 			const p = add(add(c, mul(Bn, q * w)), add(mul(N, h + bulge * (1 - q * q)), mul(T, k * q)));
-			row.push(part.v(p, tex(q * 0.5 + 0.5, t, vv), { w: weight(p, t), line: 1, bias }));
+			row.push(part.v(p, vv && inside ? inside : tex(q * 0.5 + 0.5, t, vv), { w: weight(p, t), line: 1, bias }));
 		};
 		put(-1, th / 2, 0);
 		put(0, th / 2, 0);
@@ -240,25 +240,28 @@ function bow() {
 	};
 	for (const s of [1, -1]) {
 		const m = (p) => [p[0] * s, p[1], p[2]];
-		// 고리: 매듭에서 나가 넓게 부풀었다가 되돌아온다
-		const loop = [P(5, 987, -98), P(38, 990, -114), P(82, 981, -121), P(122, 963, -113), P(146, 944, -99), P(143, 935, -92), P(112, 943, -95), P(62, 964, -98), P(6, 982, -95)].map(m);
+		// 고리: 매듭에서 바깥 아래로 처졌다가 안쪽으로 되돌아온다. 안쪽 면은 그늘진 색
+		const loop = [P(7, 981, -103), P(28, 967, -118), P(50, 943, -128), P(66, 917, -127), P(74, 899, -119), P(70, 893, -110), P(54, 906, -107), P(32, 934, -104), P(8, 972, -97)].map(m);
 		ribbon(
 			part,
 			s > 0 ? loop : loop.slice().reverse(),
 			(t) => {
 				const q = s > 0 ? t : 1 - t;
 				const turn = smooth(0.4, 0.62, q) * Math.PI;
-				return norm([Math.sin(turn) * 1 * s, Math.sin(turn) * -0.55 + Math.cos(turn) * 0.3, -Math.cos(turn)]);
+				return norm([Math.sin(turn) * 0.62 * s + 0.16 * s * Math.cos(turn), Math.sin(turn) * -0.78 + Math.cos(turn) * 0.34, -Math.cos(turn)]);
 			},
-			(t) => 0.0062 + 0.0148 * Math.pow(Math.sin(clamp(t) * Math.PI), 0.75),
+			(t) => {
+				const q = s > 0 ? t : 1 - t;
+				return q < 0.5 ? lerp(0.0066, 0.0182, Math.pow(smooth(0, 0.46, q), 0.8)) : lerp(0.0062, 0.0182, Math.pow(smooth(1, 0.54, q), 0.9));
+			},
 			0.0026,
-			clothTex,
+			(u, t) => clothTex(u, s > 0 ? t : 1 - t),
 			w,
-			{ n: 22 },
+			{ n: 24, inside: swatch('apronIn') },
 		);
-		// 꼬리
-		const tail = [P(5, 980, -97), P(15, 938, -106), P(27, 886, -120), P(41, 828, -141), P(56, 772, -166)].map(m);
-		ribbon(part, tail, (t) => [(0.12 + 0.5 * t) * s, 0.25 + 0.2 * t, -1], (t) => 0.0075 + 0.0052 * smooth(0, 0.35, t), 0.0024, clothTex, w, { n: 12, cut: 0.0065 * s });
+		// 꼬리: 치마를 따라 내려오다 끝이 살짝 뜬다. 끝은 비스듬히 자른다
+		const tail = [P(7, 972, -101), P(20, 941, -107), P(32, 900, -116), P(41, 850, -130), P(49, 803, -146), P(53, 770, -157)].map(m);
+		ribbon(part, tail, (t) => [(0.1 + 0.4 * t) * s, 0.25 + 0.15 * t, -1], (t) => lerp(0.0052, 0.0128, smooth(0, 0.42, t)), 0.0024, clothTex, w, { n: 14, cut: -0.0092 * s });
 	}
 	// 매듭
 	const N = 14;
@@ -266,7 +269,10 @@ function bow() {
 		const a = u * TAU;
 		const e = (v - 0.5) * Math.PI;
 		const sq = (c) => Math.sign(c) * Math.pow(Math.abs(c), 0.72);
-		const p = P(sq(Math.cos(e)) * sq(Math.sin(a)) * 12.5, 984 + sq(Math.sin(e)) * 14, -101 + sq(Math.cos(e)) * sq(Math.cos(a)) * 9);
+		const p = P(sq(Math.cos(e)) * sq(Math.sin(a)) * (12.6 + 1.8 * Math.sin(e)), 978 + sq(Math.sin(e)) * 14.5, -104 + sq(Math.cos(e)) * sq(Math.cos(a)) * 9);
+		// 가운데가 살짝 팬 매듭
+		p[1] -= 0.0026 * smooth(0.4, 1, Math.sin(e)) * gauss(p[0], 0.0045);
+		p[2] += 0.0016 * gauss(p[0], 0.0022) * (p[2] < -0.104 ? 1 : 0);
 		return { p, uv: uv('cloth', 0.55 + 0.4 * u, 0.3 + 0.3 * v), w: w(p) };
 	});
 	return part.normals(55);

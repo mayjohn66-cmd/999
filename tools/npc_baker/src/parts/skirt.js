@@ -22,7 +22,9 @@ export const skirtArt = (n) => (n === 0 || n === 10 ? 0 : n === 5 ? 3 : 1 + (n %
 export const depth = (y) => 0.0008 + 0.0052 * smooth(0.985, 0.6, y);
 
 // 한 폭 안의 정점 자리(0 = 안쪽, 이웃 밑으로 들어간 쪽 / 1 = 바깥쪽, 이웃을 덮는 쪽)
-const STOPS = [0, 0.16, 0.55, 1];
+const STOPS = [0, 0.16, 0.55, 0.92, 1];
+/** 밑단 높이: 앞뒤 가운데가 낮고 옆으로 갈수록 폭마다 한 칸씩 올라간다. 덮는 쪽 모서리는 둥글다. */
+const hem = (a, t) => HEM - 0.011 + 0.028 * Math.sin(a) ** 2 + 0.0035 * smooth(0.85, 1, t) - 0.0012 * Math.sin(Math.PI * t);
 const LIFT = {
 	mid: (t) => 0.06 * Math.sin(Math.PI * t),
 	fold: (t) => -Math.pow(1 - t, 1.25),
@@ -57,7 +59,7 @@ export function buildSkirt(hidden = () => false) {
 		const order = inner < 0 ? STOPS : [...STOPS].reverse(); // 방위각이 커지는 순서
 		part.grid(order.length - 1, rows, (_, __, i, j) => {
 			const t = order[i];
-			const y = ys[j] + (j === 0 ? 0.0035 * (1 + Math.min(0, LIFT[kind](t))) * -1 : 0);
+			const y = j ? ys[j] : hem(k * STEP, t);
 			const { a, p } = place(t, y);
 			if (j === 0) rim.push([a, p]);
 			const strip = front && ys[j] <= STRIP;
@@ -71,7 +73,7 @@ export function buildSkirt(hidden = () => false) {
 					1,
 					rows,
 					(u, __, i, j) => {
-						const y = ys[j];
+						const y = j ? ys[j] : hem(k * STEP, 1);
 						const edge = k * STEP + sign * STEP * 0.5;
 						const a = edge - sign * under(y) * i;
 						const p = skirt(a, y, -depth(y) * i);
@@ -92,7 +94,7 @@ export function buildSkirt(hidden = () => false) {
 		(_, __, i, j) => {
 			const [a, p] = rim[i % m];
 			const b = i === m ? a + TAU : a;
-			const q = j === 0 ? p : skirt(b, [0, HEM + 0.004, 0.66, 0.8][j], -0.0165 - (j > 1 ? 0.003 : 0));
+			const q = j === 0 ? p : skirt(b, [0, p[1] + 0.005, 0.66, 0.8][j], -0.0165 - (j > 1 ? 0.003 : 0));
 			return { p: q, uv: swatch('skirtIn'), w: wSkirt(q), bias: j ? 0.35 : 0 };
 		},
 		{ flip: true },

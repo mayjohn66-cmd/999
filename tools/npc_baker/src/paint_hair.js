@@ -24,30 +24,35 @@ export function paintHair(ctx, [x0, y0, w, h]) {
 			if (i < n) teeth.push([u((i + 0.35 + r() * 0.3) / n), 1392 + r() * 26]);
 		}
 		pen.area({ corner: true, pts: teeth }, { corner: true, pts: [[u(1), 1300], [u(0), 1300], teeth[0]] }).fill('#c6b2a5', 0.8);
-		// 머리결 선
-		const lines = 5;
-		for (let i = 0; i < lines; i++) {
-			const k = (i + 0.3 + r() * 0.4) / lines;
-			const top = 1590 - r() * 60;
-			const bot = 1400 + r() * 60 - (i % 2) * 50;
-			const d = (r() - 0.5) * 0.03;
-			pen.line([[u(k), top], [u(k) + d, (top + bot) / 2], [u(k) + d * 0.4, bot]], 2.6 + r() * 1.6, '#a8958a', { alpha: 0.42, ends: [0, 0], peak: 0.6 });
+		// 머리결 선 — 원화처럼 드물고 옅게
+		for (let i = 0; i < 2; i++) {
+			const k = (i + 0.25 + r() * 0.5) / 2;
+			const top = 1560 - r() * 70;
+			const bot = 1415 + r() * 40;
+			const d = (r() - 0.5) * 0.02;
+			pen.line([[u(k), top], [u(k) + d, (top + bot) / 2], [u(k) + d * 0.3, bot]], 3, '#a8978c', { alpha: 0.4, ends: [0, 0], peak: 0.65 });
 		}
-		for (let i = 0; i < 3; i++) {
-			const k = (i + 0.2 + r() * 0.6) / 3;
-			pen.line([[u(k), 1470 - r() * 30], [u(k) + 0.004, 1420], [u(k), 1345]], 4.4, '#a08b80', { alpha: 0.5, ends: [0, 0.3], peak: 0.8 });
+		for (let i = 0; i < 2; i++) {
+			const k = (i + 0.2 + r() * 0.6) / 2;
+			pen.line([[u(k), 1440 - r() * 24], [u(k) + 0.004, 1405], [u(k), 1345]], 4.6, '#a08b80', { alpha: 0.55, ends: [0, 0.3], peak: 0.75 });
 		}
 	}
-	// 천사의 고리: 물에 번진 듯 부드러운 조각들. 칸 전체에 걸쳐 크기·높이가 제각각
+	// 천사의 고리: 아래쪽이 톱니처럼 뾰족한 흰 띠. 길이도 깊이도 제각각
 	let u = -0.02;
 	while (u < 1) {
-		const wide = 0.018 + r() * 0.045;
-		const y = 1546 + (r() - 0.5) * 12;
-		const tall = 9 + r() * 13;
-		const c = u + wide / 2;
-		pen.blot(c, y, wide * 0.72, tall, '#fffdf6', 0.95);
-		pen.blot(c + wide * 0.1, y - tall * 0.4, wide * 0.4, tall * 0.9, '#fffdf6', 0.7);
-		if (r() < 0.6) pen.line([[c, y - tall * 0.6], [c + 0.002, y - tall - 14 - r() * 12]], 3.4, '#fffdf6', { alpha: 0.5, ends: [1, 0], peak: 0.1 });
-		u += wide + 0.012 + r() * 0.035;
+		const n = 1 + Math.floor(r() * 4);
+		const tooth = 0.012 + r() * 0.008;
+		const wide = n * tooth * (0.85 + r() * 0.4);
+		const y = 1553 + (r() - 0.5) * 7;
+		const low = [];
+		for (let i = 0; i < n; i++) {
+			const mid = 1 - (i + 0.35 + r() * 0.3) / n;
+			low.push([u + wide * mid, y - 9 - r() * r() * 26]);
+			if (i < n - 1) low.push([u + wide * (1 - (i + 1) / n), y - 4 - r() * 5]);
+		}
+		const patch = (g) => pen.area([[u - g * 0.002, y - 4], [u + wide * 0.3, y + 1.5 + g], [u + wide * 0.7, y + 1 + g], [u + wide + g * 0.002, y - 5]], { corner: true, pts: [[u + wide + g * 0.002, y - 5], ...low.map(([a, b]) => [a, b - g]), [u - g * 0.002, y - 4]] });
+		patch(1.6).fill('#fffcf4', 0.35);
+		patch(0).fill('#fffcf4', 0.8);
+		u += wide + 0.008 + r() * 0.035;
 	}
 }

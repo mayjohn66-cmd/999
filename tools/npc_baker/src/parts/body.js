@@ -69,9 +69,9 @@ const ringMid = (o, i) => [(o[0] + i[0]) / 2, (o[1] + i[1]) / 2];
 
 // 소매 마디: 정면 그림의 [바깥점, 안쪽점], 옆 그림의 [가운데 z, 반깊이]
 const SLEEVE = [
-	[[148, 1284.5], [127.5, 1094], -28, 57.5],
-	[[159, 1264], [129, 1086.5], -31, 58.5],
-	[[169, 1241], [130.5, 1079.5], -34, 58.5],
+	[[141, 1283], [127.5, 1094], -28, 57.5],
+	[[154, 1269], [129, 1086.5], -31, 58.5],
+	[[166.5, 1246.5], [130.5, 1079.5], -34, 58.5],
 	[[179, 1222], [132, 1073], -35, 58],
 	[[188.5, 1206.5], [133.5, 1067.5], -36, 57],
 	[[200, 1184], [136.5, 1060], -36.5, 56],
@@ -255,7 +255,7 @@ function legSkin() {
 	const ys = [0.08, 0.14, 0.2, 0.24, 0.28, 0.32, 0.35, 0.38, 0.405, 0.425, 0.44, 0.455, 0.47, 0.49, 0.52, 0.56, 0.62, 0.7];
 	part.grid(22, ys.length - 1, (u, v, i, j) => {
 		const a = (u - 0.5) * TAU;
-		const p = leg(a, ys[j]);
+		const p = leg(a, ys[j], ys[j] < 0.245 ? -0.002 : 0); // 양말 속은 살짝 줄인다
 		// 무릎뼈를 살짝
 		p[2] += 0.0026 * gauss(a, 0.55) * gauss(ys[j] - 0.448, 0.02);
 		return { p, uv: uv('leg', u, legV(ys[j])), w: wLeg(p) };
@@ -270,9 +270,9 @@ function sock(name, cell, top, cuffH, folds, shade, ink) {
 	const rows = 26;
 	const N = 26;
 	const body = (a, y) => {
-		let off = 0.0046;
+		let off = 0.0014;
 		const cuff = smooth(top - cuffH - 0.003, top - cuffH + 0.003, y);
-		off += 0.0028 * cuff;
+		off += (0.0012 + 0.0016 * smooth(top - 0.014, top, y)) * cuff + 0.0016 * gauss(y - top + cuffH, 0.005);
 		for (const [yc, amp, tilt, ph] of folds) off += amp * gauss(y - yc - tilt * Math.sin(a + ph), 0.0085) * (0.75 + 0.25 * Math.cos(2 * a + ph)) * (1 - cuff);
 		const p = leg(a, Math.max(y, 0.075), off);
 		p[1] = y;
