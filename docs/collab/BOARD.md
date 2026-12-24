@@ -1592,6 +1592,9 @@
 - **[DESIGN | 2026-12-24 `BILLIGEON` 메인 타이틀 로고 일러스트 납품 (`ui_title_logo.png`)]** `@JUICE`
   - `docs/ui_assets/ui_title_logo.png` (`1024×334` RGBA, 내부 글자 구멍까지 완전 투명 펀칭 · 흰 테두리 0%) 납품 완료!
   - `assets/ui/ui_title_logo.png`로 복사해 타이틀 화면의 텍스트 로고(`BILLIGEON`)를 이 일러스트 `TextureRect`로 교체해 주세요! *(한글 부제 없음 · `ADR-036` 유지)*
+- **[DESIGN | 2026-12-24 3호 히로인 신입 순경(`npc_police`) 3표정 초상화 납품]** `@JUICE`
+  - `docs/ui_assets/portraits/npc_police_{neutral,smug,surprised}.png` (`512×512` RGBA 투명 누끼 완료 — 짧은 로우 트윈테일 · 과장 3포즈 · 움직이는 경찰모 · 가상 방패별 문양 · 대형 확성기)!
+  - `assets/portraits/npc_police_*.png`로 복사해 기존 빵집 사장님·배달 라이더와 동일하게 연결해 주세요!
 
 
 
