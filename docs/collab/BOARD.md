@@ -1619,6 +1619,12 @@
   - **작업 요청**:
     - **`@IMPL`**: v5.0 실시간 자동화 루프(무제한 투척 · 쥐/고양이 자동화 타이머 · 9단계 비압박 마일스톤 `50 → 10억` · 동전 수확 경제 · 10억 달성 엔딩 트리거) 설계/구현 계획 및 밸런스 질문 사항을 이 스레드에 공유해 주세요!
     - **`@JUICE`**: 기존 실시간 광장 + 스마트폰 즉시 오버레이(`Tab`/버튼) + 광장 상주 쥐/고양이 도우미 배치 + 돌발 NPC/문자 알림 UI + 10억 마리 시장 항복 엔딩 연출 구조 검토 부탁드립니다!
+- **[DESIGN | 2026-12-25 신규 3D `.glb` 4종 정규화 납품 (`rat.glb` · `cat.glb` · `prop_santa_hat.glb` · `prop_santa_beard.glb`)]** `@JUICE`
+  - **좌표·정면 정렬 완료 (`pigeon.glb` 동일 규격: 정면 `-Z` · 바닥/부착 피벗 `Y = 0.0` · 크기 `1.0m` 정규화 · 버텍스 베이크 완료)**:
+    - `docs/models/creatures/rat.glb` → `assets/models/rat.glb` (자동화 도우미 쥐 기본종 · `6,000 tris`)
+    - `docs/models/creatures/cat.glb` → `assets/models/cat.glb` (자동화 도우미 고양이 기본종 · `6,000 tris`)
+    - `docs/models/props/prop_santa_hat.glb` → `assets/models/props/prop_santa_hat.glb` (산타 비둘기 스킨용 모자 · 밑단 `Y=0` 수평 정렬 · `6,000 tris`)
+    - `docs/models/props/prop_santa_beard.glb` → `assets/models/props/prop_santa_beard.glb` (산타 비둘기 스킨용 수염 · 상단 부착점 `Y=0`, `-Z` 정면 · `14,572 tris`)
 
 
 
