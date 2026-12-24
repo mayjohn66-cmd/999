@@ -27,9 +27,13 @@ export function paintSkin(at, P) {
 		}
 		void ctx;
 	}, { fade: [0, 0.2] });
-	// 끈이 드리운 그늘
-	around.line([[-181, 1318], [-140, 1317.5], [-110, 1318], [-84, 1314]], 5, SHADE, { alpha: 0.65, ends: [1, 0] });
-	around.line([[181, 1318], [140, 1317.5], [110, 1318], [84, 1314]], 5, SHADE, { alpha: 0.65, ends: [1, 0] });
+	// 목끈 바깥쪽을 따라 드리운 그늘 — 끈이 얹힌 자리를 눌러 준다
+	const hem = P.NeckStrap.hem.map((pair) => pair.map(([x, y, z]) => [(Math.atan2(x, z) * 180) / Math.PI, y * 1000]));
+	const mid = (hem.length - 1) / 2; // 목덜미 한가운데
+	for (const half of [hem.slice(0, mid), hem.slice(mid + 1).reverse()]) {
+		const back = hem[mid].map(([, y]) => [181 * Math.sign(half[0][0][0]), y]);
+		around.fill([[...half.map((v) => v[0]), back[0]], [back[1], ...half.map((v) => v[1]).reverse()]], SHADE);
+	}
 
 	// ── 다리 ──
 	const wrap = cellPen(at, (deg, y) => px('leg', 0.5 + deg / 360, (620 - y) / 560));

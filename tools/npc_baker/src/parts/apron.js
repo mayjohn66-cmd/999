@@ -1,10 +1,10 @@
 // 앞치마: 가슴판·주머니·허리띠·치마판·목끈·뒤 리본, 그리고 주머니 속 소품
 import { Part } from '../mesh.js';
 import { INK, swatch, uv } from '../atlas.js';
-import { add, clamp, cross, curve, deg, dot, gauss, lerp, mad, mix, mul, norm, smooth, spline, sub, TAU } from '../util.js';
-import { blend, wSkirt, wTorso } from '../rig.js';
+import { add, clamp, cross, curve, deg, dot, gauss, len, lerp, mad, mix, mul, norm, smooth, spline, sub, TAU } from '../util.js';
+import { blend, wNeck, wSkirt, wTorso } from '../rig.js';
 import { wave } from './body.js';
-import { skirt, surfAt, torso } from './shapes.js';
+import { neck, neckNormal, skirt, surfAt, torso, torsoNormal } from './shapes.js';
 
 const LINEN_SHADE = [0.875, 0.83, 0.8];
 const LINEN_INK = INK.linen;
@@ -162,48 +162,183 @@ function ribbon(part, path, normal, width, th, tex, weight, { n = 16, ts = null,
 
 const clothTex = (u, t) => uv('cloth', 0.04 + 0.4 * u, 0.3 + 0.66 * t);
 
-function straps() {
+// ── 목끈: 실제 메쉬 위에 내려놓는다 ─────────────────────
+/** 메쉬들의 겉면. (o, d) → o에서 d 방향으로 처음 닿는 [거리, 파트 이름], 없으면 null */
+function landing(parts, low) {
+	const T = [];
+	for (const { P, I, name } of parts)
+		for (let i = 0; i < I.length; i += 3) {
+			const [a, b, c] = [P[I[i]], P[I[i + 1]], P[I[i + 2]]];
+			if (Math.max(a[1], b[1], c[1]) > low) T.push([a, sub(b, a), sub(c, a), name]);
+		}
+	return (o, d) => {
+		let best = null;
+		for (const [a, e, f, name] of T) {
+			const h = cross(d, f);
+			const k = dot(e, h);
+			if (Math.abs(k) < 1e-13) continue;
+			const s = sub(o, a);
+			const u = dot(s, h) / k;
+			if (u < -1e-3 || u > 1.001) continue;
+			const q = cross(s, e);
+			const v = dot(d, q) / k;
+			if (v < -1e-3 || u + v > 1.001) continue;
+			const t = dot(f, q) / k;
+			if (t > 0 && (best === null || t < best[0])) best = [t, name];
+		}
+		return best;
+	};
+}
+/** 이웃 칸끼리 고르게 섞는다. rows[j][…] */
+const relax = (rows, times) => {
+	for (let n = 0; n < times; n++) rows = rows.map((r, j) => r.map((v, c) => 0.25 * rows[Math.max(0, j - 1)][c] + 0.5 * v + 0.25 * rows[Math.min(rows.length - 1, j + 1)][c]));
+	return rows;
+};
+
+const STRAP = { half: 0.0108, thick: 0.0021, sink: 0.0004 };
+/** @param under 끈 밑에 깔리는 파트들(목 · 스웨터 · 가슴판) */
+function straps(under) {
 	const part = linen('NeckStrap');
-	const P = (x, y, z) => [x / 1000, y / 1000, z / 1000];
-	// 정면 시트에서 곧게 올라가는 끈: 가슴판 → 스웨터 → 옷깃 위 → 목 옆 → 목덜미
+	const cast = landing(under, 1.17);
+	const side = (deg, y) => neck(deg * D, y);
+	// 정면 시트에서 곧게 올라가는 끈: 가슴판 → 스웨터 → 옷깃을 넘어 → 어깨와 목이 만나는 비탈 → 목덜미
 	const L = [
 		surfAt(bibPoint, 0.0872, 1.191, 0.0034),
 		surfAt(bibPoint, 0.0846, 1.2085, 0.0036),
-		surfAt(torso, 0.0805, 1.228, 0.0074),
-		surfAt(torso, 0.0752, 1.25, 0.0066),
-		surfAt(torso, 0.0702, 1.268, 0.0086),
-		surfAt(torso, 0.0652, 1.2845, 0.0082),
-		P(59.8, 1301.4, 30),
-		P(50.8, 1317.6, 3),
-		P(38.4, 1328, -22),
-		P(23.5, 1333.8, -40.5),
+		surfAt(torso, 0.0805, 1.228, 0.0045),
+		surfAt(torso, 0.0752, 1.25, 0.0025),
+		surfAt(torso, 0.0702, 1.268, 0.0015),
+		surfAt(torso, 0.0659, 1.281, 0.0022), // 옷깃 끝. 여기서 어깨 비탈까지 곧게 건너간다
+		surfAt(neck, 0.0582, 1.302, 0.0005),
+		surfAt(neck, 0.0546, 1.3088),
+		side(96, 1.3142),
+		side(114, 1.3174),
+		side(134, 1.3208),
+		side(157, 1.3233),
 	];
-	const path = [...L, P(0, 1334.5, -50.5), ...[...L].reverse().map((p) => [-p[0], p[1], p[2]])];
-	const normal = (t, p) => {
-		// 앞에서는 가슴 바깥, 어깨에서는 위, 목덜미에서는 뒤를 본다
-		const up = smooth(1.24, 1.315, p[1]);
-		const back = smooth(-0.012, -0.05, p[2]);
-		const f = norm([p[0] * 6, 0.35, 0.8]);
-		const lean = lerp(0.3, 0.93, smooth(1.302, 1.33, p[1])); // 어깨에서는 눕고 목 옆으로 갈수록 선다
-		const s = norm([Math.sign(p[0] || 1) * lean * smooth(0, 0.03, Math.abs(p[0])), Math.sqrt(1 - lean * lean), 0.3]);
-		const b = norm([p[0] * 9, 0.28, -1]);
-		return norm(mix(mix(f, s, up), b, back));
-	};
-	const ends = [0, 0.004, 0.011, 0.022];
-	const ts = [...ends, ...Array.from({ length: 41 }, (_, i) => 0.022 + ((i + 1) / 42) * 0.956), ...ends.map((t) => 1 - t).reverse()];
-	const round = (t) => {
-		const e = Math.min(t, 1 - t) / 0.02; // 끝 모서리를 둥글린다
-		return 0.0108 * (e >= 1 ? 1 : 0.72 + 0.28 * Math.sqrt(1 - (1 - e) ** 2));
-	};
-	ribbon(part, path, normal, round, 0.0032, (u, t) => uv('cloth', 0.52 + 0.44 * u, 0.64 + 0.3 * Math.abs(t * 2 - 1)), (p) => blend(wTorso(p), [['Neck', 1]], 0.55 * smooth(1.3, 1.33, p[1])), { ts, bulge: 0.0006, bias: -0.22 });
-	part.normals(50);
-	// 단추(징)
-	for (const s of [1, -1]) {
-		const c = bibAt(0.0862 * s, 1.2035, 0.0072);
-		const N = norm([0.5 * s, 0.2, 0.85]);
-		const r = dome(c, N, 0.0068, 0.003, swatch('metal'));
-		part.N && part.merge(r);
+	const line = spline([...L, side(180, 1.324), ...[...L].reverse().map((p) => [-p[0], p[1], p[2]])]);
+	// 끝 모서리, 가슴판을 벗어나는 자리, 옷깃을 넘는 자리는 촘촘히
+	const half = [0, 0.004, 0.011, 0.022];
+	for (let t = 0.022; t < 0.5 - 0.012; ) {
+		const y = line.at(t)[1];
+		t += (y > 1.274 && y < 1.306) || Math.abs(y - 1.216) < 0.008 ? 0.0085 : y > 1.306 && line.at(t)[2] > -0.03 ? 0.0125 : 0.02;
+		half.push(t);
 	}
+	const k0 = 0.5 / half.at(-1);
+	const spread = half.map((t, i) => (i < 4 ? t : lerp(t, t * k0, smooth(0.1, 0.4, t)))); // 마지막 칸이 정확히 목덜미 가운데에 온다
+	const ts = [...spread, ...spread.slice(0, -1).map((t) => 1 - t).reverse()];
+	const n = ts.length - 1;
+	const width = ts.map((t) => {
+		const e = Math.min(t, 1 - t) / 0.02; // 끝 모서리를 둥글린다
+		return STRAP.half * (e >= 1 ? 1 : 0.72 + 0.28 * Math.sqrt(1 - (1 - e) ** 2));
+	});
+	const Q = [-1, -0.5, 0, 0.5, 1];
+
+	// 가운데 선은 매끈한 채로 두고, 바깥 방향은 끈 너비만큼의 몸 곡면을 고루 섞어 잡는다
+	const C = ts.map((t) => line.at(t));
+	const T = ts.map((t) => line.tangent(t));
+	const square = (N) => N.map((v, j) => norm(mad(v, T[j], -dot(v, T[j]))));
+	const outward = (p) => {
+		const a = Math.atan2(p[0], p[2]);
+		return norm(mix(torsoNormal(a, p[1]), neckNormal(a, p[1]), smooth(1.282, 1.304, p[1])));
+	};
+	let F = square(C.map(outward));
+	for (let round = 0; round < 3; round++) {
+		const wide = C.map((c, j) => {
+			const B = cross(T[j], F[j]);
+			return [-0.9, -0.45, 0, 0.45, 0.9].reduce((m, q) => add(m, outward(mad(c, B, q * width[j]))), [0, 0, 0]);
+		});
+		F = square(relax(wide.map(norm), 4));
+	}
+	const REACH = 0.03;
+	const drop = (p, f) => {
+		const hit = cast(mad(p, f, REACH), mul(f, -1));
+		return hit && hit[0] < REACH * 2 ? [REACH - hit[0], hit[1]] : [0, 'Neck'];
+	};
+
+	// 단면의 다섯 점을 내려놓는다. 당겨진 천이라서 오목한 자리는 너비로도 길이로도 곧게 건너지른다
+	const B = C.map((_, j) => cross(T[j], F[j]));
+	const land = C.map((c, j) => Q.map((q) => drop(mad(c, B[j], q * width[j]), F[j])));
+	const floor = land.map((r) => r.map((v) => v[0]));
+	const tab = land.map((r) => (r.some((v) => v[1] === 'Bib') ? 1 : 0));
+	const across = floor.map((h, j) => {
+		const taut = h.map((v, i) => {
+			let m = v;
+			for (let a = 0; a < i; a++) for (let b = i + 1; b < 5; b++) m = Math.max(m, lerp(h[a], h[b], (i - a) / (b - a)));
+			return m;
+		});
+		const flat = Math.max(...h.slice(1, 4)) + 0.0018 * tab[j]; // 가슴판에 박은 자리는 판판하고, 외곽선이 둘릴 만큼만 뜬다
+		return taut.map((v) => lerp(flat, v, smooth(1.222, 1.245, C[j][1])));
+	});
+	const SPAN = 0.048;
+	const run = C.reduce((s, c, j) => [...s, j ? s[j - 1] + len(sub(c, C[j - 1])) : 0], []);
+	const along = across.map((h, j) =>
+		h.map((v, i) => {
+			let m = v;
+			for (let a = j - 1; a >= 0 && run[j] - run[a] < SPAN; a--) for (let b = j + 1; b <= n && run[b] - run[j] < SPAN; b++) m = Math.max(m, lerp(across[a][i], across[b][i], (run[j] - run[a]) / (run[b] - run[a])));
+			return m;
+		}),
+	);
+	const seat = relax(along, 2).map((h, j) => h.map((v, i) => Math.max(v, floor[j][i])));
+
+	const tex = (q, t) => uv('cloth', 0.52 + 0.44 * (q * 0.5 + 0.5), 0.64 + 0.3 * Math.abs(t * 2 - 1));
+	const at = (j, i, h) => mad(mad(C[j], B[j], Q[i] * width[j]), F[j], h);
+	// 밑에 깔린 살·옷과 똑같이 움직이도록 무게는 바닥 자리에서 읽는다
+	const rows = C.map((_, j) => {
+		const put = (i, h) => part.v(at(j, i, h), tex(Q[i], ts[j]), { w: wNeck(at(j, i, floor[j][i])), bias: -0.22 });
+		const top = (i) => put(i, seat[j][i] + lerp(0.0032, STRAP.thick, smooth(1.2125, 1.24, C[j][1])) + 0.0006 * (1 - Q[i] * Q[i]));
+		const under = (i) => put(i, seat[j][i] - (tab[j] ? 0 : STRAP.sink));
+		return { top: Q.map((_, i) => top(i)), a: [under(0), top(0)], b: [top(4), under(4)], back: [under(4), under(0)], cap: Q.map((_, i) => [under(i), top(i)]) };
+	});
+	for (let j = 0; j < n; j++)
+		for (const k of ['a', 'top', 'b', ...(tab[j] && tab[j + 1] ? ['back'] : [])]) {
+			const [r, q] = [rows[j][k], rows[j + 1][k]];
+			for (let i = 0; i < r.length - 1; i++) part.quad(r[i], r[i + 1], q[i + 1], q[i]);
+		}
+	for (const j of [0, n])
+		for (let i = 0; i < 4; i++) {
+			const [a, b] = [rows[j].cap[i], rows[j].cap[i + 1]];
+			part.quad(...(j ? [a[1], b[1], b[0], a[0]] : [a[0], b[0], b[1], a[1]]));
+		}
+	// 끈과 바닥 사이에 남는 틈은 끈이 드리운 그늘로 막는다. 빛과 상관없이 늘 같은 색
+	for (const i of [0, 4])
+		for (let j = 0; j < n; j++) {
+			if (Math.max(seat[j][i] - floor[j][i], seat[j + 1][i] - floor[j + 1][i]) < 0.0002) continue;
+			const foot = (u) => {
+				const f = norm(mix(F[j], F[j + 1], u));
+				const p = mix(at(j, i, 0), at(j + 1, i, 0), u);
+				const [h, on] = drop(p, f);
+				return { p: mad(p, f, h), on, low: mad(p, f, h - STRAP.sink * 2), up: mix(at(j, i, seat[j][i] - STRAP.sink), at(j + 1, i, seat[j + 1][i] - STRAP.sink), u) };
+			};
+			const stops = [foot(0), foot(1)];
+			if (stops[0].on !== stops[1].on) {
+				// 옷깃 끝을 지나는 칸은 바로 그 자리에서 살과 니트로 나눈다
+				let [lo, hi] = [0, 1];
+				for (let k = 0; k < 14; k++) {
+					const m = (lo + hi) / 2;
+					if (foot(m).on === stops[0].on) lo = m;
+					else hi = m;
+				}
+				stops.splice(1, 0, foot(lo), foot(hi));
+			}
+			for (let k = 0; k < stops.length - 1; k++) {
+				const [a, b] = [stops[k], stops[k + 1]];
+				if (a.on !== b.on || a.on === 'Bib') continue;
+				const o = { uv: a.on === 'Neck' ? uv('neck', 0.5, 0.2) : swatch('sweaterShade'), shade: [1, 1, 1], line: 0 };
+				const put = (s, p) => part.v(p, o.uv, { ...o, w: wNeck(s.p) });
+				const q = [put(a, a.low), put(a, a.up), put(b, b.up), put(b, b.low)];
+				part.quad(...(i ? q.reverse() : q));
+			}
+		}
+	part.normals(50);
+	// 끈 바깥쪽(목덜미에서는 아래쪽) 살에 드리우는 그늘의 [안쪽, 바깥쪽] 자리. 왼쪽 옷깃 → 목덜미 → 오른쪽 옷깃
+	part.hem = C.map((c, j) => [width[j] * 0.7, width[j] + 0.0042].map((w) => {
+		const p = mad(c, B[j], w);
+		const [h, on] = drop(p, F[j]);
+		return on === 'Neck' ? mad(p, F[j], h) : null;
+	})).filter(([a, b]) => a && b);
+	// 단추(징)
+	for (const s of [1, -1]) part.merge(dome(bibAt(0.0862 * s, 1.2035, 0.0072), norm([0.5 * s, 0.2, 0.85]), 0.0068, 0.003, swatch('metal')));
 	return part;
 }
 
@@ -424,6 +559,8 @@ function props() {
 	return out;
 }
 
-export function buildApron() {
-	return [bib(), waist(), apronSkirt(), straps(), bow(), pocket(), ...props()];
+/** @param body 목끈이 얹힐 [목, 스웨터] */
+export function buildApron(body) {
+	const front = bib();
+	return [front, waist(), apronSkirt(), straps([...body, front]), bow(), pocket(), ...props()];
 }

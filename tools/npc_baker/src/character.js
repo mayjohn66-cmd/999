@@ -62,11 +62,12 @@ function toGeometry(part) {
 
 /** 파트를 전부 만든다. 텍스처 채색과 메쉬 조립이 같은 파트를 나눠 쓴다. */
 export function buildParts() {
+	const body = [buildNeck(), buildSweater()];
 	return {
 		Head: [].concat(buildHead()),
 		Hair: [].concat(buildHair()),
 		HairBun: buildBun(),
-		Body: [buildNeck(), buildSweater(), ...buildArms(), ...buildLegs(), ...buildShoes(), buildLining(), buildSkirt(underApron), ...buildApron()],
+		Body: [...body, ...buildArms(), ...buildLegs(), ...buildShoes(), buildLining(), buildSkirt(underApron), ...buildApron(body)],
 	};
 }
 

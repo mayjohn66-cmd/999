@@ -72,6 +72,7 @@ export const SWATCH = {
 	inkProp: '#443833',
 	inkCrust: '#6b3a1c',
 	inkDark: '#24120e',
+	sweaterShade: '#55392f', // 스웨터 색에 그 파트의 그늘색을 곱한 값. 늘 그늘인 면에 쓴다
 };
 /** 파트의 외곽선 색 → 팔레트 칸. 이 표에 있는 색만 쓴다. */
 export const INK = { hair: SWATCH.inkHair, skin: SWATCH.inkSkin, linen: SWATCH.inkLinen, prop: SWATCH.inkProp, crust: SWATCH.inkCrust, dark: SWATCH.inkDark };

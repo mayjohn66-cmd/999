@@ -4,7 +4,7 @@ import { Part } from '../mesh.js';
 import { INK, inkSwatch, swatch, uv } from '../atlas.js';
 import { add, clamp, cross, curve, deg, dot, lerp, mad, mix, mul, norm, rng, smooth, spline, sub } from '../util.js';
 import { wHair } from '../rig.js';
-import { castHead, faceZ } from './head.js';
+import { castHairHead, hairFaceZ } from './head.js';
 
 const mm = (rows) => curve(rows.map(([y, v]) => [y / 1000, v / 1000]));
 
@@ -119,7 +119,7 @@ function fringeZ(x, y) {
 	const shell = HF(yy) * sect(x / HW(yy)) - 0.0045;
 	const ax = Math.abs(x);
 	const k = smooth(0.008, 0.047, ax) * (1 - smooth(1.532, 1.592, y));
-	return k <= 0 ? shell : lerp(shell, Math.min(shell, faceZ(x, y) + lerp(0.008, 0.012, smooth(0.035, 0.07, ax))), k);
+	return k <= 0 ? shell : lerp(shell, Math.min(shell, hairFaceZ(x, y) + lerp(0.008, 0.012, smooth(0.035, 0.07, ax))), k);
 }
 function fringeN(x, y) {
 	const e = 0.003;
@@ -354,7 +354,7 @@ function cap() {
 		const front = 1 - smooth(0.95, 1.4, Math.abs(a));
 		const e = lerp(lerp(-0.5, 0.66, front), Math.PI / 2, Math.pow(v, 0.9));
 		const d = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
-		const p = mix(mad(castHead(d), d, 0.004), mad(C, d, radius(d) - 0.0085), smooth(0.72, 1.12, e));
+		const p = mix(mad(castHairHead(d), d, 0.004), mad(C, d, radius(d) - 0.0085), smooth(0.72, 1.12, e));
 		return { p, uv: uv('hair', 0.5 + 0.12 * Math.sin(a), hairV(lerp(1.312, p[1], smooth(0.5, 0.95, e)))), w: wHair(p, 0) };
 	});
 	return part.normals(100);
