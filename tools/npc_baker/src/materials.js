@@ -49,10 +49,11 @@ float band(float edge, float x) {
 }
 
 void main() {
-	vec3 base = texture2D(map, vUv).rgb;
+	vec4 art = texture2D(map, vUv);
+	vec3 base = art.rgb;
 	vec3 n = normalize(vN);
 	float h = dot(n, uLight) * 0.5 + 0.5 - vBias;
-	float lit = band(uStep1, h);
+	float lit = min(band(uStep1, h), band(0.5, art.a * 2.0 - 1.0)); // 텍스처에 그려 둔 그늘(kit/cast.js). 불투명하면 없다
 	float mid = band(uStep2, h);
 	vec3 s1 = pow(vShade, vec3(2.2));
 	vec3 s2 = s1 * mix(vec3(1.0), s1, 0.45);
@@ -91,6 +92,7 @@ uniform float uBack;
 varying vec3 vInk;
 varying float vLine;
 varying float vPen;
+varying float vWide;
 varying vec3 vAt;
 #include <common>
 #include <morphtarget_pars_vertex>
@@ -120,6 +122,7 @@ void main() {
 	float ink = line.y * worldPx;
 	if (line.y > 0.0) k = max(1.0, uThin.x / max(ink, 1e-4)) * smoothstep(uThin.y * 0.6, uThin.y * 1.4, ink);
 	vec3 at = mvPosition.xyz + dirN * uWidth * k * line.x;
+	vWide = worldPx * k * line.x;
 	// 굵어진 먹선이 둥근 머리에 파묻히지 않게 그만큼 보는 쪽으로 당긴다
 	vec3 eye = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : normalize(-at);
 	if (line.y > 0.0 && k > 1.0) at += eye * uWidth * line.y * (k - 1.0) * 0.7;
@@ -135,10 +138,12 @@ uniform float uEdge;
 varying vec3 vInk;
 varying float vLine;
 varying float vPen;
+varying float vWide;
 varying vec3 vAt;
 #include <common>
 void main() {
 	if (vLine < 0.02) discard; // 외곽선을 두지 않는 면
+	if (vPen <= 0.0 && vWide < 0.3) discard; // 가늘어지는 끝은 점선으로 흩어지기 전에 끝낸다
 	// 먹선 띠를 거의 옆날로 보면 화소 사이로 끊긴 점선이 되므로 지운다. 그 자리의 윤곽은 외곽선이 맡는다
 	if (vPen > 0.0) {
 		vec3 eye = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vAt);

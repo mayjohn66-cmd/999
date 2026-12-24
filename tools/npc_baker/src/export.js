@@ -5,7 +5,6 @@ import { makeExporter } from './kit/export.js';
 import { join } from './mesh.js';
 import { buildBones, pack } from './rig.js';
 
-export { download, standardMaterial, unlitMaterial } from './kit/export.js';
 export const NAME = 'Baker';
 export const FILE = 'npc_baker.glb';
 export const TOON_FILE = 'npc_baker_toon.glb';

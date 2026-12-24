@@ -1,7 +1,7 @@
 // 얼굴 입체 — 시트에서 잰 윤곽(정면 폭, 옆모습) 위에 눈썹뼈, 눈두덩, 코, 볼, 입술, 턱을 부위별로 빚는다.
 // 이 파일의 길이는 전부 mm. x는 가운데에서 좌우로(대칭), y는 바닥에서 위로, z는 앞으로.
 // field(x, y, z)는 바깥이 +인 대략의 거리이고, 얼굴 표면은 이 값이 0인 자리다.
-import { ball, carve, evened, join, reachTable, root, swell } from '../kit/field.js';
+import { ball, carve, evened, frame, join, reachTable, root, swell } from '../kit/field.js';
 import { eyeEdge } from '../kit/head.js';
 import { clamp, curve, gauss, lerp, smooth } from '../util.js';
 
@@ -41,20 +41,7 @@ const SQUARE_BACK = curve([[1344, 1.4], [1396, 1.4], [1425, 2.2], [1594, 2.2]]);
 export const TOP = 1593.9;
 export const BOTTOM = 1343.6;
 /** 겉틀 단면 안쪽인가 */
-function inside(ax, y, z) {
-	if (y <= BOTTOM || y >= TOP) return false;
-	const w = WIDTH(y);
-	if (ax >= w) return false;
-	const zc = EDGE(y);
-	if (z >= zc) {
-		const zs = Math.max(SIDE(y), zc);
-		const n = SQUARE(y);
-		const bow = zs + (FRONT(y) - zs) * Math.pow(1 - Math.pow(ax / w, n), 1 / n);
-		return z < join(bow, FRONT(y) + 2 - SLANT(y) * (Math.hypot(ax, BLUNT) - BLUNT), 9);
-	}
-	const n = SQUARE_BACK(y);
-	return z > zc - (zc - BACK(y)) * Math.pow(1 - Math.pow(ax / w, n), 1 / n);
-}
+const inside = frame({ FRONT, BACK, WIDTH, EDGE, SIDE, SQUARE, SQUARE_BACK, SLANT, BLUNT, TOP, BOTTOM });
 
 // 머릿속 한 점에서 사방으로 쏜 거리를 표로 만들어 두고 부드럽게 잇는다
 export const CORE = 1455;

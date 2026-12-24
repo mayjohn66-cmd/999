@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공용 소체 — npc_base</title>
+<link rel="stylesheet" href="../npc_baker/src/style.css">
+<script type="importmap">
+{ "imports": { "three": "../npc_baker/vendor/three.module.js", "three/addons/": "../npc_baker/vendor/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="공용 소체 3D 모델. 끌면 돌아가고, 휠이나 두 손가락으로 확대합니다."></canvas>
+
+<div id="wait" role="status"><i></i><span>소체를 불러오는 중</span></div>
+
+<aside id="panel" aria-label="모델 설정" hidden>
+	<header>
+		<h1>공용 소체</h1>
+		<p id="facts"></p>
+	</header>
+
+	<section>
+		<h2>동작</h2>
+		<div class="seg" id="clip" role="group" aria-label="동작">
+			<button data-v="Rest">A자세</button>
+			<button data-v="Idle">Idle</button>
+			<button data-v="Greet">Greet</button>
+		</div>
+		<div class="scrub">
+			<button id="play" aria-label="일시정지"></button>
+			<input id="time" type="range" min="0" max="1" step="0.001" value="0" aria-label="재생 위치">
+			<output id="clock">0.0초</output>
+		</div>
+	</section>
+
+	<section>
+		<h2>시점</h2>
+		<div class="seg" id="shot" role="group" aria-label="시점">
+			<button data-v="front">정면</button>
+			<button data-v="three">비스듬히</button>
+			<button data-v="side">옆</button>
+			<button data-v="back">뒤</button>
+			<button data-v="face">얼굴</button>
+		</div>
+	</section>
+
+	<section>
+		<h2>보기</h2>
+		<div class="seg" id="shade" role="group" aria-label="재질">
+			<button data-v="toon">툰</button>
+			<button data-v="pbr">PBR</button>
+			<button data-v="unlit">Unlit</button>
+		</div>
+		<div class="ticks">
+			<label><input type="checkbox" id="line" checked><span>외곽선</span></label>
+			<label><input type="checkbox" id="wire"><span>와이어프레임</span></label>
+			<label><input type="checkbox" id="bone"><span>뼈대</span></label>
+			<label><input type="checkbox" id="table"><span>실측 표</span></label>
+		</div>
+		<label class="slide"><span>빛 방향</span><input id="sun" type="range" min="-180" max="180" step="1" value="-8"></label>
+	</section>
+
+	<section class="out">
+		<button id="export">Export npc_base.glb</button>
+		<div class="ticks">
+			<label><input type="checkbox" id="outLine" checked><span>외곽선 포함</span></label>
+			<label><input type="checkbox" id="outUnlit"><span>Unlit 재질</span></label>
+			<label><input type="checkbox" id="outToon"><span>게임 툰 셰이더용</span></label>
+		</div>
+		<p id="note" role="status">뼈대, 두 동작, 텍스처가 한 파일에 담깁니다.</p>
+	</section>
+</aside>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

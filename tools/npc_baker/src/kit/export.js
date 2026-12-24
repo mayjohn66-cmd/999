@@ -144,7 +144,7 @@ export function makeExporter({ buildBones, pack }, inkSwatch, { name, root }) {
 	}
 
 	/**
-	 * @param art { color, normal } 그려 둔 텍스처(THREE.Texture)
+	 * @param art { color, normal, burnt } 그려 둔 텍스처(THREE.Texture). color의 알파에 그늘을 담았으면, 툰이 아닌 재질에는 그늘을 색에 곱해 둔 burnt를 쓴다
 	 * @param list [{ key: 부위 이름, part }] 순서대로 메쉬가 된다. groups가 있으면 외곽선 껍데기를 나눠 담는다
 	 * @param groups [{ key: 외곽선 메쉬 이름, of: [부위 이름, ...] }]
 	 * @param clips (bones) → AnimationClip 목록
@@ -159,8 +159,9 @@ export function makeExporter({ buildBones, pack }, inkSwatch, { name, root }) {
 		const skeleton = new THREE.Skeleton(bones);
 		const flat = o.unlit || o.toon;
 		const line = o.line || o.toon;
-		const paint = flat ? unlitMaterial(art.color, name) : standardMaterial(art.color, art.normal, name);
-		const ink = new THREE.MeshBasicMaterial({ map: art.color }); // 팔레트의 선 색 칸을 쓴다
+		const color = (!o.toon && art.burnt) || art.color;
+		const paint = flat ? unlitMaterial(color, name) : standardMaterial(color, art.normal, name);
+		const ink = new THREE.MeshBasicMaterial({ map: color }); // 팔레트의 선 색 칸을 쓴다
 		ink.name = name + '_Line';
 		const stats = { triangles: 0, vertices: 0, line: 0, bones: bones.length };
 		const add = (key, geometry, material) => {

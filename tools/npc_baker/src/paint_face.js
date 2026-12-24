@@ -1,6 +1,6 @@
 // 얼굴 그림 — 좌표는 시트에서 잰 정면 mm 그대로(x 가운데 0, y 바닥에서 높이). 왼눈(+X)을 그리고 뒤집어 오른눈을 그린다.
 import { px, SWATCH } from './atlas.js';
-import { Pen, rgba } from './pen.js';
+import { along, Pen, rgba } from './pen.js';
 import { EYE, faceSide, faceXY } from './parts/head.js';
 import { MOUTH } from './parts/face.js';
 import { clamp, lerp, smooth, spline } from './util.js';
@@ -44,14 +44,7 @@ export function paintFace(ctx, long = true) {
 	for (const m of [-1, 1]) pen.line(along(MOUTH, 16.8, 3, (x) => 0.1 + 0.5 * smooth(12, 17, x)).map(([x, y]) => [x * m, y]), 6.8, '#1b0c0a', { ends: [0.2, 0.12], peak: 0.45 });
 }
 
-/** 선 f를 a에서 b까지 따라가는 점들. d = 위(+)아래(−)로 띄우는 거리(mm) */
-const along = (f, a, b, d = 0, n = 18) =>
-	Array.from({ length: n + 1 }, (_, i) => {
-		const x = a + ((b - a) * i) / n;
-		return [x, f(x) + (typeof d === 'function' ? d(x) : d)];
-	});
 /** 띠 하나: 선 f에서 아래로 lo(x)만큼 떨어진 자리부터 hi(x)만큼 떨어진 자리까지 */
-const belt = (pen, f, a, b, lo, hi) => pen.area(along(f, a, b, (x) => -lo(x), 30), along(f, b, a, (x) => -hi(x), 30));
 const hump = (x, a, b, p = 1) => Math.pow(Math.sin(clamp((x - a) / (b - a)) * Math.PI), p);
 
 function eye(ctx, pen) {

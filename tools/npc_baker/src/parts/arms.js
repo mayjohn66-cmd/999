@@ -1,65 +1,16 @@
 // 팔뚝과 손 — 굵은 틀을 손으로 짜고 Catmull–Clark로 부드럽게 나눈다.
 import { Part } from '../mesh.js';
 import { uv } from '../atlas.js';
-import { add, clamp, cross, dot, len, mad, mix, mul, norm, sub, TAU } from '../util.js';
+import { catmullClark, makeCage } from '../kit/cage.js';
+import { clamp, cross, dot, len, mad, mul, norm, sub, TAU } from '../util.js';
 import { wArm } from '../rig.js';
 import { SKIN_INK, SKIN_SHADE } from './head.js';
-
-/** 사각형 그물을 한 번 부드럽게 나눈다(열린 가장자리 지원). */
-function catmullClark(V, Q) {
-	const key = (a, b) => (a < b ? a + '_' + b : b + '_' + a);
-	const F = Q.map((q) => mul(q.reduce((s, i) => add(s, V[i]), [0, 0, 0]), 0.25));
-	const E = new Map();
-	Q.forEach((q, f) =>
-		q.forEach((a, k) => {
-			const b = q[(k + 1) % 4];
-			const e = E.get(key(a, b)) || { a, b, f: [] };
-			e.f.push(f);
-			E.set(key(a, b), e);
-		}),
-	);
-	const vf = V.map(() => []);
-	Q.forEach((q, f) => q.forEach((i) => vf[i].push(f)));
-	const ve = V.map(() => []);
-	for (const e of E.values()) {
-		ve[e.a].push(e);
-		ve[e.b].push(e);
-	}
-	const out = V.map((p, i) => {
-		const edge = ve[i].filter((e) => e.f.length === 1);
-		if (edge.length) {
-			let s = mul(p, 6);
-			for (const e of edge) s = add(s, V[e.a === i ? e.b : e.a]);
-			return mul(s, 1 / (6 + edge.length));
-		}
-		const n = vf[i].length;
-		const f = mul(vf[i].reduce((s, k) => add(s, F[k]), [0, 0, 0]), 1 / n);
-		const r = mul(ve[i].reduce((s, e) => add(s, mix(V[e.a], V[e.b], 0.5)), [0, 0, 0]), 1 / ve[i].length);
-		return mul(add(add(f, mul(r, 2)), mul(p, n - 3)), 1 / n);
-	});
-	const fi = F.map((p) => out.push(p) - 1);
-	for (const e of E.values()) {
-		const m = mix(V[e.a], V[e.b], 0.5);
-		e.i = out.push(e.f.length === 1 ? m : mul(add(mul(m, 2), add(F[e.f[0]], F[e.f[1]])), 0.25)) - 1;
-	}
-	const R = [];
-	Q.forEach((q, f) =>
-		q.forEach((a, k) => {
-			const e1 = E.get(key(a, q[(k + 1) % 4])).i;
-			const e0 = E.get(key(q[(k + 3) % 4], a)).i;
-			R.push([a, e1, fi[f], e0]);
-		}),
-	);
-	return [out, R];
-}
 
 const m3 = (x, y, z) => [x / 1000, y / 1000, z / 1000];
 const BACK = norm([0.8, 0.6, 0]); // 손등 방향(왼손)
 
 function cage() {
-	const V = [];
-	const Q = [];
-	const vert = (p) => V.push(p) - 1;
+	const { V, Q, vert, link, digit } = makeCage();
 	const ANG = [72, 36, 0, -36, -72, -108, -144, 180, 144, 108].map((d) => (d / 180) * Math.PI);
 	// 앞에서 본 바깥점·안쪽점, 옆에서 본 가운데·반깊이. 틀은 나누면서 줄어드니 조금 크게 잡는다
 	const tube = ([o, i, zc, b], sq = 1) => {
@@ -88,44 +39,24 @@ function cage() {
 	top.forEach((t, k) => knuckle.push(vert(m3(t[0], t[1], Z[k]))));
 	for (let k = 4; k >= 0; k--) knuckle.push(vert(m3(top[k][0] - BACK[0] * thick[k] - 1.5, top[k][1] - BACK[1] * thick[k] - 1, Z[k])));
 	rows.push(knuckle);
-	const link = (a, b, hole) => {
-		for (let k = 0; k < a.length; k++) {
-			if (hole === k) continue;
-			const e = (k + 1) % a.length;
-			Q.push([a[k], b[k], b[e], a[e]]);
-		}
-	};
 	for (let j = 0; j < rows.length - 1; j++) link(rows[j], rows[j + 1], j === 5 ? 9 : -1);
 
-	const digit = (base, stations, frame) => {
-		let prev = base;
-		stations.forEach(([c, s, s2 = s], j) => {
-			const a = j ? stations[j - 1][0] : null;
-			const b = stations[Math.min(j + 1, stations.length - 1)][0];
-			const t = norm(sub(m3(...b), m3(...(a || c))));
-			const [e1, e2] = frame(t, j);
-			const p = m3(...c);
-			const corner = (x, y) => vert(add(p, add(mul(e1, (x * s) / 1000), mul(e2, (y * s2) / 1000))));
-			const ring = [corner(1, 1), corner(-1, 1), corner(-1, -1), corner(1, -1)];
-			link(prev, ring, -1);
-			prev = ring;
-		});
-		Q.push([prev[0], prev[3], prev[2], prev[1]]);
-	};
+	/** 자리는 mm로 적는다 */
+	const finger = (base, stations, frame) => digit(base, stations.map(([c, ...s]) => [m3(...c), ...s.map((v) => v / 1000)]), frame);
 	const fingerFrame = (t) => {
 		const up = norm(mad(BACK, t, -dot(BACK, t)));
 		const side = norm(cross(t, up)); // 엄지 쪽(+Z)
 		return [side, up];
 	};
 	const K = knuckle;
-	digit([K[0], K[1], K[8], K[9]], [[[364, 789, 5], 8, 8.4], [[374.5, 767.5, 4.4], 7.6, 7.8], [[382.5, 751.5, 2.4], 6.9, 6.8], [[389.6, 737.6, 0], 5, 4.6]], fingerFrame);
-	digit([K[1], K[2], K[7], K[8]], [[[364.4, 783, -12.4], 8.2, 8.6], [[371, 761, -13], 7.8, 8], [[375, 742, -13.6], 7, 7], [[377.2, 723.4, -14], 5, 4.8]], fingerFrame);
-	digit([K[2], K[3], K[6], K[7]], [[[360.6, 783.5, -28.2], 7.9, 8.2], [[364.6, 763, -29.6], 7.4, 7.6], [[365.6, 746, -29.8], 6.7, 6.7], [[364.4, 728, -29.2], 4.8, 4.6]], fingerFrame);
-	digit([K[3], K[4], K[5], K[6]], [[[353, 787.5, -43.4], 7.2, 7.5], [[353.6, 773, -45.2], 6.7, 6.8], [[351.4, 760, -45.4], 6, 6], [[346.6, 745.6, -44.4], 4.2, 4.2]], fingerFrame);
+	finger([K[0], K[1], K[8], K[9]], [[[364, 789, 5], 8, 8.4], [[374.5, 767.5, 4.4], 7.6, 7.8], [[382.5, 751.5, 2.4], 6.9, 6.8], [[389.6, 737.6, 0], 5, 4.6]], fingerFrame);
+	finger([K[1], K[2], K[7], K[8]], [[[364.4, 783, -12.4], 8.2, 8.6], [[371, 761, -13], 7.8, 8], [[375, 742, -13.6], 7, 7], [[377.2, 723.4, -14], 5, 4.8]], fingerFrame);
+	finger([K[2], K[3], K[6], K[7]], [[[360.6, 783.5, -28.2], 7.9, 8.2], [[364.6, 763, -29.6], 7.4, 7.6], [[365.6, 746, -29.8], 6.7, 6.7], [[364.4, 728, -29.2], 4.8, 4.6]], fingerFrame);
+	finger([K[3], K[4], K[5], K[6]], [[[353, 787.5, -43.4], 7.2, 7.5], [[353.6, 773, -45.2], 6.7, 6.8], [[351.4, 760, -45.4], 6, 6], [[346.6, 745.6, -44.4], 4.2, 4.2]], fingerFrame);
 	// 엄지: 손목과 손바닥 사이 앞쪽 옆면에서 나온다
 	const w = rows[5];
 	const p = rows[6];
-	digit([w[0], p[0], p[9], w[9]], [[[312.5, 816, 8.6], 10.6, 11.4], [[313.6, 795, 16], 8.8, 9.2], [[317, 775, 20.4], 8, 8], [[321.6, 756, 22.2], 5.4, 5]], (t) => {
+	finger([w[0], p[0], p[9], w[9]], [[[312.5, 816, 8.6], 10.6, 11.4], [[313.6, 795, 16], 8.8, 9.2], [[317, 775, 20.4], 8, 8], [[321.6, 756, 22.2], 5.4, 5]], (t) => {
 		const up = norm(mad(BACK, t, -dot(BACK, t)));
 		return [mul(cross(up, t), -1), up];
 	});

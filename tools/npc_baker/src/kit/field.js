@@ -18,6 +18,29 @@ export const ball = (x, y, z, c, r) => {
 /** 살을 살짝 올리거나(+) 파는(−) 자리. 정면에서 본 가운데와 퍼진 정도 */
 export const swell = (ax, y, cx, cy, sx, sy) => Math.exp(-((ax - cx) ** 2) / (2 * sx * sx) - (y - cy) ** 2 / (2 * sy * sy));
 
+/**
+ * 높이마다의 가로 단면으로 적은 머리 겉틀. 넘겨주는 값은 TOP, BOTTOM 말고는 전부 높이의 함수다(mm). BLUNT는 수 하나로 적어도 된다.
+ * @param S FRONT 앞 윤곽 z, BACK 뒤 윤곽 z, WIDTH 반폭, EDGE 가장 넓은 자리의 z, SIDE 앞면의 둥근 곡선이 평평한 옆면으로 넘어가는 z,
+ *   SQUARE · SQUARE_BACK 앞뒤 단면이 네모난 정도, SLANT 콧대에서 관자놀이까지 비스듬한 면의 기울기, BLUNT 그 두 면이 만나는 가운데의 둥근 폭.
+ *   앞면은 두 곡면을 둥글게 이으므로 가운데(x = 0)가 FRONT보다 1.36 mm 낮다
+ * @returns (|x|, y, z) → 안쪽인가
+ */
+export const frame = ({ FRONT, BACK, WIDTH, EDGE, SIDE, SQUARE, SQUARE_BACK, SLANT, BLUNT, TOP, BOTTOM }) => (ax, y, z) => {
+	if (y <= BOTTOM || y >= TOP) return false;
+	const w = WIDTH(y);
+	if (ax >= w) return false;
+	const zc = EDGE(y);
+	if (z >= zc) {
+		const zs = Math.max(SIDE(y), zc);
+		const n = SQUARE(y);
+		const bow = zs + (FRONT(y) - zs) * Math.pow(1 - Math.pow(ax / w, n), 1 / n);
+		const r = typeof BLUNT === 'function' ? BLUNT(y) : BLUNT;
+		return z < join(bow, FRONT(y) + 2 - SLANT(y) * (Math.hypot(ax, r) - r), 9);
+	}
+	const n = SQUARE_BACK(y);
+	return z > zc - (zc - BACK(y)) * Math.pow(1 - Math.pow(ax / w, n), 1 / n);
+};
+
 /** 네 값 a b c d의 b와 c 사이를 매끈하게 잇는다 */
 export const cubic = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
 
@@ -91,4 +114,11 @@ export function evened(f, spread, lo, step, n) {
 		const i = Math.floor(u);
 		return cubic(rows[i - 1], rows[i], rows[i + 1], rows[i + 2], u - i);
 	};
+}
+
+/** evened로 편 다음, 깎여 나간 만큼을 한 번 더 펴서 보탠다. 잔물결은 없어지고 굵은 굴곡의 높이는 남는다 */
+export function faired(f, spread, lo, step, n) {
+	const base = evened(f, spread, lo, step, n);
+	const lost = evened((y) => f(y) - base(y), spread, lo, step, n);
+	return (y) => base(y) + lost(y);
 }

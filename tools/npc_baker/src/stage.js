@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const RAD = Math.PI / 180;
 /** 시점 = 가로 각(+는 캐릭터의 왼쪽에서), 세로 각, 거리, 바라보는 높이 */
-export const SHOTS = {
+const SHOTS = {
 	front: [0, 3, 4.5, 0.83],
 	three: [-35, 6, 4.5, 0.83],
 	side: [90, 3, 4.5, 0.83],
@@ -12,7 +12,9 @@ export const SHOTS = {
 	face: [-14, 2, 1.32, 1.45],
 };
 
-export function createStage(canvas, { test = false } = {}) {
+/** @param o test 자동 점검인가, shots 바꿀 시점들 */
+export function createStage(canvas, { test = false, shots = {} } = {}) {
+	const views = { ...SHOTS, ...shots };
 	const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: test });
 	const scene = new THREE.Scene();
 	const paper = new THREE.Color('#f6efe4');
@@ -56,7 +58,7 @@ export function createStage(canvas, { test = false } = {}) {
 	let fly = null;
 	/** 시점을 옮긴다. 빙 돌아가도록 각도로 보간한다. */
 	function look(name, now = false) {
-		const goal = SHOTS[name];
+		const goal = views[name];
 		const [p, t] = place(goal);
 		if (now) {
 			cam.position.copy(p);

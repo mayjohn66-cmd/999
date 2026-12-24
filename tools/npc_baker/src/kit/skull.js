@@ -20,7 +20,7 @@ export const FACE_LIT = -0.15;
  *   crown, eyes, lower, under     가로줄의 높이각: 정수리 틀, 눈썹 ~ 코 밑, 코 밑 ~ 턱선, 턱선에서 맨 아랫줄까지의 비율
  *   lipRow  [위, 아래] 입 고리의 틀이 놓이는 lower의 줄, noseRow 콧대로 보고 움직이지 않는 첫 줄, midRow 눈꼬리 높이의 줄(눈썹 줄부터 센다)
  *   jaw, cheek, inner             방위각 → 턱선, 볼 위쪽 줄, 맨 아랫줄의 높이각
- *   deep(방위각, 턱선 아래 몇째 줄) → 단색 칸 이름 또는 null
+ *   deep(방위각, 턱선 아래 몇째 줄) → 단색 칸 이름, null(얼굴 그림을 그대로 쓴다), 또는 다른 칸에 그린 그림 { name, uv(p m), bias 그늘 문턱(값 또는 (p) → 값), calm }
  *   slack(p)  변의 가운데가 실제 얼굴 면에서 떨어져도 되는 거리
  *   hem     [높이, 둘레] 맨 아랫줄을 머릿속 한 점 쪽으로 당기는 비율. 1이면 겉면에 그대로 둔다
  *   tuck(p), ridge(p), calm(p), bias(p)   외곽선 굵기 배율 둘, 멀리서 덜 굵어지는 정도, 그늘 문턱
@@ -354,14 +354,20 @@ export function makeSkull(A, F, S) {
 		const board = layout();
 		const { at: seen, tris } = refine(board); // seen = 겉면에 놓인 자리(mm)
 		const { hem } = board;
+		const open = S.hem[0] === 1 && S.hem[1] === 1 ? hem : new Set(); // 목의 면이 그대로 이어받는 줄
 		const P = seen.map((p, v) => p.map((c, k) => (hem.has(v) ? (k === 1 ? CORE + (c - CORE) * S.hem[0] : c * S.hem[1]) : c) / 1000));
 		const from = []; // 메쉬 정점 → 판의 점
 		for (const s of [1, -1]) {
 			const seat = new Map();
 			const at = (v, dark) => {
-				const key = `${dark || ''}${v}`;
+				const key = `${dark?.name || dark || ''}${v}`;
 				if (!seat.has(key)) {
 					const p = [P[v][0] * s, P[v][1], P[v][2]];
+					if (dark?.uv) {
+						from.push(v);
+						seat.set(key, part.v(p, dark.uv(p), { bias: typeof dark.bias === 'function' ? dark.bias(seen[v]) : dark.bias, line: S.tuck(seen[v]), calm: dark.calm }));
+						return seat.get(key);
+					}
 					const q = faceUV([P[v][0], p[1], p[2]]);
 					if (P[v][0] < 1e-9 && p[2] < 0) q[0] = 1; // 뒤통수 가운데의 이음매
 					from.push(v);
@@ -381,7 +387,7 @@ export function makeSkull(A, F, S) {
 			const q = [Math.sign(part.P[n][0]) * x, y, z];
 			const ax = x;
 			const corner = 1 - smooth(1.5, 4, Math.hypot(ax - MOUTH_END, q[1] - MOUTH(MOUTH_END))); // 입꼬리
-			const wide = q[2] < 40 ? 1 : Math.max(corner, smooth(18, 30, ax));
+			const wide = q[2] < 40 || open.has(from[n]) ? 1 : Math.max(corner, smooth(18, 30, ax));
 			if (!wide) return h;
 			const slope = norm([0, 1, 2].map((k) => {
 				const [a, b] = [-0.35, 0.35].map((e) => field(...q.map((v, i) => (i === k ? v + e : v))));
@@ -394,7 +400,10 @@ export function makeSkull(A, F, S) {
 		return part;
 	}
 
-	return { faceUV, faceXY, faceSide, faceNormal: S.normal, skull };
+	/** 맨 아랫줄의 방향들(앞 → 뒤) */
+	const rim = AZ.map((a) => toDir(a, S.inner(a)));
+
+	return { faceUV, faceXY, faceSide, faceNormal: S.normal, skull, rim };
 }
 
 /** 입꼬리(mouth)와 볼(cheek)만 살짝 올리는 미소. 자리는 [x, y] m */

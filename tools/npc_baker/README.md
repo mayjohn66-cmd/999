@@ -69,7 +69,7 @@ anim.queue("Idle")       # 인사가 끝나면 다시 쉬는 동작
 
 | 셰이더 | 맡는 일 | 정점에 담긴 값 |
 | :--- | :--- | :--- |
-| `scripts/npc_toon.gdshader` | 겉면의 두 단계 그늘 | `COLOR` 그늘에서 곱할 색 · `UV2.x` 그늘이 지기 쉬운 정도 |
+| `scripts/npc_toon.gdshader` | 겉면의 두 단계 그늘. 텍스처의 알파가 1보다 작은 자리는 빛과 상관없이 그늘입니다(공용 소체만 씁니다) | `COLOR` 그늘에서 곱할 색 · `UV2.x` 그늘이 지기 쉬운 정도 |
 | `scripts/npc_toon_line.gdshader` | 외곽선과 머리카락 위의 먹선. 멀리서도 끊기지 않게 굵기를 화면 픽셀로 잡습니다 | `Baker_Line`의 `NORMAL` 부푸는 방향 · `UV` 선 색 칸 · `UV2.x` 굵기 배율 · `UV2.y` 양수면 먹선의 폭, 0 ~ -1이면 멀리서 덜 굵어지는 정도(-1이면 그대로), -2면 굵어지되 카메라에서 3 mm 물리는 받침선 |
 
 먹선은 넓이가 없는 띠로 들어 있다가 셰이더에서 폭이 벌어집니다. 그래서 다른 셰이더에서는 보이지 않습니다. 기본 내보내기(PBR · Unlit)에는 폭이 있는 띠로 들어갑니다. 외곽선을 끄고 내보내면 먹선도 함께 빠집니다.
@@ -113,6 +113,12 @@ anim.queue("Idle")       # 인사가 끝나면 다시 쉬는 동작
 
 ```bash
 node bundle.mjs
+```
+
+`src/kit/`을 고쳤다면 공용 소체의 미리보기도 다시 묶습니다.
+
+```bash
+node bundle.mjs ../npc_base
 ```
 
 `vendor/`는 three.js r188입니다(MIT, `vendor/LICENSE`). 이 폴더에는 `.gdignore`가 있어 Godot이 읽지 않습니다.

@@ -50,6 +50,16 @@ export const settle = (a, b, t, over = 0.06) => {
 	return k + over * Math.sin(Math.PI * smooth(b - 0.12, b + 0.3, t)) * (t > b - 0.12 ? 1 : 0);
 };
 
+/** 기준 자세로 가만히 서 있는 동작. 미리보기에서 다른 동작과 똑같이 고를 수 있다 */
+export function restClip(bones, faces = []) {
+	const T = [0];
+	return new THREE.AnimationClip('Rest', 1, [
+		new THREE.VectorKeyframeTrack(`${bones[0].name}.position`, T, bones[0]._pos.toArray()),
+		...bones.map((b) => new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, T, b._restLocal.toArray())),
+		...faces.flatMap((f) => ['Blink', 'Smile'].map((k) => new THREE.NumberKeyframeTrack(`${f}.morphTargetInfluences[${k}]`, T, T))),
+	]);
+}
+
 /**
  * 한 뼈대로 동작을 굽는 함수들을 돌려준다.
  * @param rig makeRig이 돌려준 { BONES, BONE_INDEX }
@@ -72,6 +82,23 @@ export function makeMotion({ BONES, BONE_INDEX }, { ARM, LEG, palm, springs = []
 		const F = aim(dirs.fore, PALM_R, f, fr);
 		const H = aim(dirs.hand, PALM_R, h, hr);
 		return { upper: U, lower: U.clone().invert().multiply(F), hand: F.clone().invert().multiply(H) };
+	}
+
+	/**
+	 * 맨팔이 드러나는 인물의 굽힌 오른팔. 팔꿈치는 늘 안쪽으로 접히고, 손바닥을 돌리는 비틀림은 아래팔과 손목이 나눠 맡는다.
+	 * @param u 위팔 · f 아래팔 · h 손이 가리키는 쪽, look 손바닥이 볼 쪽
+	 * @param share 비틀림 가운데 아래팔이 맡는 몫
+	 */
+	function bentArm(u, f, h, look, share = 0.5) {
+		const [U, F] = [V(u).normalize(), V(f).normalize()];
+		const across = (v, axis) => v.clone().addScaledVector(axis, -v.dot(axis)).normalize();
+		const plain = across(U, F).negate(); // 비틀지 않았을 때 손바닥 쪽
+		const goal = across(V(look), F);
+		// 오른손은 손끝에서 볼 때 시계 방향으로, 엄지가 몸 쪽을 지나며 돌아간다
+		let roll = Math.atan2(plain.clone().cross(goal).dot(F), plain.dot(goal));
+		if (roll > 0.6) roll -= TAU;
+		const side = plain.applyAxisAngle(F, roll * share);
+		return armPose(U.toArray(), across(F, U).toArray(), F.toArray(), side.toArray(), h, look);
 	}
 
 	// ── 다리: 골반이 움직여도 발은 제자리 ──
@@ -216,5 +243,5 @@ export function makeMotion({ BONES, BONE_INDEX }, { ARM, LEG, palm, springs = []
 		return new THREE.AnimationClip(name, data.times.at(-1), tracks);
 	}
 
-	return { armPose, bake, toClip };
+	return { armPose, bentArm, bake, toClip };
 }

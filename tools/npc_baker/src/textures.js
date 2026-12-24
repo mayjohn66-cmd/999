@@ -1,7 +1,7 @@
 // 색 텍스처와 노멀맵(각 2048²)을 캔버스에 직접 그린다.
 import * as atlas from './atlas.js';
 import { blank, bleed, clipCells, fillSwatches } from './kit/canvas.js';
-import { paintEar } from './paint_ear.js';
+import { paintEar } from './kit/paint_ear.js';
 import { paintFace } from './paint_face.js';
 import { paintHair } from './paint_hair.js';
 import { paintLongHair } from './paint_hair_long.js';
@@ -24,7 +24,7 @@ export function paintAtlas(P, long = true) {
 	const cell = (names, fn) => clipCells(atlas, at, names, fn);
 	const restyle = (isLong) => {
 		cell('face', () => paintFace(at.color, isLong));
-		cell('ear', () => paintEar(at.color, RECT.ear)); // 얼굴 칸 안에 있어서 얼굴을 다시 칠하면 함께 지워진다
+		cell('ear', () => paintEar(atlas, at.color)); // 얼굴 칸 안에 있어서 얼굴을 다시 칠하면 함께 지워진다
 		cell('hair', () => (isLong ? paintLongHair : paintHair)(at.color, RECT.hair));
 		bleed(atlas, at.color, ['face', 'ear', 'hair']);
 	};

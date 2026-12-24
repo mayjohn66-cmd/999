@@ -2,6 +2,13 @@
 // map(x, y) → 캔버스 픽셀. 점들은 매끈한 곡선으로 잇고, 선은 양 끝이 가늘어지는 붓선으로 그린다.
 import { spline } from './util.js';
 
+/** 선 f를 a에서 b까지 따라가는 점들. d = 위(+)아래(−)로 띄우는 거리. 수 또는 x의 함수 */
+export const along = (f, a, b, d = 0, n = 18) =>
+	Array.from({ length: n + 1 }, (_, i) => {
+		const x = a + ((b - a) * i) / n;
+		return [x, f(x) + (typeof d === 'function' ? d(x) : d)];
+	});
+
 export class Pen {
 	constructor(ctx, map) {
 		this.ctx = ctx;

@@ -1,7 +1,8 @@
 // 귀 — 귓바퀴, 안쪽 골, 안귓바퀴, 귓구멍 둘레의 오목한 자리, 이주(앞쪽 작은 돌기), 귓불.
 // 귀 앞면은 판 위의 좌표로 적는다. u 뒤쪽(+), v 위쪽(+), w 머리에서 바깥쪽(+). 단위 mm
 import { Part } from '../mesh.js';
-import { add, lerp, mix, norm } from '../util.js';
+import { add, lerp, mix, norm, smooth } from '../util.js';
+import { carve } from './field.js';
 import { FACE_LIT, SKIN_SHADE } from './skull.js';
 
 /** 그림이 놓이는 범위 [u0, u1, v0, v1] */
@@ -49,6 +50,7 @@ const TOPS = loop((s) => s.tops);
  * @param A 아틀라스 { INK, swatch, uv }
  * @param F 얼굴 입체 { field }
  * @param S { at: 귀 한가운데의 자리 [x, y, z] mm, size: 배율, open: 뒤쪽이 머리에서 벌어진 정도, facing(p m) → 툰 그늘에 섞을 머리 옆면의 방향 }
+ *   귀가 다 드러나는 인물은 이것도 준다: front 앞쪽 반이 벌어진 정도, lean 위쪽이 벌어진 정도, lie 머리 옆면보다 안으로 들어가는 자리를 그 위로 얹는 높이(mm), fine 단면의 칸마다 곡선으로 나누는 수, bare true면 머리에 묻히는 뿌리에 외곽선이 없고 귓바퀴로 가며 살아난다
  */
 export function makeEar(A, F, S) {
 	const { INK, swatch, uv } = A;
@@ -56,7 +58,23 @@ export function makeEar(A, F, S) {
 	const [X0, Y0, Z0] = S.at;
 	const BIG = S.size;
 	/** 귀가 놓이는 비스듬한 판: 위쪽과 뒤쪽이 머리에서 조금 벌어진다 */
-	const plane = (u, v, w) => [X0 + BIG * (S.open * u + 0.3 * v + w * 0.92), Y0 + BIG * (v - w * 0.27), Z0 - BIG * (u - w * 0.33)];
+	const out = (u) => (S.front === undefined ? S.open * u : 0.5 * ((S.open + S.front) * u + (S.open - S.front) * (Math.hypot(u, 3) - 3)));
+	function plane(u, v, w, deep = false) {
+		const [y, z] = [Y0 + BIG * (v - w * 0.27), Z0 - BIG * (u - w * 0.33)];
+		if (S.lie === undefined) return [X0 + BIG * (out(u) + (S.lean ?? 0.3) * v + w * 0.92), y, z];
+		const x = X0 + BIG * (out(u) + (S.lean ?? 0.3) * v);
+		const on = carve(x, sideX(y, z) + S.lie, 2.5);
+		// 머리에 얹힌 자리에서는 귓구멍 둘레가 살 속으로 꺼지지 않게 하고, 앞쪽 돌기는 낮춰서 정면의 볼 선을 가리지 않게 한다. deep이면 일부러 묻는 자리다
+		const h = deep ? w : w < 0 ? w * smooth(2, 0, on - x) : w * lerp(0.3, 1, smooth(-12, -2, u));
+		return [on + BIG * 0.92 * h, y, z];
+	}
+	/** 단면(뿌리 → 오목한 자리)의 점들. 귓바퀴처럼 둥근 칸은 곡선으로 더 나눈다. band는 칸의 번호 */
+	const section = (row) => row.flatMap((a, k) => {
+		const n = (k < row.length - 1 && S.fine?.[k]) || 1;
+		const [o, b, c] = [row[k - 1] || a, row[k + 1], row[k + 2] || row[k + 1]];
+		const at = (f, t) => f(a).map((v, i) => v + 0.5 * t * (f(b)[i] - f(o)[i] + t * (2 * f(o)[i] - 5 * v + 4 * f(b)[i] - f(c)[i] + t * (3 * (v - f(b)[i]) + f(c)[i] - f(o)[i]))));
+		return Array.from({ length: n }, (_, s) => (s ? { p: at((r) => r.p, s / n), q: a.q && at((r) => r.q || a.q, s / n), band: k } : { ...a, band: k }));
+	});
 	/** 머리 옆면의 x */
 	function sideX(y, z) {
 		let lo = 20;
@@ -79,35 +97,37 @@ export function makeEar(A, F, S) {
 			const tops = TOPS(t);
 			// 얼굴에 붙는 앞쪽은 살 속으로 묻고, 나머지는 뒤로 말려 머리에 닿는다
 			const front = Math.max(0, Math.min(1, (-7.5 - rim[0]) / 4));
-			const hide = (p, w) => plane(...p, lerp(w, -2.6, front));
+			const hide = (p, w) => plane(...p, lerp(w, -2.6, front), true);
 			const root = mix([...rim, 0], [-6.5, -1, 0], 0.5);
 			const seat = plane(root[0], root[1], 0);
 			seat[0] = sideX(seat[1], seat[2]) - 1.5;
 			const back = hide(mix([...rim, 0], [-6.5, -1, 0], 0.16).slice(0, 2), -3);
 			const crest = [lerp(rim[0], helix[0], 0.46), lerp(rim[1], helix[1], 0.46)];
 			const mid = [lerp(bowl[0], HOLLOW[0], 0.5), lerp(bowl[1], HOLLOW[1], 0.5)];
-			const row = [
+			const row = section([
 				{ p: seat }, { p: back }, { p: hide(rim, 0), q: rim },
 				{ p: plane(...crest, tops[0]), q: crest }, { p: plane(...helix, tops[1]), q: helix }, { p: plane(...groove, tops[2]), q: groove },
 				{ p: plane(...ridge, tops[3]), q: ridge }, { p: plane(...bowl, tops[4]), q: bowl }, { p: plane(...mid, -1.3), q: mid },
-			];
-			row.line = 1 - front; // 볼에 묻히는 앞쪽에는 외곽선이 없다
+			]);
+			// 볼에 묻히는 앞쪽에는 외곽선이 없다. 다 드러난 귀는 꼭대기에서 앞으로 가며 붓끝처럼 가늘어진다
+			row.line = S.bare && rim[1] > 8 ? smooth(-3, 5, rim[0]) : 1 - front;
 			return row;
 		});
 		const paint = (q) => uv('ear', ...earUV(...q));
-		const band = (k, tone, line) => {
-			const id = [k, k + 1].map((j) => rows.map((r) => part.v(mm(r[j].p), tone || paint(r[j].q), { line: line * r.line, bias: FACE_LIT })));
+		const last = rows[0].length - 1;
+		const rise = (j) => (S.bare ? Math.min(1, Math.max(0, j - 1) / 2) : 1);
+		for (let k = 0; k < last; k++) {
+			const b = rows[0][k].band;
+			const tone = b === 0 ? swatch('skinShade') : b === 1 ? swatch('skin') : null;
+			const id = [k, k + 1].map((j) => rows.map((r) => part.v(mm(r[j].p), tone || paint(r[j].q), { line: b < 4 ? r.line * rise(j) : 0, bias: FACE_LIT })));
 			for (let i = 0; i < n; i++) {
 				const m = (i + 1) % n;
 				part.quad(id[0][i], id[1][i], id[1][m], id[0][m]);
 			}
-		};
-		band(0, swatch('skinShade'), 1);
-		band(1, swatch('skin'), 1);
-		for (let k = 2; k < 8; k++) band(k, null, k < 4 ? 1 : 0);
+		}
 		const hub = part.v(mm(plane(...HOLLOW, -1.8)), paint(HOLLOW), { line: 0, bias: FACE_LIT });
-		const last = rows.map((r) => part.v(mm(r[8].p), paint(r[8].q), { line: 0, bias: FACE_LIT }));
-		for (let i = 0; i < n; i += 2) part.quad(last[i], hub, last[(i + 2) % n], last[i + 1]);
+		const ring = rows.map((r) => part.v(mm(r[last].p), paint(r[last].q), { line: 0, bias: FACE_LIT }));
+		for (let i = 0; i < n; i += 2) part.quad(ring[i], hub, ring[(i + 2) % n], ring[i + 1]);
 		part.normals();
 		// 셀 그늘이 귓바퀴를 따라 조각나지 않게 머리 옆면의 방향을 크게 섞는다
 		part.N = part.N.map((v, i) => norm(add(v.map((c) => c * 0.25), norm(S.facing(part.P[i])))));
