@@ -426,15 +426,12 @@ static func build_creature_visual(species_id: String, is_boss: bool = false, is_
 		bar.size = Vector3(0.46, 0.13, 0.16)
 		var y_pos := 1.21
 		var z_pos := -0.52
-		if species_id == "rat":
-			bar.size = Vector3(0.32, 0.10, 0.12)
-			y_pos = 0.42
-			z_pos = -0.38
-		elif species_id == "cat":
-			bar.size = Vector3(0.68, 0.18, 0.18)
-			y_pos = 1.32
-			z_pos = -1.28
-		_add_mesh(v, bar, shade_mat, Vector3(0.0, y_pos, z_pos))
+		if v.has_meta("skull"):
+			var rat := species_id == "rat"
+			bar.size = Vector3(.46 if rat else .37,.10,.105)
+			_add_mesh(v.get_meta("skull"),bar,shade_mat,Vector3(-.02,.13,-.32 if rat else -.245))
+		else:
+			_add_mesh(v, bar, shade_mat, Vector3(0.0, y_pos, z_pos))
 	return v
 
 ## Accessories go by creature id: tiers shifted when the roster grew from 18 to 30.
@@ -489,7 +486,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 			hat.top_radius = 0.24
 			hat.bottom_radius = 0.17
 			hat.height = 0.34
-			_add_mesh(v, hat, make_toon_mat(Color("#ffffff"), 0.02), Vector3(0, 0.72, -0.25))
+			_add_mesh(v.get_meta("skull"), hat, make_toon_mat(Color("#ffffff"), 0.02), Vector3(-.02,.435,-.115),Vector3.ONE*.77)
 	elif base_sp == "cat":
 		v = build_cat_visual()
 		if creature_id == "cat_calico":
@@ -498,7 +495,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 			crown.top_radius = 0.28
 			crown.bottom_radius = 0.22
 			crown.height = 0.22
-			_add_mesh(v, crown, make_toon_mat(Color("#ffd166"), 0.02), Vector3(0, 1.72, -0.82))
+			_add_mesh(v.get_meta("skull"), crown, make_toon_mat(Color("#ffd166"), 0.02), Vector3(-.02,.274,-.11),Vector3.ONE*.47)
 	else:
 		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
 		v = build_bird_visual(base_sp, false, use_gold)
@@ -918,76 +915,36 @@ static func build_citizen_visual() -> Node3D:
 	_add_mesh(root, baguette, bread_mat, Vector3(0.58, 1.48, -0.35), Vector3.ONE, Vector3(30, 0, -18))
 	return root
 
-## 돌발 이벤트: 하수구 쥐 모델 (치즈빵을 짊어짐!)
+const MAMMALS := {
+	"rat": preload("res://assets/models/rat_rig.glb"),
+	"cat": preload("res://assets/models/cat_rig.glb"),
+}
+
 static func build_rat_visual() -> Node3D:
-	var custom: Node3D = try_load_custom_glb("rat", 0.85, 0.02)
-	if custom != null:
-		return custom
-	var root := Node3D.new()
-	var body_mat := make_toon_mat(Color("#6c757d"), 0.035)
-	var ear_mat := make_toon_mat(Color("#f4acb7"), 0.025)
-	var cheese_mat := make_toon_mat(Color("#ffca3a"), 0.03)
+	return _mammal("rat")
 
-	var body := SphereMesh.new()
-	body.radius = 0.32
-	body.height = 0.64
-	_add_mesh(root, body, body_mat, Vector3(0, 0.28, 0), Vector3(0.85, 0.75, 1.35))
-
-	var ear := SphereMesh.new()
-	ear.radius = 0.14
-	ear.height = 0.28
-	_add_mesh(root, ear, ear_mat, Vector3(-0.2, 0.52, -0.22), Vector3(1, 1, 0.35))
-	_add_mesh(root, ear, ear_mat, Vector3(0.2, 0.52, -0.22), Vector3(1, 1, 0.35))
-
-	var cheese := BoxMesh.new()
-	cheese.size = Vector3(0.38, 0.26, 0.38)
-	_add_mesh(root, cheese, cheese_mat, Vector3(0, 0.64, 0.05), Vector3.ONE, Vector3(0, 22, 8)).name = "Cheese"
-	return root
-
-## 돌발 이벤트: 뚱뚱한 길고양이 치즈태비 보스 모델
 static func build_cat_visual() -> Node3D:
-	var custom: Node3D = try_load_custom_glb("cat", 1.75, 0.025)
-	if custom != null:
-		return custom
-	var root := Node3D.new()
-	var body_mat := make_toon_mat(Color("#f4a261"), 0.05)
-	var stripe_mat := make_toon_mat(Color("#d96b27"), 0.035)
-	var white_mat := make_toon_mat(Color.WHITE, 0.02)
-	var black_mat := make_toon_mat(OUTLINE_COLOR, 0.0)
+	return _mammal("cat")
 
-	var body := SphereMesh.new()
-	body.radius = 0.78
-	body.height = 1.56
-	_add_mesh(root, body, body_mat, Vector3(0, 0.75, 0.1), Vector3(1.15, 0.95, 1.35))
+static func _mammal(kind: String) -> Node3D:
+	var actor := Node3D.new()
+	var model: Node3D = MAMMALS[kind].instantiate()
+	actor.add_child(model)
+	# Preserve the existing thumbnail and world length contract, excluding the tail.
+	model.scale = Vector3.ONE * float(MODEL_LENGTH[kind]) / (1.28 if kind == "rat" else 1.05)
+	var skeleton: Skeleton3D = model.find_children("*","Skeleton3D",true,false)[0]
+	var socket := BoneAttachment3D.new()
+	skeleton.add_child(socket)
+	socket.bone_name = "Head"
+	actor.set_meta("skull",socket)
+	var player: AnimationPlayer = model.find_children("*","AnimationPlayer",true,false)[0]
+	actor.set_meta("mammal",player)
+	for clip in [&"Idle",&"Run"]:
+		player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	player.play(&"Idle")
+	return actor
 
-	var head := SphereMesh.new()
-	head.radius = 0.52
-	head.height = 1.04
-	_add_mesh(root, head, body_mat, Vector3(0, 1.25, -0.78))
-
-	# 뾰족한 고양이 귀
-	var ear := CylinderMesh.new()
-	ear.top_radius = 0.01
-	ear.bottom_radius = 0.2
-	ear.height = 0.36
-	_add_mesh(root, ear, stripe_mat, Vector3(-0.32, 1.75, -0.75), Vector3.ONE, Vector3(0, 0, 15))
-	_add_mesh(root, ear, stripe_mat, Vector3(0.32, 1.75, -0.75), Vector3.ONE, Vector3(0, 0, -15))
-
-	# 눈
-	var eye := SphereMesh.new()
-	eye.radius = 0.12
-	eye.height = 0.24
-	var pupil := SphereMesh.new()
-	pupil.radius = 0.06
-	pupil.height = 0.12
-	_add_mesh(root, eye, white_mat, Vector3(-0.22, 1.32, -1.24))
-	_add_mesh(root, eye, white_mat, Vector3(0.22, 1.32, -1.24))
-	_add_mesh(root, pupil, black_mat, Vector3(-0.22, 1.32, -1.34))
-	_add_mesh(root, pupil, black_mat, Vector3(0.22, 1.32, -1.34))
-
-	# 꼿꼿한 꼬리
-	var tail := CapsuleMesh.new()
-	tail.radius = 0.14
-	tail.height = 1.15
-	_add_mesh(root, tail, stripe_mat, Vector3(0, 1.25, 1.05), Vector3.ONE, Vector3(-25, 0, 0))
-	return root
+static func mammal_motion(actor: Node3D, clip: StringName) -> void:
+	var player: AnimationPlayer = actor.get_meta("mammal")
+	if player.assigned_animation != clip:
+		player.play(clip,.085)

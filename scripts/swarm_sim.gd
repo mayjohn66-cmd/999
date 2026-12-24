@@ -380,13 +380,21 @@ func _spawn_visitor_animal(cid: String, eat_pos: Vector3, headline: String, is_r
 			visual.set_meta("flightless",true)
 		visual.set_meta("run_in",run)
 		visual.set_meta("arrival_yaw",atan2(outward.x,outward.z))
-		visual.hide()
+	if visual.has_meta("gait") or visual.has_meta("mammal"):
 		var morsel := _make_bait_chunk_mesh(Color("#ffc35a"), 0.106)
 		visual.add_child(morsel)
 		morsel.top_level = true
 		morsel.position = Vector3(target.x, 0.19, target.z)
 		morsel.visible = false
 		visual.set_meta("morsel", morsel)
+	if visual.has_meta("mammal"):
+		var outward := (eat_pos-target).slide(Vector3.UP).normalized()
+		if outward.is_zero_approx():
+			outward = (start_pos-target).slide(Vector3.UP).normalized()
+		var reach := .41 if cid.begins_with("rat_") else 1.24
+		eat_pos = target + outward * reach * visual.scale.x
+		eat_pos.y = .16
+		visual.set_meta("arrival_yaw",atan2(outward.x,outward.z))
 	visual.position = start_pos
 	if not visual.get_parent():
 		_fx_parent.add_child(visual)
@@ -498,6 +506,9 @@ func _process(delta: float) -> void:
 		var start_p: Vector3 = v["start"]
 		var eat_p: Vector3 = v["eat_pos"]
 		var bird := node.has_meta("gait")
+		var mammal := node.has_meta("mammal")
+		if mammal:
+			node.get_meta("morsel").visible = t < 1.67
 		if bird:
 			var running: bool = node.get_meta("run_in")
 			var duration := 1.74 if running else 1.10
@@ -514,18 +525,24 @@ func _process(delta: float) -> void:
 				var corner := Vector3(-4.,.16,start_p.z)
 				var before := node.position
 				node.position = start_p.lerp(corner,f).lerp(corner.lerp(eat_p,f),f)
-				node.position.y = .16+absf(sin(t*25.))* .11
+				node.position.y = .16
+				if mammal:
+					ToonFactory.mammal_motion(node,&"Run")
 				var travel := node.position-before
 				node.rotation.y = atan2(-travel.x,-travel.z)
+				if mammal:
+					node.rotation.y = lerp_angle(node.rotation.y,node.get_meta("arrival_yaw"),smoothstep(.79,1.,f))
+				else:
+					node.position.y += absf(sin(t*25.))*.11
 				continue
 			t -= .94
 		if t < 1.35:
 			# 콕콕 쪼아 먹는 모션 + 효과 팝업 발동!
-			if not bool(v["popped"]) and (not bird or t >= 0.795):
+			if not bool(v["popped"]) and (not (bird or mammal) or t >= (0.73 if mammal else 0.795)):
 				v["popped"] = true
 				if not str(v.headline).is_empty():
 					_spawn_popup_label(eat_p, str(v["headline"]), v["color"], bool(v["is_rare"]))
-				var hit: Vector3 = node.get_meta("morsel").position if bird else eat_p
+				var hit: Vector3 = node.get_meta("morsel").position if bird or mammal else eat_p
 				_spawn_impact_burst(hit, v["color"], 12 if bool(v["is_rare"]) else 6)
 				Sfx.play_coo()
 			if bird:
@@ -536,6 +553,12 @@ func _process(delta: float) -> void:
 				morsel.visible = t < 0.795
 				morsel.scale = Vector3.ONE * (0.55 if t >= 0.525 else 1.0)
 				ToonFactory.feed_bird(node, t - 0.42, bool(v["is_rare"]))
+				continue
+			if mammal:
+				node.position = eat_p
+				node.position.y = .16
+				node.rotation.y = node.get_meta("arrival_yaw")
+				ToonFactory.mammal_motion(node,&"Eat")
 				continue
 			node.position = eat_p + Vector3(0, absf(sin((t - 0.42) * 18.0)) * 0.18, 0)
 			node.rotation_degrees.x = sin((t - 0.42) * 24.0) * 16.0
@@ -565,7 +588,12 @@ func _process(delta: float) -> void:
 			p = smoothstep(1.35,2.45,t)
 			node.position = eat_p.lerp(start_p,p)
 			node.rotation.y = atan2(eat_p.x-start_p.x,eat_p.z-start_p.z)
-			node.position.y = .16 + absf(sin(t*24.0))*.11
+			node.position.y = .16
+			if mammal:
+				node.rotation.y = lerp_angle(node.get_meta("arrival_yaw"),node.rotation.y,smoothstep(1.35,1.55,t))
+				ToonFactory.mammal_motion(node,&"Run")
+			else:
+				node.position.y += absf(sin(t*24.0))*.11
 			node.rotation_degrees.x = 0.0
 		else:
 			node.queue_free()
