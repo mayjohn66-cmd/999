@@ -84,7 +84,7 @@ function eye(ctx, pen) {
 	pen.line([[24.6, 1446], [24.9, 1438], [26.6, 1431]], 9, '#fbdccd', { alpha: 0.8, ends: [1, 0.6] });
 	// 속눈썹이 흰자에 드리운 푸른 그늘
 	pen.area({ corner: true, pts: [[57, 1450], [74, 1450], [74, 1439.4], [57, 1439.8]] }).fill('#b7bddd');
-	pen.area({ corner: true, pts: [[24, 1450], [34, 1450], [34, 1441], [24, 1441.6]] }).fill('#cdcfe6');
+	pen.area({ corner: true, pts: [[24, 1450], [40, 1450], [40, 1440.8], [24, 1441.6]] }).fill('#cdcfe6');
 
 	// 홍채: 굵은 테 안쪽이 위는 그늘진 갈색, 아래는 밝은 호박색
 	const { x: cx, y: cy, rx, ry } = iris;

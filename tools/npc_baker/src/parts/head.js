@@ -5,7 +5,7 @@ import { swatch, uv } from '../atlas.js';
 import { add, clamp, curve, lerp, mad, mix, norm, smooth, spline, sub } from '../util.js';
 import { wHead } from '../rig.js';
 import { ear } from './ear.js';
-import { EYE, eyeRim, front, socket, socketSlope } from './face.js';
+import { bulge, EYE, eyeRim, front, RISE, shutLash, shutLid, socket } from './face.js';
 import { faceNormal, faceXY, FACE_LIT, SKIN_INK, SKIN_SHADE, skull } from './skull.js';
 
 export { EYE } from './face.js';
@@ -26,28 +26,43 @@ function facePoint(x, y, off = 0) {
 	return mad([x, y, faceZ(x, y)], faceDir(x, y), off);
 }
 
-/** 눈알이 눈꺼풀보다 들어간 깊이(mm). 홍채에서 가장 깊고, 눈꼬리로 갈수록 눈꺼풀에 붙는다. */
-const SUNK = curve([[22, 0.4], [25.2, 0.6], [28.5, 1.7], [32, 2.9], [38, 4], [45, 4.5], [52, 4.3], [58, 3.5], [63, 2.2], [67, 1], [71.2, 0.35], [78, 0.3]]);
-/** 눈알 표면의 z(m) */
-function eyeZ(x, y) {
-	const slope = socketSlope(x);
-	return (socket(x, y) - SUNK(x) * Math.sqrt(1 + slope * slope)) / 1000;
-}
+/** 눈알이 앞으로 나온 정도(mm). 속눈썹 뒤에 가려지는 위쪽은 바로 물러나서, 눈을 감을 때 눈꺼풀을 뚫지 않는다 */
+const swell = (x, y) => bulge(x, y) * (1 - smooth(0.3, 2.4, y - EYE.lashLow(x)));
+/** 다 감았을 때 눈알이 물러나는 비율(높이마다) */
+const YIELD = curve([[1428.5, 0.15], [1431, 0.32], [1433, 0.39], [1436, 0.47], [1439, 0.59], [1440, 0.69], [1442, 0.85], [1445, 1.08]]);
+/** 눈알 표면의 z(m). 둘레에서는 눈꺼풀보다 조금 들어가 있다 */
+const eyeZ = (x, y) => (socket(x, y) - 0.5 + swell(x, y)) / 1000;
 /** 눈알과 눈꺼풀 안쪽 벽. 정면에서 보이는 그림은 얼굴 칸에서 같은 (x, y) 자리를 쓴다. */
 function eyeball() {
 	const part = new Part('LeftEye', { shade: [0.86, 0.76, 0.79], ink: SKIN_INK, line: 0 });
 	const [x0, x1] = EYE.x;
-	part.grid(24, 8, (u, v) => {
+	// 아래 눈꺼풀에서 앞으로 차오르는 면(LEDGE까지)은 아래에서 올려다볼 때나 넓게 보인다. 흰자색을 물려, 홍채 밑으로 흰자가 드러나게 한다
+	const LEDGE = [0, 0.3, 0.6, 0.95]; // RISE에 대한 비율
+	const LAST = LEDGE.length;
+	const rows = (x) => {
+		const [low, end] = [EYE.low(x), EYE.top(x) + 1.6];
+		const rise = clamp(RISE(x), 0.1, Math.max(0.1, 1439 - low)); // 위쪽 그늘 그림은 덮지 않는다
+		const ledge = low + LEDGE[LAST - 1] * rise;
+		const lash = Math.min(EYE.lashLow(x) + 0.3, lerp(ledge, end, 0.7)); // 여기부터 속눈썹 뒤로 물러난다
+		return [low - 1.6, ...LEDGE.map((k) => low + k * rise), ...[1, 2, 3, 4, 5, 6, 7].map((k) => lerp(ledge, lash, k / 7)), lerp(lash, end, 0.3), lerp(lash, end, 0.6), end];
+	};
+	part.grid(36, 14, (u, v, i, j) => {
 		const x = lerp(x0 - 1, x1 + 1, u);
-		const y = lerp(EYE.low(x) - 1.6, EYE.top(x) + 1.6, v);
-		return { p: [x / 1000, y / 1000, eyeZ(x, y)], uv: uv('face', ...faceXY(x, y)), bias: FACE_LIT };
+		const y = rows(x)[j];
+		// 눈꺼풀 선의 번진 가장자리를 물지 않게 조금 위의 색을 쓴다. 홍채가 닿는 자리는 그대로 둔다
+		const paint = Math.max(y, j ? EYE.low(x) + 0.5 * smooth(2, 4, Math.abs(x - EYE.iris.x)) : y);
+		const at = { p: [x / 1000, y / 1000, eyeZ(x, y)], uv: uv('face', ...faceXY(x, paint)), bias: FACE_LIT };
+		if (j === LAST) at.uv2 = at.uv;
+		if (j && j <= LAST) at.uv = uv('face', ...faceXY(Math.min(x, 30), lerp(EYE.low(x) + 0.7, 1434, smooth(27, 30, x))));
+		return at;
 	});
+	const balls = part.P.length;
 	// 벽: 눈꺼풀 가장자리에서 눈알까지 곧게 들어간다. 위쪽은 속눈썹 그늘, 아래쪽은 살색
 	const rim = eyeRim(19, 23);
 	const n = rim.length;
 	const ring = (deep) => (i) => {
 		const [x, y] = rim[i % n];
-		return [x / 1000, y / 1000, deep ? eyeZ(x, y) - 0.0004 : faceZ(x / 1000, y / 1000)];
+		return [x / 1000, y / 1000, deep ? (socket(x, y) - 0.9) / 1000 : faceZ(x / 1000, y / 1000)];
 	};
 	const flesh = uv('face', ...faceXY(45, 1449.5)); // 눈두덩에 칠한 옅은 살구색
 	const tone = (i) => (i > 1 && i < 19 ? swatch('lash') : flesh);
@@ -59,16 +74,18 @@ function eyeball() {
 	}
 	part.normals();
 	part.N = part.P.map((p) => faceNormal(p, [0, 0, 1]));
+	// 감을 때는 내려오는 눈꺼풀을 뚫지 않게 물러난다. 일찍 가려지는 위쪽만 많이 물러나서, 반쯤 감아도 보이는 홍채는 그대로 앞을 본다
+	part.morph.Blink = part.P.map(([x, y], i) => [0, 0, i < balls ? (-YIELD(y * 1000) * swell(x * 1000, y * 1000)) / 1000 : 0]);
 	return part;
 }
 
 // ── 눈꺼풀과 속눈썹: Blink에서 눈을 덮는다 ──
-/** 얼굴 표면에서 off만큼 뜬 자리. 단위 mm → m */
-const skinPoint = (x, y, off) => facePoint(x / 1000, y / 1000, off / 1000);
+/** 눈알의 볼록한 면을 감싸는 눈꺼풀 자리. 얼굴 표면에서 off만큼 더 뜬다. 단위 mm → m */
+const skinPoint = (x, y, off, swollen = bulge) => add(facePoint(x / 1000, y / 1000, off / 1000), [0, 0, swollen(x, y) / 1000]);
 /** 속눈썹은 눈꼬리 밖에서 얼굴이 급히 돌아가도 접선을 따라 곧게 뻗는다. */
-function lashPoint(x, y, off) {
+function lashPoint(x, y, off, swollen) {
 	const q = Math.min(x, 71);
-	const p = skinPoint(q, y, off);
+	const p = skinPoint(q, y, off, swollen);
 	return x > q ? add(p, [(x - q) / 1000, 0, (-1.3 * (x - q)) / 1000]) : p;
 }
 /** 평소 자리 p에서 감은 자리 q로 옮기는 모프 */
@@ -96,7 +113,7 @@ function lid() {
 		else if (m < 2) [yo, ys] = [(yo = lerp(top + 1.8, edge, (m + 1) / 3)), down(yo)];
 		else [yo, ys, off] = [crease + FOLD[m - 2][0], crease + FOLD[m - 2][0] - 1.4 * (1 - (m - 2) / 3), 0.1 + FOLD[m - 2][1] * bell];
 		const [k, ks] = [(yo - lash) / (edge - lash), (ys - shut) / (hang - shut)];
-		skin.push(skinPoint(x, ys, off ?? 0.45 + (0.3 + 1.2 * bell) * Math.sin(Math.PI * (0.35 + ks * 0.6))));
+		skin.push(skinPoint(x, ys, off ?? 0.45 + (0.3 + 1.2 * bell) * Math.sin(Math.PI * (0.35 + ks * 0.6)), shutLid));
 		const yuv = Math.max(yo, top + 0.8); // 눈 그림이 묻어 내려오지 않게 살색만 문다
 		return { p: skinPoint(x, yo, off ?? 0.45 + 0.6 * bell * Math.sin(Math.PI * (0.35 + k * 0.65))), uv: uv('face', ...faceXY(x, yuv)), bias: FACE_LIT };
 	});
@@ -116,7 +133,7 @@ function lid() {
 	const dark = swatch('lash');
 	const bell = (x) => 0.12 + 0.88 * Math.pow(Math.sin(clamp((x - 22) / 60.4) * Math.PI), 0.7); // 양 끝은 얼굴에 붙는다
 	const add2 = (x, y, ys, off) => {
-		shut.push(lashPoint(x, ys, 0.6 + off * bell(x) + 0.9 * Math.sin(clamp((x - 22.2) / 60) * Math.PI)));
+		shut.push(lashPoint(x, ys, 0.6 + off * bell(x) + 0.9 * Math.sin(clamp((x - 22.2) / 60) * Math.PI), shutLash));
 		return { p: lashPoint(x, y, 0.4 + off * bell(x)), uv: dark };
 	};
 	// 앞면. 윗선도 눈꺼풀 살보다 떠 있어야 톱니처럼 파묻히지 않는다
@@ -126,13 +143,15 @@ function lid() {
 		const [f, off] = FACE[j];
 		return add2(x, lerp(EYE.lashLow(x), EYE.lashTop(x), f), lerp(EYE.shutLow(x), EYE.shutTop(x), f), off);
 	});
-	// 아랫면: 안쪽 끝은 눈알까지 들어가 틈을 막는다
+	// 아랫면: 안쪽 끝은 눈알 속까지 들어가 틈을 막는다. 감으면 아래 눈꺼풀 선 밑으로 들어가 눈을 완전히 닫는다
 	lash.grid(30, 1, (u, v, i, j) => {
 		const x = lerp(EYE.x[0], EYE.x[1] - 0.4, u);
 		if (j) return add2(x, EYE.lashLow(x), EYE.shutLow(x), 2.5);
 		const y = EYE.lashLow(x) + 0.7;
-		shut.push(lashPoint(x, EYE.shutLow(x) + 0.7, 0.2));
-		return { p: [x / 1000, y / 1000, eyeZ(x, y) + 0.0002], uv: dark };
+		const [low, ys] = [EYE.low(x), EYE.shutLow(x)];
+		const under = [x / 1000, Math.min(ys + 0.2, low - 0.3) / 1000, (socket(x, low) - 1.5) / 1000];
+		shut.push(mix(under, lashPoint(x, ys + 0.7, 0.2, shutLash), smooth(60, 67, x))); // 눈꼬리 쪽은 속눈썹 뒤에 붙인다
+		return { p: [x / 1000, y / 1000, eyeZ(x, y) - 0.0006], uv: dark };
 	});
 	/** 감은 속눈썹의 두께 안쪽 자리(0 아랫선, 1 윗선) */
 	const within = (x, k) => lerp(EYE.shutLow(clamp(x, 22.4, 82)), EYE.shutTop(clamp(x, 22.4, 82)), k);
@@ -140,7 +159,7 @@ function lid() {
 	const [inner, outer] = EYE.tail.map((pts) => spline(pts, 2));
 	lash.grid(14, 1, (u, v, i, j) => {
 		const [x, y] = (j ? outer : inner).at(u);
-		return add2(x, y, within(x, lerp(j ? 0.3 : 0.7, 0.5, u)), 0.7 - 0.45 * u);
+		return add2(x, y, within(x, lerp(j ? 0.3 : 0.7, 0.5, u)), lerp(0.7, -0.25, u)); // 끝은 아래 눈꺼풀 선에 붙는다
 	});
 	// 갈라져 나온 가닥: 뿌리는 속눈썹과 같은 깊이에서 갈라지고 끝은 얼굴에 붙는다
 	for (const [low, high, tip, shutTip] of EYE.hairs)
