@@ -2,6 +2,7 @@ extends Node3D
 ## 마릿수에 따라 달라지는 광장 (v5.5 · 마일스톤 아홉 개). 한 번 생긴 것은 계속 남고, 저장을 불러와도 그대로다.
 ##  1 입간판   2 구청 현수막   3 비둘기 동상   4 축제 깃발   5 애드벌룬   6 비둘기 휘장
 ##  7 황금 동상   8 발코니의 구청장   9 구구구청 (항복한 뒤)
+## 구청 로비는 3단계부터 비둘기가 하나씩 자리를 차지한다.
 
 const Parts = preload("res://assets/models/park/plaza_looks.glb")
 const StatueModel = preload("res://assets/models/park/billigeon_statue.glb")
@@ -10,6 +11,7 @@ const Mayor = preload("res://scripts/mayor_actor.gd")
 const Shadow = preload("res://scripts/soft_shadow.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Layout = preload("res://scripts/plaza_layout.gd")
+const Lod = preload("res://scripts/flock_lod.gd")
 const FONT = preload("res://assets/fonts/Jua-Regular.ttf")
 
 const SIGN := Vector3(-4.4,.16,-.7)
@@ -34,6 +36,10 @@ const STRINGS := [
 	[Vector3(-6.25,LANTERN,-18.9),Vector3(-9.6,5.06,-21.7),.12],
 	[Vector3(6.25,LANTERN,-18.9),Vector3(9.6,5.06,-21.7),.12],
 ]
+## 로비의 비둘기: [자리, 얼굴이 향하는 쪽(도, 0이 문 쪽), 나타나는 단계]
+const CLERKS := [
+	[Vector3(.14,1.105,-24.24),6.,3],[Vector3(1.88,.77,-22.62),-62.,4],[Vector3(-.98,1.105,-24.24),14.,5],
+	[Vector3(-.40,.49,-22.72),-20.,6],[Vector3(1.88,.77,-23.74),-48.,7],[Vector3(.78,.47,-23.30),24.,8],[Vector3(-1.72,1.305,-22.86),30.,9]]
 const PLEAS := ["제발 말로 합시다, 말로!","민원 전화가 안 멈춰요!","밥은 딴 데서 줍시다, 네?","여기 새 좀 어떻게 해 봐요!"]
 const THANKS := ["새가 최고입니다!","오늘부터 구구구청이에요.","제 책상에도 둥지를 틀었어요.","빵값은 구청에서 냅니다… 농담이고요."]
 
@@ -41,11 +47,13 @@ var stage := 0
 var made := {}                    # 이름 → 놓인 것
 var player := Vector3.ZERO
 var fx: Node3D
+var flock: Node3D                 # 동상을 두드리면 둘레의 새가 폴짝 뛴다
 var mayor: Node3D
 var staged := false               # 엔딩이 구청장을 직접 움직이는 중
 var doors: Array[Node3D] = []     # 구청 현관문 두 짝
 var _mesh := {}
 var _paint: ShaderMaterial
+var _pane: ShaderMaterial
 var _statue_mats: Array[ShaderMaterial] = []
 var _balloons: Array[Dictionary] = []
 var _flags: MultiMesh
@@ -55,6 +63,8 @@ var _plea_wait := 6.0
 var _plea := 0
 var _stroll_wait := 4.0
 var _glint := 2.0
+var _staff: MultiMesh
+var _duty: Array[Dictionary] = []
 
 func setup(plaza: Node3D, effects: Node3D) -> void:
 	fx = effects
@@ -83,12 +93,14 @@ func settle() -> void:
 		_make(n,false)
 	if stage>=2 and stage<9:
 		_banner(false,stage)
+	_clerks()
 
 ## 새 단계에 닿았다: 새로 생긴 것이 톡 튀어나온다.
 func reach(n: int) -> void:
 	for k in range(stage+1,n+1):
 		stage = k
 		_make(k,true)
+	_clerks()
 
 func _make(n: int, fresh: bool) -> void:
 	match String(IncData.MILESTONES[n-1].look):
@@ -210,20 +222,76 @@ func _name_sign() -> void:
 	node.position = Vector3(0,2.19,.095)
 	sign_root.add_child(node)
 
-## 늘 있는 구청 현관: 유리 여닫이문, 발판, 화분. 문은 엔딩에서만 열린다.
+## 늘 있는 구청 현관: 유리 여닫이문, 발판, 화분. 유리 너머로 로비가 보이고, 문은 엔딩에서만 열린다.
 func _entrance() -> void:
 	var root := Node3D.new()
 	root.name = "Entrance"
 	root.position = Vector3(0,.50,-21.40)
 	add_child(root)
-	_piece(root,"Hall",Vector3(0,0,-.03))
 	for side in [-1.,1.]:
+		_glass(root,Vector2(.44,1.60),Vector3(1.35*side,.79,-.07))
 		var leaf := _piece(root,"DoorLeaf",Vector3(1.07*side,0,.02),Vector3(0,0. if side<0. else PI,0))
 		leaf.set_meta("shut",leaf.rotation.y)
 		leaf.set_meta("side",side)
 		doors.append(leaf)
+		_glass(leaf,Vector2(.90,1.40),Vector3(.53,.84,0))
 		_piece(root,"Topiary",Vector3(2.35*side,-.06,.62))
 	_piece(root,"DoorMat",Vector3(0,-.055,.62))
+
+func _glass(parent: Node3D, size: Vector2, at: Vector3) -> void:
+	if _pane==null:
+		_pane = ShaderMaterial.new()
+		_pane.shader = preload("res://scripts/entrance_glass.gdshader")
+	var node := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = size
+	node.mesh = quad
+	node.material_override = _pane
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.position = at
+	parent.add_child(node)
+
+## 로비에 앉은 비둘기를 지금 단계에 맞춘다.
+func _clerks() -> void:
+	if _staff==null:
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://scripts/flock.gdshader")
+		_staff = MultiMesh.new()
+		_staff.transform_format = MultiMesh.TRANSFORM_3D
+		_staff.use_colors = true
+		_staff.use_custom_data = true
+		_staff.mesh = Lod.grounded(Lod.ground("pigeon"),paint,Lod.contact_material(true))
+		_staff.instance_count = CLERKS.size()
+		var node := MultiMeshInstance3D.new()
+		node.name = "Clerks"
+		node.multimesh = _staff
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		for i in CLERKS.size():
+			var turn := Basis(Vector3.UP,PI+deg_to_rad(CLERKS[i][1])).scaled(Vector3.ONE*.56)
+			_staff.set_instance_transform(i,Transform3D(turn,CLERKS[i][0]))
+			_staff.set_instance_color(i,Color(1,1,1,.5))
+			_staff.set_instance_custom_data(i,Color(0,0,0,0))
+			_duty.append({"look":0.,"to":0.,"peck":0.,"wait":.4*i})
+	var seated := 0
+	for row: Array in CLERKS:
+		if stage>=int(row[2]):
+			seated += 1
+	_staff.visible_instance_count = seated
+
+## 가까이 있을 때만 두리번거리고 서류를 쪼아 본다.
+func _work(delta: float) -> void:
+	for i in _staff.visible_instance_count:
+		var bird := _duty[i]
+		bird.wait -= delta
+		if bird.wait<=0.:
+			bird.wait = randf_range(.7,2.6)
+			bird.to = randf_range(-.42,.42) if randf()<.7 else 0.
+			bird.peck = 1. if randf()<.3 else 0.
+		bird.look = move_toward(bird.look,bird.to,delta*2.4)
+		bird.peck = maxf(0.,bird.peck-delta*1.5)
+		_staff.set_instance_color(i,Color(1,1,1,.5+.5*bird.look))
+		_staff.set_instance_custom_data(i,Color(0,0,sin(PI*bird.peck)*.42,0))
 
 ## 0 닫힘, 1 활짝
 func open_doors(amount: float) -> void:
@@ -557,13 +625,30 @@ func settle_mayor() -> void:
 	mayor.surrender = 1.
 	mayor.gaze_at = Vector3(0,-99,0)
 
-func find(_eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
+func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
+	if made.has("statue") and Vector2(feet.x-STATUE.x,feet.z-STATUE.z).length()<2.9:
+		var body := STATUE+Vector3.UP*(1.9 if stage<7 else 2.3)-eye
+		var miss := look.cross(body).length()/(.62 if stage<7 else .85)
+		if look.dot(body)>0. and miss<1.:
+			return {"label":"동상 쓰다듬기","act":_pat,"miss":miss}
 	if stage<9 or mayor==null:
 		return {}
 	var to := mayor.position+Vector3.UP*.95-(feet+Vector3.UP*1.6)
 	if to.length()>3.4 or look.dot(to.normalized())<.90:
 		return {}
 	return {"label":"구청장과 인사하기","act":_greet,"miss":look.angle_to(to)}
+
+## 동상을 쓰다듬으면 데엥~ 울리고, 둘레의 새들이 좋아한다.
+func _pat() -> void:
+	var body: Node3D = made.statue.get_node("Body")
+	var size := Vector3.ONE*(1.9 if stage<7 else 2.85)
+	body.scale = size*Vector3(1.07,.90,1.07)
+	var tween := body.create_tween()
+	tween.tween_property(body,"scale",size,.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	Sfx.play_scene("bell",-6.,1. if stage<7 else 1.12)
+	fx.hearts(STATUE+Vector3.UP*(2.7 if stage<7 else 3.6),4)
+	_sparkle(STATUE+Vector3.UP*(2. if stage<7 else 2.6),8,2.2)
+	flock.cheer(STATUE,5.)
 
 func _greet() -> void:
 	mayor.hop(.22)
@@ -575,6 +660,8 @@ func _greet() -> void:
 func _process(delta: float) -> void:
 	if GameState.paused or GameState.title_active:
 		return
+	if player.z<-3. and _staff.visible_instance_count>0:
+		_work(delta)
 	var t := Time.get_ticks_msec()*.001
 	for row in _balloons:
 		var node: Node3D = row.node

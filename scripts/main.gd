@@ -25,6 +25,7 @@ var helpers := preload("res://scripts/plaza_helpers.gd").new()
 var strays := preload("res://scripts/plaza_strays.gd").new()
 var guests := preload("res://scripts/plaza_guests.gd").new()
 var looks := preload("res://scripts/plaza_looks.gd").new()
+var street := preload("res://scripts/plaza_street.gd").new()
 var confetti := preload("res://scripts/confetti.gd").new()
 var hud := PlazaHud.new()
 var landmarks := {}
@@ -69,6 +70,9 @@ func _ready() -> void:
 	add_child(confetti)
 	add_child(looks)
 	looks.setup(landmarks.mapo_office.get_node("../Plaza"),fx)
+	looks.flock = swarm.flock
+	add_child(street)
+	street.setup(landmarks.mapo_office.get_node("../Plaza"))
 	add_child(helpers)
 	helpers.setup(swarm,fx)
 	add_child(strays)

@@ -9,6 +9,8 @@ const WALK := 4.2
 const RUN := 7.0
 const FOV := 62.0
 const PITCH := Vector2(-1.25,1.1)
+const WALL := -20.45               # 구청 앞벽에서 손이 닿지 않을 만큼 떨어진다
+const PORCH := 1.1                 # 현관은 차양이 눈높이라 그만큼 더 앞에서 멈춘다
 
 signal stepped(running: bool)
 
@@ -65,6 +67,7 @@ func advance(delta: float, way: Vector2, fast: bool) -> void:
 		if not Ground.open(at.x,at.z):
 			at = was
 			break
+	at.z = maxf(at.z,WALL+PORCH*(1.-smoothstep(2.2,3.4,absf(at.x))))
 	at.y = Ground.height(at.x,at.z)
 	floor_y = lerpf(floor_y,at.y,1.-exp(-delta*13.))
 	var before := stride

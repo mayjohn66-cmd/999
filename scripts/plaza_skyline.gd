@@ -7,6 +7,8 @@ var _rng := RandomNumberGenerator.new()
 var _haze := 0.0
 var _side := 1
 var _lateral := false
+var signs: Array = []             # 옆길 가게의 간판 자리: [가운데, 오른쪽 방향, 너비]
+var _south := false                # 큰길 건너편: 앞면이 북쪽(광장)을 본다
 
 func _face(x: float, y: float, z: float, w: float, h: float, color: Color, depth := 0.0) -> void:
 	var a := Vector3(x*_side,y,z)
@@ -15,6 +17,9 @@ func _face(x: float, y: float, z: float, w: float, h: float, color: Color, depth
 		# Turn the street corner. Local +Z now faces back into the park.
 		a = Vector3(-z*_side,y,x)
 		b = Vector3((depth-z)*_side,y,x+w)
+	if _south:
+		a = Vector3(-x,y,-z)
+		b = Vector3(-x-w,y,depth-z)
 	var up := Vector3.UP*h
 	_surface.set_color(color.lerp(Color("cbe6ed"),_haze).srgb_to_linear())
 	for v in [a,b,b+up,a,b+up,a+up]:
@@ -32,6 +37,10 @@ func _block(x: float, y: float, z: float, w: float, h: float, d: float, color: C
 		a = Vector3(-z*_side,y,x)
 		u = Vector3.BACK*w
 		v = Vector3.RIGHT*d*_side
+	if _south:
+		a = Vector3(-x,y,-z)
+		u = Vector3.LEFT*w
+		v = Vector3.BACK*d
 	for normal in 2:
 		var p := a+Vector3.UP*(h*normal)
 		var tone := color.lightened(.16) if normal else color.darkened(.34)
@@ -99,6 +108,9 @@ func _building(x: float, z: float, w: float, h: float, style: int, wall: Color) 
 		_face(x+.16,pitch*.77+.39,z+.21,w-.32,.12,trim)
 		_block(x+.12,pitch*.77,z+.79,w-.24,.42,.8,awning)
 		_face(x+.12,pitch*.77,z+.81,w-.24,.08,Color("ffe1ac"))
+		if _lateral and not _south:
+			_block(x+w*.16,pitch*.77+.44,z+.24,w*.68,.58,.10,Color("344654"))
+			signs.append([Vector3(-(z+.25)*_side,pitch*.77+.73,x+w*.5),Vector3(0,0,_side),w*.68-.08])
 		if awning.r>.5:
 			for stripe in 8:
 				_face(x+.15+stripe*(w-.24)/8,pitch*.77+.07,z+.83,(w-.24)/16,.32,Color("ffdfac"))
@@ -145,6 +157,17 @@ func _side_street(walls: Array) -> void:
 		_strip(25.95+j*.82,26.46+j*.82,.19,Color("ece8d9"),1.4,3.5)
 	_lateral = false
 
+## 남쪽 상점가(tools/plaza_street.py) 뒤로 보이는 건물 두 줄
+func _behind_shops(walls: Array) -> void:
+	_south = true
+	_haze = .50
+	for j in 12:
+		_building(-47+j*7.9,-58-_rng.randf_range(0,5),7.3,[19,13,24,16,27,15,21,28,14,22,17,25][j],j%2,walls[(j+1)%4])
+	_haze = .27
+	for j in 10:
+		_building(-36+j*7.3,-43.5-_rng.randf_range(0,2),6.9,[12,9.5,15,11,13.5,17,10,14,12.5,9][j],1 if j%3==1 else 0,walls[j%4])
+	_south = false
+
 func build(paint: ShaderMaterial) -> MeshInstance3D:
 	_rng.seed = 302999
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -169,9 +192,12 @@ func build(paint: ShaderMaterial) -> MeshInstance3D:
 		_face(0,0,-43.7,39,.27,Color("958d81"))
 		_face(0,.27,-43.7,39,.1,Color("f4e4cb"))
 		_side_street(walls)
+	_side = 1
+	_behind_shops([Color("ded6bc"),Color("83b5c6"),Color("c5977f"),Color("b9b8ad")])
 	var skyline := MeshInstance3D.new()
 	skyline.name = "HanulSkyline"
 	skyline.mesh = _surface.commit()
 	skyline.material_override = paint
+	skyline.set_meta("signs",signs)
 	skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return skyline

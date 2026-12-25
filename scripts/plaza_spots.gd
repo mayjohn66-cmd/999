@@ -1,6 +1,7 @@
 extends Node3D
 ## 광장 뒤지기 (v5.5 · ADR-044): 벤치 밑, 분리수거함, 화단 수풀, 자판기 반환구에서 동전이 나온다.
-## 돈과 먹이가 모두 떨어져도 여기서 식빵 값을 모을 수 있다. 차에 손대면 경적이 울린다.
+## 돈과 먹이가 모두 떨어져도 여기서 식빵 값을 모을 수 있다.
+## 차, 나무, 가로등은 동전 없이 반응만 한다: 경적, 떨어지는 잎, 댕~ 소리와 푸드덕 날아가는 새.
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Layout = preload("res://scripts/plaza_layout.gd")
@@ -12,7 +13,10 @@ const KINDS := {
 	"bush_cluster": [.40,.72,2.7,"수풀 뒤지기"],
 	"vending": [.90,.62,2.3,"동전 반환구 뒤지기"],
 	"car_compact": [.72,1.10,2.9,"빵빵"],
+	"tree_round": [1.05,.34,2.15,"나무 흔들기"],
+	"lamppost": [1.55,.26,1.8,"가로등 두드리기"],
 }
+const NO_COINS := ["car_compact","tree_round","lamppost"]
 
 var props: Node3D                 # park_props: 건드린 소품을 흔든다
 var swarm: SwarmSim
@@ -66,18 +70,35 @@ func find(_eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 		var to: Vector3 = spot.aim-_eye
 		var miss: float = look.cross(to).length()/rule[1]
 		if look.dot(to)>0. and miss<1. and miss<best.get("miss",9.):
-			best = {"miss":miss,"label":rule[3] if spot.wait<=0. or spot.kind=="car_compact" else "비었어요. 조금 뒤에 다시","act":_touch.bind(spot),"spot":spot}
+			best = {"miss":miss,"label":rule[3] if spot.wait<=0. or spot.kind in NO_COINS else "비었어요. 조금 뒤에 다시","act":_touch.bind(spot),"spot":spot}
 	return best
 
 func _touch(spot: Dictionary) -> void:
+	match spot.kind:
+		"car_compact":
+			props.nudge(spot.kind,spot.index)
+			if spot.wait<=0.:
+				spot.wait = 1.2
+				Sfx.play_horn()
+				swarm.flock.startle(spot.at,5.5)
+				fx.puffs(spot.at+Vector3.UP*.3,4)
+			return
+		"tree_round":
+			props.nudge(spot.kind,spot.index,.42)
+			Sfx.play_scene("rustle",-6.,randf_range(.92,1.08))
+			fx.shower(spot.at+Vector3.UP*1.75,24)
+			swarm.flock.shoo(spot.at+Vector3.UP*3.7,1.6)
+			return
+		"lamppost":
+			props.nudge(spot.kind,spot.index,.2)
+			Sfx.play_scene("clang",-8.,randf_range(.97,1.04))
+			fx.spawn(fx.PUFF,spot.at+Vector3.UP*3.12,Vector3.ZERO,.55,.85,Color("#fff0ad"))
+			fx.stars(spot.at+Vector3.UP*3.12,7,Color("#ffe16a"),1.2)
+			fx.stars(spot.aim+(spot.stand-spot.at).normalized()*.12,5,Color("#fff3c0"),.9)
+			swarm.flock.shoo(spot.at+Vector3.UP*3.6,.7)
+			swarm.flock.startle(spot.at,2.2)
+			return
 	props.nudge(spot.kind,spot.index)
-	if spot.kind=="car_compact":
-		if spot.wait<=0.:
-			spot.wait = 1.2
-			Sfx.play_horn()
-			swarm.flock.startle(spot.at,5.5)
-			fx.puffs(spot.at+Vector3.UP*.3,4)
-		return
 	Sfx.play_rummage()
 	if spot.kind=="bush_cluster":
 		fx.leaves(spot.aim+Vector3.UP*.25,8)
@@ -99,7 +120,7 @@ func _process(delta: float) -> void:
 	var used := 0
 	for spot in spots:
 		spot.wait = maxf(0.,spot.wait-delta)
-		if spot.wait>0. or spot.kind=="car_compact" or used>=_glints.instance_count:
+		if spot.wait>0. or spot.kind in NO_COINS or used>=_glints.instance_count:
 			continue
 		if Vector2(spot.at.x-player.x,spot.at.z-player.z).length()>near:
 			continue

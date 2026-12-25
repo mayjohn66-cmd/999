@@ -5,7 +5,7 @@ extends Node3D
 const Layout = preload("res://scripts/plaza_layout.gd")
 const DefaultModels = preload("res://assets/models/park/gupo_props.glb")
 
-const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4")]
+const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4"),Color("#f3d98a"),Color("#b4dccb")]
 const CONTACT := {
 	"bench": Vector2(2.9,1.54), "car_compact": Vector2(2.20,3.28),
 	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
@@ -13,17 +13,21 @@ const CONTACT := {
 }
 
 var _paint: ShaderMaterial
+var _leaves := ShaderMaterial.new()
 var _painted: Array[ShaderMaterial] = []
 var _statue: Array
 var _crest: Array[MultiMeshInstance3D] = []
 var _gold: Material
 var sources := {}
 var _touchable := {}               # 종류 → [[MultiMesh, 부품 위치]]
+var _parts := {}                   # 종류 → 부품 메쉬
 var _poses := {}                   # 종류 → 놓인 자리
 var _shaking: Array[Dictionary] = []
 
 func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 	_paint = paint
+	_leaves.shader = preload("res://scripts/plaza_tree.gdshader")
+	_painted.append(_leaves)
 	# Keep the ink of the original wings on the victory medallion. The
 	# double-sided faces must share a palette even with mirrored normals.
 	var medal := Shader.new()
@@ -52,6 +56,7 @@ void fragment() {
 			sources[id] = "fallback"
 		else:
 			sources[id] = path
+		_parts[id] = parts
 		if id=="statue_pigeon":
 			_statue = parts
 		else:
@@ -113,9 +118,11 @@ func _albedo(id: String, material: BaseMaterial3D) -> ShaderMaterial:
 	_painted.append(mat)
 	return mat
 
-func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
+func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") -> void:
+	if key=="":
+		key = id
 	var root := Node3D.new()
-	root.name = id
+	root.name = key
 	parent.add_child(root)
 	var placements: Array[Transform3D] = []
 	for p in points:
@@ -135,7 +142,7 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
 				if mat is BaseMaterial3D and mat.resource_name=="GupoPaint" and id!="statue_pigeon":
 					mat = _albedo(id,mat)
 				elif mat is BaseMaterial3D and not mat.albedo_texture and (mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_COLOR):
-					mat = _paint
+					mat = _leaves if id=="tree_round" else _paint
 				elif batch.use_colors and mat is BaseMaterial3D:
 					mat = mat.duplicate()
 					mat.vertex_color_use_as_albedo = true
@@ -148,21 +155,31 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
 		var model := MultiMeshInstance3D.new()
 		model.multimesh = batch
 		model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if not _touchable.has(id):
-			_touchable[id] = []
-			_poses[id] = placements
-		_touchable[id].append([batch,part[1]])
+		if not _touchable.has(key):
+			_touchable[key] = []
+			_poses[key] = placements
+		_touchable[key].append([batch,part[1]])
 		if generated:
 			model.material_override = _paint
 		root.add_child(model)
 		if id=="emblem_crest":
 			_crest.append(model)
 	if CONTACT.has(id):
-		_ground_contacts(root,id,placements)
+		var shade := _ground_contacts(root,id,placements)
+		if key!=id:                # 움직이는 것은 그늘도 함께 움직인다
+			_touchable[key].append([shade,Transform3D(Basis.IDENTITY,Vector3.UP*.009)])
+
+## 길 위를 움직이는 같은 소품 여러 개. 돌려받은 [[MultiMesh, 부품 위치]]로 매 프레임 자리를 옮긴다.
+func fleet(parent: Node3D, id: String, many: int, key: String) -> Array:
+	var points: Array = []
+	for i in many:
+		points.append([Vector3(0,-9,0),0])
+	_place(parent,id,_parts[id],points,key)
+	return _touchable[key]
 
 # Keep soft contact patches instanced. Local coordinates follow the seat
 # feet and wheel tracks instead of darkening the whole bounding rectangle.
-func _ground_contacts(root: Node3D, id: String, poses: Array[Transform3D]) -> void:
+func _ground_contacts(root: Node3D, id: String, poses: Array[Transform3D]) -> MultiMesh:
 	var plane := PlaneMesh.new()
 	plane.size = CONTACT[id]
 	var mat := ShaderMaterial.new()
@@ -180,6 +197,7 @@ func _ground_contacts(root: Node3D, id: String, poses: Array[Transform3D]) -> vo
 	patch.multimesh = batch
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(patch)
+	return batch
 
 ## 건드린 소품이 잠깐 덜컹거린다.
 func nudge(id: String, index: int, amount := 1.) -> void:

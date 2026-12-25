@@ -54,8 +54,11 @@ static func placements(include_street := true) -> Dictionary:
 		points.vending.append([Vector3(5.70,FLOOR,3.62),-90])
 		for p in [Vector3(-5.72,FLOOR,2.62),Vector3(-5.55,FLOOR,-13.9),Vector3(5.72,FLOOR,-10.0)]:
 			points.trash_bin.append([p,90 if p.x<0 else -90])
-		for pos in [Vector2(-15,17.2),Vector2(6,19.4),Vector2(17,24.05),Vector2(-7,21.8)]:
-			points.car_compact.append([Vector3(pos.x,.175,pos.y),90 if pos.y>20 else -90])
+		# 큰길 건너 상점가의 가로수와 등. 간판 사이에 세운다.
+		for x in [18.75,6.25,-6.25,-18.75]:
+			points.tree_round.append([Vector3(x,.165,26.05),int(x*11)])
+		for x in [12.5,0.,-7.6]:
+			points.lamppost.append([Vector3(x,.165,25.75),0])
 		for x in [15.65,19.99]:
 			for z in [-8.39,-15.48]:
 				for dz in [-1.21,1.21]:

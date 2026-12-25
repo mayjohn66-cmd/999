@@ -575,7 +575,8 @@ func _plaza_wav(kind: String) -> AudioStreamWAV:
 	var dur: float = {"whistle": .78, "coin": .42, "drop": .12, "kiss": .52, "meow": .56, "squeak": .2,
 		"purr": .8, "rummage": .5, "fanfare": 1.35, "heart": .42,
 		"horn": .55, "cluck": .5, "quack": .34, "hoot": 1.0, "screech": .7, "honk": .5,
-		"howl": .75, "rant": 1.7, "gasp": .34, "pop": .24, "roll": 1.5, "thud": .5}[kind]
+		"howl": .75, "rant": 1.7, "gasp": .34, "pop": .24, "roll": 1.5, "thud": .5,
+		"rustle": .62, "clang": 1.1, "bell": 1.7}[kind]
 	var n := int(SAMPLE_RATE * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(n)
@@ -713,6 +714,22 @@ func _plaza_wav(kind: String) -> AudioStreamWAV:
 				ph += TAU * lerpf(150.0, 42.0, smoothstep(0.0, .4, u)) / SAMPLE_RATE
 				air = lerpf(air, w, .16)
 				v = (sin(ph) * .85 + air * 1.1 * exp(-t * 30.0)) * exp(-t * 9.0) * .8
+			"rustle":
+				# 사라락: 잎이 두 번 쓸린다
+				air = lerpf(air, w, .72)
+				ph2 = lerpf(ph2, air, .16)
+				v = (air - ph2) * (pow(sin(PI * minf(1.0, u * 1.9)), 2.0) + .55 * pow(sin(PI * clampf(u * 1.9 - .85, 0.0, 1.0)), 2.0)) \
+					* (.55 + .45 * sin(TAU * 23.0 * t + 2.0 * sin(TAU * 5.0 * t))) * .55
+			"clang":
+				# 댕: 쇠기둥은 배음이 어긋난다
+				for row: Array in [[486.0, .34, 6.0], [1322.0, .22, 9.0], [2590.0, .12, 15.0], [4270.0, .06, 24.0]]:
+					v += sin(TAU * float(row[0]) * t) * float(row[1]) * exp(-t * float(row[2]))
+				v = v * smoothstep(0.0, .002, t) + w * exp(-t * 420.0) * .16
+			"bell":
+				# 데엥~: 속이 빈 청동 동상
+				for row: Array in [[233.1, .30, 2.6], [466.2, .22, 3.6], [554.4, .16, 4.4], [932.3, .10, 7.0], [1396.0, .05, 11.0]]:
+					v += sin(TAU * float(row[0]) * t * (1.0 + .0012 * sin(TAU * 5.0 * t))) * float(row[1]) * exp(-t * float(row[2]))
+				v = v * smoothstep(0.0, .003, t) + w * exp(-t * 300.0) * .10
 			"heart":
 				ph += TAU * (740.0 if u < .42 else 988.0) / SAMPLE_RATE
 				ph2 = fmod(t, dur * .42)
@@ -759,6 +776,7 @@ func play_call(kind: String, far := 0.0, pitch := 1.0) -> void:
 	_play(_plaza_wav(kind), -7.0 - far, pitch * randf_range(.96, 1.05))
 
 ## 엔딩의 소리: howl 확성기 울음 · rant 다다다 · gasp 헉 · pop 뿅 · roll 두구두구 · thud 쿵
+## 소품의 소리: rustle 나뭇잎 · clang 가로등 · bell 동상
 func play_scene(kind: String, db := -5.0, pitch := 1.0) -> void:
 	_play(_plaza_wav(kind), db, pitch)
 

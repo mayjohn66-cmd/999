@@ -519,9 +519,27 @@ func startle(at: Vector3, reach: float, most := 40) -> int:
 		Sfx.play_wingbeats()
 	return flown
 
-## 다 같이 폴짝폴짝 뛴다.
-func cheer() -> void:
+## 나무나 가로등 위에 앉은 새가 놀라 광장으로 내려온다.
+func shoo(at: Vector3, reach: float) -> int:
+	var flown := 0
+	for seat in count.y:
+		if _away.has(seat) or _seats[seat].distance_squared_to(at)>=reach*reach or count.x>=MAX_GROUND+48:
+			continue
+		_away[seat] = true
+		roof.multimesh.set_instance_transform(seat,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.0001),_seats[seat]))
+		var i := _add(0,_seats[seat],0.)
+		_fly(i,_home[i],.05*flown,_rng.randf_range(1.2,1.8),1.1)
+		_mate[i] = -3
+		flown += 1
+	if flown>0:
+		Sfx.play_wingbeats()
+	return flown
+
+## 다 같이 폴짝폴짝 뛴다. reach를 주면 at 둘레의 새만.
+func cheer(at := Vector3.ZERO, reach := INF) -> void:
 	for i in count.x:
+		if positions[i].distance_squared_to(at)>reach*reach:
+			continue
 		if _st[i]<=B.LOOK or _st[i]==B.HOP:
 			_start_hop(i,Vector3(_rng.randf_range(-.4,.4),0,_rng.randf_range(-.4,.4)),_rng.randf()*1.6)
 	Sfx.play_wingbeats()

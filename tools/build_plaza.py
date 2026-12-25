@@ -3,8 +3,11 @@ from math import cos, sin, tau, pi, sqrt
 from pathlib import Path
 from random import Random
 import glb_kit as glb
+import plaza_lobby
+import plaza_street
 
 rng = Random(47)
+gleam = Random(9)                 # 유리 반사광은 다른 난수를 써서 나머지 모양을 그대로 둔다
 ink = '344654'
 wall = 'eadfcb'
 mint = '5eaaa4'
@@ -41,6 +44,19 @@ def grid(x,y,z,w,h,n,m,glass='65849a',line=ink):
     panel(x,y,z,w,h,glass)
     for j in range(m):
         panel(x,y-h/2+(j+.86)*h/m,z+.008,w,h/m*.27,'557083')
+    # 하늘빛이 비스듬히 비친 띠. 몇 칸에만 넣어 유리처럼 보이게 한다.
+    pw,ph = w/n,h/m
+    for i in range(n):
+        for j in range(m):
+            if gleam.random()>.30:
+                continue
+            slant = min(.55*ph,.62*pw)
+            for at,wide in [(.16,.24),(.52,.10)]:
+                a = x-w/2+(i+at)*pw
+                b = min(a+wide*pw,x-w/2+(i+1)*pw-slant-.02)
+                y0,y1 = y-h/2+(j+.06)*ph,y-h/2+(j+.72)*ph
+                if b>a:
+                    face([(a,y0,z+.012),(b,y0,z+.012),(b+slant,y1,z+.012),(a+slant,y1,z+.012)],glb.scale(glb.rgb(glass),1.17))
     for i in range(n+1):
         panel(x-w/2+w*i/n,y,z+.019,.041,h,line)
     for j in range(m+1):
@@ -119,8 +135,14 @@ def office():
         for i in range(2):
             box(x,4.89+.50*i,-22.81,9.92,.015,.05,'bcb5ae')
         guard(side*6.25,5.08,-24.10,6.40,False)
-    box(0,2.38,-24.98,22.5,4.6,6,wall)
-    grid(0,1.42,-21.93,22.48,1.87,38,2)
+    # 현관 안쪽(x ±2.3, z -25.4까지)은 로비 자리로 비우고 둘레를 다섯 조각으로 세운다.
+    for side in [-1,1]:
+        box(side*6.775,2.38,-24.98,8.95,4.6,6,wall)
+        box(side*1.96,1.14,-22.04,.68,2.12,.12,wall)
+        box(side*1.66,1.28,-21.73,.08,1.68,.50,wall)
+        grid(side*6.45,1.42,-21.93,9.58,1.87,16,2)
+    box(0,3.44,-24.98,4.6,2.48,6,wall)
+    box(0,1.14,-26.70,4.6,2.12,2.56,wall)
     grid(0,3.25,-21.92,22.47,1.36,36,2)
     for x in [-10.65,-7.08,-3.54,3.54,7.08,10.65]:
         box(x,1.38,-21.86,.26,2.05,.25,wall)
@@ -130,7 +152,6 @@ def office():
         box(x,5.17,-27.97,.16,1.14,.2,'d3c6b7')
     box(0,5.67,-28.17,19,.14,.62,'637986')
     box(0,3.34,-21.78,3.24,1.98,.54,'efe5cd')
-    grid(0,1.34,-21.47,3.24,1.71,6,2)
     box(0,2.23,-21.08,4.15,.24,1.39,ink)
     box(0,2.38,-21.06,4.25,.16,1.43,wall)
     for x in [-1.74,1.74]:
@@ -187,17 +208,9 @@ def park():
     plane(0,.15,27.5,51.2,4.6,'d9d1bf')
     plane(0,.13,39.9,51.2,20.2,'b8b5ac')
     plane(0,.17,-39.5,165,6,'849199')
-    # Continue the rear street and define the block across the boulevard.
+    # Continue the rear street. The shops across the boulevard are in shops().
     for i in range(-15,16):
         plane(i*4,.202,-39.5,2.22,.105,'ffefc2')
-    for j in range(7):
-        x = -21.6+j*7.2
-        h = [3.5,4.3,3.8,4.6,3.6,3.1,3.8][j]
-        box(x,h/2,34,6.86,h,7.4,'c4c2b9')
-        box(x,h,34,7.06,.25,7.6,'e6dfd2')
-        box(x-1,h+.39,34.6,2.16,.68,1.86,'d8d3c8')
-        for k in range(4):
-            box(x-2.4+1.6*k,h*.55,30.26,1.22,h*.44,.12,'829ea7')
     for x in [-21.15,21.15]:
         bed(x,-24.4,1.75,13,.38)
     for x in [-14.1,14.1]:
@@ -254,8 +267,6 @@ def park():
             box(x,2.434,z,3.16,.15,3.24,'548f8b' if x<-15 else 'ce8353')
             box(x,.57,z,1.23,.735,2.58,'996140')
             box(x,.96,z,1.38,.09,2.68,'e0b67c')
-            for k,col in enumerate(['e3a443','91b949','ce6950']):
-                box(x,1.092,z-.86+k*.86,.82,.19,.64,col)
     for x in [-21.28,-7.52]:
         bed(x,6.59,1.18,10.94,.39)
 
@@ -414,6 +425,12 @@ def skyline():
     for x,y in [(-47,21),(-23,25),(27,24),(55,17),(9,12)]:
         for dx,dy,r in [(-4,0,3),(0,1,4),(4,.5,2.5),(6,0,2)]:
             blob(x+dx,y+dy,-69,r,.53*r,2,'f5fcff',12,6)
+    # 돌아보는 쪽 하늘에도 구름을 띄운다. 납작한 면이 사람을 보도록 돌려 놓는다.
+    for angle,y,size in [(-150,33,1.2),(-172,38,1.),(163,31,1.35),(140,37,.9),(118,30,1.),(96,35,1.15),(74,29,.9),(-118,36,1.1),(-95,30,1.25),(-72,35,.9)]:
+        a = angle*pi/180
+        cx,cz = 96*sin(a),-96*cos(a)
+        for dx,dy,r in [(-4.4,-.2,2.8),(-1.4,1.1,3.6),(2.2,.9,3.1),(5.2,-.1,2.3)]:
+            blob(cx+dx*size*cos(a),y+dy*size,cz+dx*size*sin(a),r*size*(abs(cos(a))+.35*abs(sin(a))),.56*r*size,r*size*(abs(sin(a))+.35*abs(cos(a))),'f5fcff',11,6)
 
 
 # These local +Z-facing, metre-scale meshes are fallbacks. Each is
@@ -555,7 +572,12 @@ if __name__ == '__main__':
     for name,build in [('Office',office),('Garden',park),('Courtyard',courtyard),('Paving',paving),('Hanul',skyline)]:
         group=name
         build()
+    plaza_street.build()
+    plaza_lobby.build()
     glb.export(directory/'gupo_plaza.glb')
+    glb.parts.clear()
+    plaza_street.bus()
+    glb.export(directory/'plaza_bus.glb')
     glb.parts.clear()
     for build in [bench,tree_round,lamppost,bush_cluster,emblem_crest,car_compact,trash_bin,statue_pigeon]:
         group=build.__name__

@@ -1,0 +1,22 @@
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+// 가로수: 정점 색은 광장과 같고, 잎은 바람에 살랑인다.
+// 나무 바로 옆에 서면 눈앞의 잎만 성기게 비켜나서 화면을 가리지 않는다. 줄기는 그대로 둔다.
+uniform vec3 tint : source_color = vec3(1.0);
+
+void vertex() {
+	vec2 at = MODEL_MATRIX[3].xz;
+	float up = max(0.,VERTEX.y-1.);
+	float now = TIME*1.15+at.x*.61+at.y*.37;
+	VERTEX.x += (sin(now)+.4*sin(now*2.3+VERTEX.z*1.7))*.017*up;
+	VERTEX.z += cos(now*.83)*.012*up;
+}
+
+void fragment() {
+	float gap = length(VERTEX);
+	if (gap<1.8 && COLOR.g>COLOR.r) {
+		float grain = fract(52.9829189*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
+		if (smoothstep(1.25,1.8,gap)<=grain) { discard; }
+	}
+	ALBEDO = (OUTPUT_IS_SRGB ? pow(COLOR.rgb,vec3(1.0/2.2)) : COLOR.rgb)*tint;
+}

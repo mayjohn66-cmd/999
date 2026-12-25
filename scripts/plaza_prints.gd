@@ -4,6 +4,12 @@ extends Control
 
 const FONT := preload("res://assets/fonts/Jua-Regular.ttf")
 const INK := Color("#22283a")
+## 거리 간판 (plaza_street.gd): [글자, 바탕, 글자색, 그림]
+const SHOPS := [["구포서점","2f6d94","fff6dc","book"],["봄날 꽃집","fff5f3","d8566c","flower"],["구구커피","4a3428","f5dfb4","cup"],["동네 빵집","8a5226","fff0c8","toast"],
+	["구포국수","b8342a","fff6dc","bowl"],["행복약국","2f9461","ffffff","cross"],["참새문구","f6c23a","2b3a5c","pencil"],["둥지 부동산","4f4390","fff6dc","house"]]
+const STALLS := [["생선","2c5f86","ffffff"],["채소","4f8a34","fffbe6"],["꽃","fff3f4","d8566c"],["과일","d2452f","fff6dc"],["떡","fff6e4","8a5226"],["새 모이","e9a22e","3a2a18"]]
+const CORNERS := [["사진관","2d3a52","ffe08a"],["세탁소","3f86b8","ffffff"],["만두","c23b2c","fff0c8"],["미용실","f0a5b4","6b2436"],["철물점","e8b23a","2b3040"],["안경","fdfaf0","1f5fa8"],
+	["떡볶이","d9472f","fff6dc"],["과일나라","5f9a3a","fffbe6"],["수선집","7a5aa0","fff3dc"],["분식","f2c94c","a02c20"],["화장품","f7d9df","a83a5c"],["문구","2f8f86","ffffff"]]
 
 var kind := ""
 var words := PackedStringArray()
@@ -79,8 +85,91 @@ func _toast(c: Vector2, r: float) -> void:
 		for s in [-1.,0.,1.]:
 			_oval(c+Vector2(s*k*.50,-k*.38),Vector2(k*.52,k*.52),tone)
 
+## 간판에 곁들이는 작은 그림. c가 가운데, r이 절반 크기
+func _icon(what: String, c: Vector2, r: float, tone: Color, back: Color) -> void:
+	match what:
+		"book":
+			for s in [-1.,1.]:
+				draw_colored_polygon(PackedVector2Array([c+Vector2(0,-r*.52),c+Vector2(s*r*.95,-r*.78),c+Vector2(s*r*.95,r*.52),c+Vector2(0,r*.80)]),tone)
+				for k in 3:
+					draw_line(c+Vector2(s*r*.20,-r*.24+k*r*.32),c+Vector2(s*r*.78,-r*.40+k*r*.32),back,r*.09)
+			draw_line(c+Vector2(0,-r*.52),c+Vector2(0,r*.80),back,r*.10)
+		"flower":
+			for k in 6:
+				_oval(c+Vector2.from_angle(TAU*k/6)*r*.55,Vector2.ONE*r*.36,tone)
+			_oval(c,Vector2.ONE*r*.34,Color("#ffc94a"))
+		"cup":
+			draw_rect(Rect2(c+Vector2(-r*.72,-r*.25),Vector2(r*1.24,r*.98)),tone)
+			draw_arc(c+Vector2(r*.56,r*.16),r*.30,-PI*.5,PI*.5,14,tone,r*.16)
+			for s in [-.36,0.,.36]:
+				draw_line(c+Vector2(s*r-r*.10,-r*.42),c+Vector2(s*r+r*.02,-r*.86),tone,r*.13)
+		"toast":
+			_toast(c,r)
+		"bowl":
+			draw_colored_polygon(PackedVector2Array([c+Vector2(-r,-r*.02),c+Vector2(r,-r*.02),c+Vector2(r*.62,r*.76),c+Vector2(-r*.62,r*.76)]),tone)
+			for s in [-.5,-.17,.17,.5]:
+				draw_arc(c+Vector2(s*r,-r*.10),r*.22,PI,TAU,10,tone,r*.11)
+			draw_line(c+Vector2(r*.15,-r*.12),c+Vector2(r*.95,-r*.95),tone,r*.12)
+			draw_line(c+Vector2(r*.36,-r*.12),c+Vector2(r*1.12,-r*.80),tone,r*.12)
+		"cross":
+			draw_rect(Rect2(c-Vector2(r*.30,r*.88),Vector2(r*.60,r*1.76)),tone)
+			draw_rect(Rect2(c-Vector2(r*.88,r*.30),Vector2(r*1.76,r*.60)),tone)
+		"pencil":
+			draw_set_transform(c,PI*.25,Vector2.ONE)
+			draw_rect(Rect2(-r*.26,-r*.95,r*.52,r*1.35),tone)
+			draw_rect(Rect2(-r*.26,-r*.95,r*.52,r*.26),Color("#e06a5a"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-r*.26,r*.40),Vector2(r*.26,r*.40),Vector2(0,r*.98)]),Color("#fff3dc"))
+			draw_colored_polygon(PackedVector2Array([Vector2(-r*.10,r*.76),Vector2(r*.10,r*.76),Vector2(0,r*.98)]),tone)
+			draw_set_transform(Vector2.ZERO)
+		"house":
+			draw_colored_polygon(PackedVector2Array([c+Vector2(0,-r*.92),c+Vector2(r,-r*.02),c+Vector2(-r,-r*.02)]),tone)
+			draw_rect(Rect2(c+Vector2(-r*.70,-r*.04),Vector2(r*1.40,r*.86)),tone)
+			_oval(c+Vector2(0,r*.36),Vector2.ONE*r*.28,back)
+		"bus":
+			draw_rect(Rect2(c-Vector2(r*.78,r*.86),Vector2(r*1.56,r*1.5)),tone)
+			draw_rect(Rect2(c-Vector2(r*.60,r*.62),Vector2(r*1.20,r*.62)),back)
+			for s in [-1.,1.]:
+				_oval(c+Vector2(s*r*.46,r*.32),Vector2.ONE*r*.13,back)
+				draw_rect(Rect2(c+Vector2(s*r*.50-r*.16,r*.60),Vector2(r*.32,r*.30)),tone)
+
+func _sign(part: Rect2, row: Array, px: int, edge := 0.) -> void:
+	var back := Color(row[1])
+	var tone := Color(row[2])
+	draw_rect(part,back)
+	if edge>0.:
+		draw_rect(part.grow(-edge*1.6),tone,false,edge)
+	var w := FONT.get_string_size(row[0],HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	var icon := part.size.y*.33 if row.size()>3 else 0.
+	var x := part.get_center().x-(w+icon*2.9)*.5
+	if icon>0.:
+		_icon(row[3],Vector2(x+icon,part.get_center().y),icon,tone,back)
+	draw_string(FONT,Vector2(x+icon*2.9,part.get_center().y+px*.355),row[0],HORIZONTAL_ALIGNMENT_LEFT,-1,px,tone)
+
+## 거리 간판을 모두 한 장에 (자리는 plaza_street.gd의 _signs와 같다)
+func _street() -> void:
+	for k in 8:
+		_sign(Rect2(0,k*124,1024,124),SHOPS[k],108)
+	for i in 6:
+		_sign(Rect2(4+i%3*340,1000+floorf(i/3.)*118,336,114),STALLS[i],84,5.)
+	var blue := Color("#2f7fb8")
+	draw_rect(Rect2(4,1244,200,200),blue)
+	_icon("bus",Vector2(104,1318),62.,Color.WHITE,blue)
+	_sign(Rect2(4,1388,200,56),["버스","2f7fb8","ffffff"],50)
+	draw_rect(Rect2(212,1244,290,200),Color("#fffdf4"))
+	_sign(Rect2(212,1250,290,92),["구포구청","fffdf4","22283a"],62)
+	_sign(Rect2(226,1350,262,80),["1번 버스","86c452","22283a"],56)
+	_sign(Rect2(510,1244,510,84),["1  구포구청","263246","ffd75a"],66)
+	_sign(Rect2(510,1336,510,97),["구포 마을버스","86c452","fff6dc"],72)
+	for n in 12:
+		_sign(Rect2(2+n%2*512,1460+floorf(n/2.)*66,508,58),CORNERS[n],50)
+	draw_rect(Rect2(0,1856,708,112),Color("344654"))
+	_sign(Rect2(2,1862,700,98),["종합민원실","344654","fff6dc"],78)
+	_sign(Rect2(712,1862,230,98),["안내","2f7fb8","ffffff"],76)
+
 func _draw() -> void:
 	match kind:
+		"street":
+			_street()
 		"sign":       # 손으로 쓴 입간판
 			draw_rect(Rect2(Vector2.ZERO,size),Color("#fbf1d8"))
 			draw_rect(Rect2(15,15,size.x-30,size.y-30),Color("#e2703a"),false,8.)
