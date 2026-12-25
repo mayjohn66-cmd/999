@@ -31,6 +31,8 @@ func sync(ids: Array) -> void:
 		actor.name = cid
 		_detail(actor,species)
 		actor.set_meta("perch",SPOTS[species])
+		if actor.has_meta("mammal"):
+			actor.set_meta("rest_interval", 5.6 if species == "cat" else 3.8)
 		var halo := MeshInstance3D.new()
 		halo.name = "Halo"
 		var ring := TorusMesh.new()
@@ -69,6 +71,7 @@ func rest(actor: Node3D) -> void:
 	if actor.has_meta("gait"):
 		ToonFactory.sample_rigged_bird(actor,&"Idle",0)
 	if actor.has_meta("mammal"):
+		actor.set_meta("rest_elapsed", 0.)
 		ToonFactory.mammal_motion(actor,&"Idle")
 	if actor.has_meta("morsel"):
 		actor.get_meta("morsel").queue_free()
@@ -114,6 +117,22 @@ func _process(delta: float) -> void:
 			if actor.has_meta("rig_player"):
 				var player: AnimationPlayer = actor.get_meta("rig_player")
 				ToonFactory.sample_rigged_bird(actor,&"Idle",fmod(_time,player.get_animation("Idle").length))
+			elif actor.has_meta("mammal"):
+				_rest_motion(actor, delta)
+
+func _rest_motion(actor: Node3D, delta: float) -> void:
+	var player: AnimationPlayer = actor.get_meta("mammal")
+	if not player.is_playing():
+		ToonFactory.mammal_motion(actor, &"Idle")
+	if player.current_animation != &"Idle":
+		return
+	var elapsed: float = actor.get_meta("rest_elapsed") + delta
+	if elapsed >= actor.get_meta("rest_interval"):
+		var groom: bool = actor.get_meta("next_groom", true)
+		ToonFactory.mammal_motion(actor, &"Groom" if groom else &"Shake")
+		actor.set_meta("next_groom", not groom)
+		elapsed = 0.
+	actor.set_meta("rest_elapsed", elapsed)
 
 # Keep small identifiers on the rig's head through take-off and pecking.
 func _trim(parent: Node3D, at: Vector3, size: Vector3, color: String, taper := -1.) -> MeshInstance3D:

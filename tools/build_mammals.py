@@ -102,9 +102,9 @@ def pack(name):
     j['scenes'][0]['nodes'].append(1)
     j['skins']=[dict(joints=list(range(1,len(bones)+1)),skeleton=1,inverseBindMatrices=add(inv,'MAT4'))]
     j['animations']=[]
-    for clip,duration in [('Idle',3.2),('Run',.20 if rat else .32),('Eat',.93)]:
+    for clip,duration in [('Idle',3.2),('Run',.20 if rat else .32),('Eat',.93),('Groom',3.2),('Shake',1.6)]:
         anim=dict(name=clip,channels=[],samplers=[])
-        times=np.linspace(0,duration,65 if clip=='Idle' else 33)
+        times=np.linspace(0,duration,97 if clip=='Groom' else 65 if clip in ('Idle','Shake') else 33)
         timeline=add(times,'SCALAR')
         def track(key,path,values):
             node=1+bones[key]
@@ -117,6 +117,79 @@ def pack(name):
             axis=np.array(axis)/np.linalg.norm(axis)
             track(key,'rotation',[[*(axis*sin(a/2)),cos(a/2)] for a in angles])
         phase=times*tau/duration
+        if clip in ('Groom', 'Shake'):
+            groom = clip == 'Groom'
+            # Smooth keys keep the contact pose readable between strokes.
+            def keys(*points):
+                values = np.zeros_like(times)
+                for (a, v), (b, w) in zip(points, points[1:]):
+                    values += (w-v)*ramp(times, a, b)
+                return values + points[0][1]
+
+            def turn(key, pitch, yaw, roll):
+                # Local Y-X-Z rotation, stored as glTF XYZW.
+                a, b, c = (np.asarray(v)*.5 for v in (pitch, yaw, roll))
+                ca, cb, cc = np.cos(a), np.cos(b), np.cos(c)
+                sa, sb, sc = np.sin(a), np.sin(b), np.sin(c)
+                track(key, 'rotation', np.column_stack((
+                    sa*cb*cc + ca*sb*sc, ca*sb*cc - sa*cb*sc,
+                    ca*cb*sc - sa*sb*cc, ca*cb*cc + sa*sb*sc)))
+
+            zero = times*0
+            hold = ramp(times, .04, .55)*(1-ramp(times, 2.45, 3.10)) if groom else zero
+            if rat:
+                wipe = keys((0,0),(.62,0),(.79,1),(1.06,0),(1.24,1),(1.51,0),
+                            (1.82,0),(2.02,1),(2.31,0),(3.2,0)) if groom else zero
+                lick = hold*(.5-.5*np.cos(phase*6))
+            else:
+                wipe = keys((0,0),(1.08,0),(1.43,1),(1.98,0),(2.24,.87),(2.63,0)) if groom else zero
+                lick = keys((0,0),(.45,0),(.63,1),(.79,0),(.98,1),(1.16,0)) if groom else zero
+
+            # Short shake travels from muzzle to ears, then down the tail.
+            def wave(delay):
+                if groom:
+                    return zero
+                u = np.clip((times-delay)/1.06, 0, 1)
+                return np.sin(tau*u*(4 if rat else 3))*np.sin(np.pi*u)**2
+
+            shake = wave(.09)
+            shift = (.0 if rat else .038)*hold
+            bob = (.035 if rat else -.022)*hold + .009*wipe - .023*shake**2
+            track('Spine','translation',np.column_stack((shift,bob,.04*hold)))
+            rot('Spine',[0,1,0],zero)
+            pitch = (-.41 if rat else -.37)*hold - .13*lick + .24*wipe - .12*shake**2
+            yaw = (.07 if rat else .19)*wipe + .47*shake
+            roll = (.045 if rat else .27)*wipe + .28*wave(.14)
+            turn('Head',pitch,yaw,roll)
+            track('Head','translation',np.column_stack((
+                (-.02 if not rat else 0)*hold, -.047*hold, .026*hold)))
+            if rat:
+                track('Tail0','translation',np.column_stack((zero,-bob,-.04*hold)))
+            for i in range(4):
+                tail = (.046 if rat else .13)*np.sin(2*phase-i*.47)*np.sin(phase*.5)
+                rot('Tail'+str(i),[0,1,0] if rat else [0,0,1],tail+.085*wave(.21+i*.05))
+            for sign,suffix in [(-1,'L'),(1,'R')]:
+                rot('Ear'+suffix,[0,0,1],sign*.17*wipe+.27*wave(.16))
+                for front in (True,False):
+                    key=('Front' if front else 'Rear')+suffix
+                    sole=(.025 if front else .018) if rat else (.017 if front else .007)
+                    # Plant the supporting paws as the chest shifts its weight.
+                    xoff,yoff,zoff = -shift, -bob-sole, -.04*hold
+                    if groom and front and (rat or sign<0):
+                        lift = ramp(times,.12,.56)*(1-ramp(times,2.56,3.06))
+                        angle = (1.26 if rat else 1.20)*lift + (.57 if rat else .95)*wipe + .065*lick
+                        spread = (-.08*sign if rat else -.08)*wipe
+                        turn(key, angle, zero, spread)
+                        rot(key+'Paw',[1,0,0],-.24*lift-.38*wipe)
+                        xoff = xoff + (-sign*.125-.022 if rat else .048)*lift - (.0 if rat else .228)*wipe
+                        yoff = yoff + bob*lift + (.047 if rat else .013)*lift
+                        zoff = zoff - (.13 if rat else .041)*lift + (.08 if rat else .02)*wipe
+                    else:
+                        rot(key,[1,0,0],zero)
+                        rot(key+'Paw',[1,0,0],zero)
+                    track(key,'translation',np.column_stack((xoff,yoff,zoff)))
+            j['animations'].append(anim)
+            continue
         run=clip=='Run'
         idle=clip=='Idle'
         # A long first bite and a smaller second one. End on a neutral pose.

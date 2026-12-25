@@ -37,5 +37,12 @@ func _ready() -> void:
 	for actor in sim.residents.actors.values():
 		assert(actor.get_meta("mammal").current_animation==&"Idle")
 		assert(not actor.has_meta("morsel"))
+		var player: AnimationPlayer = actor.get_meta("mammal")
+		for motion in [&"Groom", &"Shake"]:
+			sim.residents._rest_motion(actor, 6.)
+			assert(player.current_animation == motion)
+			player.advance(player.current_animation_length + .1)
+			sim.residents._rest_motion(actor, .02)
+			assert(player.current_animation == &"Idle")
 	print("JUICE_MAMMALS_OK")
 	get_tree().quit()
