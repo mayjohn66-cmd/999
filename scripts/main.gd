@@ -13,8 +13,8 @@ const Player = preload("res://scripts/plaza_player.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Santa = preload("res://scripts/santa.gd")
 const Ending = preload("res://scripts/ending_scene.gd")
-## [낮, 황금빛] 하늘 위, 지평선, 땅 지평선, 둘레 빛, 햇빛, 광장 칠, 새 떼
-const LIGHTS := [["#48a9e6","#ff9a70"],["#d8f3ff","#fff2c0"],["#b7e4c7","#ffe6b4"],["#fff6e8","#fff2dc"],["#fff5df","#ffe4b8"],["#ffffff","#fff3dc"],["#ffffff","#fff4e2"]]
+## [낮, 황금빛] 하늘 위, 지평선, 땅 지평선, 둘레 빛, 햇빛, 광장 칠
+const LIGHTS := [["#48a9e6","#ff9a70"],["#d8f3ff","#fff2c0"],["#b7e4c7","#ffe6b4"],["#fff6e8","#fff2dc"],["#fff5df","#ffe4b8"],["#ffffff","#fff3dc"]]
 
 var camera: Camera3D
 var player := Player.new()
@@ -135,7 +135,6 @@ func golden(amount: float) -> void:
 	_env.ambient_light_color = c[3]
 	_sun.light_color = c[4]
 	landmarks.mapo_office.get_node("../Plaza/ParkProps").set_light(c[5])
-	swarm.flock.light(c[6])
 
 ## ============================================================================
 ## 타이틀 · 문자 인트로

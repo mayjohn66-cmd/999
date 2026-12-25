@@ -7,7 +7,6 @@ signal landed(count: int)
 
 const Lod = preload("res://scripts/flock_lod.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
-const FlockShader = preload("res://scripts/flock.gdshader")
 const SIZE := .50                 # 10억 마리 때 바닥 새의 크기와 같다
 ## 층마다 바닥에서의 높이와 반지름
 const LAYERS := [[0.,1.66],[.26,1.60],[.52,1.48],[.78,1.31],[1.03,1.09],[1.27,.83],[1.49,.52],[1.68,.0]]
@@ -50,9 +49,8 @@ var quake := 0.0                  # 안에서 꿈틀대는 정도
 var leaving := -1.0
 var crown_at := Callable()        # 구청장 정수리의 자리를 알려 준다
 var _birds: Array[Bird] = []
-var _batches: Array = [[],[]]     # [먼 새, 가까운 새][종]
+var _batches: Array = [[],[]]     # [뒤쪽 새, 앞쪽 새][종]
 var _used := [[0,0,0,0],[0,0,0,0]]
-var _far: ShaderMaterial
 var _heart: MeshInstance3D        # 새 사이로 뒤가 비치지 않게 속을 채운다
 var _clock := -1.0
 var _sent := 0
@@ -66,17 +64,9 @@ func setup(at: Vector3) -> void:
 	rng.seed = 1_000_000_000
 	var hat := GameState.skin_on("santa")
 	var contact := Lod.contact_material(true)
-	_far = ShaderMaterial.new()
-	_far.shader = FlockShader
 	for near in 2:
-		for s in KINDS.size():
-			var mesh: Mesh
-			if near==0:
-				mesh = Lod.grounded(Lod.ground(KINDS[s],hat),_far,contact)
-			else:
-				var data := ToonFactory.flock_mesh(KINDS[s],hat)
-				mesh = Lod.grounded(data.mesh,ToonFactory.create_pigeon_flap_material(data.albedo_tex,.009,true,s==0),contact)
-			_batches[near].append(_batch(mesh,400 if near==0 else 170))
+		for kind: String in KINDS:
+			_batches[near].append(_batch(Lod.bird(kind,2-near,hat,contact),400 if near==0 else 170))
 	var order := 0
 	for k in LAYERS.size():
 		var r: float = LAYERS[k][1]
@@ -183,7 +173,7 @@ func _deal(b: Bird, rng: RandomNumberGenerator, near: bool) -> void:
 	b.batch.set_instance_transform(b.slot,Transform3D(Basis().scaled(Vector3.ONE*.0001),Vector3.DOWN*50.))
 	b.seed = rng.randf()
 	b.size = SIZE*ToonFactory.world_scale(KINDS[s]+"_base",1.)*rng.randf_range(.94,1.08)
-	var base := ToonFactory.PIGEON_TINT if row==1 and s==0 else Color.WHITE
+	var base := ToonFactory.PIGEON_TINT if s==0 else Color.WHITE
 	var depth := lerpf(.72,1.04,clampf(b.home.y/1.5,0.,1.)) if b.kind==K.PILE else 1.
 	b.tint = base*depth*rng.randf_range(.94,1.05)
 	var a := rng.randf()*TAU
@@ -261,8 +251,6 @@ func advance(delta: float) -> void:
 	if not visible:
 		return
 	_clock += delta
-	_far.set_shader_parameter("clock",_clock)
-	_far.set_shader_parameter("march",-1.)
 	if leaving>=0.:
 		leaving += delta
 		if leaving>2.6:

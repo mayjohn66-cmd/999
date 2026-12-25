@@ -22,6 +22,7 @@ func _run() -> void:
 	await process_frame
 	_photos()
 	_models()
+	_flock_models()
 	_ground()
 	_words()
 	_scripts()
@@ -83,6 +84,110 @@ func _models() -> void:
 		var path := "res://assets/models/park/%s.glb" % piece
 		_check(ResourceLoader.exists(path), piece + ": 모델 있음")
 	print("광장 삼각형 ", _triangles("res://assets/models/park/gupo_plaza.glb")[0])
+
+## 새를 한쪽에서 본 작은 그림(36 x 36). 새가 없는 칸은 알파가 0이다. pose 0은 선 자세, 1~3은 나는 자세.
+const TINY := 36
+
+func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
+	var a: Array = (data.mesh as ArrayMesh).surface_get_arrays(0)
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var tones: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var moves: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0+pose-1] if pose > 0 else PackedFloat32Array()
+	var picture: Image = data.albedo_tex.get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	var side := picture.get_width()
+	var flat := PackedVector3Array()
+	for i in points.size():
+		var p := points[i]
+		if pose > 0:
+			p += Vector3(moves[i*3], moves[i*3+1], moves[i*3+2])
+		flat.append(view * (p - Vector3(0, .55, 0)) * TINY / 2.3 + Vector3(TINY, TINY, 0) * .5)
+	var out := PackedColorArray()
+	out.resize(TINY * TINY)
+	out.fill(Color(0, 0, 0, 0))
+	var depth := PackedFloat32Array()
+	depth.resize(TINY * TINY)
+	depth.fill(-INF)
+	for t in range(0, index.size(), 3):
+		var p := flat[index[t]]
+		var u := flat[index[t+1]] - p
+		var v := flat[index[t+2]] - p
+		var det := u.x * v.y - u.y * v.x
+		if det > -1e-9:
+			continue                     # 뒤를 보는 면
+		var low := p.min(p + u).min(p + v)
+		var high := p.max(p + u).max(p + v)
+		for y in range(maxi(0, floori(low.y)), mini(TINY, ceili(high.y))):
+			for x in range(maxi(0, floori(low.x)), mini(TINY, ceili(high.x))):
+				var dx := x + .5 - p.x
+				var dy := y + .5 - p.y
+				var j := (dx * v.y - dy * v.x) / det
+				var k := (u.x * dy - u.y * dx) / det
+				if j < 0. or k < 0. or j + k > 1.:
+					continue
+				var z := p.z + u.z * j + v.z * k
+				if z <= depth[y * TINY + x]:
+					continue
+				depth[y * TINY + x] = z
+				var tone := tones[index[t]] * (1. - j - k) + tones[index[t+1]] * j + tones[index[t+2]] * k
+				var at := uvs[index[t]] * (1. - j - k) + uvs[index[t+1]] * j + uvs[index[t+2]] * k
+				if at.x > -1.5:
+					tone *= picture.get_pixel(int(fposmod(at.x, 1.) * side) % side, int(fposmod(at.y, 1.) * side) % side)
+				out[y * TINY + x] = Color(tone.r, tone.g, tone.b, 1.)
+	return out
+
+## 멀리 있는 새는 가까운 새에서 면만 줄인 모델이다. 윤곽과 색이 같아야 멀어질 때 다른 새로 바뀌어 보이지 않는다.
+## 단계마다 [가장 많은 면, 원래 모델과 겹치는 윤곽, 색의 차]
+const FLOCK := [[], [900, .94, .04], [340, .87, .05], [160, .82, .07], [120, .77, .08]]
+
+func _flock_models() -> void:
+	var toon: GDScript = load("res://scripts/toon_factory.gd")
+	var made := _json(toon.FLOCK_DIR + "sources.json")
+	var views := {"옆": Basis(Vector3.UP, PI * .5), "앞": Basis(Vector3.UP, PI * .9), "뒤 위": Basis(Vector3.RIGHT, .5) * Basis(Vector3.UP, .4)}
+	_check(FLOCK.size() == load("res://scripts/flock_lod.gd").LEVELS, "단계의 수")
+	for species: String in IncData.SPECIES_IDS:
+		_check(made.get(species, "") == FileAccess.get_md5("res://assets/models/%s2_rig.glb" % species), species + ": 먼 모델이 낡았다 (tools/build_flock_lod.py)")
+		var least := PackedFloat32Array([1, 1, 1, 1, 1])
+		var worst := PackedFloat32Array([0, 0, 0, 0, 0])
+		for name: String in views:
+			for pose in [0, 3]:
+				var near := _glimpse(toon.flock_mesh(species), pose, views[name])
+				for level in range(1, FLOCK.size()):
+					var far := _glimpse(toon.flock_mesh(species, false, level), pose, views[name])
+					var both := 0
+					var any := 0
+					var off := 0.
+					for i in near.size():
+						any += int(near[i].a + far[i].a > 0.)
+						if near[i].a * far[i].a > 0.:
+							both += 1
+							off += (absf(near[i].r - far[i].r) + absf(near[i].g - far[i].g) + absf(near[i].b - far[i].b)) / 3.
+					least[level] = minf(least[level], float(both) / any)
+					worst[level] = maxf(worst[level], off / both)
+		var rows := []
+		for level in FLOCK.size():
+			var a: Array = toon.flock_mesh(species, false, level).mesh.surface_get_arrays(0)
+			var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var spread: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM2]
+			var tip := 0
+			var crown := 0
+			for i in points.size():
+				if absf(points[i].x + spread[i*3]) > absf(points[tip].x + spread[tip*3]):
+					tip = i
+				if points[i].y > points[crown].y:
+					crown = i
+			_check(a[Mesh.ARRAY_TEX_UV2][tip].x > .9 and a[Mesh.ARRAY_TEX_UV2][crown].x < .1, "%s 모델 %d: 고개를 돌릴 때 날개는 돌지 않는다" % [species, level])
+		for level in range(1, FLOCK.size()):
+			var faces: int = toon.flock_mesh(species, false, level).mesh.surface_get_array_index_len(0) / 3
+			rows.append("%d면 %.2f %.3f" % [faces, least[level], worst[level]])
+			_check(faces <= FLOCK[level][0], "%s 모델 %d의 면 %d" % [species, level, faces])
+			_check(least[level] >= FLOCK[level][1], "%s 모델 %d의 윤곽이 원래와 다르다 (%.2f)" % [species, level, least[level]])
+			_check(worst[level] <= FLOCK[level][2], "%s 모델 %d의 색이 원래와 다르다 (%.3f)" % [species, level, worst[level]])
+			_check(toon.flock_mesh(species, true, level).mesh.get_surface_count() == 1, "%s 모델 %d에 산타 모자를 얹는다" % [species, level])
+		print("%s 먼 모델 (면, 겹치는 윤곽, 색의 차): %s" % [species, " / ".join(rows)])
 
 ## 화면에 쓰는 글꼴에 없는 글자가 섞이면 네모로 보인다.
 func _words() -> void:

@@ -12,7 +12,7 @@ void vertex() {
 	vec3 center = MODEL_MATRIX[3].xyz;
 	float ground = flock ? center.y + .011 : floor_height;
 	float height = flock ? INSTANCE_CUSTOM.w*2.2 : max(0.0,center.y - floor_height);
-	float lift = max(0.0,march - .25*fract((float(INSTANCE_ID)+1.0)*.61803399));
+	float lift = max(0.0,march - .25*COLOR.a); // the same seed that lifts the bird
 	strength = (1.0-smoothstep(.0,2.2,height))*(1.0-smoothstep(0.,.33,lift));
 	vec2 local = VERTEX.xz-center.xz;
 	VERTEX.xz = center.xz + local*(.70+.30*strength);

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 GODOT=${GODOT:-godot}
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-ALL="first throw bread ending guests helpers strays snack coins looks skip load title phone walk street rules assets fingers sim-busy sim-calm"
+ALL="flock first throw bread ending guests helpers strays snack coins looks skip load title phone walk street rules assets fingers sim-busy sim-calm"
 
 one() {
 	local home; home=$(mktemp -d -p "$OUT")

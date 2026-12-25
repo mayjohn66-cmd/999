@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v5.5). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 부르고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk first throw bread snack coins helpers strays guests looks street phone title ending skip load
+## 갈래: walk flock first throw bread snack coins helpers strays guests looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -143,6 +143,124 @@ func _part_walk() -> void:
 	m.bot_way = Vector2.ZERO
 	await _seconds(.5)
 	_check(m.player.speed()<.05,"멈추면 선다")
+
+# ---------------------------------------------------------------------------
+# 새 떼의 모델: 멀리 있어도, 지붕에 있어도, 하늘을 날아도 같은 새다
+# ---------------------------------------------------------------------------
+## 지금 화면의 떼를 살핀다: 화면 안인데 안 그린 새, 가까운데 거친 모델인 새, 칸이 어긋난 새
+func _flock_faults(faults: Dictionary) -> void:
+	var flock: Node3D = m.swarm.flock
+	var view: Transform3D = m.camera.get_camera_transform().affine_inverse()
+	var tall := tan(deg_to_rad(m.camera.fov)*.5)
+	var wide: float = tall*root.get_visible_rect().size.aspect()
+	var drawn := [0,0,0,0]
+	for i in flock.count.x:
+		var q: Vector3 = view*flock.positions[i]
+		var level: int = flock._level[i]
+		if level==flock.HIDDEN:
+			faults.lost += int(q.z<-.3 and absf(q.x)<-q.z*wide and absf(q.y)<-q.z*tall)
+			continue
+		drawn[level] += 1
+		faults.loose += int(flock._ids[level][flock._sp[i]][flock._slot[i]]!=i)
+		if level>0 and flock._drawn[level-1]<flock.REACH[level-1][2]:
+			faults.coarse += int(q.length()<flock._reach[level-1]*.85-.4)
+	for level in 4:
+		var shown := 0
+		for s in 4:
+			shown += flock._meshes[level][s].visible_instance_count
+		faults.loose += int(drawn[level]!=flock._drawn[level])+int(shown!=drawn[level])
+		faults.crowded += int(level<3 and drawn[level]>flock.REACH[level][2])
+
+## 지금 떼를 그리는 데 드는 삼각형 (외곽선까지)
+func _flock_triangles() -> int:
+	var sum := 0
+	for node: MultiMeshInstance3D in m.swarm.flock.find_children("*","MultiMeshInstance3D",true,false):
+		var mesh: Mesh = node.multimesh.mesh
+		for k in mesh.get_surface_count():
+			var twice := 2 if mesh.surface_get_material(k).next_pass else 1
+			sum += mesh.surface_get_arrays(k)[Mesh.ARRAY_INDEX].size()/3*twice*node.multimesh.visible_instance_count
+	return sum
+
+func _part_flock() -> void:
+	await _open(func() -> void: _flock(900_000_000))
+	var flock: Node3D = m.swarm.flock
+	_check(flock.count.x>600 and flock.count.y>300 and flock.count.z>400,"9억 마리의 광장 %s"%flock.count)
+	# 가까운 새와 먼 새는 셰이더가 같다. 다른 것은 면의 수와 외곽선뿐이다
+	var odd := []
+	var near := func(s: int) -> ShaderMaterial: return flock._meshes[0][s].mesh.surface_get_material(0)
+	for level in 4:
+		for s in 4:
+			var skin: ShaderMaterial = flock._meshes[level][s].mesh.surface_get_material(0)
+			if skin.shader!=near.call(s).shader or (skin.next_pass!=null)!=(level<flock.Lod.FAR):
+				odd.append([level,s])
+	for mesh: Mesh in [flock._roof[0].mesh,flock._roof[1].mesh,flock._roof[2].mesh,flock._roof[3].mesh]+flock._sky_birds:
+		if (mesh.surface_get_material(0) as ShaderMaterial).shader!=near.call(0).shader:
+			odd.append(mesh)
+	_check(odd.is_empty(),"모든 새가 같은 셰이더로 그려진다 %s"%[odd])
+	# 떼 사이를 걷고, 천천히 또 빠르게 돌아본다
+	var faults := {lost=0,coarse=0,loose=0,crowded=0}
+	var most := 0
+	_stand(Vector3(0,0,7.),Vector3(0,.4,0))
+	m.bot_way = Vector2.UP
+	for k in 150:
+		await process_frame
+		if k>30:
+			_flock_faults(faults)
+	m.bot_way = Vector2.ZERO
+	_check(faults.values().max()==0,"떼 사이를 걸어도 새마다 거리에 맞는 모델이다 %s"%faults)
+	for rate: float in [.9,3.,14.]:
+		faults = {lost=0,coarse=0,loose=0,crowded=0}
+		for k in 130:
+			m.player.yaw += deg_to_rad(rate)
+			await process_frame
+			_flock_faults(faults)
+			if k%26==0:
+				most = maxi(most,_flock_triangles())
+		faults.coarse = 0                          # 방금 화면에 들어온 새는 몇 프레임 뒤에 자세해진다
+		for k in 8:
+			await process_frame
+		_flock_faults(faults)
+		_check(faults.values().max()==0,"한 프레임에 %.1f도씩 돌아보아도 새가 늦게 나타나지 않는다 %s"%[rate,faults])
+	_check(absf(flock._rim-flock._reach[2])<.05,"외곽선은 선이 없는 모델로 바뀌는 자리에서 다 사라진다 (%.1f, %.1f)"%[flock._rim,flock._reach[2]])
+	# 고리를 도는 동안은 지붕과 하늘의 새도 가까이 오므로 면이 더 많은 모델을 쓴다
+	flock.launch()
+	await _seconds(1.2)
+	most = maxi(most,_flock_triangles())
+	_check(flock._sky.mesh==flock._sky_birds[1] and flock._roof[3].visible_instance_count==0,"고리를 돌 때 하늘과 지붕의 새")
+	_check(flock._drawn[0]+flock._drawn[1]+flock._drawn[2]+flock._drawn[3]==flock.count.x,"고리를 돌 때 바닥의 새가 모두 난다")
+	_check(await _until(func() -> bool: return flock.march<0.,5.)>=0.,"고리가 끝난다")
+	await _seconds(.3)
+	_check(flock._sky.mesh==flock._sky_birds[0] and flock._roof[3].visible_instance_count>0,"고리가 끝나면 멀리 있는 새로 돌아온다")
+	faults = {lost=0,coarse=0,loose=0,crowded=0}
+	_flock_faults(faults)
+	_check(faults.values().max()==0,"고리가 끝난 뒤에도 거리에 맞는 모델이다 %s"%faults)
+	print("떼의 삼각형은 많아야 ",most)
+	_check(most<900_000,"떼를 그리는 데 드는 삼각형 %d"%most)
+	# 스킨을 바꿔도 모델의 단계는 그대로다
+	GS.set_skin("santa",true)
+	await _seconds(.2)
+	for level in 4:
+		for s in 4:
+			_check(flock._meshes[level][s].mesh.get_surface_count()==2,"모자를 쓴 새 %d-%d"%[level,s])
+	GS.set_skin("santa",false)
+	# 몇 마리 없으면 멀리까지 원래 모델로 본다
+	_flock(12)
+	m._on_title_dismissed()
+	await _seconds(1.)
+	_check(flock.count.x==12 and flock._drawn[3]==0,"열두 마리는 모두 자세한 모델이다 %s"%[flock._drawn])
+	# 다투는 새는 한 번 떠올라 날개만 퍼덕이다 내려앉는다. 몸이 들썩이지 않는다
+	var bird: int = range(12).filter(func(i: int) -> bool: return flock._level[i]!=flock.HIDDEN)[0]
+	flock._set_state(bird,flock.B.SQUABBLE,.7,flock._off[bird])
+	var rises := 0
+	var before := 0.
+	var sinking := true
+	while flock._st[bird]==flock.B.SQUABBLE:
+		await process_frame
+		var now: float = flock._pose[bird].a
+		rises += int(sinking and now>before+.01)
+		sinking = now<before-.01 or (sinking and now<before+.01)
+		before = now
+	_check(rises==1,"다투는 새가 한 번만 떠오른다 (%d번)"%rises)
 
 # ---------------------------------------------------------------------------
 # 던지기: 먹이 18종을 모두 끝까지 던진다

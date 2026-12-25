@@ -254,13 +254,11 @@ func _glass(parent: Node3D, size: Vector2, at: Vector3) -> void:
 ## 로비에 앉은 비둘기를 지금 단계에 맞춘다.
 func _clerks() -> void:
 	if _staff==null:
-		var paint := ShaderMaterial.new()
-		paint.shader = preload("res://scripts/flock.gdshader")
 		_staff = MultiMesh.new()
 		_staff.transform_format = MultiMesh.TRANSFORM_3D
 		_staff.use_colors = true
 		_staff.use_custom_data = true
-		_staff.mesh = Lod.grounded(Lod.ground("pigeon"),paint,Lod.contact_material(true))
+		_staff.mesh = Lod.bird("pigeon",1,false,Lod.contact_material(true))
 		_staff.instance_count = CLERKS.size()
 		var node := MultiMeshInstance3D.new()
 		node.name = "Clerks"
@@ -270,7 +268,7 @@ func _clerks() -> void:
 		for i in CLERKS.size():
 			var turn := Basis(Vector3.UP,PI+deg_to_rad(CLERKS[i][1])).scaled(Vector3.ONE*.56)
 			_staff.set_instance_transform(i,Transform3D(turn,CLERKS[i][0]))
-			_staff.set_instance_color(i,Color(1,1,1,.5))
+			_staff.set_instance_color(i,Color(ToonFactory.PIGEON_TINT,.5))
 			_staff.set_instance_custom_data(i,Color(0,0,0,0))
 			_duty.append({"look":0.,"to":0.,"peck":0.,"wait":.4*i})
 	var seated := 0
@@ -290,7 +288,7 @@ func _work(delta: float) -> void:
 			bird.peck = 1. if randf()<.3 else 0.
 		bird.look = move_toward(bird.look,bird.to,delta*2.4)
 		bird.peck = maxf(0.,bird.peck-delta*1.5)
-		_staff.set_instance_color(i,Color(1,1,1,.5+.5*bird.look))
+		_staff.set_instance_color(i,Color(ToonFactory.PIGEON_TINT,.5+.5*bird.look))
 		_staff.set_instance_custom_data(i,Color(0,0,sin(PI*bird.peck)*.42,0))
 
 ## 0 닫힘, 1 활짝
