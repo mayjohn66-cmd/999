@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v5.5). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 부르고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk throw bread snack coins helpers strays guests looks street phone title ending skip load
+## 갈래: walk first throw bread snack coins helpers strays guests looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -147,6 +147,32 @@ func _part_walk() -> void:
 # ---------------------------------------------------------------------------
 # 던지기: 먹이 18종을 모두 끝까지 던진다
 # ---------------------------------------------------------------------------
+# 빈 광장의 첫 빵: 모여든 새가 겹쳐 서지 않고, 동전은 새에 가리지 않는 사람 쪽 빈자리에 떨어진다.
+func _part_first() -> void:
+	await _open()
+	for n in 4:
+		_stand(Vector3(0,0,6.2),Vector3(0,.2,1.))
+		GS.stock = {"bread_white":2}
+		GS.stock_changed.emit()
+		m.swarm.coins.clear()
+		_check(await _throw_once(),"첫 빵 %d: 던진다"%(n+1))
+		await _until(func() -> bool: return not m.swarm.coins.items.is_empty(),4.)
+		var guests: Array = m.swarm._visitors
+		var least := INF                       # 두 새의 몸 사이에 남는 거리
+		for a in guests.size():
+			for b in range(a+1,guests.size()):
+				var apart := Vector2(guests[a].stand.x-guests[b].stand.x,guests[a].stand.z-guests[b].stand.z).length()
+				least = minf(least,apart-m.swarm.flock.girth(guests[a].species)-m.swarm.flock.girth(guests[b].species))
+		_check(guests.size()>=2 and least>-.03,"첫 빵 %d: 먹으러 온 새 %d마리가 겹치지 않는다 (사이 %.2fm)"%[n+1,guests.size(),least])
+		var middle := Vector3.ZERO
+		for v: Dictionary in guests:
+			middle += v.stand/guests.size()
+		for c: Dictionary in m.swarm.coins.items:
+			var close: float = m.swarm._elbow(c.end)
+			_check(close>.15,"첫 빵 %d: 동전이 새에 묻히지 않는다 (%.2fm)"%[n+1,close])
+			_check(c.end.distance_to(m.player.at)<middle.distance_to(m.player.at),"첫 빵 %d: 동전이 사람 쪽에 떨어진다"%(n+1))
+		await _until(func() -> bool: return m.swarm._visitors.is_empty() and m.hands.can_click(),8.)
+
 func _part_throw() -> void:
 	await _throw_all("bread",0)
 
@@ -223,6 +249,7 @@ func _part_coins() -> void:
 		_stand(c.end+Vector3(0,0,.5),c.end)
 		await _seconds(.5)
 	_check(GS.money==value and GS.ground_value==0,"가까이 가면 모두 줍는다 (₩%d / ₩%d)"%[GS.money,value])
+	_check(m.swarm.coins.eye.distance_to(m.camera.global_position)<.3 and m.swarm.coins.slim(m.swarm.coins.pocket)<.5,"주워지는 동전이 코앞에서 화면을 가리지 않는다")
 	# 아주 많이 떨어져도 돈이 새지 않는다
 	_stand(Vector3(0,0,11.),Vector3(0,.2,-8.))
 	var total := 0
@@ -323,6 +350,12 @@ func _part_helpers() -> void:
 	_check(int(throws.get("rat_hamster",0))>int(throws.get("rat_base",0)),"햄스터가 시궁쥐보다 자주 던진다")
 	_check(by_cat.n>=10,"고등어가 동전을 주워 온다 (%d개, ₩%d)"%[by_cat.n,by_cat.won])
 	_check(GS.count("coins")>0 and _on_ground_value()==GS.ground_value,"고양이가 주워도 셈이 맞다")
+	var underfoot := 0
+	var flock: Node3D = m.swarm.flock
+	for i in flock.count.x:
+		var p: Vector3 = flock.positions[i]
+		underfoot += int(flock._air[i]==0 and Vector2(p.x-m.player.at.x,p.z-m.player.at.z).length()<1.5)
+	_check(underfoot<=8,"가만히 서 있어도 새가 발밑에 쌓이지 않는다 (%d마리)"%underfoot)
 	# 휘파람: 모두 곁으로
 	_stand(Vector3(2.,0,2.),Vector3(2.,.2,-6.))
 	m.whistle()
@@ -377,6 +410,10 @@ func _part_strays() -> void:
 		_check(gifts.size()==had+1,"쓰다듬으면 선물을 준다")
 		if gifts.size()>had and gifts[-1][1].joined:
 			joined[gifts[-1][0]] = turn
+		elif GS.helper_level(actor.id)==0:
+			await _until(func() -> bool: return "하트" in m.hud._guide.text,.6)
+			_check(m.hud._guide.visible and "하트" in m.hud._guide.text,"하트가 다 차면 어떻게 되는지 한 줄로 알려 준다")
+			_check(not joined.is_empty() or not m.hud._banner.visible,"하트를 카드로 가리지 않는다")
 		await _until(func() -> bool: return m.strays.state=="away",16.)
 	_check(joined.size()==2,"정이 들면 동료가 된다 %s"%joined)
 	for id: String in joined:
@@ -453,9 +490,20 @@ func _part_guests() -> void:
 		m.bot_way = Vector2.ZERO
 		_check(close>.6,"%s를 뚫고 가지 않는다 (%.2fm)"%[id,close])
 	_check(GS.skin_open("santa"),"산타 스킨이 열린다")
+	var hats := func(on: bool) -> Array:
+		var odd := []
+		for list: Dictionary in [m.guests.rows,m.helpers.rows]:
+			for id: String in list:
+				var hat: Node3D = list[id].actor.find_child("SantaHat",true,false)
+				if hat==null or hat.is_visible_in_tree()!=(on or id=="santa"):
+					odd.append(id)
+		return odd
 	GS.set_skin("santa",true)
 	await _seconds(.5)
+	_check(hats.call(true).is_empty(),"산타 스킨을 켜면 도감 동물과 도우미가 모두 모자를 쓴다 %s"%[hats.call(true)])
 	GS.set_skin("santa",false)
+	await _seconds(.1)
+	_check(hats.call(false).is_empty(),"끄면 산타 비둘기만 쓴다 %s"%[hats.call(false)])
 	m._on_title_dismissed()
 	await _seconds(1.)
 	_check(m.guests.rows.size()==9 and m.helpers.rows.size()==6,"불러와도 그대로 있다")

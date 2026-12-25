@@ -92,7 +92,6 @@ func _ready() -> void:
 	GameState.title_dismissed.connect(_on_title_dismissed)
 	GameState.skin_changed.connect(func(_id: String, on: bool) -> void: Santa.set_enabled(get_tree(),on))
 	GameState.helper_changed.connect(_on_helper)
-	strays.petted.connect(_on_petted)
 	guests.arrived.connect(_on_guest)
 	GameState.title_requested.connect(func() -> void: get_tree().reload_current_scene.call_deferred())
 	hands.hide_all()
@@ -344,11 +343,6 @@ func _on_helper(id: String, level: int) -> void:
 	Sfx.play_fanfare(1.12)
 	hud.celebrate(def.name+" 합류!",def.job)
 
-func _on_petted(id: String, gift: Dictionary) -> void:
-	if not gift.joined and GameState.helper_level(id)==0 and gift.hearts==1:
-		var pal: String = IncData.get_helper(id).name
-		hud.celebrate(pal+("과" if _has_final(pal) else "와")+" 친해졌어요","하트가 다 차면 광장에 눌러살아요",3.)
-
 ## 마릿수가 새 단계에 닿았다: 광장에 새것이 생기고 모두 신이 난다.
 ## 폰을 보고 있었다면 닫을 때까지 기다린다. 마지막 단계는 엔딩 장면이 맡는다.
 ## 카드가 먼저 나오고, 카드가 물러나면 새것이 짠 하고 나타난다.
@@ -428,6 +422,8 @@ func _mingle(delta: float) -> void:
 func _next_hint() -> String:
 	if not can_act():
 		return ""
+	if strays.state=="love" and GameState.helper_level(strays.actor.id)==0:
+		return "하트가 다 차면 광장에 눌러살아요"
 	if GameState.stock_total()==0:
 		return ""                    # 먹이 바가 직접 알려 준다
 	if GameState.count("throws")==0:
@@ -487,11 +483,12 @@ func _process(delta: float) -> void:
 	strays.facing = player.facing()
 	guests.facing = player.facing()
 	guests.eye = camera.position
-	swarm.flock.guests.assign(helpers.room()+strays.room()+guests.room())
+	swarm.flock.guests.assign(helpers.room()+strays.room()+guests.room()+swarm.room())
 	swarm.flock.player = player.at
 	swarm.flock.player_speed = player.speed()
 	swarm.coins.player = player.at
 	swarm.coins.pocket = camera.to_global(Vector3(0,-.34,-.62))
+	swarm.coins.eye = camera.global_position
 	_whistle_left -= delta
 	if act:
 		if _whistling and _whistle_left<=0.:

@@ -8,6 +8,8 @@ const Ink = preload("res://scripts/ui/ink_ui.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
 const BAR := 82.0
 const ROLL := 1.5
+const ROW_TOP := 150.0          # 기록 첫 줄
+const ROW_STEP := 51.0
 
 var bars := 0.0
 var closing := false
@@ -82,28 +84,25 @@ func open() -> void:
 	_panel.pivot_offset = _panel.size*.5
 	_panel.draw.connect(_draw_panel)
 	add_child(_panel)
-	var rows := VBoxContainer.new()
-	rows.position = Vector2(34,118)
-	rows.size = Vector2(336,0)
-	rows.add_theme_constant_override("separation",7)
-	_panel.add_child(rows)
 	var lead := Ink.label("구포구청은 오늘부터 구구구청",20,Color("#5a3b10"),Ink.MEDIUM)
 	lead.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rows.add_child(lead)
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 2
-	rows.add_child(gap)
-	for row: Array in [["걸린 시간",duration(GameState.play_seconds)],["던진 먹이",IncData.fmt_num(GameState.count("throws"))+"번"],
-			["찾아온 동물","%d / %d"%[GameState.collectors.size(),IncData.COLLECTORS.size()]]]:
+	lead.position = Vector2(34,110)
+	lead.size = Vector2(336,30)
+	_panel.add_child(lead)
+	var rows := [["걸린 시간",duration(GameState.play_seconds)],["던진 먹이",IncData.fmt_num(GameState.count("throws"))+"번"],
+		["찾아온 동물","%d / %d"%[GameState.collectors.size(),IncData.COLLECTORS.size()]]]
+	for k in rows.size():
 		var line_box := HBoxContainer.new()
-		var name_label := Ink.label(row[0],19,Color("#6b4a1c"),Ink.MEDIUM)
+		line_box.position = Vector2(34,ROW_TOP+ROW_STEP*k)
+		line_box.size = Vector2(336,ROW_STEP-6.)
+		var name_label := Ink.label(rows[k][0],19,Color("#6b4a1c"),Ink.MEDIUM)
 		name_label.size_flags_horizontal = SIZE_EXPAND_FILL
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line_box.add_child(name_label)
-		var value := Ink.label(row[1],27,Ink.INK,Ink.NUMBER)
+		var value := Ink.label(rows[k][1],27,Ink.INK,Ink.NUMBER)
 		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		line_box.add_child(value)
-		rows.add_child(line_box)
+		_panel.add_child(line_box)
 	var go := Button.new()
 	go.name = "Stay"
 	go.text = "광장에 계속 있기"
@@ -253,5 +252,5 @@ func _draw_panel() -> void:
 	p.draw_string_outline(Ink.NUMBER,at+Vector2(0,3),_ribbon,HORIZONTAL_ALIGNMENT_LEFT,-1,px,9,Color("#5c100c"))
 	p.draw_string(Ink.NUMBER,at,_ribbon,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color("#fff6da"))
 	for k in 3:
-		var y := 194.+41.*k
+		var y := ROW_TOP+ROW_STEP*(k+1)-3.      # 줄 아래
 		p.draw_dashed_line(Vector2(34,y),Vector2(p.size.x-34,y),Color("#caa35c"),1.5,5.)

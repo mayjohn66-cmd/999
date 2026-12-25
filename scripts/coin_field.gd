@@ -12,6 +12,7 @@ const COMBO := .95
 
 var player := Vector3(0,-99,0)        # 사람이 선 자리
 var pocket := Vector3.ZERO            # 빨려 들어갈 곳 (카메라 아래)
+var eye := Vector3.ZERO               # 카메라 자리: 코앞을 지나는 동전은 화면을 가리지 않게 줄인다
 var items: Array[Dictionary] = []
 var _batches := {}
 var _stars: MultiMesh
@@ -56,13 +57,21 @@ func _batch(mesh: Mesh, capacity: int) -> MultiMesh:
 	add_child(node)
 	return node.multimesh
 
-func drop(value: int, at: Vector3, delay := 0.0, gold := false) -> void:
+func drop(value: int, at: Vector3, delay := 0.0, gold := false, end := Vector3.INF) -> void:
 	if value<=0:
 		return
-	var a := randf()*TAU
-	var end := Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.12,.42),.22)
+	if end==Vector3.INF:
+		var a := randf()*TAU
+		end = Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.12,.42),.22)
 	items.append({"value":value,"kind":"gold_bill" if gold else Money.kind_of(value),"from":Vector3(at.x,end.y+.06,at.z),
 		"end":end,"p":at,"t":-delay,"seed":randf(),"state":"pop","claim":"","count":1})
+
+## 그 자리에서 가장 가까운 동전까지의 거리
+func gap(p: Vector3) -> float:
+	var least := INF
+	for c in items:
+		least = minf(least,Vector2(c.end.x-p.x,c.end.z-p.z).length())
+	return least
 
 ## 뒤져서 나온 돈: 이미 지갑에 들어갔고, 보이는 동전만 툭 튀어나와 손으로 들어온다.
 func gift(value: int, at: Vector3) -> void:
@@ -126,6 +135,10 @@ func take(c: Dictionary, by_cat: bool) -> void:
 	GameState.collect(c.value,c.count)
 	picked.emit(c.value,by_cat,c.p)
 
+## 카메라에 가까울수록 작게 그려, 화면에서 보이는 크기가 더 커지지 않게 한다.
+func slim(p: Vector3) -> float:
+	return clampf(p.distance_to(eye)/1.6,.1,1.)
+
 func _ring(by_cat: bool) -> void:
 	_combo = _combo+1 if _combo_left>0. else 1
 	_combo_left = COMBO
@@ -177,7 +190,8 @@ func _process(delta: float) -> void:
 				p.y += HOVER+.03*sin(t*2.4+c.seed*6.)
 			"gift":
 				var u := clampf(t/.52,0.,1.)
-				p = end+Vector3(.25*sin(c.seed*TAU),1.1,.25*cos(c.seed*TAU))*sin(PI*.5*minf(1.,u*1.7))
+				var hop := clampf(eye.y-.35-end.y,.2,1.1)      # 눈앞까지 솟지 않는다
+				p = end+Vector3(.25*sin(c.seed*TAU),hop,.25*cos(c.seed*TAU))*sin(PI*.5*minf(1.,u*1.7))
 				p = p.lerp(pocket,smoothstep(.45,1.,u))
 				size = smoothstep(0.,.15,u)*(1.-.4*smoothstep(.6,1.,u))
 				spin = t*16.
@@ -202,6 +216,8 @@ func _process(delta: float) -> void:
 				c.state = "pull"
 				c.from = p
 				c.t = 0.
+		if c.state in ["pull","gift"]:
+			size *= slim(p)
 		var batch: MultiMesh = _batches[c.kind]
 		var at: int = used[c.kind]
 		if at<batch.instance_count:

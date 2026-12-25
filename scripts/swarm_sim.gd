@@ -213,9 +213,42 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 	flock.attract(points[0],points,46 if by_hand else 12,.42 if by_hand else 0.)
 	_invite(result,points,5 if by_hand else 1)
 	for i in result.coins.size():
-		coins.drop(result.coins[i],points[i%points.size()],COIN_AFTER+.13*i)
+		var from := points[i%points.size()]
+		coins.drop(result.coins[i],from,COIN_AFTER+.13*i,false,_open_side(from) if by_hand else Vector3.INF)
 	if result.gold>0:
-		coins.drop(result.gold,points[0],COIN_AFTER+.4,true)
+		coins.drop(result.gold,points[0],COIN_AFTER+.4,true,_open_side(points[0]) if by_hand else Vector3.INF)
+
+## 동전이 떨어질 곳: 모여 선 새에 가리지 않게, 먹이에서 사람 쪽으로 조금 나온 가장 빈 자리
+func _open_side(from: Vector3) -> Vector3:
+	var out := coins.player-from
+	out.y = 0.
+	out = out.normalized() if out.length()>.5 else _turn*Vector3.BACK
+	var best := from
+	var most := -INF
+	for k in 7:
+		var p := Ground.nearest(from+out.rotated(Vector3.UP,randf_range(-1.,1.))*randf_range(.7,1.25),.22)
+		var free := minf(_elbow(p),coins.gap(p)-.1)
+		if free>most:
+			most = free
+			best = p
+		if free>.35:
+			break
+	return best
+
+## 그 자리에서 가장 가까운 새의 몸까지 남는 거리
+func _elbow(p: Vector3) -> float:
+	var least := flock.elbow(p)
+	for v in _visitors:
+		least = minf(least,Vector2(v.stand.x-p.x,v.stand.z-p.z).length()-flock.girth(v.species))
+	return least
+
+## 먹으러 온 새의 자리. 바닥의 새들이 비켜 준다.
+func room() -> Array[Vector4]:
+	var out: Array[Vector4] = []
+	for v in _visitors:
+		if v.t>0.:
+			out.append(Vector4(v.stand.x,v.stand.y,v.stand.z,flock.girth(v.species)+.2))
+	return out
 
 ## 늘어난 새 가운데 몇 마리는 관절 모델로 와서 먹고, 자리가 있으면 그대로 무리에 낀다.
 func _invite(result: Dictionary, points: Array[Vector3], most: int) -> void:
@@ -238,16 +271,25 @@ func _visit(species: String, piece: Vector3, n: int) -> void:
 	var stand := Vector3.INF
 	var outward := Vector3.ZERO
 	var reach := float(ToonFactory.ACTIONS[species][1])*1.30*body
-	for attempt in 8:
-		# 얼굴이 보이게 먹이 너머에 많이 선다.
-		var a := (n*.9+.45)*(1 if n%2 else -1)+randf_range(-.35,.35)+attempt*.8
-		outward = _turn*Vector3(sin(a),0,-cos(a))
-		var p := piece+outward*reach
-		if Ground.open(p.x,p.z):
+	# 얼굴이 보이게 먹이 너머부터, 다른 새와 겹치지 않는 자리를 찾는다. 자리가 없으면 조금씩 물러난다.
+	var side := 1. if n%2 else -1.
+	var room_best := -INF
+	for attempt in 24:
+		var a := (n*.9+.45)*side+randf_range(-.25,.25)+attempt*.62*side
+		var dir := _turn*Vector3(sin(a),0,-cos(a))
+		var p := piece+dir*(reach+.04*attempt)
+		if not Ground.open(p.x,p.z):
+			continue
+		var free := _elbow(p)
+		if free>room_best:
+			room_best = free
+			outward = dir
 			stand = Vector3(p.x,Ground.height(p.x,p.z),p.z)
+		if free>flock.girth(species):
 			break
 	if stand==Vector3.INF:
 		return
+	piece = Vector3(stand.x-outward.x*reach,piece.y,stand.z-outward.z*reach)      # 부리 앞의 부스러기
 	var run := randf()<.42
 	var start := Vector3.ZERO
 	if run:
@@ -260,8 +302,7 @@ func _visit(species: String, piece: Vector3, n: int) -> void:
 				run = true
 				break
 	if not run:
-		var side := -1. if n%2 else 1.
-		start = stand+_turn*Vector3(side*randf_range(9.,13.),0,randf_range(-9.,3.))
+		start = stand+_turn*Vector3(-side*randf_range(9.,13.),0,randf_range(-9.,3.))
 		start.y = stand.y+randf_range(6.5,9.)
 	var node := ToonFactory.build_variant_creature_visual(species+"_base")
 	Lod.attach_contact(node,stand.y+.012)

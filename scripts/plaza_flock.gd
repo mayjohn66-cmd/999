@@ -24,6 +24,7 @@ const CROWD := [[50,50,0,0],[500,220,0,0],[5_000,420,60,0],[50_000,650,260,0],[5
 
 # ADR-032 개체별 행동. 상태는 CPU, 자세는 셰이더가 맡는다
 # (INSTANCE_CUSTOM.y 음수 = 웅크림, COLOR.a = 고개 좌우 0.5 정면).
+const GIRTH := [.32,.18,.46,.52]     # 몸 반지름 (비둘기 크기를 1로 볼 때, SPECIES 순서)
 enum B { WANDER, IDLE, PREEN, NAP, LOOK, SQUABBLE, FLEE, HOP, FEED, FLY, LEAVE }
 const B_WEIGHTS := [[B.WANDER,40.0],[B.IDLE,16.0],[B.PREEN,7.0],[B.NAP,3.5],[B.LOOK,11.0],[B.SQUABBLE,12.0],[B.HOP,9.0]]
 
@@ -46,6 +47,7 @@ var _time := 0.0
 var _tick := 0
 var _size := Layout.PIGEON_SCALE
 var _step := 0.0
+var _spread := 0.0                # 간격 벌리기는 프레임 속도와 상관없이 1초에 60번
 var _plan_due := true
 var _planned := 0
 var _rally := 0.0
@@ -240,7 +242,7 @@ func _add(species: int, at: Vector3, yaw: float) -> int:
 	_look_sent[i] = 9.
 	_crouch[i] = 0.
 	_mate[i] = -1
-	_radius[i] = [.32,.18,.46,.52][species]
+	_radius[i] = GIRTH[species]
 	_pose[i] = Color(0,0,0,0)
 	_near[i] = 0
 	_join(i,0)
@@ -375,6 +377,19 @@ func vacate(at: Vector3, reach: float) -> void:
 # ---------------------------------------------------------------------------
 # 자리 나누기: 가운데(_center)에서 해바라기 씨처럼 퍼지고, 막힌 칸은 건너뛴다
 # ---------------------------------------------------------------------------
+## 그 자리에서 가장 가까운 바닥 새의 몸까지 남는 거리. 먹으러 가는 새는 설 자리로 센다. 많이 모이면 빈자리가 없으니 재지 않는다.
+func elbow(p: Vector3) -> float:
+	var least := INF
+	if count.x>240:
+		return least
+	for i in count.x:
+		var at := _goal[i] if _st[i]==B.FEED or _st[i]==B.FLY else positions[i]
+		least = minf(least,Vector2(at.x-p.x,at.z-p.z).length()-_radius[i]*_size)
+	return least
+
+func girth(species: String) -> float:
+	return GIRTH[SPECIES.find(species)]*_size
+
 func _gap() -> float:
 	return lerpf(1.2,.47,smoothstep(8,620,count.x))
 
@@ -641,9 +656,12 @@ func _simulate(dt: float) -> void:
 	if n==0:
 		return
 	_think(dt)
-	_spacing.solve(positions,_radius,_air,n,_size*lerpf(1.,.78,smoothstep(200,900,n)))
-	for guest in guests:
-		_spacing.part(positions,_air,Vector3(guest.x,0,guest.z),guest.w)
+	_spread = minf(_spread+dt*60.,3.)
+	while _spread>.99:
+		_spread -= 1.
+		_spacing.solve(positions,_radius,_air,n,_size*lerpf(1.,.78,smoothstep(200,900,n)))
+		for guest in guests:
+			_spacing.part(positions,_air,Vector3(guest.x,0,guest.z),guest.w)
 	var crowded := smoothstep(40,360,n)
 	var roam := 1.-crowded*.75
 	var following := _rally>0.
@@ -694,10 +712,10 @@ func _simulate(dt: float) -> void:
 				var was := p
 				p = from.lerp(to,k)
 				p.y = lerpf(from.y,to.y,smoothstep(0.,1.,f))+_arc[i]*4.*f*(1.-f)
-				# 사람의 얼굴 앞을 가로지르지 않고 비켜 간다.
+				# 사람의 얼굴 앞을 가로지르지 않고 비켜 간다. 새마다 거리가 달라 한 줄로 겹치지 않는다.
 				var sx := p.x-player.x
 				var sz := p.z-player.z
-				var clear := 2.9*_arc_room(f)
+				var clear := (2.4+2.*seed_value)*_arc_room(f)
 				var side := sx*sx+sz*sz
 				if side<clear*clear and p.y<_cam.y+2.2:
 					var l := sqrt(side)+.001
@@ -738,6 +756,15 @@ func _simulate(dt: float) -> void:
 				goal = _home[i]+_off[i]*roam
 				goal.x += .1*sin(_time*1.28+goal.z*.54)
 				goal.z += .1*cos(_time*1.61+goal.x*.61)
+				# 사람이 선 자리의 새들은 경계에 겹겹이 쌓이지 않고 둘레 3m 안에 고르게 비켜선다.
+				var ux := goal.x-player.x
+				var uz := goal.z-player.z
+				var ur := ux*ux+uz*uz
+				if ur<9. and not quick_player:
+					ur = sqrt(ur)+.001
+					var out := (1.2+.6*ur)/ur
+					goal.x = player.x+ux*out
+					goal.z = player.z+uz*out
 				var gx := goal.x-p.x
 				var gz := goal.z-p.z
 				var far := gx*gx+gz*gz

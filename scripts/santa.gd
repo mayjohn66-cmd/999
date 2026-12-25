@@ -19,6 +19,15 @@ const FIT := {
 	"rat": Vector4(-.02,.275,-.10,.57),
 	"cat": Vector4(-.015,.201,-.10,.48),
 	"boss": Vector4(0,1.285,-.32,.81),
+	# 도감 동물 (clay_actor.gd). 카피바라는 머리에 얹은 유자가 쓴다.
+	"hen": Vector4(0,.365,-.115,.44),
+	"bushtit": Vector4(0,.225,-.085,.60),
+	"duck": Vector4(0,.345,-.085,.44),
+	"owl": Vector4(0,.265,0,.50),
+	"eagle": Vector4(0,.285,-.055,.48),
+	"penguin": Vector4(0,.25,0,.58),
+	"lucky": Vector4(0,.36,-.01,.46),
+	"capybara": Vector4(0,.125,0,.29),
 }
 
 static func wear(parent: Node3D, species: String) -> void:
@@ -35,11 +44,11 @@ static func wear(parent: Node3D, species: String) -> void:
 		brim = Vector3(.15,.079,-.012)
 	hat.position = Vector3(fit.x,fit.y,fit.z) - hat.basis * brim
 
-static func attach(skeleton: Skeleton3D, species: String) -> void:
+static func attach(skeleton: Skeleton3D, species: String, bone := "Head") -> void:
 	var socket := BoneAttachment3D.new()
 	socket.name = "Santa"
 	skeleton.add_child(socket)
-	socket.bone_name = "Head"
+	socket.bone_name = bone
 	# ModelPhoto measures bounds before the character enters the tree.
-	socket.transform = skeleton.get_bone_global_pose(skeleton.find_bone("Head"))
+	socket.transform = skeleton.get_bone_global_pose(skeleton.find_bone(bone))
 	wear(socket,species)

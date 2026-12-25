@@ -31,7 +31,7 @@ func _bake() -> void:
 			sources[def.id] = FileAccess.get_md5(clay.FOLDER%def.id)
 	for def in data.HELPERS:
 		var actor: Node3D = critter.new()
-		shots[def.id] = _studio(actor,1.25)
+		shots[def.id] = _studio(actor,1.5)
 		actor.setup(def.id,Vector3.ZERO)
 		actor.play(&"Idle")
 		actor.advance(0.)

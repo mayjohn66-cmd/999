@@ -277,12 +277,13 @@ func _hold(row: Dictionary) -> void:
 	held.rotation = Vector3(.3,.4,0)
 	held.show()
 
+## 사람 쪽으로 던지되, 새가 발밑에 몰려 화면을 가리지 않게 조금 떨어뜨린다.
 func _throw_spot(from: Vector3) -> Vector3:
 	var center: Vector3 = Vector3(clampf(player.x,-3.,3.) if absf(player.x)<9. else player.x,0,player.z)
 	for k in 12:
 		var aim := atan2(center.x-from.x,center.z-from.z)+randf_range(-.9,.9)*(1.+k*.18)
 		var p := from+Vector3(sin(aim),0,cos(aim))*randf_range(1.9,3.3)
-		if Ground.clear(p.x,p.z,.32) and Vector2(p.x-player.x,p.z-player.z).length()>1.2:
+		if Ground.clear(p.x,p.z,.32) and Vector2(p.x-player.x,p.z-player.z).length()>3.:
 			p.y = Ground.height(p.x,p.z)
 			return p
 	return Ground.nearest(from+Vector3(1.5,0,0),.3)

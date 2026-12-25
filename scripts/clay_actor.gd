@@ -4,6 +4,7 @@ extends Node3D
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Shadow = preload("res://scripts/soft_shadow.gd")
+const Santa = preload("res://scripts/santa.gd")
 const CLAY := preload("res://scripts/clay.gdshader")
 const EYE := preload("res://scripts/clay_eye.gdshader")
 const FOLDER := "res://assets/models/collectors/%s.glb"
@@ -115,6 +116,8 @@ func setup(kind: String, at := Vector3.ZERO, facing := 0.0) -> void:
 			_eyes.append({"node":ball,"home":home,"at":home,"v":Vector2.ZERO})
 			ball.set_instance_shader_parameter("look",Vector4(home.x,home.y,look.lid,0))
 	var box: AABB = (_skeleton.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D).mesh.get_aabb()
+	if Santa.FIT.has(kind):
+		Santa.attach(_skeleton,kind,"Yuzu" if kind=="capybara" else "Head")
 	Shadow.add(self,Vector2(maxf(.5,box.size.x*.95),maxf(.55,box.size.z*.95))*float(look.size),
 		Vector3(0,.012,box.get_center().z*float(look.size)*.6),.46)
 	position = at
