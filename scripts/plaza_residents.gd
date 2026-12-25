@@ -32,6 +32,8 @@ func sync(ids: Array) -> void:
 		_detail(actor,species)
 		actor.set_meta("perch",SPOTS[species])
 		if actor.has_meta("mammal"):
+			var pose := &"Loaf" if species == "cat" else &"Stand"
+			actor.set_meta("rest_cycle", [pose, &"Stretch", &"Groom", &"Shake"])
 			actor.set_meta("rest_interval", 5.6 if species == "cat" else 3.8)
 		var halo := MeshInstance3D.new()
 		halo.name = "Halo"
@@ -128,9 +130,10 @@ func _rest_motion(actor: Node3D, delta: float) -> void:
 		return
 	var elapsed: float = actor.get_meta("rest_elapsed") + delta
 	if elapsed >= actor.get_meta("rest_interval"):
-		var groom: bool = actor.get_meta("next_groom", true)
-		ToonFactory.mammal_motion(actor, &"Groom" if groom else &"Shake")
-		actor.set_meta("next_groom", not groom)
+		var cycle: Array = actor.get_meta("rest_cycle")
+		var index: int = actor.get_meta("rest_index", 0)
+		ToonFactory.mammal_motion(actor, cycle[index])
+		actor.set_meta("rest_index", (index + 1) % cycle.size())
 		elapsed = 0.
 	actor.set_meta("rest_elapsed", elapsed)
 

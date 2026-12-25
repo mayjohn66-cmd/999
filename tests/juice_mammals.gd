@@ -38,7 +38,8 @@ func _ready() -> void:
 		assert(actor.get_meta("mammal").current_animation==&"Idle")
 		assert(not actor.has_meta("morsel"))
 		var player: AnimationPlayer = actor.get_meta("mammal")
-		for motion in [&"Groom", &"Shake"]:
+		var pose := &"Loaf" if actor.name == "cat_lucky" else &"Stand"
+		for motion in [pose, &"Stretch", &"Groom", &"Shake", pose]:
 			sim.residents._rest_motion(actor, 6.)
 			assert(player.current_animation == motion)
 			player.advance(player.current_animation_length + .1)

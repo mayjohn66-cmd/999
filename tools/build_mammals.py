@@ -55,7 +55,7 @@ def pack(name):
     # Separate the curled tail from the hind paws, particularly the rat's low tip.
     if rat:
         tail=np.maximum(ramp(z,.44,.60)*ramp(y,.30,.16),ramp(-x,.302,.363)*ramp(y,.19,.10))
-        tail=np.maximum(tail,ramp(-x,.265,.32)*ramp(y,.068,.035)*ramp(z,.05,-.05))
+        tail=np.maximum(tail,ramp(-x,.265,.32)*ramp(y,.095,.063)*ramp(z,.05,-.05))
         chain=[(0,.16,.49),(-.14,.12,.61),(-.37,.06,.44),(-.43,.04,.15)]
         blend=ramp(-x,.03,.31)+ramp(z,.56,.31)+ramp(z,.25,.01)
     else:
@@ -84,6 +84,11 @@ def pack(name):
             leg=available*zone*ramp(y,.41,.09)*ramp(side,.013,.115)
             # Full paw influence below the ankle, feathering into the shoulder.
             leg=np.maximum(leg,available*ramp(y,.145,.075)*ramp(side,0,.045)*zone)
+            if not rat and front:
+                leg=np.maximum(leg,available*ramp(y,.23,.127)*ramp(side,-.012,.035)*ramp(-z,.06,.175))
+            if rat and not front:
+                # Long hind toes extend well forward of the hip.
+                leg=np.maximum(leg,available*ramp(y,.132,.080)*ramp(z,-.004,.024)*ramp(side,-.03,.012))
             weights[key+'Paw']=leg*ramp(y,.185,.065)
             weights[key]=leg-weights[key+'Paw']
             available=available-leg
@@ -102,9 +107,10 @@ def pack(name):
     j['scenes'][0]['nodes'].append(1)
     j['skins']=[dict(joints=list(range(1,len(bones)+1)),skeleton=1,inverseBindMatrices=add(inv,'MAT4'))]
     j['animations']=[]
-    for clip,duration in [('Idle',3.2),('Run',.20 if rat else .32),('Eat',.93),('Groom',3.2),('Shake',1.6)]:
+    for clip,duration in [('Idle',3.2),('Run',.20 if rat else .32),('Eat',.93),('Groom',3.2),('Shake',1.6),
+                          ('Stretch',3.),('Stand' if rat else 'Loaf',4.)]:
         anim=dict(name=clip,channels=[],samplers=[])
-        times=np.linspace(0,duration,97 if clip=='Groom' else 65 if clip in ('Idle','Shake') else 33)
+        times=np.linspace(0,duration,97 if clip in ('Groom','Stretch','Stand','Loaf') else 65 if clip in ('Idle','Shake') else 33)
         timeline=add(times,'SCALAR')
         def track(key,path,values):
             node=1+bones[key]
@@ -117,7 +123,7 @@ def pack(name):
             axis=np.array(axis)/np.linalg.norm(axis)
             track(key,'rotation',[[*(axis*sin(a/2)),cos(a/2)] for a in angles])
         phase=times*tau/duration
-        if clip in ('Groom', 'Shake'):
+        if clip not in ('Idle','Run','Eat'):
             groom = clip == 'Groom'
             # Smooth keys keep the contact pose readable between strokes.
             def keys(*points):
@@ -136,6 +142,78 @@ def pack(name):
                     ca*cb*sc - sa*sb*cc, ca*cb*cc + sa*sb*sc)))
 
             zero = times*0
+            if clip in ('Stretch', 'Loaf', 'Stand'):
+                # Work in world space for contact points, then undo the chest
+                # transform before writing each local joint translation.
+                stretch = clip == 'Stretch'
+                stand = clip == 'Stand'
+                pose = keys((0,0),(.24,-.075),(.98,1),(1.87,.96),(2.65,0),(3,0)) if stretch else keys(
+                    (0,0),(.18,-.05),(.86,1),(3.23,1),(3.94,0))
+                breath = pose*np.sin(phase*2)
+                reach = ramp(times,.12,.79)*(1-ramp(times,1.96,2.83))
+                if stretch:
+                    lean = (-.19 if rat else -.26)*pose
+                    dy, dz = -.064*pose+.008*breath, -.064*pose
+                    nod = .17*pose + .10*breath
+                elif stand:
+                    lean = .97*pose
+                    dy, dz = .113*pose+.008*breath, .22*pose
+                    nod = -.83*pose + .038*breath
+                else:
+                    lean = -.035*pose
+                    dy, dz = -.168*pose+.007*breath, .018*pose
+                    nod = -.11*pose + .043*breath
+                rot('Spine',[1,0,0],lean)
+                track('Spine','translation',np.column_stack((zero,dy,dz)))
+                look = keys((0,0),(1,0),(1.34,.15),(2.31,.15),(2.69,-.09),(3.55,0)) if stand else .052*breath
+                turn('Head',nod,look,-.33*look)
+                track('Head','translation',np.column_stack((zero,-.026*pose,zero)))
+
+                def anchor(key, x, y, z):
+                    _, h, d = centers[key]-centers['Spine']
+                    a, b = h+y-dy, d+z-dz
+                    track(key,'translation',np.column_stack((x,
+                        a*np.cos(lean)+b*np.sin(lean)-h,
+                        b*np.cos(lean)-a*np.sin(lean)-d)))
+
+                if rat:
+                    anchor('Tail0',zero,zero,zero)
+                for i in range(4):
+                    sway = (.037 if rat else .14)*np.sin(phase*2-.47*i)*np.sin(phase*.5)
+                    turn('Tail'+str(i), -lean if rat and not i else zero,
+                         sway if rat else zero, zero if rat else sway)
+                for sign, suffix in [(-1,'L'),(1,'R')]:
+                    flick = ramp(times,1.43,1.52)*(1-ramp(times,1.52,1.71))
+                    rot('Ear'+suffix,[0,0,1],sign*(.11*pose+.21*flick))
+                    for front in (True,False):
+                        key = ('Front' if front else 'Rear')+suffix
+                        sole = (.025 if front else .018) if rat else (.017 if front else .007)
+                        x, y, z = zero, zero-sole, zero
+                        angle, curl = zero, zero
+                        if front and stand:
+                            angle, curl = .48*pose, -.86*pose
+                            x, y, z = -sign*.089*pose, y+.51*pose+.01*breath,  .037*pose
+                        elif stand:
+                            z = .12*pose
+                        elif front and stretch:
+                            angle = (.87 if rat else 1.08)*reach
+                            x, z = sign*.032*reach, (-.266 if rat else -.335)*reach
+                            y = y+.036*np.sin(np.pi*reach)
+                        elif clip == 'Loaf':
+                            if front:
+                                fold = ramp(times,.10,.83)*(1-ramp(times,3.32,3.96))
+                                angle, curl = -.78*fold, -.62*fold
+                                x, z = -sign*.047*fold, .155*fold
+                                y = y+.061*fold+.025*np.sin(np.pi*fold)
+                            else:
+                                angle, z = .68*pose, -.096*pose
+                        # Offset the shoulder so the rotated wrist meets its target.
+                        arm = centers[key][1]-.083
+                        anchor(key,x,y-arm*(1-np.cos(angle)),z+arm*np.sin(angle))
+                        rot(key,[1,0,0],angle-lean)
+                        rot(key+'Paw',[1,0,0],curl-angle)
+                j['animations'].append(anim)
+                continue
             hold = ramp(times, .04, .55)*(1-ramp(times, 2.45, 3.10)) if groom else zero
             if rat:
                 wipe = keys((0,0),(.62,0),(.79,1),(1.06,0),(1.24,1),(1.51,0),
