@@ -93,7 +93,7 @@ static func ground() -> ArrayMesh:
 		_tri(st,b,c,e,Color("#3b4e6c"),Vector3(.25,.36,1))
 		_tri(st,d,c,e,Color("#526986"),Vector3(.23,.36,1))
 		_tri(st,d,a,e,Color("#718bad"),Vector3(.23,0,1))
-	_santa(st,Vector3(0,.928,-.18),1.,6)
+	_santa(st,Vector3(0,.921,-.18),1.,6)
 	_cache = st.commit()
 	return _cache
 
@@ -105,7 +105,7 @@ static func sky() -> ArrayMesh:
 	for s in [-1,1]:
 		_tri(st,Vector3(0,0,-.29),Vector3(.84*s,.04,.12),Vector3(0,-.14,.20),Color("#253952"),Vector3(0,1,0))
 	_tri(st,Vector3(-.14,-.06,.37),Vector3(0,0,-.40),Vector3(.14,-.06,.37),Color("#364b61"))
-	_santa(st,Vector3(0,.08,-.278),.63,4)
+	_santa(st,Vector3(0,-.008,-.278),.63,4)
 	_sky = st.commit()
 	return _sky
 
@@ -149,9 +149,6 @@ static func _santa(st: SurfaceTool, center: Vector3, size: float, sides: int) ->
 			[snow,snow,scarlet,scarlet,scarlet], [0.,0.,0.,-.034,-.115,-.215]],
 		[[Vector4(.04,.126,0,0),Vector4(.04,.193,.066,.063),Vector4(.04,.258,0,0)],
 			[snow,snow],[-.21,-.21,-.21]],
-		[[Vector4(-.224,-.372,0,0),Vector4(-.22,-.342,.079,.05),Vector4(-.204,-.274,.131,.082),
-			Vector4(-.166,-.197,.145,.061),Vector4(-.15,-.181,0,0)],
-			[snow,snow,snow,snow],[0.,0.,0.,0.,0.]]
 	]
 	for part in parts:
 		var rings: Array = []
@@ -165,7 +162,7 @@ static func _santa(st: SurfaceTool, center: Vector3, size: float, sides: int) ->
 static func dress_detail(mesh: ArrayMesh) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_santa(st,Vector3(0,.928,-.21),1.,9)
+	_santa(st,Vector3(0,.92,-.21),1.,9)
 	var arrays := st.commit_to_arrays()
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]

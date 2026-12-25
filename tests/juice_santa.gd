@@ -11,9 +11,8 @@ func _ready() -> void:
 		add_child(animal)
 		var hats := animal.find_children("SantaHat","Node3D",true,false)
 		var beards := animal.find_children("SantaBeard","Node3D",true,false)
-		assert(hats.size()==1 and beards.size()==1)
+		assert(hats.size()==1 and beards.is_empty())
 		var socket := hats[0].get_parent()
-		assert(socket==beards[0].get_parent())
 		if animal.has_meta("rig_player") or animal.has_meta("mammal"):
 			assert(socket is BoneAttachment3D and socket.bone_name=="Head" and socket.bone_idx>=0)
 		if animal.has_meta("rig_player"):
