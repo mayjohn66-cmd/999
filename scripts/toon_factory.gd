@@ -593,10 +593,10 @@ static func world_scale(creature_id: String, pigeon_scale: float) -> float:
 ## 광장의 크기는 world_scale()로 정한다.
 static func build_variant_creature_visual(creature_id: String) -> Node3D:
 	var species := species_of(creature_id)
-	if species == "rat":
-		return build_rat_visual()
-	if species == "cat":
-		return build_cat_visual()
+	if species in ["rat", "cat"]:
+		var actor := _mammal(species)
+		preload("res://scripts/critter.gd").dress(actor, creature_id)
+		return actor
 	return build_bird_visual(species, false, false)
 
 ## 주인공: 쉬었음 청년 김구구 (오버핏 회색 후드티 + 츄리닝 + 삼선 슬리퍼 + 편의점 폐기 빵 봉투 + 어깨 위 단짝 비둘기!)

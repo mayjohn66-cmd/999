@@ -7,7 +7,8 @@ const PIGEON_SCALE := .64
 const PARK := "res://assets/models/park/"
 const ITEMS := {
 	"bench": 1.16, "tree_round": 3.72, "lamppost": 3.6, "bush_cluster": .85,
-	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "statue_pigeon": 2.55
+	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "statue_pigeon": 2.55,
+	"vending": 1.86
 }
 
 static func placements(include_street := true) -> Dictionary:
@@ -45,6 +46,14 @@ static func placements(include_street := true) -> Dictionary:
 		points.bench.append([Vector3(20.18,.31,9.62),-90])
 		points.bench.append([Vector3(17.04,.31,11.19),180])
 		points.lamppost.append([Vector3(15.48,.31,11.36),0])
+		# v5.5: 걸어 다니는 광장이라 길 양옆에 앉을 자리와 분리수거함, 자판기를 둔다.
+		for p in [Vector3(-5.62,FLOOR,4.6),Vector3(-5.62,FLOOR,9.4),Vector3(-5.5,FLOOR,-10.1)]:
+			points.bench.append([p,90])
+		for p in [Vector3(5.62,FLOOR,8.9),Vector3(5.5,FLOOR,-5.6),Vector3(5.5,FLOOR,-14.6)]:
+			points.bench.append([p,-90])
+		points.vending.append([Vector3(5.70,FLOOR,3.62),-90])
+		for p in [Vector3(-5.72,FLOOR,2.62),Vector3(-5.55,FLOOR,-13.9),Vector3(5.72,FLOOR,-10.0)]:
+			points.trash_bin.append([p,90 if p.x<0 else -90])
 		for pos in [Vector2(-15,17.2),Vector2(6,19.4),Vector2(17,24.05),Vector2(-7,21.8)]:
 			points.car_compact.append([Vector3(pos.x,.175,pos.y),90 if pos.y>20 else -90])
 		for x in [15.65,19.99]:

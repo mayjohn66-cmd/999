@@ -66,6 +66,13 @@ func drop(value: int, at: Vector3, delay := 0.0, gold := false) -> void:
 	if items.size()>MOST:
 		_merge()
 
+## 뒤져서 나온 돈: 이미 지갑에 들어갔고, 보이는 동전만 툭 튀어나와 손으로 들어온다.
+func gift(value: int, at: Vector3) -> void:
+	var n := clampi(value/150,1,3)
+	for i in n:
+		items.append({"value":value/n,"kind":Money.kind_of(value/n),"from":at,"end":at,"p":at,"t":-.07*i,"seed":randf(),
+			"state":"gift","claim":"뒤지기","count":0})
+
 ## 저장할 때 바닥에 있던 돈을 다시 뿌린다.
 func restore(value: int, around: Vector3) -> void:
 	clear()
@@ -167,6 +174,16 @@ func _process(delta: float) -> void:
 					c.t = 0.
 			"rest":
 				p.y += HOVER+.03*sin(t*2.4+c.seed*6.)
+			"gift":
+				var u := clampf(t/.52,0.,1.)
+				p = end+Vector3(.25*sin(c.seed*TAU),1.1,.25*cos(c.seed*TAU))*sin(PI*.5*minf(1.,u*1.7))
+				p = p.lerp(pocket,smoothstep(.45,1.,u))
+				size = smoothstep(0.,.15,u)*(1.-.4*smoothstep(.6,1.,u))
+				spin = t*16.
+				if u>=1.:
+					items.remove_at(i)
+					_ring(false)
+					continue
 			"pull":
 				var u := clampf(t/.24,0.,1.)
 				p = (c.from as Vector3).lerp(pocket,u*u)
@@ -178,7 +195,7 @@ func _process(delta: float) -> void:
 					take(c,false)
 					continue
 		c.p = p
-		if c.state!="pull" and t>.34:
+		if c.state in ["pop","rest"] and t>.34:
 			var near := Vector2(p.x-player.x,p.z-player.z).length()
 			if near<reach and absf(end.y-player.y)<2.2:
 				c.state = "pull"
@@ -189,7 +206,7 @@ func _process(delta: float) -> void:
 		if at<batch.instance_count:
 			batch.set_instance_transform(at,Transform3D(Basis(Vector3.UP,spin).scaled(Vector3.ONE*size*1.25),p))
 			used[c.kind] = at+1
-		if c.state=="pull" or shades>=_shades.instance_count:
+		if c.state in ["pull","gift"] or shades>=_shades.instance_count:
 			continue
 		_shades.set_instance_transform(shades,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*clampf(1.3-(p.y-end.y),.35,1.)),end+Vector3.UP*.012))
 		shades += 1

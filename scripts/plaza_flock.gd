@@ -31,6 +31,7 @@ var count := Vector3i.ZERO        # 지금 보이는 바닥 · 지붕 · 하늘
 var positions := PackedVector3Array()
 var player := Vector3(0,.16,6)    # 사람이 선 자리 (main이 매 프레임 알려 준다)
 var player_speed := 0.0
+var guests: Array[Vector4] = []      # 쥐·고양이가 선 자리(x, y, z)와 비워 둘 둘레(w)
 var march := -1.0                 # 10억 마리 장면: 모두 떠올라 구청 앞을 돈다
 
 var _rng := RandomNumberGenerator.new()
@@ -485,6 +486,22 @@ func rally(seconds := 6.0, from_roof := 22) -> void:
 		_mate[i] = -3
 	_move_center(player,2.)
 
+## 놀란 새들이 푸드덕 날아올라 옆으로 옮겨 앉는다.
+func startle(at: Vector3, reach: float, most := 40) -> int:
+	var flown := 0
+	for i in count.x:
+		if flown>=most:
+			break
+		if _st[i]>=B.FLY or positions[i].distance_squared_to(at)>=reach*reach:
+			continue
+		var out := Vector3(positions[i].x-at.x,0,positions[i].z-at.z).normalized().rotated(Vector3.UP,_rng.randf_range(-.8,.8))
+		var to := Ground.nearest(positions[i]+out*_rng.randf_range(2.2,4.4),.14)
+		_fly(i,to,_rng.randf()*.18,_rng.randf_range(.75,1.15),_rng.randf_range(1.,1.9))
+		flown += 1
+	if flown>2:
+		Sfx.play_wingbeats()
+	return flown
+
 func rallying() -> bool:
 	return _rally>0.
 
@@ -568,6 +585,8 @@ func _simulate(dt: float) -> void:
 		return
 	_think(dt)
 	_spacing.solve(positions,_radius,_air,n,_size*lerpf(1.,.78,smoothstep(200,900,n)))
+	for guest in guests:
+		_spacing.part(positions,_air,Vector3(guest.x,0,guest.z),guest.w)
 	var crowded := smoothstep(40,360,n)
 	var roam := 1.-crowded*.75
 	var following := _rally>0.

@@ -56,7 +56,7 @@ var upgrades := {}
 var equips := {}
 var collectors := {}            # 도감 동물 → 온 순서
 var skins := {}                 # 스킨 → 켜짐
-var counts := {}                # bread · snack · feed · throws · coins · rummages · whistles · calls
+var counts := {}                # bread · snack · feed · throws · buys · coins · rummages · whistles · calls · pets
 var liked := {}
 var ending_seen := false
 var play_seconds := 0.0
@@ -559,6 +559,9 @@ func note_call() -> void:
 	call_wait = call_cooldown()
 	_tally("calls")
 
+func note_whistle() -> void:
+	_tally("whistles")
+
 ## 다음에 얼굴을 내밀 동물: 아직 동료가 아닌 도우미 중 하나. 다 모았으면 아무나 놀러 온다.
 func next_stray() -> Dictionary:
 	var pool: Array[Dictionary] = []
@@ -588,6 +591,7 @@ func pet_stray(id: String) -> Dictionary:
 		if joined:
 			_set_helper(id, 1)
 	ground_value += gift
+	_tally("pets")
 	_touch()
 	return {"coins": split_coins(gift, 5), "hearts": mini(need, int(hearts.get(id, need))), "need": need, "joined": joined}
 

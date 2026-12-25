@@ -9,7 +9,7 @@ const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4")]
 const CONTACT := {
 	"bench": Vector2(2.9,1.54), "car_compact": Vector2(2.20,3.28),
 	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
-	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "statue_pigeon": Vector2(2.58,2.58)
+	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "vending": Vector2(1.5,1.24), "statue_pigeon": Vector2(2.58,2.58)
 }
 
 var _paint: ShaderMaterial
@@ -18,6 +18,9 @@ var _statue: Array
 var _crest: Array[MultiMeshInstance3D] = []
 var _gold: Material
 var sources := {}
+var _touchable := {}               # 종류 → [[MultiMesh, 부품 위치]]
+var _poses := {}                   # 종류 → 놓인 자리
+var _shaking: Array[Dictionary] = []
 
 func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 	_paint = paint
@@ -145,6 +148,10 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array) -> void:
 		var model := MultiMeshInstance3D.new()
 		model.multimesh = batch
 		model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not _touchable.has(id):
+			_touchable[id] = []
+			_poses[id] = placements
+		_touchable[id].append([batch,part[1]])
 		if generated:
 			model.material_override = _paint
 		root.add_child(model)
@@ -173,6 +180,31 @@ func _ground_contacts(root: Node3D, id: String, poses: Array[Transform3D]) -> vo
 	patch.multimesh = batch
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(patch)
+
+## 건드린 소품이 잠깐 덜컹거린다.
+func nudge(id: String, index: int, amount := 1.) -> void:
+	if _touchable.has(id):
+		_shaking.append({"id":id,"index":index,"t":0.,"amount":amount})
+		set_process(true)
+
+func _ready() -> void:
+	set_process(false)
+
+func _process(delta: float) -> void:
+	for i in range(_shaking.size()-1,-1,-1):
+		var s := _shaking[i]
+		s.t += delta
+		var left := maxf(0.,1.-s.t/.55)
+		var tilt: float = sin(s.t*38.)*.055*left*left*s.amount
+		var pose: Transform3D = _poses[s.id][s.index]
+		var squash: float = 1.+.05*sin(s.t*30.)*left*left*s.amount
+		var moved := pose*Transform3D(Basis(Vector3.FORWARD,tilt)*Basis(Vector3.RIGHT,tilt*.6)*Basis.IDENTITY.scaled(Vector3(1./squash,squash,1./squash)),Vector3.ZERO)
+		for part: Array in _touchable[s.id]:
+			(part[0] as MultiMesh).set_instance_transform(s.index,(moved if left>0. else pose)*part[1])
+		if left<=0.:
+			_shaking.remove_at(i)
+	if _shaking.is_empty():
+		set_process(false)
 
 func monument(parent: Node3D) -> void:
 	_place(parent,"statue_pigeon",_statue,[[Vector3(0,Layout.FLOOR,0),0]])

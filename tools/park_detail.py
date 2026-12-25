@@ -1,7 +1,7 @@
 """Closed park prop meshes in metres, Y up, facing +Z. Python 3, no dependencies."""
 from math import cos, sin, pi, tau, sqrt
 from pathlib import Path
-import build_room_302 as glb
+import glb_kit as glb
 
 INK = '303f49'
 STEEL = '53636a'
@@ -269,6 +269,76 @@ def trash_bin():
             face(front,'d7dce0')
 
 
+def vending():
+    """음료 자판기. 아래 오른쪽이 동전 반환구다."""
+    red,dark,cream='d8413a','8e2a2c','f6efe2'
+    # 다리와 몸통. 모서리를 살짝 둥글린 상자를 층층이 쌓는다.
+    for x in (-.40,.40):
+        for z in (-.28,.28):
+            box(x,.03,z,.10,.06,.10,'3b444c')
+    shell([(.05,.98,.74,.035,0,dark),(.07,1.02,.78,.045,0,red),(1.80,1.02,.78,.045,0,red),
+           (1.84,1.00,.76,.045,0,'ee6a58'),(1.86,.94,.70,.04,0,'f0776a')])
+    # 위쪽 간판: 크림 바탕에 비둘기와 물방울
+    f=.392
+    box(0,1.67,f,.92,.22,.022,cream)
+    def disc(x,y,r,c,z=f+.013,n=18,sx=1.):
+        face([(x+r*sx*cos(tau*k/n),y+r*sin(tau*k/n),z) for k in range(n)],c)
+    disc(-.30,1.665,.062,'7f97b5',sx=1.25)
+    disc(-.235,1.715,.036,'7f97b5',f+.0135)
+    face([(-.205,1.722,f+.014),(-.168,1.708,f+.014),(-.205,1.700,f+.014)],'f0a030')
+    disc(-.226,1.722,.010,'22262c',f+.0145,10)
+    face([(-.37,1.70,f+.0142),(-.42,1.655,f+.0142),(-.35,1.635,f+.0142)],'5f789a')
+    for i,(x,w) in enumerate([(.02,.20),(.17,.05),(.30,.12)]):
+        box(x+w*.1,1.70,f+.014,w,.052,.004,red)
+        box(x+w*.1-.02,1.628,f+.014,w*.8,.030,.004,'e88a72')
+    # 진열창: 어두운 안쪽, 선반 세 줄, 캔과 병
+    box(-.115,1.13,f-.001,.70,.80,.012,'253039')
+    glb.face('Detail',[(-.455,.74,f+.006),(.225,.74,f+.006),(.225,1.52,f+.006),(-.455,1.52,f+.006)],
+             [glb.rgb(c) for c in ('d9f2f3','d9f2f3','f4ffff','f4ffff')])
+    from random import Random
+    rng=Random(7)
+    cola=['e2473f','2f7fc2','f2b531','3aa56c','f07f38','7a55b5','f3f0e7','26507a']
+    for row in range(3):
+        y=.775+row*.262
+        box(-.115,y-.014,f+.022,.69,.018,.05,'8fa5ad')
+        for i in range(7):
+            x=-.40+i*.095
+            c=cola[(i*3+row*5+rng.randrange(2))%len(cola)]
+            tall=row==1
+            lathe([(y,.030,'c4ccd0'),(y+.006,.034,c),(y+(.118 if tall else .10),.034,c),
+                   (y+(.148 if tall else .108),.014 if tall else .029,c if tall else 'd3d9dc'),
+                   (y+(.172 if tall else .112),.014 if tall else .027,'f5f5f0' if tall else 'c1c9cd')],
+                  lambda u,a,b,x=x:(x+a,u,f+.012+.034+b),12)
+            box(x,y+.055,f+.081,.044,.034,.004,'fff7e6' if c!='f3f0e7' else 'd8413a')
+            # 누름 단추
+            box(x,y-.034,f+.044,.036,.020,.014,'6fd08c' if (i+row)%4 else 'f1c140')
+    box(-.115,1.13,f+.098,.012,.79,.008,'e9f7f8')
+    # 오른쪽 조작판: 지폐, 동전, 화면
+    box(.375,1.13,f+.004,.20,.80,.018,'39444c')
+    box(.375,1.42,f+.016,.13,.085,.010,'7fd6c4')
+    box(.375,1.30,f+.016,.125,.040,.012,'1b2126')
+    box(.375,1.302,f+.024,.10,.010,.006,'8ce0a0')
+    lathe([(f+.012,.034,'aab4ba'),(f+.026,.034,'d4dadd'),(f+.028,.027,'9aa5ab')],lambda u,a,b:(.375+a,1.20+b,u),16)
+    box(.375,1.20,f+.029,.007,.036,.004,'20262b')
+    box(.375,1.085,f+.020,.055,.030,.020,'e4b73d')
+    # 동전 반환구
+    box(.375,.90,f+.014,.13,.13,.016,'c9d0d3')
+    box(.375,.895,f+.022,.098,.090,.010,'161b1f')
+    face([(.330,.932,f+.030),(.420,.932,f+.030),(.420,.880,f+.052),(.330,.880,f+.052)],'8d989e')
+    # 음료 나오는 곳
+    box(-.115,.42,f+.004,.74,.27,.014,'c93a35')
+    box(-.115,.42,f+.010,.66,.20,.012,'171c20')
+    face([(-.43,.515,f+.020),(.20,.515,f+.020),(.20,.40,f+.052),(-.43,.40,f+.052)],'5e6b73')
+    box(-.115,.392,f+.054,.64,.014,.012,'a9b4ba')
+    box(0,.18,f+.002,.92,.10,.010,dark)
+    for i in range(9):
+        box(-.32+i*.08,.18,f+.009,.045,.065,.006,'5f1d20')
+    # 옆면 줄무늬
+    for s in (-1,1):
+        box(s*.512,1.05,0,.008,.34,.70,'f3e7d2')
+        box(s*.515,1.05,0,.008,.12,.70,'f0a030')
+
+
 def lamppost():
     iron='333941'
     rim='484f57'
@@ -471,7 +541,7 @@ def car_compact():
           lambda y,x,z:(x,y,z-.697-(y-1.35)*.53),8)
 
 
-BUILDERS = {f.__name__:f for f in (bench,emblem_crest,trash_bin,car_compact,tree_round,bush_cluster,lamppost)}
+BUILDERS = {f.__name__:f for f in (bench,emblem_crest,trash_bin,car_compact,tree_round,bush_cluster,lamppost,vending)}
 
 
 def bake(key,directory):
@@ -481,7 +551,8 @@ def bake(key,directory):
 
 
 if __name__ == '__main__':
-    for key in BUILDERS:
+    import sys
+    for key in sys.argv[1:] or BUILDERS:
         bake(key,Path(__file__).resolve().parents[1]/'assets/models/park')
 
 

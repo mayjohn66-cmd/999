@@ -557,7 +557,8 @@ func _plaza_wav(kind: String) -> AudioStreamWAV:
 	if _plaza_wavs.has(kind):
 		return _plaza_wavs[kind]
 	var dur: float = {"whistle": .78, "coin": .42, "drop": .12, "kiss": .52, "meow": .56, "squeak": .2,
-		"purr": .8, "rummage": .5, "fanfare": 1.35, "heart": .42}[kind]
+		"purr": .8, "rummage": .5, "fanfare": 1.35, "heart": .42,
+		"horn": .55, "cluck": .5, "quack": .34, "hoot": 1.0, "screech": .7, "honk": .5}[kind]
 	var n := int(SAMPLE_RATE * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(n)
@@ -627,6 +628,41 @@ func _plaza_wav(kind: String) -> AudioStreamWAV:
 							v += sin(TAU * notes[k] * (h + 1) * q) * env * [.2, .1, .055][h]
 				if t > .45:
 					v += (sin(TAU * 659.25 * t) + sin(TAU * 783.99 * t)) * exp(-(t - .45) * 2.8) * .07
+			"horn":
+				# 빵빵: 짧게 두 번
+				var q := fmod(t, .27)
+				var on := smoothstep(0.0, .012, q) * (1.0 - smoothstep(.17, .2, q))
+				v = (signf(sin(TAU * 415.3 * t)) * .5 + signf(sin(TAU * 523.25 * t)) * .5 + sin(TAU * 830.0 * t) * .4) * on * .2
+			"cluck":
+				# 꼬꼬댁
+				var beats: Array[float] = [0.0, .12, .24]
+				for k in 3:
+					var q: float = (t - beats[k]) / (.085 if k < 2 else .24)
+					if q > 0.0 and q < 1.0:
+						var f := 620.0 + 180.0 * k + 520.0 * sin(PI * q) * (1.0 if k == 2 else .35)
+						ph += TAU * f / SAMPLE_RATE
+						v += (sin(ph) + .55 * sin(ph * 2.0) + .3 * sin(ph * 3.0)) * sin(PI * pow(q, .6)) * .24
+			"quack":
+				var q := fmod(t, .17) / .15
+				if q < 1.0:
+					ph += TAU * lerpf(520.0, 330.0, q) / SAMPLE_RATE
+					v = signf(sin(ph)) * (.6 + .4 * sin(ph * 3.0)) * sin(PI * pow(q, .5)) * .22
+			"hoot":
+				# 소쩍~ 소쩍다
+				var starts: Array[float] = [0.0, .3, .52]
+				for k in 3:
+					var q: float = (t - starts[k]) / [.2, .16, .36][k]
+					if q > 0.0 and q < 1.0:
+						ph += TAU * (float([640.0, 820.0, 690.0][k]) - 60.0 * q) / SAMPLE_RATE
+						v += (sin(ph) + .12 * sin(ph * 2.0)) * sin(PI * pow(q, .55)) * .3
+			"screech":
+				ph += TAU * (lerpf(2600.0, 1500.0, smoothstep(.1, 1.0, u)) + 60.0 * sin(TAU * 34.0 * t)) / SAMPLE_RATE
+				air = lerpf(air, w, .6)
+				v = (sin(ph) * .5 + sin(ph * 2.0) * .2 + air * .2) * smoothstep(0.0, .06, u) * (1.0 - smoothstep(.55, 1.0, u)) * .34
+			"honk":
+				# 펭귄: 꾸엑
+				ph += TAU * lerpf(300.0, 420.0, sin(PI * u)) / SAMPLE_RATE
+				v = (signf(sin(ph)) * .5 + sin(ph * 2.0) * .4) * (.7 + .3 * sin(TAU * 27.0 * t)) * sin(PI * pow(u, .6)) * .24
 			"heart":
 				ph += TAU * (740.0 if u < .42 else 988.0) / SAMPLE_RATE
 				ph2 = fmod(t, dur * .42)
@@ -664,6 +700,13 @@ func play_rummage() -> void:
 
 func play_heart() -> void:
 	_play(_plaza_wav("heart"), -8.0)
+
+func play_horn() -> void:
+	_play(_plaza_wav("horn"), -9.0)
+
+## 도감 동물의 울음소리: cluck 닭 · quack 오리 · hoot 소쩍새 · screech 독수리 · honk 펭귄
+func play_call(kind: String, far := 0.0, pitch := 1.0) -> void:
+	_play(_plaza_wav(kind), -7.0 - far, pitch * randf_range(.96, 1.05))
 
 func play_fanfare(pitch := 1.0) -> void:
 	_play(_plaza_wav("fanfare"), -4.0, pitch)

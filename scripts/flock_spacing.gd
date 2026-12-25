@@ -31,6 +31,25 @@ func clear() -> void:
 	_index.fill(-1)
 	_tick = 0
 
+# 쥐나 고양이가 있는 자리에서 둘레의 새를 조금씩 비켜 세운다.
+func part(points: PackedVector3Array, free: PackedByteArray, at: Vector3, room: float) -> void:
+	var span := ceili(room/CELL)
+	var cx := int((at.x-X0)/CELL)+2
+	var cz := int((at.z-Z0)/CELL)+2
+	for gx in range(maxi(0,cx-span),mini(WIDTH,cx+span+1)):
+		for gz in range(maxi(0,cz-span),mini(ROWS,cz+span+1)):
+			var j := _head[gx+WIDTH*gz]
+			while j>=0:
+				if free[j]==0:
+					var p := points[j]
+					var dx := p.x-at.x
+					var dz := p.z-at.z
+					var l := sqrt(dx*dx+dz*dz)
+					if l<room and l>.001:
+						var push := (room-l)*.16/l
+						points[j] = Vector3(p.x+dx*push,p.y,p.z+dz*push)
+				j = _next[j]
+
 # free[i] = 1이면 나는 중이라 밀지 않는다.
 func solve(points: PackedVector3Array, radii: PackedFloat32Array, free: PackedByteArray, count: int, scale: float) -> void:
 	var start := Time.get_ticks_usec()

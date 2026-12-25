@@ -10,6 +10,7 @@ const Display = preload("res://scripts/ui/display_settings.gd")
 const Money = preload("res://scripts/ui/plaza_money.gd")
 const Goal = preload("res://scripts/ui/goal_bar.gd")
 const BaitBar = preload("res://scripts/ui/bait_bar.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 
 signal phone_toggled(open: bool)
 
@@ -18,6 +19,7 @@ var market := GuguMarket.new()
 var goal: Control
 var money: Control
 var baits: Control
+var hints: Control
 var settings_panel: SettingsPanel
 var phone_open := false
 var cinematic := false            # 엔딩과 인트로: 정보를 모두 감춘다
@@ -70,6 +72,8 @@ func _build_play() -> void:
 	_play.add_child(money)
 	baits = BaitBar.new()
 	_play.add_child(baits)
+	hints = KeyHints.new()
+	_play.add_child(hints)
 
 	_dot = Control.new()
 	_dot.name = "Aim"
@@ -146,7 +150,7 @@ func aim(words: String) -> void:
 	_prompt.visible = words!=""
 	if words!="":
 		_prompt.text = words
-		_put(_prompt,_root.size.y*.5+26.)
+		_put(_prompt,_root.size.y*.5+58.)
 
 ## 처음 해 보는 조작을 한 줄로 알려 준다.
 func guide(words: String) -> void:
@@ -156,6 +160,22 @@ func guide(words: String) -> void:
 	_guide.visible = words!=""
 	if words!="":
 		_put(_guide,-128.)
+
+## 입으로 내는 소리: "쭈쭈쭈~" "휘이이익~". 아래에서 떠올랐다 사라진다.
+func say(words: String) -> void:
+	var l := Ink.label(words,34,Color("#fff7dd"))
+	Ink.outline(l,10,Ink.INK,3)
+	_play.add_child(l)
+	l.reset_size()
+	l.pivot_offset = l.size*.5
+	l.position = Vector2((_root.size.x-l.size.x)*.5-randf_range(90,190),_root.size.y*.60)
+	l.rotation = randf_range(-.09,.09)
+	l.scale = Vector2.ONE*.5
+	var tween := create_tween()
+	tween.tween_property(l,"scale",Vector2.ONE,.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(l,"position:y",l.position.y-46.,1.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(l,"modulate:a",0.,.35).set_delay(.8)
+	tween.tween_callback(l.queue_free)
 
 func subtitle(words: String) -> void:
 	if _subtitle.text==words and _subtitle.visible==(words!=""):

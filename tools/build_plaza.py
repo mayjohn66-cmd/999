@@ -2,7 +2,7 @@
 from math import cos, sin, tau, pi, sqrt
 from pathlib import Path
 from random import Random
-import build_room_302 as glb
+import glb_kit as glb
 
 rng = Random(47)
 ink = '344654'

@@ -7,12 +7,19 @@ const TITLE_EYE := Vector3(0,2.85,11.75)
 const SMS_SECONDS := 5.2
 const THOUGHT := "…47번째 탈락이네. 에라 모르겠다, 비둘기나 먹이자. 10억 마리 모으면 시장도 항복하겠지."
 
+const WHISTLE_EVERY := 1.7          # 오른쪽 단추를 누르고 있으면 다시 부는 간격
+
 const Player = preload("res://scripts/plaza_player.gd")
+const Santa = preload("res://scripts/santa.gd")
 
 var camera: Camera3D
 var player := Player.new()
 var hands := preload("res://scripts/hands.gd").new()
 var swarm := SwarmSim.new()
+var fx := preload("res://scripts/plaza_fx.gd").new()
+var spots := preload("res://scripts/plaza_spots.gd").new()
+var helpers := preload("res://scripts/plaza_helpers.gd").new()
+var strays := preload("res://scripts/plaza_strays.gd").new()
 var hud := PlazaHud.new()
 var landmarks := {}
 var bot := false                  # 시험용: 실제 키보드와 마우스를 읽지 않는다
@@ -28,6 +35,10 @@ var _glide_fov := 46.0
 var _holding := false             # 왼쪽 단추를 누르고 있음
 var _wanted := 0.0                # 조금 일찍 누른 클릭을 잠깐 기억한다
 var _shake := 0.0
+var _aim := {}                    # 지금 조준한 것: {label, act}
+var _whistling := false
+var _whistle_left := 0.0
+var _hint_left := 0.0
 
 func _ready() -> void:
 	_setup_environment()
@@ -40,6 +51,13 @@ func _ready() -> void:
 	add_child(camera)
 	swarm.name = "SwarmSim"
 	add_child(swarm)
+	add_child(fx)
+	add_child(spots)
+	spots.setup(landmarks.mapo_office.get_node("../Plaza/ParkProps"),swarm,fx)
+	add_child(helpers)
+	helpers.setup(swarm,fx)
+	add_child(strays)
+	strays.setup(swarm,fx,helpers,spots.spots)
 	add_child(hands)
 	hands.setup(camera,swarm)
 	add_child(_title)
@@ -50,6 +68,9 @@ func _ready() -> void:
 	hud.phone_toggled.connect(func(_open: bool) -> void: _sync_mouse())
 	GameState.title_pickup_started.connect(_on_title_pickup)
 	GameState.title_dismissed.connect(_on_title_dismissed)
+	GameState.skin_changed.connect(func(_id: String, on: bool) -> void: Santa.set_enabled(get_tree(),on))
+	GameState.helper_changed.connect(_on_helper)
+	strays.petted.connect(_on_petted)
 	GameState.title_requested.connect(func() -> void: get_tree().reload_current_scene.call_deferred())
 	hands.hide_all()
 	if not GameState.title_active:
@@ -102,7 +123,13 @@ func _on_title_dismissed() -> void:
 	_glide_from = camera.transform
 	_glide_fov = camera.fov
 	swarm.clear()
+	fx.clear()
+	spots.reset()
+	strays.reset()
 	swarm.flock.settle(Vector3(0,0,1.2))
+	helpers.player = player.at
+	helpers.settle()
+	Santa.set_enabled(get_tree(),GameState.skin_on("santa"))
 	if GameState.ground_value>0:
 		swarm.coins.restore(GameState.ground_value,player.at+Vector3(0,0,-3.4))
 	_sync_mouse()
@@ -142,6 +169,7 @@ func _sync_mouse() -> void:
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_holding = false
+		_whistling = false
 		_wanted = 0.
 
 func _input(event: InputEvent) -> void:
@@ -184,8 +212,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not hud.menu_open():
 			_title.toss(2.*event.position.x/get_viewport().get_visible_rect().size.x-1.)
 		return
-	if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		_holding = false
+	if event is InputEventMouseButton and not event.pressed:
+		if event.button_index==MOUSE_BUTTON_LEFT:
+			_holding = false
+		elif event.button_index==MOUSE_BUTTON_RIGHT:
+			_whistling = false
 	if not can_act():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
@@ -195,7 +226,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_sync_mouse()
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				press()
+				click()
+			MOUSE_BUTTON_RIGHT:
+				_whistling = true
+				if _whistle_left<=WHISTLE_EVERY-.35:
+					whistle()
 			MOUSE_BUTTON_WHEEL_UP:
 				GameState.select_step(-1)
 			MOUSE_BUTTON_WHEEL_DOWN:
@@ -207,7 +242,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if key-KEY_1<list.size():
 				GameState.select_bait(list[key-KEY_1])
 		elif key==KEY_SPACE:
-			press()
+			click()
+		elif key==KEY_C:
+			call_out()
 
 func press() -> void:
 	_holding = true
@@ -221,6 +258,69 @@ func _throw_if_ready(delta: float) -> void:
 
 func shake(amount: float) -> void:
 	_shake = maxf(_shake,amount)
+
+## 조준한 것이 있으면 그것부터 만지고, 없으면 먹이를 던진다.
+func click() -> void:
+	if not _aim.is_empty():
+		(_aim.act as Callable).call()
+		return
+	press()
+
+## 휘이이익~ ♪ 새와 도우미가 모두 모여든다.
+func whistle() -> void:
+	_whistle_left = WHISTLE_EVERY
+	GameState.note_whistle()
+	Sfx.play_whistle(randf_range(.97,1.05))
+	hud.say("휘이이익~")
+	fx.whistle(camera.global_position,player.look(),player.at)
+	swarm.flock.rally(6.)
+	helpers.rally(6.)
+
+func call_out() -> void:
+	if strays.call_out():
+		hud.say("쭈쭈쭈~")
+
+func _on_helper(id: String, level: int) -> void:
+	if level!=1 or GameState.title_active:
+		return
+	var def := IncData.get_helper(id)
+	Sfx.play_fanfare(1.12)
+	hud.celebrate(def.name+" 합류!",def.job)
+
+func _on_petted(id: String, gift: Dictionary) -> void:
+	if not gift.joined and GameState.helper_level(id)==0 and gift.hearts==1:
+		var pal: String = IncData.get_helper(id).name
+		hud.celebrate(pal+("과" if _has_final(pal) else "와")+" 친해졌어요","하트가 다 차면 광장에 눌러살아요",3.)
+
+static func _has_final(word: String) -> bool:
+	var code := word.unicode_at(word.length()-1)
+	return code>=0xAC00 and code<=0xD7A3 and (code-0xAC00)%28>0
+
+## 지금 보고 있는 것 가운데 가장 가운데에 있는 것
+func _look_around() -> void:
+	_aim = {}
+	if can_act() and _glide<=0.:
+		for from: Node3D in [strays,spots,helpers]:
+			var seen: Dictionary = from.find(camera.global_position,player.look(),player.at)
+			if not seen.is_empty() and seen.miss<_aim.get("miss",9.):
+				_aim = seen
+	hud.aim(_aim.get("label",""))
+
+## 처음 해 보는 조작을 때맞춰 한 줄로 알려 준다.
+func _next_hint() -> String:
+	if not can_act():
+		return ""
+	if GameState.stock_total()==0:
+		return ""                    # 먹이 바가 직접 알려 준다
+	if GameState.count("throws")==0:
+		return "왼쪽 클릭으로 먹이를 던져 보세요"
+	if GameState.count("coins")==0 and not swarm.coins.items.is_empty():
+		return "떨어진 동전에 다가가면 주워요   (WASD 걷기)"
+	if GameState.count("throws")>=5 and GameState.count("whistles")==0:
+		return "오른쪽 클릭으로 휘파람을 불면 새가 모여요"
+	if GameState.count("calls")==0 and strays.peeking_near():
+		return "수풀에서 누가 보고 있어요. C를 눌러 쭈쭈쭈~"
+	return ""
 
 ## ============================================================================
 ## 매 프레임
@@ -255,12 +355,26 @@ func _process(delta: float) -> void:
 	if _shake>0.:
 		_shake = maxf(0.,_shake-delta*1.6)
 		camera.position += Vector3(randf_range(-1,1),randf_range(-1,1),0)*_shake*.12
+	for crowd: Node3D in [spots,helpers,strays]:
+		crowd.player = player.at
+	strays.facing = player.facing()
+	swarm.flock.guests.assign(helpers.room()+strays.room())
 	swarm.flock.player = player.at
 	swarm.flock.player_speed = player.speed()
 	swarm.coins.player = player.at
 	swarm.coins.pocket = camera.to_global(Vector3(0,-.34,-.62))
+	_whistle_left -= delta
 	if act:
+		if _whistling and _whistle_left<=0.:
+			whistle()
 		_throw_if_ready(delta)
+	else:
+		_whistling = false
+	_look_around()
+	_hint_left -= delta
+	if _hint_left<=0.:
+		_hint_left = .4
+		hud.guide(_next_hint())
 	hands.hidden = hud.blocking() or hud.cinematic
 	hands.look = player.turning
 	hands.step = player.sway()
