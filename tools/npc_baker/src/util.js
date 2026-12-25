@@ -7,6 +7,8 @@ export const smooth = (a, b, x) => {
 	return t * t * (3 - 2 * t);
 };
 export const gauss = (x, s) => Math.exp(-(x * x) / (2 * s * s));
+/** 0→1→0→1… 반복 무늬가 이음매에서 뒤집히지 않게 접어서 쓴다 */
+export const wave = (t) => 1 - Math.abs((t % 2) - 1);
 export const TAU = Math.PI * 2;
 export const deg = (d) => (d * Math.PI) / 180;
 

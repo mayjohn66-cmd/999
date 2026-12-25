@@ -1,5 +1,5 @@
 // 입체 식의 겉면 위에 살갗과 옷감의 그물을 짜는 공용 도구. 길이는 mm로 다루고, 메쉬에는 m로 담는다.
-import { add, clamp, cross, dot, len, mad, mix, mul, norm, pace, spline, sub } from '../util.js';
+import { add, clamp, cross, dot, len, mad, mix, mul, norm, pace, smooth, spline, sub } from '../util.js';
 
 /** 입체 식이 커지는 쪽(바깥)과 그 빠르기 */
 export const slope = (field, [x, y, z], h = 0.35) => mul([field(x + h, y, z) - field(x - h, y, z), field(x, y + h, z) - field(x, y - h, z), field(x, y, z + h) - field(x, y, z - h)], 0.5 / h);
@@ -53,9 +53,9 @@ export const lay = (path, cols, rows) => Array.from({ length: rows + 1 }, (_, j)
  * 그물 안쪽의 점들을 이웃의 가운데로 옮기고 다시 겉면에 앉히기를 되풀이한다. 몰리거나 접힌 칸이 고르게 펴진다. 위아래 가장자리 줄은 그대로 둔다.
  * @param at 자리의 표(mm). 이 표를 고친다
  * @param onto 자리 → 겉면에 앉힌 자리
- * @param ring true면 한 바퀴 돌아 만나는 그물, false면 양 끝 줄이 가운데 면(x = 0)에 있는 왼쪽 반쪽
+ * @param o ring true면 한 바퀴 돌아 만나는 그물, false면 양 끝 줄이 가운데 면(x = 0)에 있는 왼쪽 반쪽. much(칸) → 옮기는 정도(0~1). 깊은 골에 놓인 세로줄은 옮기면 골 바닥에 몰리므로 0으로 둔다
  */
-export function relax(at, onto, { ring = false, rounds = 14 } = {}) {
+export function relax(at, onto, { ring = false, rounds = 14, much = null } = {}) {
 	const n = at[0].length - 1;
 	const over = ([x, y, z]) => [-x, y, z];
 	for (let k = 0; k < rounds; k++)
@@ -65,7 +65,10 @@ export function relax(at, onto, { ring = false, rounds = 14 } = {}) {
 				const l = i ? row[i - 1] : ring ? row[n - 1] : over(row[1]);
 				const r = i < n ? row[i + 1] : over(row[n - 1]);
 				const [u, d] = [at[j - 1][i], at[j + 1][i]];
-				row[i] = onto([0, 1, 2].map((c) => (l[c] + r[c] + u[c] + d[c]) / 4));
+				const k = much ? much(i) : 1;
+				if (!k) continue;
+				const q = [0, 1, 2].map((c) => (l[c] + r[c] + u[c] + d[c]) / 4);
+				row[i] = onto(k === 1 ? q : mix(row[i], q, k));
 				if (ring && i === 0) row[n] = row[0];
 			}
 		}
@@ -202,5 +205,47 @@ export function unsliver(part, thin = 0.05) {
 		}
 		if (!done.size) break;
 	}
+	return part;
+}
+
+/** 같은 자리의 정점을 하나로 보고 이웃을 찾는다. 그림이 갈라지는 이음새도 이어진 것으로 다룬다 */
+function neighbours({ P, I }) {
+	const id = new Map();
+	const spot = P.map((p) => {
+		const key = p.map((v) => Math.round(v * 2e5)).join();
+		if (!id.has(key)) id.set(key, id.size);
+		return id.get(key);
+	});
+	const near = Array.from({ length: id.size }, () => new Map()); // 자리 번호 → 정점 번호
+	for (let t = 0; t < I.length; t += 3)
+		for (let k = 0; k < 3; k++) {
+			const [a, b] = [I[t + k], I[t + ((k + 1) % 3)]];
+			if (spot[a] === spot[b]) continue;
+			near[spot[a]].set(spot[b], b);
+			near[spot[b]].set(spot[a], a);
+		}
+	return P.map((_, i) => [...near[spot[i]].values()]);
+}
+
+/** 두 그물을 이은 자리에서 꺾인 윤곽을 편다: 점을 이웃의 가운데로 조금씩 옮긴다. much(자리 mm) → 옮기는 정도(0~1). 법선을 구하기 전에 부른다 */
+export function ease(part, much, rounds = 4) {
+	const near = neighbours(part);
+	const k = part.P.map((p) => much(mul(p, 1000)));
+	for (let r = 0; r < rounds; r++) part.P = part.P.map((p, i) => (k[i] > 0 ? mix(p, mul(near[i].reduce((s, j) => add(s, part.P[j]), [0, 0, 0]), 1 / near[i].length), 0.5 * k[i]) : p));
+	return part;
+}
+
+/**
+ * 손가락 사이처럼 좁게 파인 골에서는 양쪽에서 부푼 외곽선이 서로를 뚫고 나와 검은 조각으로 보인다. 골의 선을 조금 뒤로 물려(calm: 2) 살 뒤에 숨긴다.
+ * 뒤가 트인 윤곽에는 선이 그대로 남는다. 법선이 계산돼 있어야 한다.
+ * @param deep [시작, 끝] 골이 굽은 정도(1/mm). 끝보다 좁게 굽었으면 다 물린다
+ */
+export function sinkHollows(part, deep = [0.03, 0.09]) {
+	const near = neighbours(part);
+	const bend = part.P.map((p, i) => Math.max(0, ...near[i].map((j) => {
+		const d = mul(sub(part.P[j], p), 1000);
+		return (2 * dot(d, part.H[i])) / dot(d, d);
+	})));
+	part.K = part.K.map((v, i) => (v > 0 ? v : Math.min(v, -2 * smooth(...deep, Math.max(bend[i], ...near[i].map((j) => bend[j] * 0.8))))));
 	return part;
 }

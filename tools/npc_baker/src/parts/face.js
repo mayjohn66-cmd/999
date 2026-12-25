@@ -190,7 +190,7 @@ function relief(ax, y) {
 }
 
 // 목 단면(shapes.js의 neck과 같다). 뒤통수 밑이 목덜미로 매끈하게 이어지게 한다
-const NAPE = curve([[1345, 44.2], [1360, 42], [1380, 40], [1400, 40]]);
+const NAPE = curve([[1335, 39.2], [1346, 38.9], [1360, 40.4], [1372, 40.6], [1380, 40], [1400, 40]]);
 export function nape(ax, y, z) {
 	const r = Math.hypot(ax, z) || 1e-6;
 	return r - Math.pow(Math.pow(ax / r / 32.8, 2.2) + Math.pow(Math.abs(z) / r / NAPE(y), 2.2), -1 / 2.2) - 0.4;

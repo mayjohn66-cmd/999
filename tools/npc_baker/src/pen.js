@@ -133,8 +133,3 @@ export const rgba = (c, a) => {
 	const [r, g, b] = hex(c);
 	return `rgba(${r},${g},${b},${a})`;
 };
-export function mixHex(a, b, t) {
-	const A = hex(a);
-	const B = hex(b);
-	return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
-}

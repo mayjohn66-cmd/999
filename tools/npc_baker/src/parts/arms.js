@@ -1,106 +1,104 @@
-// 팔뚝과 손 — 굵은 틀을 손으로 짜고 Catmull–Clark로 부드럽게 나눈다.
-import { Part } from '../mesh.js';
+// 팔뚝과 손. 손은 공용 소체의 편 손(kit/hand.js)을 시트의 크기로 줄여, 손가락을 구부리고 엄지를 손바닥 쪽으로 모은 것이다. 길이는 mm.
+// 소매 속은 만들지 않는다. 살은 소매단 속으로 조금 들어간 데까지만 있다.
 import { uv } from '../atlas.js';
-import { catmullClark, makeCage } from '../kit/cage.js';
-import { clamp, cross, dot, len, mad, mul, norm, sub, TAU } from '../util.js';
+import { faired } from '../kit/field.js';
+import { FLAT, handChart, makeHand, RING, webLine } from '../kit/hand.js';
+import { limb } from '../kit/loft.js';
+import { thin } from '../kit/thin.js';
+import { ease, finish, sinkHollows, slope, stops, unsliver, weave } from '../kit/weave.js';
+import { Part } from '../mesh.js';
 import { wArm } from '../rig.js';
+import { cross, curve, dot, gauss, lerp, mad, mix, mul, norm, smooth, sub, TAU } from '../util.js';
 import { SKIN_INK, SKIN_SHADE } from './head.js';
 
-const m3 = (x, y, z) => [x / 1000, y / 1000, z / 1000];
-const BACK = norm([0.8, 0.6, 0]); // 손등 방향(왼손)
+// ── 팔뚝 ────────────────────────────────────────────────
+/** 팔을 따라 잰 거리 t: 팔꿈치가 0, 소매단 끝이 94, 손목이 212 */
+export const [SLEEVE_END, CUFF] = [94, 204];
+const HIDE = 15; // 소매단 속으로 들어가는 길이
+const table = (rows, spread = 5) => faired(curve(rows), () => spread, 60, 0.5, 316);
+export const forearm = limb([[215.5, 1033], [313.5, 848]], {
+	o: table([[60, 28], [75, 26.6], [90, 25.2], [99, 24.5], [108, 23.7], [116, 22.9], [125, 22.1], [134, 21.5], [142, 20.7], [151, 20.3], [160, 19.7], [169, 19.4], [178, 19.1], [187, 18.8], [196, 18.8], [206, 18.8], [216, 19.2]]),
+	i: table([[60, -33], [75, -31], [90, -28.6], [100, -27], [111, -25.3], [121, -23.7], [131, -22], [141, -20.4], [150, -19.1], [160, -17.9], [170, -17], [179, -16.3], [189, -15.8], [195, -16.2], [200, -17.2], [205, -19], [210, -21.2], [216, -23.6]]),
+	z: table([[60, -36.5], [85, -35.2], [100, -34.2], [117, -32.5], [130, -31.3], [145, -29.3], [160, -27.1], [175, -24.6], [190, -21.9], [197, -20.9], [205, -19.7], [212, -18.4], [218, -17.4]]),
+	d: table([[60, 30.5], [85, 29.4], [100, 28.4], [117, 27], [130, 25.6], [145, 24], [160, 22.6], [175, 21.4], [190, 20.5], [197, 20.4], [205, 20.7], [212, 21.2], [218, 21.8]]),
+	n: () => 2.1,
+	range: [70, 214],
+});
 
-function cage() {
-	const { V, Q, vert, link, digit } = makeCage();
-	const ANG = [72, 36, 0, -36, -72, -108, -144, 180, 144, 108].map((d) => (d / 180) * Math.PI);
-	// 앞에서 본 바깥점·안쪽점, 옆에서 본 가운데·반깊이. 틀은 나누면서 줄어드니 조금 크게 잡는다
-	const tube = ([o, i, zc, b], sq = 1) => {
-		const c = [(o[0] + i[0]) / 2, (o[1] + i[1]) / 2];
-		const u = [(o[0] - i[0]) / 2, (o[1] - i[1]) / 2];
-		return ANG.map((a) => {
-			const ca = Math.sign(Math.cos(a)) * Math.pow(Math.abs(Math.cos(a)), sq);
-			const sa = Math.sin(a);
-			return vert(m3(c[0] + u[0] * ca * 1.075, c[1] + u[1] * ca * 1.075, zc + b * sa * 1.09));
-		});
-	};
-	const rows = [
-		tube([[268, 991], [221, 967], -36, 29]),
-		tube([[279, 969], [232, 945.5], -34.5, 29]),
-		tube([[294, 935], [249, 912], -31.5, 28]),
-		tube([[312.5, 893], [272.5, 873], -26.5, 25.5]),
-		tube([[325.5, 868], [287.5, 852], -22.5, 22.8]),
-		tube([[336, 849.5], [297.5, 838], -20, 21.5], 0.9),
-		tube([[350, 830], [317.5, 812], -19.5, 27], 0.8),
-	];
-	// 손가락 뿌리 줄: 손등 5점 → 손바닥 5점
-	const Z = [13.6, -4, -19.6, -34.6, -50.4];
-	const top = [[362, 813], [366, 809.5], [365, 808], [360, 809], [352, 812.5]];
-	const thick = [19, 21, 21, 20, 17];
-	const knuckle = [];
-	top.forEach((t, k) => knuckle.push(vert(m3(t[0], t[1], Z[k]))));
-	for (let k = 4; k >= 0; k--) knuckle.push(vert(m3(top[k][0] - BACK[0] * thick[k] - 1.5, top[k][1] - BACK[1] * thick[k] - 1, Z[k])));
-	rows.push(knuckle);
-	for (let j = 0; j < rows.length - 1; j++) link(rows[j], rows[j + 1], j === 5 ? 9 : -1);
+// ── 손 ──────────────────────────────────────────────────
+// 팔을 내린 자세에서 손등은 바깥, 엄지는 앞, 손바닥은 허벅지를 본다. u와 w는 시트의 정면에서, v는 옆에서 쟀다
+const WRIST = [315.5, 845.5, -21];
+const U = [0.515, -0.857, 0];
+export const THUMB = [0, 0, 1]; // 엄지 쪽(v)
+const PALM = [-0.857, -0.515, 0]; // 왼손바닥이 보는 쪽(w)
+const place = ([u, v, w]) => mad(mad(mad(WRIST, U, u), THUMB, v), PALM, w);
+export const toHand = (p) => {
+	const d = sub(p, WRIST);
+	return [dot(d, U), dot(d, THUMB), dot(d, PALM)];
+};
+/** 고리마다 한 줄: u, 그다음은 꼭짓점 열 개의 [v, w]. 손등의 엄지 쪽에서 시작해 새끼 쪽을 돌아 손바닥의 엄지 쪽에서 끝난다 */
+const ring = ([u, ...at]) => at.map(([v, w]) => [u, v, w]);
+export const HAND = {
+	palm: [
+		[4, [25, -4.4], [17.4, -14.6], [3.4, -18.9], [-11.4, -15.2], [-18.4, -5.6], [-18.5, 7.4], [-11.6, 15.2], [3, 21.8], [16.4, 24], [24.4, 13.4]],
+		[13, [28.6, 1.2], [19.6, -13.4], [4.6, -19.2], [-11, -14.6], [-18.8, -4.6], [-18.9, 7.8], [-11.6, 14.8], [4.4, 21.4], [17.6, 27.2], [27.2, 20]],
+		[25, [35, 8], [24, -11], [6.6, -18.8], [-10.8, -13.6], [-21, -3.4], [-21.2, 8.6], [-12.2, 14.4], [3.6, 18.4], [18, 28.4], [31.6, 27.6]],
+		[47, [31.4, -5], [20.4, -16.8], [3, -16.6], [-14, -11], [-24.8, -2], [-25, 9.4], [-14.6, 12.6], [2, 11.4], [16, 13], [27, 14.6]],
+		[60, [30.6, -13], [21, -18], [3, -15], [-14.2, -8.8], [-26.4, 0], [-26.6, 11.4], [-15, 12.6], [2, 8.8], [17.6, 5], [29.4, 2]],
+	].map(ring),
+	back: [[76.5, 30.6, -14.4], [79, 13.4, -15.6], [75.5, -3.4, -12], [71, -16.6, -7], [67.4, -27.6, 0.4]],
+	front: [[78, 30.6, -1.6], [80.6, 13.4, 0.6], [77, -3.4, 4.6], [72.4, -16.6, 10], [68.6, -27.6, 14]],
+	fingers: [
+		[[[90, 22.3, -7.2], 6.2, 6.8], [[104, 22, -5.8], 5.6, 6], [[116, 21.6, -5.4], 4.8, 5.2], [[123.5, 21.3, -5.8], 3.7, 3.9], [[127, 21.2, -6.4], 1.7, 1.9]],
+		[[[92, 5.4, -2.6], 6.3, 7], [[106, 5.2, 3.2], 5.7, 6.2], [[118.5, 5, 8.4], 5, 5.3], [[127.5, 5, 11.6], 3.9, 4.1], [[132, 5, 13], 1.8, 2]],
+		[[[87.5, -9.8, 4], 5.6, 6.6], [[100.5, -9.3, 10.6], 5.1, 5.9], [[111.5, -8.6, 16], 4.6, 5], [[118.5, -8.2, 19.4], 3.6, 3.8], [[122, -8, 21], 1.7, 1.9]],
+		[[[78, -22.2, 11.6], 4.9, 5.6], [[88, -21.8, 17.4], 4.3, 4.8], [[94.6, -21.4, 21.6], 3.6, 3.9], [[98.4, -21.2, 24.2], 2.7, 2.9], [[101, -21, 26], 1.3, 1.5]],
+	],
+	thumb: [[[42.5, 35.4, 26], 7, 7.4], [[58, 38.8, 30.6], 5.9, 6.2], [[68.4, 40, 34.8], 5.1, 5.4], [[74.4, 40.6, 37.6], 3.5, 3.8], [[77.2, 40.9, 39.2], 1.6, 1.8]],
+	roll: 0.7,
+};
 
-	/** 자리는 mm로 적는다 */
-	const finger = (base, stations, frame) => digit(base, stations.map(([c, ...s]) => [m3(...c), ...s.map((v) => v / 1000)]), frame);
-	const fingerFrame = (t) => {
-		const up = norm(mad(BACK, t, -dot(BACK, t)));
-		const side = norm(cross(t, up)); // 엄지 쪽(+Z)
-		return [side, up];
-	};
-	const K = knuckle;
-	finger([K[0], K[1], K[8], K[9]], [[[364, 789, 5], 8, 8.4], [[374.5, 767.5, 4.4], 7.6, 7.8], [[382.5, 751.5, 2.4], 6.9, 6.8], [[389.6, 737.6, 0], 5, 4.6]], fingerFrame);
-	finger([K[1], K[2], K[7], K[8]], [[[364.4, 783, -12.4], 8.2, 8.6], [[371, 761, -13], 7.8, 8], [[375, 742, -13.6], 7, 7], [[377.2, 723.4, -14], 5, 4.8]], fingerFrame);
-	finger([K[2], K[3], K[6], K[7]], [[[360.6, 783.5, -28.2], 7.9, 8.2], [[364.6, 763, -29.6], 7.4, 7.6], [[365.6, 746, -29.8], 6.7, 6.7], [[364.4, 728, -29.2], 4.8, 4.6]], fingerFrame);
-	finger([K[3], K[4], K[5], K[6]], [[[353, 787.5, -43.4], 7.2, 7.5], [[353.6, 773, -45.2], 6.7, 6.8], [[351.4, 760, -45.4], 6, 6], [[346.6, 745.6, -44.4], 4.2, 4.2]], fingerFrame);
-	// 엄지: 손목과 손바닥 사이 앞쪽 옆면에서 나온다
-	const w = rows[5];
-	const p = rows[6];
-	finger([w[0], p[0], p[9], w[9]], [[[312.5, 816, 8.6], 10.6, 11.4], [[313.6, 795, 16], 8.8, 9.2], [[317, 775, 20.4], 8, 8], [[321.6, 756, 22.2], 5.4, 5]], (t) => {
-		const up = norm(mad(BACK, t, -dot(BACK, t)));
-		return [mul(cross(up, t), -1), up];
-	});
-	return [V, Q];
-}
-
-const AXIS = [m3(246, 975, -34), m3(316.5, 844, -20), m3(354.5, 805, -19), m3(377, 733, -16)];
-const CUM = AXIS.reduce((s, p, i) => (i ? [...s, s[i - 1] + len(sub(p, AXIS[i - 1]))] : [0]), []);
-const ARM_LEN = CUM[3];
-/** 팔을 따라 잰 거리 비율과 둘레 각(0 손등, + 앞). */
-function armUV(p) {
-	let best = [1e9, 0, 0];
-	for (let i = 0; i < 3; i++) {
-		const d = sub(AXIS[i + 1], AXIS[i]);
-		const t = clamp(dot(sub(p, AXIS[i]), d) / dot(d, d), i === 0 ? -1 : 0, i === 2 ? 1.2 : 1);
-		const c = mad(AXIS[i], d, t);
-		const r = len(sub(p, c));
-		if (r < best[0]) best = [r, CUM[i] + t * len(d), c];
-	}
-	const o = sub(p, best[2]);
-	const a = Math.atan2(o[2], o[0] * 0.88 + o[1] * 0.476);
-	return [0.5 + a / TAU, clamp(best[1] / (ARM_LEN * 1.04) + 0.02)];
-}
+const COLS = 40; // 손의 틀이 나누는 수와 같다
+/** 팔의 세로줄: 안쪽에서 시작해 앞 → 바깥 → 뒤로 돈다. 그림의 이음매가 몸에 가린다 */
+const turn = (i) => (i / COLS - 0.25) * TAU;
+const T0 = SLEEVE_END - HIDE;
 
 export function buildArms() {
-	let [V, Q] = cage();
-	[V, Q] = catmullClark(V, Q);
-	// 한 번만 나누되, 꼭짓점은 한 번 더 나눴을 때의 자리로 옮긴다 — 면은 1/4, 굵기는 그대로
-	V = catmullClark(V, Q)[0].slice(0, V.length);
 	const part = new Part('LeftArm', { shade: SKIN_SHADE, ink: SKIN_INK });
-	const cache = new Map();
-	const get = (i, u, v) => {
-		const k = `${i}:${Math.round(u * 1e4)}`;
-		if (!cache.has(k)) cache.set(k, part.v(V[i], uv('arm', u, v), { w: wArm(V[i]) }));
-		return cache.get(k);
-	};
-	for (const q of Q) {
-		const c = q.map((i) => armUV(V[i]));
-		const u0 = c[0][0];
-		const us = c.map(([u]) => (u - u0 > 0.5 ? u - 1 : u - u0 < -0.5 ? u + 1 : u));
-		const shift = Math.min(...us) < 0 ? 1 : 0;
-		const over = Math.max(...us) + shift > 1.001;
-		part.quad(...q.map((i, k) => get(i, clamp(over && shift === 0 ? us[k] : us[k] + (Math.max(...us) + shift > 1.001 ? 0 : shift)), c[k][1])));
-	}
-	part.normals();
+	const hand = makeHand({ ...HAND, wrist: RING.map((a) => toHand(forearm.at(-a, CUFF))) }, place, { from: forearm.at(turn(0), CUFF), toward: [0, 0, 1], cols: COLS });
+	// 그림은 편 손 위에 그린다. 두 손은 꼭짓점의 차례가 같아서 번호로 짝짓는다
+	const flat = makeHand({ ...FLAT, wrist: RING.map((a) => [-23, 0.4 + 19.8 * Math.cos(a), 14.8 * Math.sin(a)]) }, (p) => p, { from: [-23, 0, 14.8], toward: [0, 1, 0], cols: COLS });
+	const down = (i, t) => (t === 1 ? hand.V[hand.rim[i]] : forearm.at(turn(i), lerp(T0, CUFF, t)));
+	const m = (p) => mul(p, 0.001);
+	const out = (p) => norm(slope(forearm.field, p));
+	weave(part, COLS, stops(down, COLS, { shortest: 4, longest: 10 }).map((t) => (i) => down(i, t)), (p, i) => {
+		const t = forearm.along(p);
+		return { uv: uv('arm', i / COLS, (t - T0) / (CUFF - T0)), w: wArm(m(p)), line: smooth(SLEEVE_END - 2, SLEEVE_END + 6, t) };
+	}, out);
+	// 손목 고리의 법선은 손과 이어서 구한다
+	for (let i = 0; i <= COLS; i++) part.fixed.delete(part.P.length - 1 - i);
+	const seat = new Map();
+	hand.Q.forEach((q, k) => {
+		const [a, b, c, d] = flat.Q[k].map((i) => flat.V[i]);
+		const palm = cross(sub(c, a), sub(d, b))[2] > 0;
+		part.quad(...q.map((i) => {
+			const key = i * 2 + palm;
+			if (!seat.has(key)) seat.set(key, part.v(m(hand.V[i]), uv('hand', ...handChart(flat.V[i], palm)), { w: wArm(m(hand.V[i])), line: webLine(flat.V[i]) }));
+			return seat.get(key);
+		}));
+	});
+	const past = (p) => forearm.along(p) - CUFF; // 손목 고리를 지나온 거리
+	ease(unsliver(part), (p) => gauss(past(p), 6));
+	finish(part, 5, (p) => smooth(14, -40, past(p)));
+	sinkHollows(part);
+	part.P.forEach((p, i) => {
+		const [q, n] = [mul(p, 1000), part.N[i]];
+		const side = smooth(0.1, 0.5, dot(n, PALM)) * smooth(-10, 14, past(q));
+		// 손바닥의 잔굴곡에 그늘이 얼룩지지 않게 한 판처럼 빛을 받는다
+		part.N[i] = norm(mix(n, PALM, 0.7 * side * smooth(84, 66, past(q))));
+		// 손바닥 쪽은 조금만 빛을 비켜도 그늘이 진다. 팔을 내리면 시트처럼 발그레한 그늘에 들고, 손을 흔들 때는 환하다
+		part.S[i] = 0.1 * side;
+	});
+	thin(part);
 	return [part, part.mirror()];
 }

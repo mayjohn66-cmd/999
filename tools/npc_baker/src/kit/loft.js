@@ -45,7 +45,7 @@ export function column({ w, f, b, e, nf, nb, x = () => 0, range: [lo, hi] }) {
  * 굽은 축을 따라간 단면으로 적은 팔. 축은 xy 평면에 있다.
  * @param joints 축이 지나는 자리 [x, y]들. 마디마다 turn 길이에 걸쳐 서서히 꺾인다
  * @param S 축을 따라 잰 거리 t(첫 자리가 0)의 함수들: o 바깥쪽, i 안쪽 끝(축에서 옆으로 잰 값, 안쪽이 −), z 가운데 z, d 앞뒤 반깊이, n 네모난 정도. range = [처음, 끝]
- * @returns field(x, y, z), at(a, t) 둘레 각 a(0이 앞, +가 바깥)의 겉면 자리, angle([x, y, z]) 그 반대, along([x, y]) → t, axis(t), tangent(t)
+ * @returns field(x, y, z), at(a, t) 둘레 각 a(0이 앞, +가 바깥)의 겉면 자리, locate([x, y, z]) 그 반대인 [a, t], angle과 along은 그 하나씩, axis(t), tangent(t)
  */
 export function limb(joints, { o, i, z, d, n, range: [lo, hi] }, turn = 26) {
 	const L = [0];
@@ -98,12 +98,12 @@ export function limb(joints, { o, i, z, d, n, range: [lo, hi] }, turn = 26) {
 		const u = (p + q) / 2 + ((p - q) / 2) * pow(Math.sin(a), m);
 		return [c[0] - v[1] * u, c[1] + v[0] * u, z(t) + d(t) * pow(Math.cos(a), m)];
 	}
-	function angle([px, py, pz]) {
+	function locate([px, py, pz]) {
 		const t = along(px, py);
 		const [c, v, m, p, q] = [axis(t), tangent(t), n(t), o(t), i(t)];
 		const u = -(px - c[0]) * v[1] + (py - c[1]) * v[0];
 		const inv = (k) => Math.sign(k) * Math.pow(Math.abs(k), m / 2);
-		return Math.atan2(inv((u - (p + q) / 2) / ((p - q) / 2)), inv((pz - z(t)) / d(t)));
+		return [Math.atan2(inv((u - (p + q) / 2) / ((p - q) / 2)), inv((pz - z(t)) / d(t))), t];
 	}
-	return { field, at, angle, along: ([px, py]) => along(px, py), axis, tangent, lengths: L };
+	return { field, at, locate, angle: (p) => locate(p)[0], along: ([px, py]) => along(px, py), axis, tangent, lengths: L };
 }

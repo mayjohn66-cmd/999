@@ -4,10 +4,12 @@ import { buildBones, pack } from './rig.js';
 import { buildHead } from './parts/head.js';
 import { buildBun, buildHair } from './parts/hair.js';
 import { buildLongHair } from './parts/hair_long.js';
-import { buildLegs, buildNeck, buildSweater } from './parts/body.js';
+import { buildNeck } from './parts/neck.js';
+import { buildSweater } from './parts/sweater.js';
 import { buildLining, buildSkirt } from './parts/skirt.js';
 import { buildApron, underApron } from './parts/apron.js';
 import { buildArms } from './parts/arms.js';
+import { buildLegs } from './parts/legs.js';
 import { buildShoes } from './parts/shoes.js';
 
 /** 파트를 전부 만든다. 텍스처 채색과 메쉬 조립이 같은 파트를 나눠 쓴다. */

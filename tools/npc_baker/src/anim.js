@@ -28,7 +28,7 @@ const SPRINGS = [
 ];
 
 /** 오른손바닥은 기준 자세에서 허벅지 쪽을 비스듬히 본다 */
-const { armPose, bake, toClip } = makeMotion({ BONES, BONE_INDEX }, { ARM, LEG, palm: [0.8, -0.6, 0], springs: SPRINGS });
+const { armPose, bake, toClip } = makeMotion({ BONES, BONE_INDEX }, { ARM, LEG, palm: [0.857, -0.515, 0], springs: SPRINGS });
 
 // ── 서 있는 기본 자세: 힘을 조금 뺀 어깨, 몸 옆으로 내린 팔 ──
 function stance() {

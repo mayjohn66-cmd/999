@@ -1,82 +1,72 @@
 // 신발과 주머니 속 소품
-import { px, RECT } from './atlas.js';
+import * as atlas from './atlas.js';
+import { brushOn } from './kit/cast.js';
+import { CX, onSide, onToe, strapSpot, tongueSpot } from './parts/shoes.js';
 import { cellPen, stage } from './project.js';
-import { upper } from './parts/shoes.js';
 
+const { px, RECT } = atlas;
 const corner = (...pts) => ({ corner: true, pts });
 
+const LEATHER = '#754e3a';
+const SEAM = '#36200f';
+const GLOW = '#9d745b';
+/** 앞코를 두르는 이음선: 옆에서 본 (z, y), 이어서 위에서 본 둘레 각마다의 높이 */
+const MOC = [[45, 53.4], [53, 50.8]];
+const TOE = [[90, 48.8], [74, 46.6], [60, 45], [48, 43.8], [38, 42.8], [28, 41.8], [19, 41], [9, 40.4], [0, 40.2]];
+
 export function paintShoes(at, P) {
-	const [x, y, w, h] = RECT.shoe;
-	at.color.fillStyle = '#765039';
-	at.color.fillRect(x, y, w, h);
-	// 정면·옆·뒤에서 비춰 칠한다. x는 발 가운데(74.5mm)를 0으로 본다
+	at.color.fillStyle = LEATHER;
+	at.color.fillRect(...RECT.shoe);
 	const S = P.LeftShoe;
-	const C = 74.5;
-	const seam = '#36200f';
-	const dark = '#573726';
-	const lite = '#835a41';
-	for (const side of ['left', 'right'])
-		stage(at, S, side, 'shoe', (duo) => {
-			// 옆면: 밑창을 따라가는 짙은 띠, 뒤축, 신목 테두리
-			duo.fill([[[140, 24], [120, 27], [90, 25], [60, 26], [30, 30], [0, 37], [-30, 43], [-60, 52], [-80, 60]], corner([-80, 10], [140, 10])], dark, { alpha: 0.9 });
-			duo.fill([[[-50, 104], [-56, 80], [-60, 60], [-58, 30]], corner([-58, 20], [-90, 20], [-90, 104])], '#4a2c20', { alpha: 0.85 });
-			duo.line([[14, 62], [-6, 71], [-28, 81], [-50, 92], [-64, 98.5]], 2.6 * duo.px, seam, { ends: [1, 1], alpha: 0.9 });
-			duo.line([[12, 57], [-8, 66], [-30, 76], [-50, 86]], 1.1 * duo.px, '#a27a5c', { ends: [0.4, 0.4], alpha: 0.75 });
-		}, { fade: [0.12, 0.3] });
-	stage(at, S, 'front', 'shoe', (duo) => {
-		const m = (pts) => pts.map(([x, y]) => [C + x, y]);
-		duo.fill([m([[-36, 66], [-33, 47], [-21, 38], [0, 35], [21, 38], [33, 47], [36, 66]]), m([[36, 66], [20, 74], [0, 77], [-20, 74], [-36, 66]])], lite, { alpha: 0.9 });
-		duo.fill([m([[-60, 30], [-40, 27], [-20, 23], [0, 22], [20, 23], [40, 27], [60, 30]]), corner(...m([[60, 5], [-60, 5]]))], dark, { alpha: 0.9 });
-		duo.fill([m([[-22, 47], [-13, 42.5], [-3, 41]]), m([[-3, 41], [-10, 46.5], [-22, 47]])], '#c39a78', { alpha: 0.85 });
-		duo.fill([m([[-14, 64], [-8, 68], [0, 69]]), m([[0, 69], [-4, 61], [-14, 64]])], '#9a6f52', { alpha: 0.6 });
-		// 혀: 띠 위로 올라온 부분은 그늘지고 가운데만 반짝
-		duo.fill([m([[-40, 92], [0, 97], [40, 92]]), corner(...m([[40, 130], [-40, 130]]))], dark, { alpha: 0.95 });
-		duo.fill([m([[-12, 113], [-13, 100], [-12, 94]]), m([[-12, 94], [-6, 95], [-5, 104], [-6, 114]])], '#8a6046', { alpha: 0.85 });
-	}, { fade: [0.25, 0.45] });
-	// 앞코 이음선: 표면을 따라 한 바퀴 — 칸 안에 바로 긋는다
-	const cell = cellPen(at, (u, v) => px('shoe', u, v));
-	const at3 = (z, yy) => {
-		// 그 z 단면에서 높이가 yy인 자리(바깥쪽 절반)
-		let a = 0;
-		let b = 0.5;
-		for (let i = 0; i < 24; i++) {
-			const c = (a + b) / 2;
-			if (upper(z / 1000, c)[1] * 1000 < yy) a = c;
-			else b = c;
-		}
-		return [(z + 78) / 217, (a + b) / 2];
+	const pen = brushOn(atlas, at.color, S, 'shoe');
+	/** 옆에서 본 (z, y)를 이은 선을 바깥쪽과 안쪽에 하나씩 긋는다 */
+	const both = (pts, width, color, o) => {
+		for (const s of [1, -1]) pen.line(pts.map(([z, y]) => ((p) => [CX + p[0] * s, p[1], p[2]])(onSide(z, y))), width, color, o);
 	};
-	const seamAt = [[41, 50], [52, 47.8], [66, 46.4], [82, 45.8], [96, 45], [108, 43.4], [117, 41.4], [124, 39.6], [129.5, 38.4]];
-	const run = seamAt.slice(0, 7).map(([z, yy]) => at3(z, yy));
-	for (const s of [0, 1]) {
-		const m = (d) => run.map(([u, v]) => [u, s ? 1 - v - d : v + d]);
-		cell.line(m(0), 5, seam, { ends: [0.9, 0.3], alpha: 0.95, d: -0.9 });
-		cell.line(m(0.022), 3, '#9b7052', { ends: [0.2, 0.1], alpha: 0.8, d: 0.3 });
-	}
-	// 코끝은 정면에서 비춰야 굵기가 고르다
+	/** 옆에서 앞코로 이어 한 바퀴 */
+	const round = (sides, toe) => {
+		const half = [...sides.map(([z, y]) => onSide(z, y)), ...toe.map(([a, y]) => onToe(a, y))];
+		return [...half.map(([x, y, z]) => [CX + x, y, z]), ...half.slice(0, -1).map(([x, y, z]) => [CX - x, y, z]).reverse()];
+	};
+	// 이음선 아래로 빛이 한 줄 걸리고, 그 위에 이음선이 앉는다
+	const lower = (list, d) => list.map(([h, y]) => [h, y - d]);
+	pen.line(round([], lower(TOE.slice(1), 5.4)), 2.4, GLOW, { alpha: 0.5, ends: [0.1, 0.1] });
+	pen.line(round(MOC, TOE), 1.7, SEAM, { alpha: 0.95, ends: [0.3, 0.3] });
+	// 신목 아래의 박음선, 뒤축 한가운데의 이음선
+	both([[9, 60], [0, 64.6], [-18, 72], [-36, 79.6], [-50, 86.4], [-58, 91]], 1.2, '#4a2c1c', { alpha: 0.9, ends: [0.3, 0.2] });
+	both([[9, 57.6], [0, 62.2], [-18, 69.6], [-36, 77.2], [-50, 84]], 1, GLOW, { alpha: 0.55, ends: [0.2, 0.2] });
+	const heel = (y) => [CX, y, -71.2 + (y > 70 ? ((y - 70) / 30) ** 2 * 8 : 0)];
+	pen.line([99, 88, 76, 62, 48, 36].map(heel), 1.7, SEAM, { alpha: 0.95, ends: [1, 1] });
+	pen.done();
+	const cell = cellPen(at, (u, v) => px('shoe', u, v));
+	// 밑창과 만나는 자리와 신목 테두리
+	cell.line([[0, 0.992], [1, 0.992]], 13, '#2b1710', { ends: [1, 1] });
+	cell.line([[0, 0.004], [1, 0.004]], 7, '#3d2417', { ends: [1, 1] });
 	stage(at, S, 'front', 'shoe', (duo) => {
-		const tip = seamAt.slice(4).map(([z, yy]) => upper(z / 1000, at3(z, yy)[1]).map((q) => q * 1000));
-		const loop = [...tip.map(([x, yy]) => [x, yy]), [C, 37.6], ...tip.map(([x, yy]) => [2 * C - x, yy]).reverse()];
-		duo.line(loop, 1.9 * duo.px, seam, { ends: [0.5, 0.5], alpha: 0.95, d: -0.9 });
-		duo.line(loop.map(([x, yy]) => [C + (x - C) * 0.95, yy + 2.6]), 1.1 * duo.px, '#9b7052', { ends: [0.1, 0.1], alpha: 0.7, d: 0.3 });
-	}, { fade: [0.15, 0.4] });
-	stage(at, S, 'back', 'shoe', (duo) => {
-		const m = (pts) => pts.map(([x, y]) => [C + x, y]);
-		duo.fill([m([[-21, 104], [-26, 76], [-29, 40]]), m([[-29, 40], [0, 34], [29, 40]]), m([[29, 40], [26, 76], [21, 104]])], '#765039', { alpha: 1 });
-		duo.fill([m([[-15, 98], [-17, 74], [-14, 58]]), m([[-14, 58], [-9, 76], [-9, 98]])], '#8f6549', { alpha: 0.8 });
-		duo.line(m([[0, 104], [0, 70], [0, 34]]), 1.8 * duo.px, seam, { ends: [1, 1], alpha: 0.95, d: -0.8 });
-	}, { fade: [0.3, 0.5] });
-	// 발등을 가로지르는 띠
-	at.color.fillStyle = '#7b543d';
+		// 앞코의 둥근 윗면은 한 톤 밝고, 반짝임이 두 점 얹힌다
+		duo.c.blot(CX, 60, 34, 16, '#835a45', 0.75, 0.5);
+		duo.fill([[[CX - 21, 30.6], [CX - 14, 33.4], [CX - 3, 34]], [[CX - 3, 34], [CX - 9, 29.6], [CX - 21, 30.6]]], '#bd9076', { alpha: 0.85 });
+		duo.fill([[[CX - 13, 47], [CX - 8, 49], [CX - 2, 49]], [[CX - 2, 49], [CX - 7, 46], [CX - 13, 47]]], '#a87f68', { alpha: 0.7 });
+	}, { fade: [0.3, 0.6] });
+	stage(at, S, 'back', 'shoe', (duo) => duo.fill([[[CX - 14, 95], [CX - 15.6, 76], [CX - 13, 58]], [[CX - 13, 58], [CX - 9, 76], [CX - 9, 97]]], '#8b6350', { alpha: 0.85 }), { fade: [0.4, 0.6] });
+
+	// ── 발등의 띠와 혀 ──
+	at.color.fillStyle = LEATHER;
 	at.color.fillRect(...RECT.strap);
-	const strap = cellPen(at, (f, t) => px('strap', f, t));
-	for (const f of [0.05, 0.95]) strap.line([[f, 0], [f, 1]], 9, '#3a2016', { ends: [1, 1], d: -0.6 });
-	for (const f of [0.16, 0.84]) strap.line([[f, 0], [f, 1]], 3, '#a27a5c', { ends: [1, 1], alpha: 0.7 });
+	const strap = cellPen(at, (f, q) => px('strap', ...strapSpot(f, q)));
+	for (const f of [0.03, 0.97]) strap.line([[f, -1], [f, 1]], 5.5, '#33190f', { ends: [1, 1] });
+	for (const f of [0.13, 0.87]) strap.line([[f, -0.86], [f, 0.86]], 3, GLOW, { ends: [0.2, 0.2], alpha: 0.7 });
+	for (const q of [-0.99, 0.99]) strap.line([[0, q], [1, q]], 7, '#33190f', { ends: [1, 1] });
+	for (const q of [-0.86, 0.86]) strap.line([[0.1, q], [0.9, q]], 2.6, '#4a2c1c', { ends: [0.6, 0.6], alpha: 0.9 });
 	// 동전 넣는 자리의 갈라진 틈
-	strap.fill([[[0.4, 0.3], [0.62, 0.4], [0.66, 0.5], [0.62, 0.6], [0.4, 0.7]], [[0.4, 0.7], [0.46, 0.5], [0.4, 0.3]]], '#2b160f', { d: -1 });
+	strap.fill([[[0.41, -0.4], [0.53, -0.2], [0.56, 0], [0.53, 0.2], [0.41, 0.4]], [[0.41, 0.4], [0.45, 0.2], [0.46, 0], [0.45, -0.2], [0.41, -0.4]]], '#2b160f', { d: -1 });
+	const lip = cellPen(at, (a, t) => px('strap', ...tongueSpot(a, t)));
+	lip.fill([corner([-1.1, -0.1], [1.1, -0.1], [1.1, 1.12], [-1.1, 1.12])], LEATHER);
+	lip.fill([corner([-0.3, -0.1], [-0.06, -0.1], [-0.08, 1.12], [-0.26, 1.12])], '#936a56', { alpha: 0.95 });
+	lip.line([[-1, 1], [1, 1]], 5, '#33190f', { ends: [1, 1] });
 }
 
-export function paintProps(at, P) {
+export function paintProps(at) {
 	const [x, y, w, h] = RECT.props;
 	at.color.fillStyle = '#fffdf8';
 	at.color.fillRect(x, y, w, h);
@@ -99,6 +89,4 @@ export function paintProps(at, P) {
 	for (let i = 1; i < 6; i++) cro.line([[-0.05, i / 6], [0.25, i / 6 - 0.03], [0.5, i / 6], [0.75, i / 6 - 0.03], [1.05, i / 6]], 4.4, '#9c5a26', { ends: [1, 1], d: -0.9 });
 	cro.fill([corner([-0.05, 0], [1.05, 0], [1.05, 0.07], [-0.05, 0.07])], '#b97434', { alpha: 0.8 });
 	cro.fill([corner([-0.05, 1], [1.05, 1], [1.05, 0.93], [-0.05, 0.93])], '#b97434', { alpha: 0.8 });
-	void stage;
-	void P;
 }

@@ -3,7 +3,7 @@
 import { LINE, Part } from '../mesh.js';
 import { INK, swatch, uv } from '../atlas.js';
 import { add, clamp, cross, curve, dot, len, lerp, mad, mix, mul, norm, pace, rng, smooth, spline, sub } from '../util.js';
-import { torso } from './shapes.js';
+import { drape } from './shapes.js';
 import { formOut, onDome } from './hair_form.js';
 
 export const SHADE = [0.775, 0.713, 0.737]; // 빛을 등진 면
@@ -32,7 +32,7 @@ export const reseed = () => {
 function clear(p, off) {
 	if (p[1] > 1306) return p;
 	const a = Math.atan2(p[0], p[2]);
-	const b = torso(a, p[1] / 1000);
+	const b = drape(a, p[1] / 1000);
 	const r = Math.hypot(p[0], p[2]);
 	const need = Math.hypot(b[0], b[2]) * 1000 + off;
 	const k = smooth(1306, 1296, p[1]);

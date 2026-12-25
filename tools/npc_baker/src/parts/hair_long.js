@@ -4,7 +4,7 @@ import { Part } from '../mesh.js';
 import { INK, SWATCH, swatch, uv } from '../atlas.js';
 import { curve, len, lerp, mad, mix, mul, norm, pace, smooth, spline, sub } from '../util.js';
 import { wBack, wHair, wLock } from '../rig.js';
-import { surfAt, torso } from './shapes.js';
+import { drape, surfAt } from './shapes.js';
 import { fore, formOut, HEART, mane, maneOut, onDome, veil } from './hair_form.js';
 import { blade, cast, FLAT, HEAD, hairV, hull, landing, LIT, m3, patch, pinch, reseed, ribbon, rimInk, SHADE, SPIKE, stroke } from './hair_kit.js';
 import { tuckLines } from './hair.js';
@@ -188,7 +188,7 @@ export function buildLongHair() {
 	// ── 어깨 앞으로 내려온 긴 옆머리 ─────────
 	const locks = {};
 	for (const s of [1, -1]) {
-		const body = (x, y, off) => mul(surfAt(torso, x / 1000, y / 1000, off / 1000), 1000);
+		const body = (x, y, off) => mul(surfAt(drape, x / 1000, y / 1000, off / 1000), 1000);
 		const on = (xa, ya, xb, yb, h, up = 9) => [...body(xa, ya, up), ...body(xb, yb, up), h];
 		const S = (name, rows, tip, o) => sided(name, s, rows, tip, { rowed: true, up: -18, thick: 6, rest: 7, calm: INNER, w: lock, ...o });
 		const pick = (l, r) => (s > 0 ? l : r);

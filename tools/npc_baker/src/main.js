@@ -29,7 +29,7 @@ preview({
 			state.hair = hair;
 			if (swap) {
 				art.restyle(hair === 'long');
-				tex.color.needsUpdate = true;
+				tex.color.needsUpdate = tex.burnt.needsUpdate = true;
 			}
 			apply();
 		};
