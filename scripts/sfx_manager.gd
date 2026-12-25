@@ -1,7 +1,7 @@
 extends Node
 
 ## ============================================================================
-## 프로시저럴 카툰 효과음 & 경쾌한 구포 마림바 BGM 매니저 (Autoload: Sfx)
+## - 빵 동작에는 WAV 샘플을 쓰고 나머지 효과음은 실시간 합성합니다.
 ## - 외부 음원 파일 없이 16-bit PCM WAV를 실시간 합성해 즉시 찰진 청각 피드백 제공!
 ## - 연쇄 콤보 시 펜타토닉 음계로 피치가 상승하는 클로버핏/발라트로식 띠링! 쾌감!
 ## ============================================================================
@@ -388,7 +388,8 @@ func _generate_all_sounds() -> void:
 var _rustle: AudioStreamWAV
 var _foot: AudioStreamWAV
 var _swipe: AudioStreamWAV
-var _slice_swish: AudioStreamWAV
+@onready var _bread_rip: AudioStreamWAV = load("res://assets/audio/sfx/bread_tear.wav")
+@onready var _crumb_sweep: AudioStreamWAV = load("res://assets/audio/sfx/bread_scatter.wav")
 
 func play_pocket() -> void:
 	if not _rustle:
@@ -437,26 +438,13 @@ func _cloth_or_step(cloth: bool) -> AudioStreamWAV:
 			samples[i] = (noise + 0.48 * sin(TAU * t * (112 - 185 * t))) * exp(-32 * t)
 	return _make_wav(samples)
 
-# One soft stereo sweep, starting with the first crumb. Use a local RNG so
-# synthesising it cannot affect gameplay rolls.
+func play_bread_rip(piece := false) -> void:
+	# Smaller pinches follow each other more quickly than the initial split.
+	_play(_bread_rip, -10.0 if piece else -5.5, randf_range(1.24,1.39) if piece else randf_range(.95,1.04))
+
 func play_slice_sweep(duration: float) -> void:
-	if not _slice_swish:
-		var frames := int(SAMPLE_RATE * duration)
-		var samples := PackedFloat32Array()
-		samples.resize(frames * 2)
-		var rng := RandomNumberGenerator.new()
-		var air := 0.0
-		for i in frames:
-			var u := float(i) / frames
-			var speed := sin(PI * u)
-			air = lerpf(air, rng.randf_range(-1, 1), .22 + .23 * speed)
-			var v := air * speed * .58
-			var pan := lerpf(.14, .86, smoothstep(.1, .9, u))
-			samples[2*i] = v * sqrt(1 - pan)
-			samples[2*i+1] = v * sqrt(pan)
-		_slice_swish = _make_wav(samples)
-		_slice_swish.stereo = true
-	_play(_slice_swish, -7.0)
+	# The stereo sweep spans 208 ms, followed by a short crumb tail.
+	_play(_crumb_sweep, -5.0, clampf(.208 / maxf(duration,.01), .85, 1.2))
 
 func play_scatter(family: String, size_index: int) -> void:
 	if not _rustle:

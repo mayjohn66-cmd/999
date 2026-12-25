@@ -194,7 +194,7 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	if pickup:
 		cuts = slots-1
 	elif cuts > split_count:
-		Sfx.play_bread_pop()
+		Sfx.play_bread_rip()
 		split_count = cuts
 	var beats := 3
 	var step := clampf((t-gather)/(.85-gather),0,1)*beats
@@ -206,7 +206,7 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	var strain := sin(PI*smoothstep(.1,.47,phase))
 	var count := index+int(phase>=.29)
 	if count>torn_count:
-		Sfx.play_bread_pop()
+		Sfx.play_bread_rip(true)
 		torn_count = count
 	var anchor := center+Vector3(-.046,-.015,.013)
 	var contact := anchor+Vector3(.11,.01,depth*.26)
