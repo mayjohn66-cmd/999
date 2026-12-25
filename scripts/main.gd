@@ -21,6 +21,8 @@ var spots := preload("res://scripts/plaza_spots.gd").new()
 var helpers := preload("res://scripts/plaza_helpers.gd").new()
 var strays := preload("res://scripts/plaza_strays.gd").new()
 var guests := preload("res://scripts/plaza_guests.gd").new()
+var looks := preload("res://scripts/plaza_looks.gd").new()
+var confetti := preload("res://scripts/confetti.gd").new()
 var hud := PlazaHud.new()
 var landmarks := {}
 var bot := false                  # 시험용: 실제 키보드와 마우스를 읽지 않는다
@@ -36,6 +38,7 @@ var _glide_fov := 46.0
 var _holding := false             # 왼쪽 단추를 누르고 있음
 var _wanted := 0.0                # 조금 일찍 누른 클릭을 잠깐 기억한다
 var _shake := 0.0
+var _party := {}                  # 단계 축하 중: 곧 나타날 단계와 남은 시간
 var _aim := {}                    # 지금 조준한 것: {label, act}
 var _whistling := false
 var _whistle_left := 0.0
@@ -55,6 +58,9 @@ func _ready() -> void:
 	add_child(fx)
 	add_child(spots)
 	spots.setup(landmarks.mapo_office.get_node("../Plaza/ParkProps"),swarm,fx)
+	add_child(confetti)
+	add_child(looks)
+	looks.setup(landmarks.mapo_office.get_node("../Plaza"),fx)
 	add_child(helpers)
 	helpers.setup(swarm,fx)
 	add_child(strays)
@@ -122,6 +128,8 @@ func _on_title_dismissed() -> void:
 	_title.knees.hide()
 	hands.reset()
 	hands.rig.rotation = Vector3.ZERO
+	_party = {}
+	looks.settle()
 	player.reset()
 	_glide = 1.
 	_glide_from = camera.transform
@@ -298,6 +306,20 @@ func _on_petted(id: String, gift: Dictionary) -> void:
 		var pal: String = IncData.get_helper(id).name
 		hud.celebrate(pal+("과" if _has_final(pal) else "와")+" 친해졌어요","하트가 다 차면 광장에 눌러살아요",3.)
 
+## 마릿수가 새 단계에 닿았다: 광장에 새것이 생기고 모두 신이 난다.
+## 폰을 보고 있었다면 닫을 때까지 기다린다. 마지막 단계는 엔딩 장면이 맡는다.
+## 카드가 먼저 나오고, 카드가 물러나면 새것이 짠 하고 나타난다.
+func _celebrate(stage: int) -> void:
+	_party = {"stage":stage,"t":PlazaHud.CARD_SECONDS-.25}
+	hud.milestone(stage)
+	Sfx.play_fanfare(1.)
+	Sfx.play_stinger_stamp(true)
+	confetti.burst(player.at+player.facing()*4.2+Vector3.UP*.4)
+	swarm.flock.cheer()
+	helpers.cheer()
+	guests.cheer()
+	shake(.22)
+
 ## 도감 동물이 인사했다: 이름과 이제부터 늘 받는 보너스
 func _on_guest(id: String) -> void:
 	var def := IncData.get_collector(id)
@@ -312,7 +334,7 @@ static func _has_final(word: String) -> bool:
 func _look_around() -> void:
 	_aim = {}
 	if can_act() and _glide<=0.:
-		for from: Node3D in [strays,guests,spots,helpers]:
+		for from: Node3D in [strays,guests,spots,helpers,looks]:
 			var seen: Dictionary = from.find(camera.global_position,player.look(),player.at)
 			if not seen.is_empty() and seen.miss<_aim.get("miss",9.):
 				_aim = seen
@@ -368,7 +390,7 @@ func _process(delta: float) -> void:
 	if _shake>0.:
 		_shake = maxf(0.,_shake-delta*1.6)
 		camera.position += Vector3(randf_range(-1,1),randf_range(-1,1),0)*_shake*.12
-	for crowd: Node3D in [spots,helpers,strays,guests]:
+	for crowd: Node3D in [spots,helpers,strays,guests,looks]:
 		crowd.player = player.at
 	strays.facing = player.facing()
 	guests.facing = player.facing()
@@ -383,6 +405,16 @@ func _process(delta: float) -> void:
 		if _whistling and _whistle_left<=0.:
 			whistle()
 		_throw_if_ready(delta)
+		var last := IncData.MILESTONES.size()-1
+		if _party.is_empty() and GameState.stage>looks.stage and looks.stage<last:
+			_celebrate(mini(GameState.stage,last))
+		elif not _party.is_empty():
+			_party.t -= delta
+			if _party.t<=0.:
+				looks.reach(_party.stage)
+				Sfx.play_heart()
+				Sfx.play_stinger_stamp()
+				_party = {}
 	else:
 		_whistling = false
 	_look_around()

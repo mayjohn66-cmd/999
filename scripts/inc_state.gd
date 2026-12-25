@@ -502,6 +502,11 @@ func split_coins(value: int, most: int) -> Array[int]:
 		out.append(each if i > 0 else value - each * (n - 1))
 	return out
 
+## 엔딩을 끝까지 보았다(건너뛴 것도). 이제부터는 끝없이 이어진다.
+func note_ending() -> void:
+	ending_seen = true
+	save_game()
+
 func add_birds(by: Dictionary) -> void:
 	var sum := 0
 	for id: String in by:
@@ -515,8 +520,7 @@ func add_birds(by: Dictionary) -> void:
 		stage += 1
 		milestone_reached.emit(stage)
 		if stage == IncData.MILESTONES.size() and not ending_seen:
-			ending_seen = true
-			goal_reached.emit()
+			goal_reached.emit()      # 엔딩을 다 보면 note_ending()이 불린다
 	_check_collectors()
 	_touch()
 

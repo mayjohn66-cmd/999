@@ -378,7 +378,7 @@ func _lock(card: Dictionary, stage: int) -> void:
 	card.photo.modulate = Color(0,0,0,.38)
 	card.name.text = "아직 비밀"
 	card.name.add_theme_color_override("font_color",SUB)
-	card.text.text = UISkin.keep("새 %s마리가 모이면 열려요"%IncData.fmt_num(IncData.MILESTONES[stage-1].at))
+	card.text.text = UISkin.keep("새 %s가 모이면 열려요"%IncData.fmt_birds(IncData.MILESTONES[stage-1].at))
 	_face(card,"lock","잠김")
 
 ## ---------------------------------------------------------------------------

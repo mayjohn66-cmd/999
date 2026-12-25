@@ -41,6 +41,11 @@ static func block_box(at: Vector3, half: Vector2, yaw := 0.0, round := 0.0) -> v
 				_cells[i * Data.SIZE.y + j] = 0
 	_grid = null
 
+## 처음 지도로 되돌린다 (입간판이나 비둘기상이 막던 자리를 다시 연다).
+static func reset() -> void:
+	_cells = PackedByteArray()
+	_grid = null
+
 static func _at(x: float, z: float) -> int:
 	if _cells.is_empty():
 		_load()

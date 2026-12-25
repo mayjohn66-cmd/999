@@ -516,6 +516,13 @@ func startle(at: Vector3, reach: float, most := 40) -> int:
 		Sfx.play_wingbeats()
 	return flown
 
+## 다 같이 폴짝폴짝 뛴다.
+func cheer() -> void:
+	for i in count.x:
+		if _st[i]<=B.LOOK or _st[i]==B.HOP:
+			_start_hop(i,Vector3(_rng.randf_range(-.4,.4),0,_rng.randf_range(-.4,.4)),_rng.randf()*1.6)
+	Sfx.play_wingbeats()
+
 func rallying() -> bool:
 	return _rally>0.
 

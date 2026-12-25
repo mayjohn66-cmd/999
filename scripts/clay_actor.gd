@@ -17,9 +17,12 @@ const LOOKS := {
 	"capybara": {"size":1.08,"eye":.050,"step":.42,"lid":.42,"act":2.6,"lid_color":"#a97a50","call":""},
 	"penguin": {"size":1.0,"eye":.068,"step":.20,"lid":0.,"act":1.6,"lid_color":"#fffdf6","call":"honk"},
 	"lucky": {"size":.98,"eye":.078,"step":.30,"lid":0.,"act":1.6,"lid_color":"#f7b81f","iris":"#6bbf3a","iris_size":.80,"pupil":.58,"call":""},
+	"mayor": {"file":"res://assets/models/npcs/mayor_clay.glb","size":1.14,"eye":.074,"step":.44,"lid":.16,"act":1.5,"lid_color":"#eba98f",
+		"iris":"#a01c34","iris_size":.74,"pupil":.44,"call":""},      # 엔딩의 구청장 (mayor_actor.gd)
 }
 static var _eye_mats := {}
 static var _clay: ShaderMaterial
+static var _fine: ShaderMaterial  # 수염, 글자, 안경테처럼 가는 것. 외곽선이 없다
 
 var id := ""
 var look := {}
@@ -27,6 +30,7 @@ var body: Node3D
 var yaw := 0.0
 var gaze_at := Vector3(0,-99,0)   # 이곳을 쳐다본다. y가 -90보다 낮으면 멍하니 딴 데를 본다
 var rolling := false              # 뱁새는 굴러다닌다
+var lid := -1.0                   # 눈꺼풀을 직접 정할 때 0~1
 var act_t := -1.0                 # 재롱 진행 0~1, 쉬는 중이면 -1
 var _skeleton: Skeleton3D
 var _bone := {}
@@ -55,6 +59,8 @@ static func _material() -> ShaderMaterial:
 		_clay = ShaderMaterial.new()
 		_clay.shader = CLAY
 		_clay.next_pass = ToonFactory._get_outline_pass(.008)
+		_fine = ShaderMaterial.new()
+		_fine.shader = CLAY
 	return _clay
 
 static func _eye_material(kind: String) -> ShaderMaterial:
@@ -75,12 +81,14 @@ func setup(kind: String, at := Vector3.ZERO, facing := 0.0) -> void:
 	id = kind
 	name = kind.capitalize()
 	look = LOOKS[kind]
-	body = (load(FOLDER%kind) as PackedScene).instantiate()
+	body = (load(look.get("file",FOLDER%kind)) as PackedScene).instantiate()
 	body.scale = Vector3.ONE*look.size
 	add_child(body)
 	_skeleton = body.find_children("*","Skeleton3D",true,false)[0]
 	for mesh: MeshInstance3D in _skeleton.find_children("*","MeshInstance3D",true,false):
-		mesh.material_override = _material()
+		for i in mesh.mesh.get_surface_count():
+			var clay := _material()
+			mesh.set_surface_override_material(i,_fine if mesh.mesh.surface_get_material(i).resource_name=="Fine" else clay)
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for i in _skeleton.get_bone_count():
 		_bone[_skeleton.get_bone_name(i)] = i
@@ -338,9 +346,9 @@ func _roll_eyes(delta: float, moved: Vector3) -> void:
 	if _blink<-.16:
 		_blink = randf_range(2.,5.5) if id!="capybara" else randf_range(3.,7.)
 	var shut := sin(PI*clampf(-_blink/.16,0.,1.)) if _blink<0. else 0.
-	var lid := maxf(float(look.lid),shut)
+	var closed := maxf(lid if lid>=0. else float(look.lid),shut)
 	for eye in _eyes:
 		var pull: Vector2 = eye.home-eye.at
 		eye.v += (pull*90.-eye.v*7.+Vector2(push.x,-push.y)*26.)*minf(delta,.03)
 		eye.at = (eye.at+eye.v*minf(delta,.03)).limit_length(.36)
-		(eye.node as MeshInstance3D).set_instance_shader_parameter("look",Vector4(eye.at.x,eye.at.y,lid,0))
+		(eye.node as MeshInstance3D).set_instance_shader_parameter("look",Vector4(eye.at.x,eye.at.y,closed,0))

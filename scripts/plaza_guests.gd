@@ -86,6 +86,13 @@ func _call(row: Dictionary, loud := false) -> void:
 	if kind!="" and (loud or far<10.):
 		Sfx.play_call(kind,0. if loud else 5.+far)
 
+## 축하할 일: 저마다 재롱을 부린다.
+func cheer() -> void:
+	for id: String in rows:
+		if rows[id].state in ["stay","follow"]:
+			rows[id].actor.hop(.2)
+			rows[id].actor.perform()
+
 func rally(seconds := 6.) -> void:
 	_follow = maxf(_follow,seconds)
 	for id: String in rows:

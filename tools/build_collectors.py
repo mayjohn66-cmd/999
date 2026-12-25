@@ -223,7 +223,7 @@ def capybara():
     bits = m.part(cell=.0125, soft=.006)
     bits.pair(lambda s: ball((.128*s, .770, -.325), (.046, .052, .028), (0, -28*s, 0)), '#8c5e3c', 'Ear*', 0)
     bits.pair(lambda s: ball((.050*s, .600, -.705), (.022, .030, .016), (0, 0, -18*s)), '#3a2721', 'Head', 0)
-    line = m.part(cell=.0062, soft=.004)
+    line = m.part(cell=.0062, soft=.004, line=False)
     line.add(rope(body.skin([(0, .556, -.712), (0, .535, -.71), (0, .512, -.708)]), [.0065]*3), '#3a2721', 'Head', 0)
     line.pair(lambda s: rope(body.skin([(0, .512, -.708), (.028*s, .496, -.70), (.056*s, .492, -.69), (.084*s, .502, -.675)]), [.0066, .0068, .0066, .0050]), '#3a2721', 'Head', 0)
     yuzu = m.part(cell=.0135, soft=.005, paint=lambda p, c, n: blend(c, '#ffd24a', sm(.2, .9, n[:, 1])*(np.linalg.norm(p-[0, .848, -.44], axis=1) < .115)*.6))
@@ -289,7 +289,7 @@ def lucky():
     arms.add(rope([(-.215, .42, -.05), (-.250, .31, -.165), (-.120, .265, -.275)], [.080, .074, .066]), '#f7b81f', 'WingL', .0)
     nose = m.part(cell=.0085, soft=.004)
     nose.add(ball(body.skin([(0, .706, -.29)], .004)[0], (.026, .018, .016)), '#e8574a', 'Head', 0)
-    face = m.part(cell=.0058, soft=.004)
+    face = m.part(cell=.0058, soft=.004, line=False)
     face.pair(lambda s: rope(body.skin([(0, .692, -.29), (.006*s, .676, -.29), (.022*s, .664, -.29), (.040*s, .665, -.285), (.052*s, .678, -.28)]),
                              [.0058, .0060, .0062, .0060, .0046]), '#5d3316', 'Head', 0)
     for y, dy in ((.700, .020), (.662, -.006)):
@@ -301,7 +301,7 @@ def lucky():
     bell.cut(brick((0, .458, -.285), (.034, .006, .05), .004), '#7a4a10', .004)
     coin = m.part(cell=.0125, soft=.004)
     coin.add(ball((-.015, .235, -.335), (.105, .150, .024), (-9, 0, 5)), '#ffe88f', 'WingL')
-    word = m.part(cell=.0048, soft=.003)
+    word = m.part(cell=.0048, soft=.003, line=False)
     for a, b in HANGUL_BOK:
         put = lambda q: (-.015-q[0]*1.15-(q[1]*.087), .240+q[1]*1.25, -.3595-q[1]*.158+abs(q[0])*.05)
         word.add(rope([put(a), put(b)], [.0066, .0066]), '#a85a12', 'WingL', 0)

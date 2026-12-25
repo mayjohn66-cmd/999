@@ -100,6 +100,11 @@ func _on_fever(mult: float, _seconds: float) -> void:
 	fx.stars(actor.head_top(),9)
 
 ## 휘파람: 모두 귀를 세우고 모여든다.
+## 축하할 일: 저마다 폴짝 뛴다.
+func cheer() -> void:
+	for id: String in rows:
+		rows[id].actor.hop(randf_range(.16,.30))
+
 func rally(seconds := 6.) -> void:
 	_follow = maxf(_follow,seconds)
 	for id: String in rows:

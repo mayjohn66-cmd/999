@@ -11,8 +11,11 @@ const Money = preload("res://scripts/ui/plaza_money.gd")
 const Goal = preload("res://scripts/ui/goal_bar.gd")
 const BaitBar = preload("res://scripts/ui/bait_bar.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const MilestoneCard = preload("res://scripts/ui/milestone_card.gd")
 
 signal phone_toggled(open: bool)
+
+const CARD_SECONDS := 3.6          # 단계 축하 카드가 떠 있는 시간
 
 var phone := preload("res://scripts/market_phone.gd").new()
 var market := GuguMarket.new()
@@ -39,6 +42,7 @@ var _banner_title: Label
 var _banner_text: Label
 var _banner_queue: Array = []
 var _banner_left := 0.0
+var _card: Control
 var _phone_tween: Tween
 var _opening_sms := false
 var _aim := ""
@@ -110,6 +114,9 @@ func _build_play() -> void:
 	_banner_text = Ink.label("",17,Color("#4a3a16"),Ink.MEDIUM)
 	_banner_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	words.add_child(_banner_text)
+
+	_card = MilestoneCard.new()
+	_play.add_child(_card)
 
 	_shade = ColorRect.new()
 	_shade.name = "Curtain"
@@ -195,11 +202,31 @@ func celebrate(title: String, text: String, seconds := 4.2) -> void:
 	if _banner_left<=0.:
 		_next_banner()
 
+## 단계 축하: 큰 카드 다음에 새로 열린 것을 알린다.
+func milestone(stage: int) -> void:
+	var row: Dictionary = IncData.MILESTONES[stage-1]
+	_banner_queue.push_front(["새 %s 돌파!"%IncData.fmt_birds(row.at),row.title,CARD_SECONDS,row.news])
+	_banner_queue.insert(1,["","",2.2])         # 새로 생긴 것을 볼 틈
+	var fresh := IncData.unlocks(stage)
+	var hype := "입소문이 %s배로 퍼졌어요"%IncData.fmt_num(row.hype)
+	_banner_queue.insert(2,[hype,"구구마켓에 새로 나왔어요: "+", ".join(fresh) if not fresh.is_empty() else "같은 먹이에 새가 훨씬 많이 와요",4.6])
+	if _banner_left<=0.:
+		_next_banner()
+
 func _next_banner() -> void:
 	if _banner_queue.is_empty():
 		_banner.hide()
 		return
 	var row: Array = _banner_queue.pop_front()
+	if row[0]=="":
+		_banner.hide()
+		_banner_left = row[2]
+		return
+	if row.size()>3:
+		_banner.hide()
+		_banner_left = row[2]
+		_card.open(row[0],row[1],row[3],row[2])
+		return
 	_banner_title.text = row[0]
 	_banner_text.text = row[1]
 	_banner_text.visible = row[1]!=""
@@ -215,8 +242,9 @@ func _next_banner() -> void:
 
 func _process(delta: float) -> void:
 	_play.visible = not GameState.title_active and not cinematic
-	if _banner_left>0. and _play.visible and not GameState.paused:
+	if _banner_left>0. and _play.visible and not GameState.paused and not phone_open:
 		_banner_left -= delta
+		_card.advance(delta)
 		_banner.modulate.a = minf(_banner.modulate.a,smoothstep(0.,.3,_banner_left)) if _banner_left<.3 else _banner.modulate.a
 		if _banner_left<=0.:
 			_next_banner()

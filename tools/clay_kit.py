@@ -92,10 +92,11 @@ def smin(a, b, k):
 
 
 class Part:
-    """한 덩어리로 이어지는 점토. 모양을 차례로 붙이고(add) 파낸다(cut)."""
+    """한 덩어리로 이어지는 점토. 모양을 차례로 붙이고(add) 파낸다(cut).
+    line=False면 게임에서 검은 외곽선 없이 그린다 (수염, 글자, 안경테). ao는 접힌 곳 그늘의 세기."""
 
-    def __init__(self, cell=.028, soft=.012, spread=.04, paint=None):
-        self.cell, self.soft, self.spread, self.paint = cell, soft, spread, paint
+    def __init__(self, cell=.028, soft=.012, spread=.04, paint=None, line=True, ao=1.):
+        self.cell, self.soft, self.spread, self.paint, self.line, self.ao = cell, soft, spread, paint, line, ao
         self.prims = []
 
     def add(self, shape, color, bone, k=.05):
@@ -211,7 +212,7 @@ class Model:
 
     def build(self):
         names = list(self.bones)
-        out = {'p': [], 'n': [], 'c': [], 'j': [], 'w': [], 'i': []}
+        out = {'p': [], 'n': [], 'c': [], 'j': [], 'w': [], 'i': [], 'fine': []}
         base = 0
         for part in self.parts:
             h = part.cell
@@ -239,7 +240,7 @@ class Model:
             shade = np.zeros(len(p))
             for step, weight in ((.02, 1.), (.05, .7), (.10, .45), (.17, .28)):
                 shade += np.clip(step-self.dist(p+n*step), 0, step)/step*weight
-            ao = np.clip(shade/2.43*1.35, 0, .62)[:, None]
+            ao = np.clip(shade/2.43*1.35, 0, .62)[:, None]*part.ao
             c = c*(1-ao*np.array([.72, .84, .86]))
             bones = [q[4] for q in solid]
             reach = np.stack([np.min(np.stack([each[:, i] for i in range(len(solid)) if bones[i] == b], 1), 1)
@@ -253,9 +254,9 @@ class Model:
             out['c'].append(np.clip(c, 0, 1))
             out['j'].append(j)
             out['w'].append(g/g.sum(1, keepdims=True))
-            out['i'].append(tris+base)
+            out['i' if part.line else 'fine'].append(tris+base)
             base += len(p)
-        return {k: np.concatenate(v) for k, v in out.items()}
+        return {k: np.concatenate(v) for k, v in out.items() if v}
 
     def export(self, path):
         m = self.build()
@@ -279,10 +280,13 @@ class Model:
         attributes = {
             'POSITION': put(m['p'].astype(F), 'VEC3', 5126, 34962, True),
             'NORMAL': put(m['n'].astype(F), 'VEC3', 5126, 34962),
-            'COLOR_0': put(rgba.astype(F), 'VEC4', 5126, 34962),
-            'JOINTS_0': put(m['j'].astype(np.uint8), 'VEC4', 5121, 34962),
-            'WEIGHTS_0': put(m['w'].astype(F), 'VEC4', 5126, 34962)}
-        faces = put(m['i'].astype(np.uint32).reshape(-1), 'SCALAR', 5125, 34963)
+            'COLOR_0': put(rgba.astype(F), 'VEC4', 5126, 34962)}
+        rigged = len(names) > 1                  # 뼈가 하나뿐이면 움직이지 않는 모델이다
+        if rigged:
+            attributes['JOINTS_0'] = put(m['j'].astype(np.uint8), 'VEC4', 5121, 34962)
+            attributes['WEIGHTS_0'] = put(m['w'].astype(F), 'VEC4', 5126, 34962)
+        looks = [k for k in ('i', 'fine') if k in m]
+        faces = [put(m[k].astype(np.uint32).reshape(-1), 'SCALAR', 5125, 34963) for k in looks]
         nodes, world = [], {}
         for k, name in enumerate(names):
             row = self.bones[name]
@@ -297,14 +301,17 @@ class Model:
             if kids:
                 node['children'] = kids
             nodes.append(node)
-        bind = np.stack([np.linalg.inv(world[b]).T for b in names]).astype(F).reshape(-1, 16)
-        nodes.append({'name': self.name, 'mesh': 0, 'skin': 0})
+        nodes.append({'name': self.name, 'mesh': 0})
+        if rigged:
+            nodes[-1]['skin'] = 0
+            bind = put(np.stack([np.linalg.inv(world[b]).T for b in names]).astype(F).reshape(-1, 16), 'MAT4', 5126)
         doc = {'asset': {'version': '2.0', 'generator': 'tools/build_collectors.py'},
                'scene': 0, 'scenes': [{'nodes': [0, len(nodes)-1]}], 'nodes': nodes,
-               'materials': [{'name': 'Clay', 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 1}}],
-               'meshes': [{'name': self.name, 'primitives': [{'attributes': attributes, 'indices': faces, 'material': 0}]}],
-               'skins': [{'joints': list(range(len(names))), 'skeleton': 0, 'inverseBindMatrices': put(bind, 'MAT4', 5126)}],
+               'materials': [{'name': {'i': 'Clay', 'fine': 'Fine'}[k], 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 1}} for k in looks],
+               'meshes': [{'name': self.name, 'primitives': [{'attributes': attributes, 'indices': f, 'material': i} for i, f in enumerate(faces)]}],
                'accessors': accs, 'bufferViews': views}
+        if rigged:
+            doc['skins'] = [{'joints': list(range(len(names))), 'skeleton': 0, 'inverseBindMatrices': bind}]
         while len(blob) % 4:
             blob.append(0)
         doc['buffers'] = [{'byteLength': len(blob)}]
@@ -314,7 +321,7 @@ class Model:
             out.write(struct.pack('<4sII', b'glTF', 2, 28+len(text)+len(blob)))
             out.write(struct.pack('<I4s', len(text), b'JSON')+text)
             out.write(struct.pack('<I4s', len(blob), b'BIN\0')+bytes(blob))
-        return len(m['p']), len(m['i'])
+        return len(m['p']), sum(len(m[k]) for k in looks)
 
 
 def _quat(m):

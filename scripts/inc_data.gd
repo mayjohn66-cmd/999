@@ -70,21 +70,21 @@ const START_STOCK := 10
 ##    배율은 부지런한 플레이 약 50분, 느긋한 플레이 약 80분에 10억 마리가 되도록 맞췄다.
 ## ----------------------------------------------------------------------------
 const MILESTONES: Array[Dictionary] = [
-	{"at": 50, "hype": 3.0, "look": "sign", "title": "단골 새가 생겼어요",
+	{"at": 50, "hype": 3.0, "look": "sign", "title": "비둘기 맛집 간판이 섰어요",
 		"news": "새들 사이에 빵 맛집 소문이 났습니다."},
-	{"at": 500, "hype": 5.0, "look": "banner", "title": "구포동 명물이 됐어요",
+	{"at": 500, "hype": 5.0, "look": "banner", "title": "구청에 축하 현수막이 걸렸어요",
 		"news": "구청 직원: \"저기... 새 500마리랑 뭐 하시는 거예요?\""},
-	{"at": 5_000, "hype": 9.0, "look": "statue", "title": "옥상까지 새가 앉았어요",
+	{"at": 5_000, "hype": 9.0, "look": "statue", "title": "비둘기 동상이 섰어요",
 		"news": "경비실: \"정문 앞이 안 보입니다!\""},
-	{"at": 50_000, "hype": 15.0, "look": "bunting", "title": "뉴스에 나왔어요",
+	{"at": 50_000, "hype": 15.0, "look": "bunting", "title": "광장에 축제 깃발이 걸렸어요",
 		"news": "구포 뉴스: \"광장 바닥이 새로 덮였습니다.\""},
-	{"at": 500_000, "hype": 30.0, "look": "sky", "title": "하늘이 새로 덮였어요",
+	{"at": 500_000, "hype": 30.0, "look": "sky", "title": "하늘에 커다란 풍선이 떴어요",
 		"news": "재난문자: \"[한울시] 구포구 상공 새 떼 주의\""},
 	{"at": 5_000_000, "hype": 70.0, "look": "crest", "title": "구청 휘장이 비둘기로 바뀌었어요",
 		"news": "민원실장: \"민원 창구가 새 소리로 안 들립니다!\""},
-	{"at": 50_000_000, "hype": 250.0, "look": "gold", "title": "황금 비둘기상이 섰어요",
+	{"at": 50_000_000, "hype": 250.0, "look": "gold", "title": "비둘기 동상이 황금이 됐어요",
 		"news": "한울시청: \"시 전체가 날갯짓 소리로 울립니다!\""},
-	{"at": 250_000_000, "hype": 900.0, "look": "mayor", "title": "구청장이 창밖을 내다봐요",
+	{"at": 250_000_000, "hype": 900.0, "look": "mayor", "title": "구청장이 발코니로 뛰어나왔어요",
 		"news": "구청장: \"제발 말로 합시다, 말로!\""},
 	{"at": GOAL, "hype": 1_000_000.0, "look": "surrender", "title": "구청장이 항복했어요",
 		"news": "구포구청이 새들의 것이 됐습니다."},
@@ -261,6 +261,11 @@ static func fmt_num(v: float) -> String:
 			var tenth: int = n / (int(unit[0]) / 10) % 10
 			return "%d%s" % [whole, unit[1]] if tenth == 0 else "%d.%d%s" % [whole, tenth, unit[1]]
 	return comma(n)
+
+## "5,000마리", "50만 마리"
+static func fmt_birds(v: float) -> String:
+	var number := fmt_num(v)
+	return number+("마리" if number[number.length()-1].is_valid_int() else " 마리")
 
 static func fmt_won(amount: int) -> String:
 	return "₩" + comma(maxi(0, amount))
