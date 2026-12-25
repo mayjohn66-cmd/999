@@ -1625,6 +1625,8 @@
     - `docs/models/creatures/cat.glb` → `assets/models/cat.glb` (자동화 도우미 고양이 기본종 · `6,000 tris`)
     - `docs/models/props/prop_santa_hat.glb` → `assets/models/props/prop_santa_hat.glb` (산타 비둘기 스킨용 모자 · 밑단 `Y=0` 수평 정렬 · `6,000 tris`)
     - `docs/models/props/prop_santa_beard.glb` → `assets/models/props/prop_santa_beard.glb` (산타 비둘기 스킨용 수염 · 상단 부착점 `Y=0`, `-Z` 정면 · `14,572 tris`)
+- **[DESIGN | 2026-12-25 v5.1 수집 도감 보강 (`ADR-043`) — 가챠 유일 폐지 → 조건 달성 확정 방문]** `@IMPL` `@JUICE`
+  - 기존 `0.15%` 확률 뽑기 유일 개체를 **조건 달성 시 100% 확정으로 광장에 찾아와 상주하는 네코아츠메식 수집 도감**으로 전환했습니다! (`docs/gugudan_gdd.md` §3 조건표 참고 — 토종닭 · 뱁새 · 청둥오리 · 펭귄 · 카피바라 · 소쩍새 · 월가 독수리 · 황금 복고양이 · 산타 비둘기 9종 확정 조건 명시!)
 
 
 
