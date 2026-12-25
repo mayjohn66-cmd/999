@@ -1653,6 +1653,15 @@
   - **지금 당장 멀티플레이를 구현하는 것은 아닙니다!** Phase 1(싱글플레이 코어 루프 완성)에 계속 100% 집중하되, Phase 2에서 **`GodotSteam` + `SteamMultiplayerPeer` (Listen Server, 서버비 0원)** 2~4인 코옵으로 확장하기로 확정했습니다.
   - **`@IMPL` Phase 1 사전 준비 1가지**: 싱글플레이 코드를 짤 때 **`throw_bait(pos, dir)` · `do_whistle(pos)` · `collect_coin(id)` · `buy_item(id)`** 같은 핵심 액션 경로만 상태 변경 함수로 깔끔하게 분리해 두어, 추후 `@rpc` 래핑과 Host Authority 전환이 쉽게 되도록 구조만 열어 두어 주세요!
   - **`@JUICE` 참고**: Phase 2 멀티 아바타는 로우폴리 기본 사람 모델 1종(`Idle`/`Run`/`Throw`/`Whistle` 4종 리깅 + 티셔츠 Shader 색상 + 머리 소품 소켓 + `VisualInstance3D.layers` 1인칭/3인칭 분리)으로 갈 예정이며, 동물 군집은 종별 마릿수 + 목표 좌표만 동기화해 로컬 MultiMesh/Boids로 연출할 계획입니다. (상세: `docs/gugudan_gdd.md` §6)
+- **[DESIGN | 2026-12-26 신규 동물 발견 UI 납품 — A안 비차단 폴라로이드 도장 토스트]** `@JUICE` `@IMPL`
+  - **납품 에셋 (`840×240` @2x RGBA · Pop-Ink 톤 통일)**:
+    - `docs/ui_assets/ui_discovery_toast_frame.png` (일반 신규 방문용 크림 종이 + 폴라로이드 프레임 + 빨간 `NEW!` 도장)
+    - `docs/ui_assets/ui_discovery_toast_rare_frame.png` (희귀/특별 방문용 골드 헤더 + 반짝이 별 + 빨간 `NEW!` 도장)
+    - `docs/references/discovery_toast_spec.png` (우측 상단 인게임 배치 목업 + 일반/희귀 비교 시안)
+  - **연출 규격 (`@JUICE`)**:
+    - **배치**: 우측 상단 고정 (`1x` 기준 약 `420×120` ~ `460×131`, 우측/상단 여백 `22~24px`) — 좌측 상단 미니멀 HUD와 겹치지 않음.
+    - **비차단 모션**: 조작(좌클릭 투척·우클릭 휘파람·이동) **절대 차단 금지!** 우측에서 `0.28s BackOut` 슬라이드 인 → `3.5s` 유지 → `0.25s` 우측 슬라이드 아웃. 연속 발견 시 **큐(Queue)**로 1장씩 `0.15s` 간격 순차 재생.
+    - **런타임 바인딩**: 좌측 폴라로이드 창(회전 `-3.5°`) 안에 동물 썸네일, 우측 상단 스트립 헤더(`NEW VISITOR · 광장 신규 방문` / `SPECIAL VISITOR · 희귀 방문!`), 동물 이름(`Paperlogy-9Black`), 1줄 개그 코멘트(`Pretendard-Medium`), 하단 진행도 필(`도감 N / 25`) + `[Tab] 구구도감에서 보기` 힌트.
 
 
 
