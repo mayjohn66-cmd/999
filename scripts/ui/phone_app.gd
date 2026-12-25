@@ -466,7 +466,7 @@ func _fill_skins() -> void:
 	for skin in IncData.SKINS:
 		if not GameState.skin_open(skin.id):
 			continue
-		_card(skin.id,ModelPhoto.creature("pigeon_santa"),skin.name,func(card: Dictionary) -> void:
+		_card(skin.id,ModelPhoto.creature("santa"),skin.name,func(card: Dictionary) -> void:
 			card.text.text = UISkin.keep(skin.text)
 			_face(card,"on" if GameState.skin_on(skin.id) else "buy","벗기기" if GameState.skin_on(skin.id) else "씌우기"),
 			func(_n: int) -> bool:
@@ -476,9 +476,6 @@ func _fill_skins() -> void:
 ## ---------------------------------------------------------------------------
 ## 4. 수집 도감 · 동네생활
 ## ---------------------------------------------------------------------------
-const COLLECTOR_MODEL := {"hen":"pigeon_hen","bushtit":"sparrow_bushtit","duck":"seagull_duck","owl":"sparrow_owl",
-	"eagle":"crow_eagle","capybara":"rat_capybara","penguin":"seagull_penguin","lucky":"cat_lucky","santa":"pigeon_santa"}
-
 func _fill_book() -> void:
 	var found := GameState.collectors.size()
 	var top := _text("%d / %d"%[found,IncData.COLLECTORS.size()],15,INK,true)
@@ -491,7 +488,7 @@ func _fill_book() -> void:
 	_list.add_child(_pad(head,16,10,16,8))
 	_list.add_child(_line())
 	for def in IncData.COLLECTORS:
-		var card := _card(def.id,ModelPhoto.creature(COLLECTOR_MODEL[def.id]),def.name,Callable(),func(_n: int) -> bool: return false)
+		var card := _card(def.id,ModelPhoto.creature(def.id),def.name,Callable(),func(_n: int) -> bool: return false)
 		card.button.hide()
 		var bar := Control.new()
 		bar.custom_minimum_size = Vector2(0,10)

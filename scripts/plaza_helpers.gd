@@ -21,6 +21,7 @@ var swarm: SwarmSim
 var fx: Node3D
 var player := Vector3(0,-99,0)
 var rows := {}                    # 이름 → {actor, state, t, wait, base, ...}
+var adopting := false             # 쓰다듬던 아이가 그대로 동료가 되는 중
 var _follow := 0.0
 
 ## 새들이 비켜 줄 자리
@@ -79,7 +80,7 @@ func _on_helper_changed(id: String, level: int) -> void:
 			row.actor.hop()
 			fx.stars(row.actor.head_top(),6)
 		return
-	if GameState.title_active or has_meta("adopting"):
+	if GameState.title_active or adopting:
 		return
 	# 마켓에서 데려온 도우미는 화단 쪽에서 쪼르르 달려온다.
 	var from := Ground.nearest(player+Vector3(randf_range(-4,4),0,-9.),.3)
@@ -106,7 +107,6 @@ func rally(seconds := 6.) -> void:
 		row.actor.perk = 1.
 		row.replan = randf_range(.1,.45)
 		_drop_coin(row)
-		row.held_off = true
 		if row.held:
 			row.held.hide()
 		row.state = "follow"

@@ -37,6 +37,7 @@ var march := -1.0                 # 10억 마리 장면: 모두 떠올라 구청
 var _rng := RandomNumberGenerator.new()
 var _spacing := Spacing.new(MAX_GROUND+64)
 var _seats := Layout.perches()
+var _taken := {}                  # 도감 동물이 차지한 자리
 var _targets := Vector3i.ZERO
 var _center := Vector3(0,.16,1)
 var _wanted := Vector3(0,.16,1)
@@ -181,6 +182,7 @@ func settle(center: Vector3) -> void:
 		_drop(count.x-1)
 	sync()
 	_away.clear()
+	_taken.clear()
 	_near_reach = NEAR_REACH
 	while count.x<_targets.x:
 		_add(_pick_species(),_center,0.)
@@ -349,11 +351,23 @@ func _fill_layers(instant := false) -> void:
 
 func _seat(i: int, birth: float) -> void:
 	var perch := _seats[i]
+	if _taken.has(i):
+		_away[i] = true
+		roof.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.0001),perch))
+		return
 	_away.erase(i)
 	var basis := Basis(Vector3.UP,atan2(perch.x,perch.z-11.75)).scaled(Vector3.ONE*.49)
 	roof.multimesh.set_instance_color(i,Color.WHITE)
 	roof.multimesh.set_instance_transform(i,Transform3D(basis,perch))
 	roof.multimesh.set_instance_custom_data(i,Color(0,0,0,birth))
+
+## 도감 동물이 앉을 자리를 비운다.
+func vacate(at: Vector3, reach: float) -> void:
+	for i in _seats.size():
+		if _seats[i].distance_squared_to(at)<reach*reach:
+			_taken[i] = true
+			if i<count.y:
+				_seat(i,_time)
 
 # ---------------------------------------------------------------------------
 # 자리 나누기: 가운데(_center)에서 해바라기 씨처럼 퍼지고, 막힌 칸은 건너뛴다
@@ -570,9 +584,11 @@ func _send_off() -> void:
 		var out := _cam+(positions[i]-_cam).normalized()*26.
 		out.y = 11.
 		var seat := -1
-		if _sp[i]==0 and not _away.is_empty():
-			seat = _away.keys()[_rng.randi()%_away.size()]
-			out = _seats[seat]
+		if _sp[i]==0 and _away.size()>_taken.size():
+			var pick: int = _away.keys()[_rng.randi()%_away.size()]
+			if not _taken.has(pick):
+				seat = pick
+				out = _seats[seat]
 		_fly(i,out,0.,clampf(positions[i].distance_to(out)/9.,1.,2.4),1.2,B.LEAVE)
 		_mate[i] = -10-seat if seat>=0 else -5
 		return

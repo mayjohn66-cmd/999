@@ -214,7 +214,9 @@ func pet() -> void:
 		return
 	state = "love"
 	_t = 0.
+	helpers.adopting = true          # 동료가 되는 순간 새 아이를 또 부르지 않게
 	var gift := GameState.pet_stray(actor.id)
+	helpers.adopting = false
 	fx.hearts(actor.head_top()+Vector3.DOWN*.15,9)
 	Sfx.play_heart()
 	if actor.kind=="cat":

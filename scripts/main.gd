@@ -20,6 +20,7 @@ var fx := preload("res://scripts/plaza_fx.gd").new()
 var spots := preload("res://scripts/plaza_spots.gd").new()
 var helpers := preload("res://scripts/plaza_helpers.gd").new()
 var strays := preload("res://scripts/plaza_strays.gd").new()
+var guests := preload("res://scripts/plaza_guests.gd").new()
 var hud := PlazaHud.new()
 var landmarks := {}
 var bot := false                  # 시험용: 실제 키보드와 마우스를 읽지 않는다
@@ -58,6 +59,8 @@ func _ready() -> void:
 	helpers.setup(swarm,fx)
 	add_child(strays)
 	strays.setup(swarm,fx,helpers,spots.spots)
+	add_child(guests)
+	guests.setup(swarm,fx)
 	add_child(hands)
 	hands.setup(camera,swarm)
 	add_child(_title)
@@ -71,6 +74,7 @@ func _ready() -> void:
 	GameState.skin_changed.connect(func(_id: String, on: bool) -> void: Santa.set_enabled(get_tree(),on))
 	GameState.helper_changed.connect(_on_helper)
 	strays.petted.connect(_on_petted)
+	guests.arrived.connect(_on_guest)
 	GameState.title_requested.connect(func() -> void: get_tree().reload_current_scene.call_deferred())
 	hands.hide_all()
 	if not GameState.title_active:
@@ -129,6 +133,7 @@ func _on_title_dismissed() -> void:
 	swarm.flock.settle(Vector3(0,0,1.2))
 	helpers.player = player.at
 	helpers.settle()
+	guests.settle()
 	Santa.set_enabled(get_tree(),GameState.skin_on("santa"))
 	if GameState.ground_value>0:
 		swarm.coins.restore(GameState.ground_value,player.at+Vector3(0,0,-3.4))
@@ -275,6 +280,7 @@ func whistle() -> void:
 	fx.whistle(camera.global_position,player.look(),player.at)
 	swarm.flock.rally(6.)
 	helpers.rally(6.)
+	guests.rally(6.)
 
 func call_out() -> void:
 	if strays.call_out():
@@ -292,6 +298,12 @@ func _on_petted(id: String, gift: Dictionary) -> void:
 		var pal: String = IncData.get_helper(id).name
 		hud.celebrate(pal+("과" if _has_final(pal) else "와")+" 친해졌어요","하트가 다 차면 광장에 눌러살아요",3.)
 
+## 도감 동물이 인사했다: 이름과 이제부터 늘 받는 보너스
+func _on_guest(id: String) -> void:
+	var def := IncData.get_collector(id)
+	Sfx.play_fanfare(1.06)
+	hud.celebrate(def.name+("이" if _has_final(def.name) else "가")+" 놀러 왔어요!",def.bonus,4.6)
+
 static func _has_final(word: String) -> bool:
 	var code := word.unicode_at(word.length()-1)
 	return code>=0xAC00 and code<=0xD7A3 and (code-0xAC00)%28>0
@@ -300,7 +312,7 @@ static func _has_final(word: String) -> bool:
 func _look_around() -> void:
 	_aim = {}
 	if can_act() and _glide<=0.:
-		for from: Node3D in [strays,spots,helpers]:
+		for from: Node3D in [strays,guests,spots,helpers]:
 			var seen: Dictionary = from.find(camera.global_position,player.look(),player.at)
 			if not seen.is_empty() and seen.miss<_aim.get("miss",9.):
 				_aim = seen
@@ -346,6 +358,7 @@ func _process(delta: float) -> void:
 		way = bot_way if bot else Player.wish()
 		fast = bot_run if bot else Input.is_physical_key_pressed(KEY_SHIFT)
 	player.advance(delta,way,fast)
+	player.at = guests.block(player.at)
 	player.pose(camera,delta)
 	if _glide>0.:
 		_glide = maxf(0.,_glide-delta/.8)
@@ -355,10 +368,12 @@ func _process(delta: float) -> void:
 	if _shake>0.:
 		_shake = maxf(0.,_shake-delta*1.6)
 		camera.position += Vector3(randf_range(-1,1),randf_range(-1,1),0)*_shake*.12
-	for crowd: Node3D in [spots,helpers,strays]:
+	for crowd: Node3D in [spots,helpers,strays,guests]:
 		crowd.player = player.at
 	strays.facing = player.facing()
-	swarm.flock.guests.assign(helpers.room()+strays.room())
+	guests.facing = player.facing()
+	guests.eye = camera.position
+	swarm.flock.guests.assign(helpers.room()+strays.room()+guests.room())
 	swarm.flock.player = player.at
 	swarm.flock.player_speed = player.speed()
 	swarm.coins.player = player.at

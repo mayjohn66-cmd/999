@@ -3,8 +3,9 @@ class_name ModelPhoto
 ## ADR-028 "3D model photo" thumbnails: the real low-poly model is rendered once in a
 ## small studio SubViewport and the ViewportTexture is cached by kind:id.
 ## Swapping a .glb automatically updates creature and equipment thumbnails.
-## Baits use baked transparent PNGs instead: tools/bake_bait_photos.gd (run it again after
-## changing a bait .glb; tests/v5_assets.gd fails until the photos match the models).
+## Baits and plaza animals use baked transparent PNGs instead: tools/bake_bait_photos.gd and
+## tools/bake_creature_photos.gd (run them again after changing a .glb; tests/v5_assets.gd
+## fails until the photos match the models).
 
 const Bait = preload("res://scripts/bait_visual.gd")
 const SIZE := Vector2i(256, 256)
@@ -18,8 +19,11 @@ static func bait(id: String) -> Texture2D:
 	var path := BAKED_DIR + id + ".png"
 	return load(path) if ResourceLoader.exists(path) else _photo("bait", id)
 
+const CREATURE_DIR := "res://assets/ui/creature_photos/"
+
 static func creature(id: String) -> Texture2D:
-	return _photo("creature", id)
+	var path := CREATURE_DIR + id + ".png"
+	return load(path) if ResourceLoader.exists(path) else _photo("creature", id)
 
 static func equip(id: String) -> Texture2D:
 	return _photo("equip", id)

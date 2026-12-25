@@ -16,10 +16,15 @@ func _run() -> void:
 	GS.save_enabled = false
 	GS.settings_save_enabled = false
 	GS.throw_failsafe_sec = 1e9
-	var busy := _play("부지런한 사람", 1.0, 11)
-	var calm := _play("느긋한 사람", .45, 12)
-	var ok: bool = busy.size() == 9 and calm.size() == 9 and busy[8] > 45.0 and busy[8] < 65.0 \
-		and calm[8] > 70.0 and calm[8] < 110.0 and busy[0] < 1.0
+	# 두 사람은 서로 상관이 없다. 뒤에 "-- busy", "-- calm"을 붙이면 따로 (동시에) 돌릴 수 있다.
+	var only := OS.get_cmdline_user_args()
+	var ok := true
+	if only.is_empty() or "busy" in only:
+		var busy := _play("부지런한 사람", 1.0, 11)
+		ok = ok and busy.size() == 9 and busy[8] > 45.0 and busy[8] < 65.0 and busy[0] < 1.0
+	if only.is_empty() or "calm" in only:
+		var calm := _play("느긋한 사람", .45, 12)
+		ok = ok and calm.size() == 9 and calm[8] > 70.0 and calm[8] < 110.0
 	print("BALANCE_SIM_OK" if ok else "BALANCE_SIM_FAIL")
 	quit(0 if ok else 1)
 
