@@ -44,11 +44,11 @@ func sync(ids: Array) -> void:
 		amber.albedo_color = Color("#ffdc52")
 		halo.material_override = amber
 		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var height := 1.74
+		var height := 2.02
 		if species=="rat":
-			height = .78
+			height = .93
 		elif species=="cat":
-			height = 1.95
+			height = 2.39
 		halo.position = Vector3(0,height,-.76 if species=="cat" else -.23)
 		halo.set_meta("height",height)
 		halo.rotation.x = -.12
@@ -151,32 +151,15 @@ func _detail(actor: Node3D, species: String) -> void:
 		skeleton.add_child(head)
 		head.bone_name = "Head"
 		match species:
-			"pigeon":
-				_trim(head,Vector3(0,.29,0),Vector3(.32,.10,.32),amber,1.22)
-				_trim(head,Vector3(0,.29,-.18),Vector3.ONE*.066,"#b93234")
-				for k in 6:
-					var dir := Vector3(cos(k*TAU/6),0,sin(k*TAU/6))
-					_trim(head,Vector3(0,.39,0)+dir*.151,Vector3(.16,.161,.16),"#ffcb42",0)
-			"sparrow":
-				for side in [-1,1]:
-					var tuft := _trim(head,Vector3(.129*side,.294,.014),Vector3(.142,.22,.105),"#744532",0)
-					tuft.rotation.z = -side*.31
 			"crow":
 				var lens := _trim(head,Vector3(.114,.16,-.141),Vector3(.155,.053,.155),amber,1.)
 				lens.rotation.x = PI/2
 				lens = _trim(head,Vector3(.114,.16,-.173),Vector3(.119,.012,.119),ink,1.)
 				lens.rotation.x = PI/2
 				_trim(head,Vector3(.19,.038,-.134),Vector3(.011,.21,.011),amber,1.)
-			"seagull":
-				_trim(head,Vector3(0,.278,.02),Vector3(.39,.058,.43),ink,1.)
-				_trim(head,Vector3(0,.349,.02),Vector3(.303,.132,.289),amber,1.33)
-				_trim(head,Vector3(0,.351,-.155),Vector3.ONE*.069,"#fff7bd")
 		return
 
 	var socket: BoneAttachment3D = actor.get_meta("skull")
-	if species == "rat":
-		_trim(socket,Vector3(0,.405,-.085),Vector3.ONE*.17,"#ff941a")
-		_trim(socket,Vector3(.034,.49,-.085),Vector3(.083,.04,.05),"#609446")
-	else:
+	if species == "cat":
 		_trim(socket,Vector3(0,-.102,.01),Vector3(.435,.051,.39),"#ab3531",1.)
 		_trim(socket,Vector3(0,-.125,-.19),Vector3.ONE*.085,amber)

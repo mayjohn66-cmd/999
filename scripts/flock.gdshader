@@ -31,7 +31,9 @@ void vertex() {
 		fly = 1.0;
 		rel.y += (0.39*sin(phase)+.28*cos(t)*sign(rel.x))*wing;
 		rel.x += .17*rel.z*sin(t);
-		shade = mix(vec3(.095,.155,.231),vec3(.40,.53,.64),.37+.28*noise);
+		if (COLOR.r < .8) {
+			shade = mix(vec3(.095,.155,.231),vec3(.40,.53,.64),.37+.28*noise);
+		}
 		if (!OUTPUT_IS_SRGB) { shade = pow(shade,vec3(2.2)); }
 	} else {
 		if (layer == 1) {

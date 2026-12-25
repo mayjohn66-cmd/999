@@ -17,7 +17,7 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Col
 	st.set_uv(Vector2(weight.z,0))
 	st.add_vertex(c)
 
-static func _shape(st: SurfaceTool, rings: Array, colors: Array, n: int) -> void:
+static func _shape(st: SurfaceTool, rings: Array, colors: Array, n: int, offsets: Array = []) -> void:
 	for j in rings.size()-1:
 		var bottom: Vector4 = rings[j]
 		var top: Vector4 = rings[j+1]
@@ -28,6 +28,11 @@ static func _shape(st: SurfaceTool, rings: Array, colors: Array, n: int) -> void
 			var b := Vector3(bottom.z*cos(y),bottom.y,bottom.x+bottom.w*sin(y))
 			var c := Vector3(top.z*cos(y),top.y,top.x+top.w*sin(y))
 			var d := Vector3(top.z*cos(x),top.y,top.x+top.w*sin(x))
+			if not offsets.is_empty():
+				a.x += offsets[j]
+				b.x += offsets[j]
+				c.x += offsets[j+1]
+				d.x += offsets[j+1]
 			var col: Color = colors[j]
 			if a!=b:
 				_tri(st,a,c,b,col)
@@ -88,6 +93,7 @@ static func ground() -> ArrayMesh:
 		_tri(st,b,c,e,Color("#3b4e6c"),Vector3(.25,.36,1))
 		_tri(st,d,c,e,Color("#526986"),Vector3(.23,.36,1))
 		_tri(st,d,a,e,Color("#718bad"),Vector3(.23,0,1))
+	_santa(st,Vector3(0,.928,-.18),1.,6)
 	_cache = st.commit()
 	return _cache
 
@@ -99,6 +105,7 @@ static func sky() -> ArrayMesh:
 	for s in [-1,1]:
 		_tri(st,Vector3(0,0,-.29),Vector3(.84*s,.04,.12),Vector3(0,-.14,.20),Color("#253952"),Vector3(0,1,0))
 	_tri(st,Vector3(-.14,-.06,.37),Vector3(0,0,-.40),Vector3(.14,-.06,.37),Color("#364b61"))
+	_santa(st,Vector3(0,.08,-.278),.63,4)
 	_sky = st.commit()
 	return _sky
 
@@ -130,3 +137,43 @@ static func attach_contact(actor: Node3D) -> void:
 	disc.name = "GroundContact"
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	actor.add_child(disc)
+
+# Share the same silhouette across batches. Negative UV.x identifies the trim in
+# the textured flock; Wing weight stays zero so wings never pull the hat apart.
+static func _santa(st: SurfaceTool, center: Vector3, size: float, sides: int) -> void:
+	var snow := Color("#fff5df")
+	var scarlet := Color("#e42431")
+	var parts := [
+		[[Vector4(0,-.03,0,0),Vector4(0,-.03,.18,.17),Vector4(.005,.05,.185,.175),
+			Vector4(.02,.19,.118,.11),Vector4(.04,.265,.068,.066),Vector4(.04,.21,0,0)],
+			[snow,snow,scarlet,scarlet,scarlet], [0.,0.,0.,-.034,-.115,-.215]],
+		[[Vector4(.04,.126,0,0),Vector4(.04,.193,.066,.063),Vector4(.04,.258,0,0)],
+			[snow,snow],[-.21,-.21,-.21]],
+		[[Vector4(-.224,-.372,0,0),Vector4(-.22,-.342,.079,.05),Vector4(-.204,-.274,.131,.082),
+			Vector4(-.166,-.197,.145,.061),Vector4(-.15,-.181,0,0)],
+			[snow,snow,snow,snow],[0.,0.,0.,0.,0.]]
+	]
+	for part in parts:
+		var rings: Array = []
+		var offsets: Array = []
+		for j in part[0].size():
+			var ring: Vector4 = part[0][j] * size
+			rings.append(ring+Vector4(center.z,center.y,0,0))
+			offsets.append(center.x+size*part[2][j])
+		_shape(st,rings,part[1],sides,offsets)
+
+static func dress_detail(mesh: ArrayMesh) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_santa(st,Vector3(0,.928,-.21),1.,9)
+	var arrays := st.commit_to_arrays()
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices := PackedInt32Array()
+	for i in colors.size():
+		uv[i] = Vector2(-3 if colors[i].g<.5 else -4,0)
+		indices.append(i+2-2*(i%3))
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_COLOR] = null
+	arrays[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)

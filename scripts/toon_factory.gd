@@ -84,7 +84,11 @@ static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: flo
 		_pigeon_flap_shader = Shader.new()
 		_pigeon_flap_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + BIRD_VERTEX + """
 void fragment() {
-	ALBEDO = (UV.x < -1.5 ? vec3(1.) : texture(albedo_tex, UV).rgb) * tint;
+	if (UV.x < -2.5) {
+		ALBEDO = UV.x < -3.5 ? vec3(1.,.91,.75) : vec3(.83,.018,.027);
+	} else {
+		ALBEDO = (UV.x < -1.5 ? vec3(1.) : texture(albedo_tex, UV).rgb) * tint;
+	}
 }
 """
 		_pigeon_outline_shader = Shader.new()
@@ -141,6 +145,7 @@ static func peck_pulse(t: float) -> float:
 	# Short strike, tiny contact hold and a slower recovery.
 	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
 
+const Santa := preload("res://scripts/santa.gd")
 const RIGS := {
 	"seagull": preload("res://assets/models/seagull2_rig.glb"),
 	"pigeon": preload("res://assets/models/pigeon2_rig.glb"),
@@ -170,6 +175,7 @@ static func _rigged_bird(species: String, golden: bool) -> Node3D:
 			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 		mat.next_pass = _get_outline_pass(0.009)
 		mesh.set_surface_override_material(surface, mat)
+	Santa.attach(model.get_node("Skeleton3D"),species)
 	root.set_meta("rig_player", model.get_node("AnimationPlayer"))
 	root.set_meta("species", species)
 	root.set_meta("gait", GAITS[species])
@@ -275,6 +281,7 @@ static func extract_custom_pigeon_mesh_data() -> Dictionary:
 			uv.fill(Vector2(-2,0))
 			a[Mesh.ARRAY_TEX_UV] = uv
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	preload("res://scripts/flock_lod.gd").dress_detail(mesh)
 	_flock_data = {"mesh":mesh,"albedo_tex":tex}
 	bird.free()
 	return _flock_data
@@ -468,34 +475,10 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 		v = build_bird_visual("chicken_pigeon", false, false)
 	elif creature_id == "pigeon_mecha":
 		v = build_bird_visual("mecha_pigeon", false, false)
-		# 머리 위 빨간 안테나!
-		var ant_rod := CylinderMesh.new()
-		ant_rod.top_radius = 0.025
-		ant_rod.bottom_radius = 0.025
-		ant_rod.height = 0.42
-		_add_mesh(v, ant_rod, make_toon_mat(Color("#adb5bd"), 0.01), Vector3(0, 1.56, -0.18))
-		var ant_tip := SphereMesh.new()
-		ant_tip.radius = 0.09
-		ant_tip.height = 0.18
-		_add_mesh(v, ant_tip, make_toon_mat(Color("#ff006e"), 0.015), Vector3(0, 1.80, -0.18))
 	elif base_sp == "rat":
 		v = build_rat_visual()
-		if creature_id == "rat_chef":
-			# 요리사 쥐 하얀 셰프 모자!
-			var hat := CylinderMesh.new()
-			hat.top_radius = 0.24
-			hat.bottom_radius = 0.17
-			hat.height = 0.34
-			_add_mesh(v.get_meta("skull"), hat, make_toon_mat(Color("#ffffff"), 0.02), Vector3(-.02,.435,-.115),Vector3.ONE*.77)
 	elif base_sp == "cat":
 		v = build_cat_visual()
-		if creature_id == "cat_calico":
-			# 삼색냥 황금 왕관!
-			var crown := CylinderMesh.new()
-			crown.top_radius = 0.28
-			crown.bottom_radius = 0.22
-			crown.height = 0.22
-			_add_mesh(v.get_meta("skull"), crown, make_toon_mat(Color("#ffd166"), 0.02), Vector3(-.02,.274,-.11),Vector3.ONE*.47)
 	else:
 		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
 		v = build_bird_visual(base_sp, false, use_gold)
@@ -515,22 +498,6 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 			var bridge := BoxMesh.new()
 			bridge.size = Vector3(0.112, 0.025, 0.034)
 			_add_mesh(glasses, bridge, frame, Vector3(0, 0.202, -0.153))
-		elif creature_id == "crow_chaebol":
-			# 재벌 까마귀 황금 실크햇!
-			var top_hat := CylinderMesh.new()
-			var socket := BoneAttachment3D.new()
-			var skeleton := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-			skeleton.add_child(socket)
-			socket.bone_name = "Head"
-			var brim := CylinderMesh.new()
-			brim.top_radius = 0.225
-			brim.bottom_radius = 0.225
-			brim.height = 0.028
-			_add_mesh(socket, brim, make_toon_mat(Color("#e2a222"), 0.007), Vector3(0, 0.32, 0.025))
-			top_hat.height = 0.255
-			top_hat.top_radius = 0.15
-			top_hat.bottom_radius = 0.17
-			_add_mesh(socket, top_hat, make_toon_mat(Color("#ffd700"), 0.012), Vector3(0, 0.447, 0.025))
 	v.scale = Vector3.ONE * sc
 	return v
 
@@ -816,26 +783,8 @@ static func build_bird_visual(species_id: String, is_boss: bool = false, is_gold
 	_add_mesh(root, pupil_mesh, black_mat, Vector3(-0.19, 1.20, -0.58))
 	_add_mesh(root, pupil_mesh, black_mat, Vector3(0.19, 1.20, -0.58))
 
-	# 특수 악세사리: 보스 페도라 / 대왕 닭둘기 왕관-페도라 / 공군 고글 / 도둑 보따리
-	if is_boss or species_id == "king_chicken_pigeon":
-		var hat_mat := make_toon_mat(Color("#3a3240"), 0.03)
-		var band_mat := make_toon_mat(Color("#e63946"), 0.02)
-		var brim := CylinderMesh.new()
-		brim.top_radius = 0.42
-		brim.bottom_radius = 0.44
-		brim.height = 0.06
-		_add_mesh(root, brim, hat_mat, Vector3(0.0, 1.38, -0.32), Vector3.ONE, Vector3(-6, 0, 0))
-		var crown := CylinderMesh.new()
-		crown.top_radius = 0.24
-		crown.bottom_radius = 0.28
-		crown.height = 0.26
-		_add_mesh(root, crown, hat_mat, Vector3(0.0, 1.52, -0.31), Vector3.ONE, Vector3(-6, 0, 0))
-		var band := CylinderMesh.new()
-		band.top_radius = 0.285
-		band.bottom_radius = 0.29
-		band.height = 0.07
-		_add_mesh(root, band, band_mat, Vector3(0.0, 1.43, -0.31), Vector3.ONE, Vector3(-6, 0, 0))
-	elif species_id == "airforce_pigeon":
+	Santa.wear(root,"boss")
+	if species_id == "airforce_pigeon":
 		var goggle_mat := make_toon_mat(Color("#ffd166"), 0.02)
 		var strap := BoxMesh.new()
 		strap.size = Vector3(0.46, 0.12, 0.16)
@@ -846,13 +795,6 @@ static func build_bird_visual(species_id: String, is_boss: bool = false, is_gold
 		bag.radius = 0.24
 		bag.height = 0.48
 		_add_mesh(root, bag, bag_mat, Vector3(0.0, 0.84, 0.35))
-	elif species_id == "chicken_pigeon":
-		# 닭둘기 붉은 머리 깃털 포인트
-		var comb_mat := make_toon_mat(Color("#e63946"), 0.025)
-		var comb := SphereMesh.new()
-		comb.radius = 0.11
-		comb.height = 0.22
-		_add_mesh(root, comb, comb_mat, Vector3(0.0, 1.41, -0.32), Vector3(0.6, 1.1, 1.4))
 
 	return root
 
@@ -936,6 +878,9 @@ static func _mammal(kind: String) -> Node3D:
 	var socket := BoneAttachment3D.new()
 	skeleton.add_child(socket)
 	socket.bone_name = "Head"
+	# ModelPhoto measures bounds before the character enters the tree.
+	socket.transform = skeleton.get_bone_global_pose(skeleton.find_bone("Head"))
+	Santa.wear(socket,kind)
 	actor.set_meta("skull",socket)
 	var player: AnimationPlayer = model.find_children("*","AnimationPlayer",true,false)[0]
 	actor.set_meta("mammal",player)
