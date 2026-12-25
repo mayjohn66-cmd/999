@@ -726,7 +726,12 @@ func toggle_like(id: String) -> bool:
 ## 저장
 ## ============================================================================
 func to_save() -> Dictionary:
-	var out := {"version": SAVE_VERSION, "stock": stock, "selected": selected_bait, "stage": stage, "helpers": helpers,
+	# 아직 날아가는 먹이는 던지기 전으로 적는다. 바로 이때 꺼도 잃지 않는다.
+	var bag := stock.duplicate()
+	for ctx: Dictionary in _pending.values():
+		if not ctx.clip:
+			bag[ctx.bait_def.id] = int(bag.get(ctx.bait_def.id, 0)) + 1
+	var out := {"version": SAVE_VERSION, "stock": bag, "selected": selected_bait, "stage": stage, "helpers": helpers,
 		"hearts": hearts, "upgrades": upgrades, "equips": equips.keys(), "collectors": collectors, "skins": skins,
 		"liked": liked.keys(), "ending_seen": ending_seen, "play_seconds": play_seconds,
 		"total": str(birds_total()), "money": str(money), "earned": str(money_earned), "ground": str(ground_value)}

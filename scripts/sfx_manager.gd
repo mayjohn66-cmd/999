@@ -28,10 +28,7 @@ var _pool_idx: int = 0
 
 var _wav_coo: AudioStreamWAV
 var _wav_bread: AudioStreamWAV
-var _wav_chime: AudioStreamWAV
-var _wav_jackpot: AudioStreamWAV
 var _wav_shock: AudioStreamWAV
-var _wav_charge: AudioStreamWAV
 var _wav_yelp: AudioStreamWAV
 var _wav_break: AudioStreamWAV
 var _wav_click: AudioStreamWAV
@@ -69,6 +66,7 @@ func _ready() -> void:
 
 	if DisplayServer.get_name() == "headless":
 		return
+	_brewing = WorkerThreadPool.add_task(_brew_all, false, "plaza sounds")
 	play_music("park", false)
 	GameState.fever_changed.connect(func(mult: float, _seconds: float) -> void:
 		_bgm_player.pitch_scale = 1.08 if mult > 1.0 else 1.0
@@ -182,21 +180,8 @@ func play_coo() -> void:
 func play_bread_pop() -> void:
 	_play(_wav_bread, -7.0, randf_range(0.95, 1.18))
 
-func play_absorb(combo: int = 1) -> void:
-	# 펜타토닉 음계로 콤보가 올라갈수록 짜릿하게 피치 상승!
-	var semi: Array[float] = [0.0, 2.0, 4.0, 7.0, 9.0, 12.0, 14.0, 16.0, 19.0]
-	var idx: int = clampi(combo - 1, 0, semi.size() - 1)
-	var pitch: float = pow(2.0, semi[idx] / 12.0)
-	_play(_wav_chime, -3.5, pitch)
-
-func play_jackpot() -> void:
-	_play(_wav_jackpot, -3.0, randf_range(0.98, 1.08))
-
 func play_shockwave() -> void:
 	_play(_wav_shock, -2.5, randf_range(0.92, 1.05))
-
-func play_charge() -> void:
-	_play(_wav_charge, -3.0, 1.0)
 
 func play_citizen_yelp() -> void:
 	_play(_wav_yelp, -6.5, randf_range(0.92, 1.22))
@@ -214,9 +199,7 @@ func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWA
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in range(samples.size()):
-		var v: int = clampi(int(round(samples[i] * 32767.0)), -32768, 32767)
-		bytes[i * 2] = v & 0xFF
-		bytes[i * 2 + 1] = (v >> 8) & 0xFF
+		bytes.encode_s16(i * 2, clampi(roundi(samples[i] * 32767.0), -32768, 32767))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE
@@ -261,31 +244,7 @@ func _generate_all_sounds() -> void:
 		s_br[i] = sin(ph) * (1.0 - u) * 0.48
 	_wav_bread = _make_wav(s_br)
 
-	# 3) 파벌 흡수 연쇄 "띠링!" (맑은 하모닉 차임)
-	var n_ch := int(SAMPLE_RATE * 0.28)
-	var s_ch := PackedFloat32Array()
-	s_ch.resize(n_ch)
-	for i in range(n_ch):
-		var t: float = float(i) / float(SAMPLE_RATE)
-		var env: float = exp(-t * 9.5)
-		var f1: float = 523.25 if t < 0.07 else 659.25
-		s_ch[i] = (sin(TAU * f1 * t) * 0.65 + sin(TAU * f1 * 2.0 * t) * 0.25) * env * 0.6
-	_wav_chime = _make_wav(s_ch)
-
-	# 4) 장비 시너지 잭팟 "띠리리링!!" (3음 아르페지오)
-	var n_jp := int(SAMPLE_RATE * 0.34)
-	var s_jp := PackedFloat32Array()
-	s_jp.resize(n_jp)
-	var jp_notes: Array[float] = [659.25, 783.99, 1046.5]
-	for i in range(n_jp):
-		var t: float = float(i) / float(SAMPLE_RATE)
-		var idx: int = clampi(int(t / 0.07), 0, 2)
-		var env: float = exp(-fmod(t, 0.07) * 14.0) if idx < 2 else exp(-(t - 0.14) * 8.0)
-		var f: float = jp_notes[idx]
-		s_jp[i] = (sin(TAU * f * t) + 0.35 * sin(TAU * f * 2.0 * t)) * env * 0.45
-	_wav_jackpot = _make_wav(s_jp)
-
-	# 5) W 충격파 / 넉백 "쿠웅!!" (베이스 드롭 + 노이즈 후쉬)
+	# 3) 충격파 "쿠웅!!" (베이스 드롭 + 노이즈 후쉬)
 	var n_sh := int(SAMPLE_RATE * 0.36)
 	var s_sh := PackedFloat32Array()
 	s_sh.resize(n_sh)
@@ -298,19 +257,7 @@ func _generate_all_sounds() -> void:
 		s_sh[i] = clampf((sin(ph) * exp(-u * 4.0) * 0.72 + noise), -1.0, 1.0)
 	_wav_shock = _make_wav(s_sh)
 
-	# 6) E 구구단 총돌격 "빠밤!" (브라스 2음 팡파레)
-	var n_cg := int(SAMPLE_RATE * 0.36)
-	var s_cg := PackedFloat32Array()
-	s_cg.resize(n_cg)
-	for i in range(n_cg):
-		var t: float = float(i) / float(SAMPLE_RATE)
-		var f: float = 440.0 if t < 0.12 else 587.33
-		var env: float = clampf(t * 25.0, 0.0, 1.0) * exp(-maxf(0.0, t - 0.12) * 5.0)
-		var brass: float = sin(TAU * f * t) * 0.6 + sin(TAU * f * 2.0 * t) * 0.25 + sin(TAU * f * 3.0 * t) * 0.15
-		s_cg[i] = brass * env * 0.48
-	_wav_charge = _make_wav(s_cg)
-
-	# 7) 시민 놀람 "으악!" (귀여운 하이피치 삐약)
+	# 4) 시민 놀람 "으악!" (귀여운 하이피치 삐약)
 	var n_yl := int(SAMPLE_RATE * 0.14)
 	var s_yl := PackedFloat32Array()
 	s_yl.resize(n_yl)
@@ -322,7 +269,7 @@ func _generate_all_sounds() -> void:
 		s_yl[i] = sin(ph) * sin(u * PI) * 0.42
 	_wav_yelp = _make_wav(s_yl)
 
-	# 8) 보스·바리케이드 붕괴 "와장창 + 빰빠밤!!"
+	# 5) 와장창 "와장창 + 빰빠밤!!"
 	var n_bk := int(SAMPLE_RATE * 0.65)
 	var s_bk := PackedFloat32Array()
 	s_bk.resize(n_bk)
@@ -336,7 +283,7 @@ func _generate_all_sounds() -> void:
 		s_bk[i] = clampf(crash + fan, -1.0, 1.0)
 	_wav_break = _make_wav(s_bk)
 
-	# 9) UI 클릭 톡!
+	# 6) 화면 누르는 소리 톡!
 	var n_cl := int(SAMPLE_RATE * 0.04)
 	var s_cl := PackedFloat32Array()
 	s_cl.resize(n_cl)
@@ -408,9 +355,6 @@ func play_stinger_stamp(heavy := false) -> void:
 	_play(_paper_wav("stamp"), -3.0 if heavy else -7.0, 0.95 if heavy else 1.25)
 
 ## 셔터 두 짝이 맞물리는 "철컥" / 폭발 구멍이 닫히는 소리
-func play_shutter(heavy := false) -> void:
-	_play(_paper_wav("close"), -7.0 if heavy else -9.0, 0.9 if heavy else 1.35)
-
 func play_step(pitch := 1.0) -> void:
 	if not _foot:
 		_foot = _cloth_or_step(false)
@@ -505,7 +449,7 @@ var _paper_wavs: Dictionary = {}
 func _paper_wav(kind: String) -> AudioStreamWAV:
 	if _paper_wavs.has(kind):
 		return _paper_wavs[kind]
-	var dur: float = {"tear": 0.24, "pen": 0.2, "stamp": 0.22, "ding": 0.5, "close": 0.2, "box": 0.3}.get(kind, 0.2)
+	var dur: float = {"tear": .24, "stamp": .22, "ding": .5}[kind]
 	var samples := PackedFloat32Array()
 	samples.resize(int(SAMPLE_RATE * dur))
 	var rng := RandomNumberGenerator.new()
@@ -524,19 +468,12 @@ func _paper_wav(kind: String) -> AudioStreamWAV:
 				# rising rip: crackly high noise with grain bursts
 				var grain := 0.55 + 0.45 * sin(TAU * t * (60.0 + 220.0 * t))
 				v = hi * grain * minf(1.0, t * 40.0) * exp(-t * 7.5) * 0.55
-			"pen":
-				var scratch := 0.5 + 0.5 * sin(TAU * t * 38.0)
-				v = hi * scratch * sin(PI * t / dur) * 0.22
 			"stamp":
 				v = (sin(TAU * t * (150.0 - 260.0 * t)) * 0.8 + lo * 1.4) * exp(-t * 26.0) * 0.7
 			"ding":
 				var f1 := 1318.5
 				var f2 := 1760.0
 				v = (sin(TAU * f1 * t) * exp(-t * 9.0) + (sin(TAU * f2 * (t - 0.11)) * exp(-(t - 0.11) * 7.0) if t > 0.11 else 0.0)) * 0.32
-			"close":
-				v = (sin(TAU * t * (95.0 - 120.0 * t)) * 0.7 + lo) * exp(-t * 30.0) * 0.75
-			"box":
-				v = (hi * 0.5 + lo * 1.2) * exp(-t * 12.0) * (0.6 + 0.4 * sin(TAU * t * 23.0)) * 0.6
 		samples[i] = clampf(v, -0.95, 0.95)
 	var wav := _make_wav(samples)
 	_paper_wavs[kind] = wav
@@ -549,34 +486,52 @@ func play_bread_tear() -> void:
 func play_paper_tear() -> void:
 	_play(_paper_wav("tear"), -5.0, randf_range(0.92, 1.1))
 
-func play_pen() -> void:
-	_play(_paper_wav("pen"), -9.0, randf_range(0.9, 1.15))
-
 func play_stamp() -> void:
 	_play(_paper_wav("stamp"), -1.5, randf_range(0.95, 1.05))
 
 func play_bank_ding() -> void:
 	_play(_paper_wav("ding"), -7.0, 1.0)
 
-func play_laptop_close() -> void:
-	_play(_paper_wav("close"), -3.0, 1.0)
-
-func play_box_open() -> void:
-	_play(_paper_wav("box"), -4.0, randf_range(0.9, 1.05))
-
 ## ============================================================================
 ## v5.5 광장 소리: 휘파람 · 동전 · 뒤지기 · 쭈쭈쭈 · 야옹 · 찍찍 · 팡파르
 ## ============================================================================
 var _plaza_wavs: Dictionary = {}
 
+const PLAZA_SOUNDS := {
+	"whistle": .78, "coin": .42, "drop": .12, "kiss": .52, "meow": .56, "squeak": .2,
+	"purr": .8, "rummage": .5, "fanfare": 1.35, "heart": .42,
+	"horn": .55, "cluck": .5, "quack": .34, "hoot": 1.0, "screech": .7, "honk": .5,
+	"howl": .75, "rant": 1.7, "gasp": .34, "pop": .24, "roll": 1.5, "thud": .5,
+	"rustle": .62, "clang": 1.1, "bell": 1.7,
+}
+var _brewing := -1
+var _stop_brewing := false
+
+## 긴 소리는 만드는 데 0.1초 넘게 걸려 처음 울릴 때 화면이 멈칫한다. 게임이 켜지면 뒤에서 미리 만들어 둔다.
+func _brew_all() -> void:
+	for kind: String in PLAZA_SOUNDS:
+		if _stop_brewing:
+			return
+		_keep.call_deferred(kind, _brew(kind))
+
+func _keep(kind: String, wav: AudioStreamWAV) -> void:
+	if not _plaza_wavs.has(kind):
+		_plaza_wavs[kind] = wav
+
+func _exit_tree() -> void:
+	if _brewing >= 0:
+		_stop_brewing = true
+		WorkerThreadPool.wait_for_task_completion(_brewing)
+		_brewing = -1
+
 func _plaza_wav(kind: String) -> AudioStreamWAV:
-	if _plaza_wavs.has(kind):
-		return _plaza_wavs[kind]
-	var dur: float = {"whistle": .78, "coin": .42, "drop": .12, "kiss": .52, "meow": .56, "squeak": .2,
-		"purr": .8, "rummage": .5, "fanfare": 1.35, "heart": .42,
-		"horn": .55, "cluck": .5, "quack": .34, "hoot": 1.0, "screech": .7, "honk": .5,
-		"howl": .75, "rant": 1.7, "gasp": .34, "pop": .24, "roll": 1.5, "thud": .5,
-		"rustle": .62, "clang": 1.1, "bell": 1.7}[kind]
+	if not _plaza_wavs.has(kind):
+		_plaza_wavs[kind] = _brew(kind)
+	return _plaza_wavs[kind]
+
+## 다른 스레드에서도 부르므로 여기서는 자기 변수만 쓴다.
+func _brew(kind: String) -> AudioStreamWAV:
+	var dur: float = PLAZA_SOUNDS[kind]
 	var n := int(SAMPLE_RATE * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(n)
@@ -735,9 +690,7 @@ func _plaza_wav(kind: String) -> AudioStreamWAV:
 				ph2 = fmod(t, dur * .42)
 				v = sin(ph) * exp(-ph2 * 11.0) * .34
 		samples[i] = clampf(v, -.95, .95)
-	var wav := _make_wav(samples)
-	_plaza_wavs[kind] = wav
-	return wav
+	return _make_wav(samples)
 
 func play_whistle(pitch := 1.0) -> void:
 	_play(_plaza_wav("whistle"), -5.0, pitch)

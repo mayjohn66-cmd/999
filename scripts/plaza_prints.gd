@@ -165,6 +165,8 @@ func _street() -> void:
 	draw_rect(Rect2(0,1856,708,112),Color("344654"))
 	_sign(Rect2(2,1862,700,98),["종합민원실","344654","fff6dc"],78)
 	_sign(Rect2(712,1862,230,98),["안내","2f7fb8","ffffff"],76)
+	draw_rect(Rect2(0,1972,526,214),Color("b77b45"))
+	_sign(Rect2(2,1974,520,210),["앉았다 가세요","b77b45","fff6dc"],82)
 
 func _draw() -> void:
 	match kind:

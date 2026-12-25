@@ -26,6 +26,6 @@ void fragment() {
 	c = mix(vec3(1.),c,smoothstep(.075-aa,.075+aa,dot2));
 	float line = mix(1.06,-1.06,look.z)+.10*d.x*d.x;
 	c = mix(c,lid_color,smoothstep(line-.02,line+.02,d.y)*step(.001,look.z));
-	ALBEDO = c*.70;       // clay.gdshader의 PLAZA_LIGHT와 같게
+	ALBEDO = c*.86;       // clay.gdshader의 PLAZA_LIGHT와 같게
 	ROUGHNESS = .6;
 }

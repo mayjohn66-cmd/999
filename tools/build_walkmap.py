@@ -3,8 +3,8 @@
 광장 GLB(tools/build_plaza.py)를 고치면 이 도구도 다시 돌린다.
   python3 tools/build_walkmap.py [확인용.png]
 
-한 칸(0.25m)마다 설 수 있는 가장 낮은 면을 고른다. 광장 사람은 키가 3m라서(npc_standee의 1.85배)
-면 위 0.35~3m가 비어 있어야 한다. 시장 마당과 화단에서 꽃 둔덕(35cm 위)은 뺀다.
+한 칸(0.25m)마다 설 수 있는 가장 낮은 면을 고른다. 사람은 눈높이가 1.95m라서(plaza_player.gd)
+면 위 0.35~2.3m가 비어 있어야 한다. 시장 마당과 화단에서 꽃 둔덕(35cm 위)은 뺀다.
 값: 0 = 막힘, 그 밖 = 높이(cm)+1. 나무·가로등 같은 소품은 게임이 켜질 때 더한다(plaza_ground.gd).
 """
 import base64
@@ -19,7 +19,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 CELL = .25
 X0, Z0, NX, NZ = -26., -25., 208, 168          # x -26..26, z -25..17
-PARTS = ['Office', 'Garden', 'Courtyard', 'Paving']
+PARTS = ['Office', 'Garden', 'Courtyard', 'Paving', 'Stand']
+STAND = (13.4, -11.3, 21.2, -5.5)              # 잔디 스탠드: 계단으로 올라가므로 화단보다 높아도 걷는다
 
 
 def triangles(path, names):
@@ -124,13 +125,15 @@ def build():
             if np.isnan(part).sum() > 2:
                 continue
             high = np.nanmax(part)
-            if high > .35 and Z0+(j+.5)*CELL > -19.2:
+            x, z = X0+(i+.5)*CELL, Z0+(j+.5)*CELL
+            most = 1.10 if STAND[0] < x < STAND[2] and STAND[1] < z < STAND[3] else .35
+            if high > most and z > -19.2:
                 continue                       # 계단 앞까지의 광장에서 이보다 높은 것은 화단이다
             grid[i, j] = min(254, int(round(high*100))+1)
     return grid
 
 
-HEAD = 3.0                                     # 머리 위로 비어 있어야 하는 높이(m)
+HEAD = 2.3                                     # 머리 위로 비어 있어야 하는 높이(m)
 STEP_UP = 17                                   # 한 걸음에 오르내릴 수 있는 높이(cm)
 START = (0., 6.)
 # 걸어 나갈 수 없는 바깥: 차도와 길 건너. (x0, z0, x1, z1) 안에서만 걷는다.

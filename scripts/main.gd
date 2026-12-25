@@ -10,6 +10,7 @@ const THOUGHT := "…47번째 탈락이네. 에라 모르겠다, 비둘기나 �
 const WHISTLE_EVERY := 1.7          # 오른쪽 단추를 누르고 있으면 다시 부는 간격
 
 const Player = preload("res://scripts/plaza_player.gd")
+const Ground = preload("res://scripts/plaza_ground.gd")
 const Santa = preload("res://scripts/santa.gd")
 const Ending = preload("res://scripts/ending_scene.gd")
 ## [낮, 황금빛] 하늘 위, 지평선, 땅 지평선, 둘레 빛, 햇빛, 광장 칠, 새 떼
@@ -108,15 +109,16 @@ func _setup_environment() -> void:
 	_env.sky.sky_material = _sky
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env.ambient_light_color = Color(LIGHTS[3][0])
-	_env.ambient_light_energy = .50
+	_env.ambient_light_energy = .70
 	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var world := WorldEnvironment.new()
 	world.environment = _env
 	add_child(world)
+	# 바닥과 건물은 빛을 받지 않고(그늘은 색에 굽거나 soft_shadow로 깐다) 햇빛은 동물과 동전만 비춘다.
+	# 그림자를 켜면 같은 동물을 여러 번 더 그리고 밝은 털이 하얗게 날아가므로 켜지 않는다.
 	_sun.light_color = Color(LIGHTS[4][0])
-	_sun.light_energy = .96
+	_sun.light_energy = 1.3
 	_sun.rotation_degrees = Vector3(-42,-28,0)
-	_sun.shadow_enabled = true
 	add_child(_sun)
 
 ## 광장을 황금빛으로 물들인다. 0 낮, 1 엔딩의 노을
@@ -167,8 +169,8 @@ func _on_title_dismissed() -> void:
 	strays.reset()
 	swarm.flock.settle(Vector3(0,0,1.2))
 	helpers.player = player.at
+	guests.settle()                  # 눌러앉은 동물의 자리를 먼저 막는다
 	helpers.settle()
-	guests.settle()
 	Santa.set_enabled(get_tree(),GameState.skin_on("santa"))
 	if GameState.ground_value>0:
 		swarm.coins.restore(GameState.ground_value,player.at+Vector3(0,0,-3.4))
@@ -403,6 +405,25 @@ func _look_around() -> void:
 				_aim = seen
 	hud.aim(_aim.get("label",""))
 
+## 동물끼리 뚫고 지나가지 않게, 겹치면 살짝 비켜서게 한다.
+func _mingle(delta: float) -> void:
+	var list: Array = helpers.bodies()+guests.bodies()
+	if strays.actor and strays.state in ["come","wait","love"]:
+		list.append([strays.actor,.36,strays.state!="love"])
+	for i in list.size():
+		var a: Node3D = list[i][0]
+		for k in range(i+1,list.size()):
+			var b: Node3D = list[k][0]
+			var d := Vector2(b.position.x-a.position.x,b.position.z-a.position.z)
+			var over: float = list[i][1]+list[k][1]-d.length()
+			if over<=0. or d.is_zero_approx():
+				continue
+			var push := d.normalized()*over*minf(.5,delta*5.)
+			for row: Array in [[list[i],-push],[list[k],push]]:
+				var p: Vector3 = row[0][0].position+Vector3(row[1].x,0,row[1].y)
+				if row[0][2] and Ground.clear(p.x,p.z,.15):
+					row[0][0].position = p
+
 ## 처음 해 보는 조작을 때맞춰 한 줄로 알려 준다.
 func _next_hint() -> String:
 	if not can_act():
@@ -453,7 +474,6 @@ func _process(delta: float) -> void:
 		way = bot_way if bot else Player.wish()
 		fast = bot_run if bot else Input.is_physical_key_pressed(KEY_SHIFT)
 	player.advance(delta,way,fast)
-	player.at = guests.block(player.at)
 	player.pose(camera,delta)
 	if _glide>0.:
 		_glide = maxf(0.,_glide-delta/.8)
@@ -461,6 +481,7 @@ func _process(delta: float) -> void:
 		camera.transform = _glide_from.interpolate_with(camera.transform,u)
 		camera.fov = lerpf(_glide_fov,Player.FOV,u)
 	_rock(delta)
+	_mingle(delta)
 	for crowd: Node3D in [spots,helpers,strays,guests,looks]:
 		crowd.player = player.at
 	strays.facing = player.facing()

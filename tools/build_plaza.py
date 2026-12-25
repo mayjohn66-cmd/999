@@ -247,10 +247,10 @@ def park():
             plane(side*4.4,.179,z,.19,6.98,'ac9481')
 
     # Secondary garden along the east wing, with a walk between the raised beds.
+    # The southern pair gave way to the lawn stand (plaza_street.stand).
     for x,width in [(15.65,2.8),(19.99,2.25)]:
-        for z in [-8.39,-15.48]:
-            bed(x,z,width,5.56,.39)
-    for j in range(20):
+        bed(x,-15.48,width,5.56,.39)
+    for j in range(9,20):
         plane(17.94,.19,-5.52-j*.665,1.66,.628,'c7b7a1')
 
     # Market court on the west. Keep the aisles open at both ends.

@@ -36,7 +36,7 @@ func setup(plaza_props: Node3D, sim: SwarmSim, effects: Node3D) -> void:
 		for i in placed[kind].size():
 			var at: Vector3 = placed[kind][i][0]
 			var stand := Ground.nearest(at,.16)
-			if Vector2(stand.x-at.x,stand.z-at.z).length()>rule[2]-.35:
+			if absf(at.x)>22.3 or Vector2(stand.x-at.x,stand.z-at.z).length()>rule[2]-.35:
 				continue           # 사람이 다가갈 수 없는 자리
 			var point: Vector3 = at+Vector3.UP*float(rule[0])
 			var turn := deg_to_rad(placed[kind][i][1])

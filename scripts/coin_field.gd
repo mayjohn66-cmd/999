@@ -63,8 +63,6 @@ func drop(value: int, at: Vector3, delay := 0.0, gold := false) -> void:
 	var end := Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.12,.42),.22)
 	items.append({"value":value,"kind":"gold_bill" if gold else Money.kind_of(value),"from":Vector3(at.x,end.y+.06,at.z),
 		"end":end,"p":at,"t":-delay,"seed":randf(),"state":"pop","claim":"","count":1})
-	if items.size()>MOST:
-		_merge()
 
 ## 뒤져서 나온 돈: 이미 지갑에 들어갔고, 보이는 동전만 툭 튀어나와 손으로 들어온다.
 func gift(value: int, at: Vector3) -> void:
@@ -84,6 +82,7 @@ func restore(value: int, around: Vector3) -> void:
 func clear() -> void:
 	items.clear()
 
+## 가장 오래 놓여 있던 것을 가장 가까운 동전에 합친다.
 func _merge() -> void:
 	for i in items.size():
 		var c := items[i]
@@ -138,6 +137,8 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_combo_left -= delta
+	for k in clampi(items.size()-MOST,0,6):
+		_merge()
 	var reach := GameState.pick_radius()
 	var used := {}
 	for kind: String in _batches:

@@ -7,16 +7,16 @@ signal arrived(id: String)
 const Actor = preload("res://scripts/clay_actor.gd")
 const SantaActor = preload("res://scripts/santa_actor.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
-## at 눌러사는 자리, from 들어오는 쪽, roam 돌아다니는 둘레, room 새들이 비켜 줄 둘레, reach 쓰다듬는 거리
+## at 눌러사는 자리, from 들어오는 쪽, roam 돌아다니는 둘레, room 새들이 비켜 줄 둘레, solid 길을 막는 반지름
 const HOMES := {
 	"hen": {"at":Vector3(-3.7,0,8.3),"from":Vector3(-12.6,0,6.2),"roam":2.3,"room":.62,"pace":3.6,"face":-1.9},
 	"bushtit": {"at":Vector3(2.5,0,9.5),"from":Vector3(8.4,0,10.8),"roam":1.2,"room":.55,"pace":2.7,"face":.3},
 	"duck": {"at":Vector3(3.6,0,-6.6),"from":Vector3(6.2,0,11.4),"roam":2.0,"room":.70,"pace":2.5,"face":.6},
 	"penguin": {"at":Vector3(3.2,0,11.0),"from":Vector3(-3.6,0,11.6),"roam":1.6,"room":.75,"pace":1.5,"face":.35},
-	"capybara": {"at":Vector3(-1.5,0,-1.9),"from":Vector3(-1.2,0,-17.),"roam":0.,"room":1.15,"pace":1.6,"face":2.5,"solid":.78},
+	"capybara": {"at":Vector3(-1.5,0,-1.9),"from":Vector3(-1.2,0,-17.),"roam":0.,"room":1.15,"pace":1.6,"face":2.5,"solid":.58},
 	"owl": {"at":Vector3(5.93,3.745,-.45),"fly":Vector3(9.,9.5,-14.),"room":0.,"face":.55},
 	"eagle": {"at":Vector3(5.70,2.03,3.62),"fly":Vector3(-10.,12.,-20.),"room":0.,"face":1.75},
-	"lucky": {"at":Vector3(-4.75,0,6.35),"from":Vector3(-4.6,0,-12.),"roam":0.,"room":.9,"pace":2.2,"face":-1.9,"solid":.62},
+	"lucky": {"at":Vector3(-4.75,0,6.35),"from":Vector3(-4.6,0,-12.),"roam":0.,"room":.9,"pace":2.2,"face":-1.9,"solid":.44},
 	"santa": {"at":Vector3(0,5.09,-21.78),"fly":Vector3(24.,15.,-26.),"room":0.,"face":PI},
 }
 
@@ -42,7 +42,7 @@ func settle() -> void:
 		if GameState.has_collector(def.id):
 			var row := _add(def.id,_home(def.id))
 			row.actor.yaw = HOMES[def.id].face
-			row.state = "stay"
+			_sit(def.id)
 
 func _home(id: String) -> Vector3:
 	var place: Dictionary = HOMES[id]
@@ -140,7 +140,7 @@ func _process(delta: float) -> void:
 						actor.go(row.home,place.pace*.6)
 			"walk":
 				if not actor.moving():
-					row.state = "stay"
+					_sit(id)
 			"follow":
 				row.wait -= delta
 				if row.wait<=0. and gap>2.7:
@@ -199,18 +199,20 @@ func room() -> Array[Vector4]:
 			out.append(Vector4(p.x,p.y,p.z,HOMES[id].room))
 	return out
 
-## 눌러앉은 큰 동물은 뚫고 지나갈 수 없다.
-func block(at: Vector3) -> Vector3:
+## 눌러앉은 큰 동물은 바닥 지도에 막힌 자리로 적는다. 사람도 도우미도 동전도 돌아간다.
+func _sit(id: String) -> void:
+	rows[id].state = "stay"
+	if HOMES[id].has("solid"):
+		var r: float = HOMES[id].solid
+		Ground.block_box(rows[id].actor.position,Vector2(r,r),0.,r)
+
+## 다른 동물과 겹치지 않게 비켜설 때 쓰는 [모델, 몸 반지름, 움직일 수 있는지]
+func bodies() -> Array:
+	var out := []
 	for id: String in rows:
-		var row: Dictionary = rows[id]
-		if not HOMES[id].has("solid") or row.actor.moving():
-			continue
-		var d := Vector3(at.x-row.actor.position.x,0,at.z-row.actor.position.z)
-		if d.length()<HOMES[id].solid and d.length()>.01:
-			var p: Vector3 = row.actor.position+d.normalized()*HOMES[id].solid
-			if Ground.open(p.x,p.z):
-				at = Vector3(p.x,at.y,p.z)
-	return at
+		if HOMES[id].room>0.:
+			out.append([rows[id].actor,HOMES[id].room*.56,not HOMES[id].has("solid") or rows[id].state!="stay"])
+	return out
 
 func find(_eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 	var best := {}

@@ -4,7 +4,7 @@ extends Node3D
 
 const Prints = preload("res://scripts/plaza_prints.gd")
 const Bus = preload("res://assets/models/park/plaza_bus.glb")
-const SHEET := Vector2i(1024,1968)
+const SHEET := Vector2i(1024,2190)
 const SHOP_W := 6.25
 ## 안쪽 길은 서쪽으로, 바깥쪽 길은 동쪽으로 돈다: [x 절반, 남쪽 z, 북쪽 z, 모퉁이 반지름, 도는 방향]
 const RINGS := [[27.15,17.7,-38.0,3.2,-1.],[30.25,23.7,-41.0,5.0,1.]]
@@ -62,6 +62,8 @@ func _signs(plaza: Node3D) -> void:
 			_board(tool,Vector3(x+s*1.638,2.70,z),Vector3(0,0,-s),Vector2(1.36,.43),part)
 	_board(tool,Vector3(-15.2,2.57,26.04),Vector3.LEFT,Vector2(.86,.86),Rect2(4,1244,200,200))
 	_board(tool,Vector3(-15.2,1.77,26.05),Vector3.LEFT,Vector2(.70,.48),Rect2(212,1244,290,200))
+	# 잔디 스탠드 앞의 팻말
+	_board(tool,Vector3(13.685,.70,-9.72),Vector3(0,0,1),Vector2(.94,.38),Rect2(2,1974,520,210))
 	# 구청 현관 차양의 이름과 로비 안내 데스크 (tools/plaza_lobby.py)
 	_board(tool,Vector3(0,2.204,-20.378),Vector3.RIGHT,Vector2(1.257,.176),Rect2(2,1862,700,98))
 	_board(tool,Vector3(0,.80,-24.048),Vector3.RIGHT,Vector2(.60,.26),Rect2(712,1862,230,98))

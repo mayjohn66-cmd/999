@@ -17,6 +17,6 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = color*(.70+.06*fold);
+	ALBEDO = color*(.90+.08*fold);
 	ROUGHNESS = .9;
 }

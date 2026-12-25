@@ -1,5 +1,10 @@
 # 🧩 UI 구현 러프 가이드 (화면별 바인딩 · 컴포넌트 레시피)
 
+> ⚠️ **[JUICE · 2026-12-25] v5.5 개편으로 이 문서의 내용은 대부분 옛것입니다.** 날짜 · 페이즈 · 가방 · 장터 판매가 없어졌습니다(ADR-042~044).
+> - 지금 규칙과 시그널: `scripts/inc_state.gd` 머리말, 숫자와 문구: `scripts/inc_data.gd`
+> - 지금 시험: `bash tests/run_v5.sh` → 마지막 줄 `V5_ALL_OK` (일부만: `bash tests/run_v5.sh rules coins`)
+> - 옛 코드와 `impl_contract_test.gd`: `docs/archive/v4_day_loop/`
+>
 > **[IMPL] 관리 문서.** `ui_layout_spec.md`(v3.1 · 디자인 원본)를 **실제로 조립할 때** 필요한 것만 뽑은 작업용 가이드입니다.
 > 목표: 연출(`@JUICE`)은 **배치·질감·애니메이션만** 하고, “이 버튼 언제 꺼지지?”, “이 숫자 어떻게 계산하지?” 같은 규칙은 전부 IMPL 뷰모델이 대신 계산합니다.
 > 디자인이 충돌하면 항상 `ui_layout_spec.md`가 우선입니다. API 전체 목록은 [`IMPL_API_GUIDE.md`](IMPL_API_GUIDE.md).

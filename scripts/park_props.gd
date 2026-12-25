@@ -9,16 +9,12 @@ const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4"),Color("#f3d9
 const CONTACT := {
 	"bench": Vector2(2.9,1.54), "car_compact": Vector2(2.20,3.28),
 	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
-	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "vending": Vector2(1.5,1.24), "statue_pigeon": Vector2(2.58,2.58)
+	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "vending": Vector2(1.5,1.24)
 }
 
 var _paint: ShaderMaterial
 var _leaves := ShaderMaterial.new()
 var _painted: Array[ShaderMaterial] = []
-var _statue: Array
-var _crest: Array[MultiMeshInstance3D] = []
-var _gold: Material
-var sources := {}
 var _touchable := {}               # 종류 → [[MultiMesh, 부품 위치]]
 var _parts := {}                   # 종류 → 부품 메쉬
 var _poses := {}                   # 종류 → 놓인 자리
@@ -28,21 +24,6 @@ func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 	_paint = paint
 	_leaves.shader = preload("res://scripts/plaza_tree.gdshader")
 	_painted.append(_leaves)
-	# Keep the ink of the original wings on the victory medallion. The
-	# double-sided faces must share a palette even with mirrored normals.
-	var medal := Shader.new()
-	medal.code = """
-shader_type spatial;
-render_mode cull_disabled, unshaded;
-void fragment() {
-	float light = dot(COLOR.rgb,vec3(.30,.55,.15));
-	vec3 autumn = mix(vec3(.49,.24,.08),vec3(1.,.77,.19),smoothstep(.02,.39,light));
-	autumn = mix(autumn,vec3(1.,.94,.61),smoothstep(.56,.98,light));
-	ALBEDO = OUTPUT_IS_SRGB ? autumn : pow(autumn,vec3(2.2));
-}
-"""
-	_gold = ShaderMaterial.new()
-	_gold.shader = medal
 	var defaults := DefaultModels.instantiate()
 	var points := Layout.placements()
 	for id: String in Layout.ITEMS:
@@ -53,14 +34,8 @@ void fragment() {
 		if parts.is_empty():
 			var mesh: MeshInstance3D = defaults.get_node(NodePath(id))
 			parts = [[mesh.mesh,mesh.transform,[]]]
-			sources[id] = "fallback"
-		else:
-			sources[id] = path
 		_parts[id] = parts
-		if id=="statue_pigeon":
-			_statue = parts
-		else:
-			_place(self,id,parts,points[id])
+		_place(self,id,parts,points[id])
 	defaults.free()
 
 func _collect(node: Node, parent: Transform3D, parts: Array) -> void:
@@ -139,7 +114,7 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") 
 			mesh = mesh.duplicate()
 			for i in part[2].size():
 				var mat: Material = part[2][i]
-				if mat is BaseMaterial3D and mat.resource_name=="GupoPaint" and id!="statue_pigeon":
+				if mat is BaseMaterial3D and mat.resource_name=="GupoPaint":
 					mat = _albedo(id,mat)
 				elif mat is BaseMaterial3D and not mat.albedo_texture and (mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_COLOR):
 					mat = _leaves if id=="tree_round" else _paint
@@ -162,8 +137,6 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") 
 		if generated:
 			model.material_override = _paint
 		root.add_child(model)
-		if id=="emblem_crest":
-			_crest.append(model)
 	if CONTACT.has(id):
 		var shade := _ground_contacts(root,id,placements)
 		if key!=id:                # 움직이는 것은 그늘도 함께 움직인다
@@ -223,10 +196,3 @@ func _process(delta: float) -> void:
 			_shaking.remove_at(i)
 	if _shaking.is_empty():
 		set_process(false)
-
-func monument(parent: Node3D) -> void:
-	_place(parent,"statue_pigeon",_statue,[[Vector3(0,Layout.FLOOR,0),0]])
-
-func crown(active: bool) -> void:
-	for model in _crest:
-		model.material_override = _gold if active else (_paint if sources.emblem_crest=="fallback" else null)

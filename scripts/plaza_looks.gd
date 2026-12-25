@@ -373,10 +373,9 @@ func _statue(fresh: bool) -> void:
 	plaque.name = "Plaque"
 	plaque.font = FONT
 	plaque.font_size = 72
-	plaque.pixel_size = .00195
 	plaque.outline_size = 0
 	plaque.modulate = Color("#5a3b10")
-	plaque.text = "5,000마리\n기념"
+	_engrave(plaque,"5,000마리\n기념")
 	plaque.line_spacing = -14.
 	plaque.position = Vector3(0,.60,.594)
 	root.add_child(plaque)
@@ -387,10 +386,16 @@ func _statue(fresh: bool) -> void:
 		fx.puffs(STATUE+Vector3.UP*.3,14)
 		_sparkle(STATUE+Vector3.UP*2.4,12,3.)
 
+## 글이 길어도 동판(60 × 28cm) 안에 여백을 두고 들어간다.
+func _engrave(plaque: Label3D, text: String) -> void:
+	plaque.text = text
+	var wide := FONT.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_CENTER,-1,plaque.font_size).x
+	plaque.pixel_size = minf(.00175,.50/wide)
+
 func _gild(fresh: bool) -> void:
 	var root: Node3D = made.statue
 	var body: Node3D = root.get_node("Body")
-	(root.get_node("Plaque") as Label3D).text = "5,000만 마리\n기념"
+	_engrave(root.get_node("Plaque"),"5,000만 마리\n기념")
 	if not fresh:
 		body.scale = Vector3.ONE*2.85
 		for mat in _statue_mats:

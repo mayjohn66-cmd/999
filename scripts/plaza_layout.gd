@@ -7,8 +7,7 @@ const PIGEON_SCALE := .64
 const PARK := "res://assets/models/park/"
 const ITEMS := {
 	"bench": 1.16, "tree_round": 3.72, "lamppost": 3.6, "bush_cluster": .85,
-	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "statue_pigeon": 2.55,
-	"vending": 1.86
+	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "vending": 1.86
 }
 
 static func placements(include_street := true) -> Dictionary:
@@ -20,6 +19,8 @@ static func placements(include_street := true) -> Dictionary:
 			var point := Vector3(side*(8.005+floorf(j*.5)*1.42),.498,-2.0-j*2.16)
 			if side==1 and j<2:
 				point = Vector3(16.86,.248,5.96) if j==0 else Vector3(10.34,.248,-1.33)
+			elif side==1 and j<4:      # 잔디 스탠드의 맨 윗단. 앞 화단은 비워 광장이 내다보인다
+				point = Vector3(19.55,1.06,-6.42 if j==2 else -10.38)
 			points.tree_round.append([point,side*(27*j+13*(j%2))])
 		for j in 4:
 			var point := Vector3(side*[5.93,7.21,6.48,6.25][j],FLOOR,[-.45,-7.995,-11.825,-18.9][j])
@@ -60,10 +61,10 @@ static func placements(include_street := true) -> Dictionary:
 		for x in [12.5,0.,-7.6]:
 			points.lamppost.append([Vector3(x,.165,25.75),0])
 		for x in [15.65,19.99]:
-			for z in [-8.39,-15.48]:
-				for dz in [-1.21,1.21]:
-					points.tree_round.append([Vector3(x,.395,z+dz),int(z*7)])
-				points.bush_cluster.append([Vector3(x,.395,z),0])
+			for dz in [-1.21,1.21]:
+				points.tree_round.append([Vector3(x,.395,-15.48+dz),-108])
+			points.bush_cluster.append([Vector3(x,.395,-15.48),0])
+		points.bench.append([Vector3(19.05,1.06,-8.4),-90])
 		for x in [-21.28,-7.52,-21.16]:
 			for j in 3:
 				var z := (-9.4 if x==-21.16 else 2.65)+3.96*j

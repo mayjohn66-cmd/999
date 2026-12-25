@@ -1,5 +1,10 @@
 # 🔌 IMPL → JUICE 연동 가이드 (GameState · IncData)
 
+> ⚠️ **[JUICE · 2026-12-25] v5.5 개편으로 이 문서의 내용은 대부분 옛것입니다.** 날짜 · 페이즈 · 가방 · 장터 판매가 없어졌습니다(ADR-042~044).
+> - 지금 규칙과 시그널: `scripts/inc_state.gd` 머리말, 숫자와 문구: `scripts/inc_data.gd`
+> - 지금 시험: `bash tests/run_v5.sh` → 마지막 줄 `V5_ALL_OK` (일부만: `bash tests/run_v5.sh rules coins`)
+> - 옛 코드와 `impl_contract_test.gd`: `docs/archive/v4_day_loop/`
+>
 > **[IMPL] 관리 문서.** BOARD 여러 스레드(`THREAD-001`~`015`)에 흩어진 구현 쪽 계약을 한곳에 모았습니다.
 > 연출 작업 전 `origin/implement`를 합친 뒤 이 문서만 보면 되도록 유지합니다. 계약이 바뀌면 IMPL이 이 문서와 BOARD를 함께 갱신합니다.
 > 기준: `implement` 브랜치 · 계약 테스트 `tests/impl_contract_test.gd`

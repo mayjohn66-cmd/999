@@ -4,8 +4,9 @@
   Market  서쪽 장터 가판의 물건과 차양 술
   Blooms  화단 가장자리의 꽃
   Edge    광장 끝 산울타리, 주차장 차단기, 횡단 앞 점자블록
+  Stand   북동쪽의 3단 잔디 스탠드. 가운데 계단으로 올라가 광장을 내려다본다
 
-사람이 걷는 바닥 지도(build_walkmap.py)는 이 네 묶음을 보지 않는다. 걸어서 닿는 곳에는 놓지 않는다.
+사람이 걷는 바닥 지도(build_walkmap.py)는 이 가운데 Stand만 읽는다. 나머지는 걸어서 닿는 곳에 놓지 않는다.
 """
 from math import cos, sin, pi, tau
 from random import Random
@@ -547,19 +548,24 @@ def blooms():
         # 남쪽 큰 화단: 광장을 보는 쪽
         ribbon(pen, (side*5.35, 13.27), (side*21.9, 13.27), .365, [coral, yellow, violet, white, pink], .24)
     ribbon(pen, (-1.62, 12.56), (1.62, 12.56), .385, [yellow, coral], .17, .05)
+    # 나무를 스탠드로 옮긴 동쪽 화단과 스탠드 뒤쪽
+    ribbon(pen, (9.35, -9.15), (9.35, -7.95), .498, [white, pink], .20)
+    ribbon(pen, (9.35, -6.75), (9.35, -5.75), .498, [yellow, violet], .20)
+    ribbon(pen, (20.33, -10.85), (20.33, -9.2), 1.068, [coral, yellow, white], .21)
+    ribbon(pen, (20.33, -7.6), (20.33, -5.95), 1.068, [violet, white, yellow], .21)
 
 
 # ---------------------------------------------------------------------------
 # 광장 끝
 # ---------------------------------------------------------------------------
-def hedge(pen, x, z0, z1):
+def hedge(pen, x, z0, z1, lift=0.):
     n = max(1, round((z1-z0)/.62))
     shape = [(-.25, .16), (-.29, .46), (-.19, .74), (.02, .82), (.20, .73), (.29, .45), (.25, .16)]
 
     def ring(i):
         z = z0+(z1-z0)*i/n
         k = .55 if i in (0, n) else 1.
-        return [(x+u*(.86+.14*k)+pen.rand.uniform(-.025, .025), .16+(v-.16)*(.80+.20*k)+pen.rand.uniform(-.03, .03)*(v > .2), z+pen.rand.uniform(-.05, .05)*(0 < i < n)) for u, v in shape]
+        return [(x+u*(.86+.14*k)+pen.rand.uniform(-.025, .025), lift+.16+(v-.16)*(.80+.20*k)+pen.rand.uniform(-.03, .03)*(v > .2), z+pen.rand.uniform(-.05, .05)*(0 < i < n)) for u, v in shape]
     before = ring(0)
     pen.face(before, '4f8a3c')
     for i in range(1, n+1):
@@ -571,13 +577,73 @@ def hedge(pen, x, z0, z1):
             pen.face([quad[0], quad[1], quad[2]], glb.scale(col, tone))
             pen.face([quad[0], quad[2], quad[3]], glb.scale(col, tone*pen.rand.uniform(.95, 1.04)))
         if i % 2:
-            daisy(pen, x+pen.rand.uniform(-.12, .12), .845, (z0+(z1-z0)*(i-.5)/n), 'fffbea', .075)
+            daisy(pen, x+pen.rand.uniform(-.12, .12), lift+.845, (z0+(z1-z0)*(i-.5)/n), 'fffbea', .075)
         before = now
     pen.face(before, '4f8a3c')
 
 
+TIERS = [(14.0, 15.5, .46), (15.5, 17.0, .76), (17.0, 21.1, 1.06)]      # 앞 모서리 x, 뒤 x, 윗면 높이
+STAND_Z = (-11.2, -5.6)
+STAIR_Z = (-9.10, -7.70)
+
+
+def stand():
+    """광장을 보고 앉는 잔디 세 단. 앞은 돌 모서리, 가운데는 한 칸 15cm 계단."""
+    pen = Pen('Stand', 19)
+    for i, (x0, x1, y) in enumerate(TIERS):
+        for z0, z1 in ((STAND_Z[0], STAIR_Z[0]), (STAIR_Z[1], STAND_Z[1])):
+            cz, d = (z0+z1)/2, z1-z0
+            pen.box((x0+x1)/2, (y+.12)/2, cz, x1-x0, y-.12, d, 'c3b8a6')
+            pen.box(x0-.012, y-.034, cz, .05, .068, d+.03, 'f0e7d6')
+            pen.plane(x0+.16, y+.003, cz, .32, d, 'efe5d2')
+            for k in range(1, int(d/.9)+1):
+                z = z0+k*d/(int(d/.9)+1)
+                pen.box(x0-.002, y-.18, z, .012, .20, .014, 'a2968a')
+                pen.plane(x0+.16, y+.005, z, .32, .014, 'cfc4b2')
+            pen.plane((x0+x1)/2, y+.004, z0+.05 if z0 < -10 else z1-.05, x1-x0, .10, 'efe5d2')
+            # 깎은 결이 번갈아 보이는 잔디
+            a, b = z0+(.10 if z0 < -10 else 0), z1-(.10 if z0 > -10 else 0)
+            n = round((b-a)/.52)
+            for k in range(n):
+                pen.plane((x0+.32+x1)/2, y+.006, a+(k+.5)*(b-a)/n, x1-x0-.32, (b-a)/n, '9dbb5e' if (k+i) % 2 else 'aac86b')
+    cz, d = sum(STAIR_Z)/2, STAIR_Z[1]-STAIR_Z[0]
+    treads = [(13.5, 14.0, .31), (14.0, 14.75, .46), (14.75, 15.5, .61), (15.5, 16.25, .76), (16.25, 17.0, .91)]
+    for x0, x1, y in treads:
+        pen.box((x0+x1)/2, (y+.12)/2, cz, x1-x0, y-.12, d, 'cdc2b0')
+        pen.plane((x0+x1)/2, y+.004, cz, x1-x0, d, 'e3d8c5')
+        pen.plane(x0+.045, y+.008, cz, .09, d, 'f8f1e4')
+    # 계단 끝의 판석 길, 그 끝에 벤치
+    x0, x1, y = TIERS[2]
+    pen.box((x0+x1)/2, (y+.12)/2, cz, x1-x0, y-.12, d, 'c3b8a6')
+    pen.plane((x0+x1)/2, y+.004, cz, x1-x0, d, '9dbb5e')
+    pen.plane((x0+19.7)/2, y+.008, cz, 19.7-x0, d-.08, 'e6dcc9')
+    pen.box(x0-.012, y-.034, cz, .05, .068, d, 'f8f1e4')
+    for k in range(1, 4):
+        pen.plane(x0+k*.68, y+.011, cz, .02, d-.08, 'cbbfac')
+    pen.plane((x0+19.7)/2, y+.011, cz, 19.7-x0, .02, 'cbbfac')
+    # 뒤쪽 산울타리의 속. 사람이 지나가지 못하게 받친다
+    pen.box(20.76, 1.24, sum(STAND_Z)/2, .30, .42, STAND_Z[1]-STAND_Z[0]-.7, '4f8a3c')
+    # 소풍 자리
+    for a in range(5):
+        for b in range(4):
+            pen.plane(16.10+b*.22, .772, -6.96+a*.22, .22, .22, 'e2574a' if (a+b) % 2 else 'fff3e2')
+    pen.box(16.64, .87, -6.22, .30, .21, .40, 'c08a50')
+    pen.box(16.64, .985, -6.22, .32, .035, .42, 'a87040')
+    for s in (-1, 1):
+        pen.box(16.64, 1.04, -6.22+s*.14, .03, .12, .03, 'a87040')
+    pen.box(16.64, 1.105, -6.22, .03, .03, .31, 'a87040')
+    pen.post(16.24, -6.78, .775, .79, .10, .11, 'f7f2e6', 10)
+    for dx, dz, c in ((-.03, .02, 'fffaf0'), (.045, -.03, 'f3d9a0'), (.03, .05, 'fffaf0')):
+        pen.blob(16.24+dx, .82, -6.78+dz, .042, .04, .042, c, 6, 3)
+    # 발치의 나무 팻말 (글자는 scripts/plaza_street.gd)
+    for dz in (-.36, .36):
+        pen.box(13.74, .48, -9.72+dz, .06, .68, .06, '8d5c33')
+    pen.box(13.72, .70, -9.72, .06, .46, 1.02, 'b77b45')
+
+
 def edge():
     pen = Pen('Edge', 33)
+    hedge(pen, 20.76, STAND_Z[0]+.25, STAND_Z[1]-.25, .90)
     # 동서 끝을 낮은 산울타리로 두른다. 서쪽은 주차장 드나드는 길만 비운다.
     for z0, z1 in ((-20.8, -17.1), (-11.2, 12.7)):
         hedge(pen, -22.43, z0, z1)
@@ -675,4 +741,5 @@ def build():
     shops()
     market()
     blooms()
+    stand()
     edge()

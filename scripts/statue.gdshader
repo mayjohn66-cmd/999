@@ -35,7 +35,7 @@ void fragment() {
 	vec3 metal = trim ? tone*mix(.72,1.12,up) : ramp*(.45+.55*light);
 	float sweep = fract((at.y*.55+at.x*.35-TIME*.22));
 	metal += vec3(1.,.95,.7)*smoothstep(.03,0.,abs(sweep-.5))*.45;
-	ALBEDO = mix(stone,metal*.80,gold)*(trim ? .80 : .88);
+	ALBEDO = mix(stone,metal*.86,gold)*(trim ? 1. : 1.14);
 	EMISSION = metal*.10*gold;
 	ROUGHNESS = .6;
 }

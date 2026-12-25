@@ -4,6 +4,7 @@ render_mode specular_disabled, diffuse_burley;
 // 같은 모델로도 종류마다 다른 동물이 된다. 눈·코·귀 안쪽처럼 분홍이거나 까만 곳은 그대로 둔다.
 // Compatibility 렌더러는 색을 감마 값 그대로 다루므로 밝기 기준도 감마 값이다.
 // CUSTOM0에는 뼈가 움직이기 전의 자리가 들어 있어 무늬가 몸에 붙어 다닌다.
+const float PLAZA_LIGHT = .80;                // 햇빛을 바로 받는 등이 하얗게 날아가지 않게 (clay.gdshader와 같은 까닭)
 
 uniform sampler2D art : source_color, filter_linear_mipmap;
 uniform vec3 stripe : source_color = vec3(.3);
@@ -59,6 +60,6 @@ void fragment() {
 		c = mix(c,belly,max(cheek,under));
 		c = mix(c,patch_a,blob(rest,vec3(-.02,.80,.05),vec3(.075,.16,.62))*.75);
 	}
-	ALBEDO = mix(o,c,recolor*(1.-keep));
+	ALBEDO = mix(o,c,recolor*(1.-keep))*PLAZA_LIGHT;
 	ROUGHNESS = 1.;
 }

@@ -8,7 +8,7 @@ const PrepBait = preload("res://scripts/bait_prep_visual.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
 ## 처음 자리 잡는 곳: 벤치 옆과 화단 앞
 const HOMES := {
-	"rat_base": Vector3(-4.5,0,6.7), "cat_base": Vector3(4.3,0,6.4),
+	"rat_base": Vector3(-4.4,0,4.4), "cat_base": Vector3(4.3,0,6.4),
 	"rat_hamster": Vector3(4.2,0,1.6), "cat_cheese": Vector3(-4.4,0,2.2),
 	"rat_shrew": Vector3(-4.3,0,-4.4), "cat_raccoon": Vector3(4.4,0,-2.9),
 	"rat_chef": Vector3(4.1,0,-8.2), "cat_calico": Vector3(-4.2,0,-9.0),
@@ -30,6 +30,12 @@ func room() -> Array[Vector4]:
 	for id: String in rows:
 		var p: Vector3 = rows[id].actor.position
 		out.append(Vector4(p.x,p.y,p.z,.62 if rows[id].kind=="rat" else .78))
+	return out
+
+func bodies() -> Array:
+	var out := []
+	for id: String in rows:
+		out.append([rows[id].actor,.27 if rows[id].kind=="rat" else .38,true])
 	return out
 
 func setup(sim: SwarmSim, effects: Node3D) -> void:

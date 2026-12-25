@@ -13,7 +13,7 @@ static var _mat_cache: Dictionary = {}
 static var _outline_pass_cache: Dictionary = {}
 
 # Local units: one bird height. Cycle length, toe clearance, head thrust, sway.
-const PIGEON_TINT := Color("#a3adbf")
+const PIGEON_TINT := Color("#c8d4ea")
 const GAITS := {
 	"pigeon": Vector4(0.61, 0.085, 0.062, 0.035),
 	"sparrow": Vector4(0.46, 0.069, 0.035, 0.021),

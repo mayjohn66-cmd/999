@@ -20,7 +20,7 @@ func _bake() -> void:
 	var sources := {}
 	for def in data.COLLECTORS:
 		var actor: Node3D = santa.new() if def.id=="santa" else clay.new()
-		shots[def.id] = _studio(actor,1. if def.id=="santa" else 1.62)     # 점토는 광장 햇빛에 맞춰 어둡게 칠해 두었다
+		shots[def.id] = _studio(actor,1. if def.id=="santa" else 1.31)     # 점토와 털은 광장 햇빛에 맞춰 어둡게 칠해 두었다
 		actor.setup(def.id)
 		actor._clock = 1.2
 		actor._turn_wait = 99.
@@ -31,7 +31,7 @@ func _bake() -> void:
 			sources[def.id] = FileAccess.get_md5(clay.FOLDER%def.id)
 	for def in data.HELPERS:
 		var actor: Node3D = critter.new()
-		shots[def.id] = _studio(actor)
+		shots[def.id] = _studio(actor,1.25)
 		actor.setup(def.id,Vector3.ZERO)
 		actor.play(&"Idle")
 		actor.advance(0.)

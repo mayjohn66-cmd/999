@@ -1,20 +1,14 @@
 extends RefCounted
 class_name DioramaBuilder
 
-## ============================================================================
-## 🌳 1인칭 공원 벤치 뷰 — 구트럴파크 & 구포구청 광장 디오라마 빌더
-## - 플레이어가 공원 벤치(Z=+11.8)에 앉아 정면(-Z)을 바라볼 때,
-##   중앙 보행 광장과 청사를 정면으로 바라보는 구도.
-## - 각 시위 승리 시 랜드마크가 눈앞에서 구구단 황금 버전으로 실시간 변신!
-## ============================================================================
+## 구포구청 앞 광장과 1인칭 손·다리를 조립한다.
+## 광장 GLB는 tools/build_plaza.py가 굽고, 되풀이되는 소품은 park_props.gd, 먼 도시는 plaza_skyline.gd가 놓는다.
 
 const ParkProps = preload("res://scripts/park_props.gd")
 
 static func build_plaza(parent: Node3D) -> Dictionary:
-	## ADR-018 · ADR-022: 한울시 구포구청 신청사 & 앞마당 석재 광장 (원화 gupo_office_plaza_fpv.jpg)
-	## 플레이어 벤치(Z≈+8.8)에서 -Z를 보면: 테라코타 줄눈 크림 석재 광장 → 정면 구포구청(수직 루버 타워 + 4단 옥상 테라스)
-	## 좌측 일렬 화단·벤치·가로수 / 우측 데크 정원·가로등 / 원경 산과 구름
-	## 반복 소품은 assets/models/park/park_*.glb가 있으면 자동 교체 (없으면 절차적 지오메트리)
+	## ADR-018 · ADR-022: 한울시 구포구청 신청사와 앞마당 석재 광장 (원화 gupo_office_plaza_fpv.jpg)
+	## 반복 소품은 assets/models/park/park_*.glb가 있으면 그것을, 없으면 gupo_props.glb를 쓴다.
 	var refs: Dictionary = {}
 	var root := Node3D.new()
 	root.name = "MapoVistaDiorama"
@@ -45,13 +39,6 @@ void fragment() {
 	plaza.add_child(props)
 	props.build(paint)
 	plaza.add_child(preload("res://scripts/plaza_skyline.gd").new().build(paint))
-	var statue_spot := Node3D.new()
-	statue_spot.name = "Landmark_plaza_statue"
-	statue_spot.position = Vector3(-5.62,0,-18.75)
-	root.add_child(statue_spot)
-	refs["plaza_statue"] = statue_spot
-
-	# 랜드마크 5 (정면 정중앙 수평선 — 🏛️ 웅장한 구포구청 본청 빌딩!)
 	var office := Node3D.new()
 	office.name = "Landmark_mapo_office"
 	office.position = Vector3(0.0, 0.0, -25.8)
@@ -150,74 +137,6 @@ static func build_hero_legs_rig() -> Dictionary:
 
 	return {"root": root, "leg_l": legs[0], "leg_r": legs[1], "hip": hip}
 
-## 시위 승리 시 랜드마크를 구구단 황금 버전으로 눈앞에서 변신!
-static func reset_landmarks(refs: Dictionary) -> void:
-	for k in refs.keys():
-		var node: Node3D = refs[k]
-		if node == null:
-			continue
-		if k=="mapo_office":
-			node.get_node("../Plaza/ParkProps").crown(false)
-		if node.has_node("PigeonifiedCrown"):
-			var old := node.get_node("PigeonifiedCrown")
-			node.remove_child(old)
-			old.queue_free()
-
-static func pigeonify_landmark(refs: Dictionary, landmark_id: String) -> void:
-	if not refs.has(landmark_id):
-		return
-	var node: Node3D = refs[landmark_id]
-	if node == null or node.has_node("PigeonifiedCrown"):
-		return
-
-	var gold_mat := ToonFactory.make_toon_mat(Color("#ffd166"), 0.05)
-	var red_mat := ToonFactory.make_toon_mat(Color("#e63946"), 0.04)
-
-	var crown := Node3D.new()
-	crown.name = "PigeonifiedCrown"
-	node.add_child(crown)
-
-	match landmark_id:
-		"plaza_statue":
-			node.get_node("../Plaza/ParkProps").monument(crown)
-			_add_sign(crown,"구구단 황금 동상 & 무료 급식소",Vector3(0,1.14,1.06),Color("#ffe083"),17,true)
-		"mapo_office":
-			# 🏛️ 최종 엔딩: 구포구청 → 《구구구청(區)》!
-			_box(crown, Vector3(4.7, .56, 2.5), gold_mat, Vector3(0, 16.23, -6.85))
-			var mega_bird := ToonFactory.build_bird_visual("king_chicken_pigeon", true, true)
-			mega_bird.scale = Vector3.ONE * 3.4
-			mega_bird.position = Vector3(0, 16.51, -6.85)
-			mega_bird.rotation_degrees = Vector3(0, 180, 0)
-			crown.add_child(mega_bird)
-			# 붉은 구구단 대형 현수막
-			_box(crown, Vector3(12.5, 2.2, 0.18), red_mat, Vector3(0, 10.6, -2.64))
-			var banner := Label3D.new()
-			banner.text = "구구단   구청 점령!"
-			banner.font = preload("res://assets/fonts/Jua-Regular.ttf")
-			banner.font_size = 96
-			banner.pixel_size = .014
-			banner.modulate = Color("#ffe295")
-			banner.outline_size = 6
-			banner.position = Vector3(0,10.60,-2.53)
-			crown.add_child(banner)
-			node.get_node("../Plaza/ParkProps").crown(true)
-			_add_sign(crown,"한울시 구구구청",Vector3(0,6.32,-1.84),Color("#ffe083"),56)
-
-static func _build_tree(parent: Node3D, pos: Vector3) -> void:
-	var trunk_mat := ToonFactory.make_toon_mat(Color("#5a3a24"), 0.03)
-	var leaf_mat := ToonFactory.make_toon_mat(Color("#375925"), 0.04)
-	_cyl(parent, 0.32, 0.42, 2.6, trunk_mat, pos + Vector3(0, 1.3, 0))
-	var s := SphereMesh.new()
-	s.radius = 1.85
-	s.height = 3.2
-	s.radial_segments = 10
-	s.rings = 7
-	var mi := MeshInstance3D.new()
-	mi.mesh = s
-	mi.material_override = leaf_mat
-	mi.position = pos + Vector3(0, 3.6, 0)
-	parent.add_child(mi)
-
 static func _box(parent: Node3D, size: Vector3, mat: Material, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var m := BoxMesh.new()
 	m.size = size
@@ -228,40 +147,3 @@ static func _box(parent: Node3D, size: Vector3, mat: Material, pos: Vector3, rot
 	mi.rotation_degrees = rot_deg
 	parent.add_child(mi)
 	return mi
-
-static func _cyl(parent: Node3D, top_r: float, bot_r: float, h: float, mat: Material, pos: Vector3) -> MeshInstance3D:
-	var m := CylinderMesh.new()
-	m.top_radius = top_r
-	m.bottom_radius = bot_r
-	m.height = h
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
-	return mi
-
-static func _add_sign(parent: Node3D, text: String, pos: Vector3, col: Color, fsize: int, freestanding := false) -> void:
-	var board := Node3D.new()
-	board.name = "Signboard"
-	board.position = pos
-	parent.add_child(board)
-	var label := Label3D.new()
-	label.name = "Name"
-	label.font = preload("res://assets/fonts/Jua-Regular.ttf")
-	label.text = text
-	label.font_size = 64
-	label.pixel_size = .013*fsize/64.0
-	label.outline_size = 0
-	label.modulate = col
-	label.position.z = .071
-	var w := label.font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,64).x*label.pixel_size+.48
-	var h := fsize*.018
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color("#233f50")
-	_box(board,Vector3(w,h,.12),mat,Vector3.ZERO)
-	if freestanding:
-		for side in [-1,1]:
-			_box(board,Vector3(.075,1,.075),mat,Vector3(side*(w/2-.18),-.50,0))
-	board.add_child(label)
