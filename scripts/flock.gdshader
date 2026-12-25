@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled, world_vertex_coords;
 uniform int layer = 0; // ground, fixed seats, sky
 uniform float clock = 0.0;
 uniform float march = -1.0;
+uniform float ring_up = 0.0; // the ending lifts the circling flock above the actors
 uniform vec3 light_tint : source_color = vec3(1.0);
 varying vec3 feather;
 
@@ -89,7 +90,7 @@ void vertex() {
 		float a = angle + f*(1.08+.23*float(layer));
 		float stripe = fract(id*.3731);
 		float radius = 7.75 + stripe*5.8 + 1.45*sin(3.0*a+stripe*18.0+f);
-		vec3 ring = vec3(radius*cos(a),7.6 + 5.85*sin(a+.39*stripe)+2.15*stripe+1.25*cos(a*4.0+7.0*stripe+f),
+		vec3 ring = vec3(radius*cos(a),7.6+ring_up + 5.85*sin(a+.39*stripe)+2.15*stripe+1.25*cos(a*4.0+7.0*stripe+f),
 			-18.8+2.1*sin(3.0*a)+3.25*stripe);
 		center.y += (layer==2 ? 0.0 : 3.4+1.8*stripe)*lift;
 		center = mix(center,ring,charge);

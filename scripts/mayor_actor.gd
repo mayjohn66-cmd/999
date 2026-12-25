@@ -11,6 +11,7 @@ var shout := 0.0          # 입을 크게 벌린 정도
 var panic := 0.0          # 0 도도함, 1 울상
 var surrender := 0.0      # 백기를 든 정도
 var tremble := 0.0
+var pole := 0.0           # 깃대를 더 뽑아 올린 길이 (더미 위로 깃발만 나올 때)
 var _flag: Node3D
 var _cloth: ShaderMaterial
 var _drops: Array[Dictionary] = []
@@ -130,6 +131,7 @@ func _shape(_flying: bool) -> void:
 	_reach("R",at,Vector3(1.,-.55,.2),palm.slerp(Quaternion.from_euler(Vector3(0,0,-.42*sin(t*6.4+.5))),up))
 	_pose("Mega",Vector3(0,0,.03*sin(t*60.)*shout),Vector3.ZERO,Vector3.ONE*maxf(.001,1.-smoothstep(.0,.1,up)))
 	_flag.visible = up>.05
+	_flag.position.y = -.035+pole
 	_cloth.set_shader_parameter("time_now",t)
 	_cloth.set_shader_parameter("sway",cos(t*6.4+.5))
 	_sweat()

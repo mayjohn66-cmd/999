@@ -13,7 +13,8 @@ const BGM_TRACKS := {
 	"market": {"path": "res://assets/audio/bgm/bgm_market_evening.ogg", "loop_offset": 11.428750, "vol_db": -11.0},
 	"room": {"path": "res://assets/audio/bgm/bgm_room302_night.ogg", "loop_offset": 0.0, "vol_db": -12.0},
 	"protest": {"path": "res://assets/audio/bgm/bgm_protest_march.ogg", "loop_offset": 0.0, "vol_db": -9.0},
-	"victory": {"path": "res://assets/audio/bgm/bgm_ending_mayor.ogg", "loop_offset": 0.0, "vol_db": -9.0},
+	"victory": {"path": "res://assets/audio/bgm/bgm_ending_mayor.ogg", "loop_offset": 0.0, "vol_db": -8.0},
+	"panic": {"path": "res://assets/audio/bgm/bgm_ending_panic.ogg", "loop_offset": 0.0, "vol_db": -10.0},
 }
 
 var muted: bool = false
@@ -98,15 +99,16 @@ func play_music(key: String, crossfade := true) -> void:
 	var next_stream: AudioStream = _bgm_streams.get(key, _wav_bgm)
 	var target_vol: float = float(BGM_TRACKS[key]["vol_db"]) if BGM_TRACKS.has(key) else -15.0
 
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+
 	if not crossfade or not _bgm_player.playing:
+		_bgm_player_alt.stop()
 		_bgm_player.stream = next_stream
 		_bgm_player.volume_db = target_vol
 		_bgm_player.play()
 		_bgm_player.stream_paused = muted
 		return
-
-	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
-		_bgm_fade_tween.kill()
 
 	# Swap active/alt so the incoming track plays on _bgm_player while old track fades out cleanly
 	var old_player := _bgm_player
@@ -124,6 +126,20 @@ func play_music(key: String, crossfade := true) -> void:
 	_bgm_fade_tween.chain().tween_callback(func() -> void:
 		old_player.stop()
 	)
+
+## 음악을 뚝 끊거나(엔딩의 정적) 서서히 줄인다. play_music으로 다시 시작한다.
+func stop_music(seconds := .25) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_bgm_current_key = ""
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+	_bgm_fade_tween = create_tween().set_parallel(true)
+	for player: AudioStreamPlayer in [_bgm_player, _bgm_player_alt]:
+		_bgm_fade_tween.tween_property(player, "volume_db", -60.0, seconds)
+	_bgm_fade_tween.chain().tween_callback(func() -> void:
+		_bgm_player.stop()
+		_bgm_player_alt.stop())
 
 ## ADR-035 설정 v3: 전체 · 배경음 · 효과음 0~100% → 오디오 버스 볼륨 (0% = 버스 음소거)
 func _ensure_buses() -> void:
@@ -558,7 +574,8 @@ func _plaza_wav(kind: String) -> AudioStreamWAV:
 		return _plaza_wavs[kind]
 	var dur: float = {"whistle": .78, "coin": .42, "drop": .12, "kiss": .52, "meow": .56, "squeak": .2,
 		"purr": .8, "rummage": .5, "fanfare": 1.35, "heart": .42,
-		"horn": .55, "cluck": .5, "quack": .34, "hoot": 1.0, "screech": .7, "honk": .5}[kind]
+		"horn": .55, "cluck": .5, "quack": .34, "hoot": 1.0, "screech": .7, "honk": .5,
+		"howl": .75, "rant": 1.7, "gasp": .34, "pop": .24, "roll": 1.5, "thud": .5}[kind]
 	var n := int(SAMPLE_RATE * dur)
 	var samples := PackedFloat32Array()
 	samples.resize(n)
@@ -663,6 +680,39 @@ func _plaza_wav(kind: String) -> AudioStreamWAV:
 				# 펭귄: 꾸엑
 				ph += TAU * lerpf(300.0, 420.0, sin(PI * u)) / SAMPLE_RATE
 				v = (signf(sin(ph)) * .5 + sin(ph * 2.0) * .4) * (.7 + .3 * sin(TAU * 27.0 * t)) * sin(PI * pow(u, .6)) * .24
+			"howl":
+				# 삐이익: 확성기가 우는 소리
+				ph += TAU * (2350.0 + 260.0 * smoothstep(0.0, .5, u) + 18.0 * sin(TAU * 9.0 * t)) / SAMPLE_RATE
+				v = (sin(ph) + .3 * sin(ph * 2.0)) * smoothstep(0.0, .35, u) * (1.0 - smoothstep(.82, 1.0, u)) * .22
+			"rant":
+				# 확성기 너머로 와다다 쏟아내는 말: 모음 두 울림을 바꿔 가며 뭉갠다
+				var k := int(t / .118)
+				var q := fmod(t, .118) / .118
+				ph += TAU * (330.0 + 46.0 * sin(k * 2.4) - 40.0 * q + (70.0 if k % 5 == 3 else 0.0)) / SAMPLE_RATE
+				var f1: float = [820.0, 520.0, 660.0, 430.0][(k * 7 + 1) % 4]
+				var f2: float = [1350.0, 2050.0, 1050.0, 2400.0][(k * 5 + 2) % 4]
+				for h in range(2, 9):
+					var f := 330.0 * h
+					v += sin(ph * h) * (exp(-pow((f - f1) / 260.0, 2.0)) + .7 * exp(-pow((f - f2) / 380.0, 2.0)))
+				v = clampf(v * 1.5, -.55, .55) * smoothstep(0.0, .14, q) * (1.0 - smoothstep(.70, 1.0, q)) * (0.0 if k % 9 == 8 else 1.0) * .52
+			"gasp":
+				# 헉
+				ph += TAU * lerpf(420.0, 760.0, u) / SAMPLE_RATE
+				air = lerpf(air, w, .5)
+				v = (sin(ph) * .22 + sin(ph * 2.0) * .12 + air * .5) * sin(PI * pow(u, .6)) * .7
+			"pop":
+				# 뿅
+				ph += TAU * lerpf(300.0, 1500.0, u * u) / SAMPLE_RATE
+				v = (sin(ph) + .2 * sin(ph * 2.0)) * sin(PI * pow(u, .45)) * .42
+			"roll":
+				# 두구두구: 점점 커지는 작은북
+				var q := fmod(t, .052) / .052
+				air = lerpf(air, w, .55)
+				v = (air * .9 + sin(TAU * 190.0 * t) * .35) * exp(-q * 4.2) * lerpf(.10, .52, u)
+			"thud":
+				ph += TAU * lerpf(150.0, 42.0, smoothstep(0.0, .4, u)) / SAMPLE_RATE
+				air = lerpf(air, w, .16)
+				v = (sin(ph) * .85 + air * 1.1 * exp(-t * 30.0)) * exp(-t * 9.0) * .8
 			"heart":
 				ph += TAU * (740.0 if u < .42 else 988.0) / SAMPLE_RATE
 				ph2 = fmod(t, dur * .42)
@@ -707,6 +757,10 @@ func play_horn() -> void:
 ## 도감 동물의 울음소리: cluck 닭 · quack 오리 · hoot 소쩍새 · screech 독수리 · honk 펭귄
 func play_call(kind: String, far := 0.0, pitch := 1.0) -> void:
 	_play(_plaza_wav(kind), -7.0 - far, pitch * randf_range(.96, 1.05))
+
+## 엔딩의 소리: howl 확성기 울음 · rant 다다다 · gasp 헉 · pop 뿅 · roll 두구두구 · thud 쿵
+func play_scene(kind: String, db := -5.0, pitch := 1.0) -> void:
+	_play(_plaza_wav(kind), db, pitch)
 
 func play_fanfare(pitch := 1.0) -> void:
 	_play(_plaza_wav("fanfare"), -4.0, pitch)

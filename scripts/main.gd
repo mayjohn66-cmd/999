@@ -11,6 +11,9 @@ const WHISTLE_EVERY := 1.7          # 오른쪽 단추를 누르고 있으면 �
 
 const Player = preload("res://scripts/plaza_player.gd")
 const Santa = preload("res://scripts/santa.gd")
+const Ending = preload("res://scripts/ending_scene.gd")
+## [낮, 황금빛] 하늘 위, 지평선, 땅 지평선, 둘레 빛, 햇빛, 광장 칠, 새 떼
+const LIGHTS := [["#48a9e6","#ff9a70"],["#d8f3ff","#fff2c0"],["#b7e4c7","#ffe6b4"],["#fff6e8","#fff2dc"],["#fff5df","#ffe4b8"],["#ffffff","#fff3dc"],["#ffffff","#fff4e2"]]
 
 var camera: Camera3D
 var player := Player.new()
@@ -25,11 +28,16 @@ var looks := preload("res://scripts/plaza_looks.gd").new()
 var confetti := preload("res://scripts/confetti.gd").new()
 var hud := PlazaHud.new()
 var landmarks := {}
+var ending: Node3D                # 10억 마리 장면이 진행 중이면 그 장면
 var bot := false                  # 시험용: 실제 키보드와 마우스를 읽지 않는다
 var bot_way := Vector2.ZERO
 var bot_run := false
 
 var _title := preload("res://scripts/title_plaza.gd").new()
+var _sky := ProceduralSkyMaterial.new()
+var _env := Environment.new()
+var _sun := DirectionalLight3D.new()
+var _gold := 0.0
 var _intro := 0.0
 var _stowing := false
 var _glide := 0.0
@@ -87,28 +95,42 @@ func _ready() -> void:
 		_on_title_dismissed()
 
 func _setup_environment() -> void:
-	var paint := ProceduralSkyMaterial.new()
-	paint.sky_top_color = Color("#48a9e6")
-	paint.sky_horizon_color = Color("#d8f3ff")
-	paint.ground_bottom_color = Color("#6ba368")
-	paint.ground_horizon_color = Color("#b7e4c7")
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	env.sky.sky_material = paint
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#fff6e8")
-	env.ambient_light_energy = .50
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_sky.sky_top_color = Color(LIGHTS[0][0])
+	_sky.sky_horizon_color = Color(LIGHTS[1][0])
+	_sky.ground_bottom_color = Color("#6ba368")
+	_sky.ground_horizon_color = Color(LIGHTS[2][0])
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = Sky.new()
+	_env.sky.sky_material = _sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color(LIGHTS[3][0])
+	_env.ambient_light_energy = .50
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var world := WorldEnvironment.new()
-	world.environment = env
+	world.environment = _env
 	add_child(world)
-	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("#fff5df")
-	sun.light_energy = .96
-	sun.rotation_degrees = Vector3(-42,-28,0)
-	sun.shadow_enabled = true
-	add_child(sun)
+	_sun.light_color = Color(LIGHTS[4][0])
+	_sun.light_energy = .96
+	_sun.rotation_degrees = Vector3(-42,-28,0)
+	_sun.shadow_enabled = true
+	add_child(_sun)
+
+## 광장을 황금빛으로 물들인다. 0 낮, 1 엔딩의 노을
+func golden(amount: float) -> void:
+	if is_equal_approx(amount,_gold):
+		return
+	_gold = amount
+	var c: Array[Color] = []
+	for row: Array in LIGHTS:
+		c.append(Color(row[0]).lerp(Color(row[1]),amount))
+	_sky.sky_top_color = c[0]
+	_sky.sky_horizon_color = c[1]
+	_sky.ground_horizon_color = c[2]
+	_sky.sky_curve = lerpf(.15,.60,amount)
+	_env.ambient_light_color = c[3]
+	_sun.light_color = c[4]
+	landmarks.mapo_office.get_node("../Plaza/ParkProps").set_light(c[5])
+	swarm.flock.light(c[6])
 
 ## ============================================================================
 ## 타이틀 · 문자 인트로
@@ -123,6 +145,7 @@ func _on_title_pickup() -> void:
 		GameState.finish_title_transition.call_deferred()
 
 func _on_title_dismissed() -> void:
+	golden(0.)
 	Sfx.set_sms_focus(false)
 	_title.cancel()
 	_title.knees.hide()
@@ -177,7 +200,8 @@ func can_act() -> bool:
 func _sync_mouse() -> void:
 	if DisplayServer.get_name()=="headless" or bot:
 		return
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if can_act() or hud.cinematic else Input.MOUSE_MODE_VISIBLE
+	var card: bool = ending!=null and not ending.over and ending.final()     # 마지막 카드의 단추를 눌러야 한다
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if can_act() or (hud.cinematic and not card) else Input.MOUSE_MODE_VISIBLE
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -200,6 +224,14 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE and hud.menu_open():
 			get_viewport().set_input_as_handled()
 			hud.close_menu()
+		return
+	if ending and not ending.over:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ESCAPE,KEY_ENTER]:
+			get_viewport().set_input_as_handled()
+			if ending.final():
+				ending.leave()
+			else:
+				ending.skip()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -272,6 +304,11 @@ func _throw_if_ready(delta: float) -> void:
 func shake(amount: float) -> void:
 	_shake = maxf(_shake,amount)
 
+func _rock(delta: float) -> void:
+	if _shake>0.:
+		_shake = maxf(0.,_shake-delta*1.6)
+		camera.position += Vector3(randf_range(-1,1),randf_range(-1,1),0)*_shake*.12
+
 ## 조준한 것이 있으면 그것부터 만지고, 없으면 먹이를 던진다.
 func click() -> void:
 	if not _aim.is_empty():
@@ -319,6 +356,28 @@ func _celebrate(stage: int) -> void:
 	helpers.cheer()
 	guests.cheer()
 	shake(.22)
+
+## 10억 마리: 폰을 보고 있었어도 접고 바로 시작한다.
+func _finale() -> void:
+	hud.close_phone()
+	_party = {}
+	_holding = false
+	_wanted = 0.
+	ending = Ending.new()
+	add_child(ending)
+	ending.over_now.connect(func() -> void: ending = null)
+	ending.start(self)
+	_sync_mouse()
+
+## 엔딩을 다 보고 광장으로 돌아온다. 카메라가 사람의 눈으로 미끄러져 돌아간다.
+func end_finale() -> void:
+	hud.cinematic = false
+	hud.goal.snap()
+	player.reset()
+	_glide = 1.
+	_glide_from = camera.transform
+	_glide_fov = camera.fov
+	_sync_mouse()
 
 ## 도감 동물이 인사했다: 이름과 이제부터 늘 받는 보너스
 func _on_guest(id: String) -> void:
@@ -373,6 +432,16 @@ func _process(delta: float) -> void:
 		return
 	if GameState.paused:
 		return
+	if ending==null and GameState.stage>=IncData.MILESTONES.size() and not GameState.ending_seen and _glide<=0.:
+		_finale()
+	if ending:
+		ending.advance(delta)
+		if ending and not ending.over:
+			_rock(delta)
+			looks.player = player.at
+			hands.hidden = true
+			hands.advance(delta)
+			return
 	var act := can_act()
 	var way := Vector2.ZERO
 	var fast := false
@@ -387,9 +456,7 @@ func _process(delta: float) -> void:
 		var u := 1.-smoothstep(0.,1.,_glide)
 		camera.transform = _glide_from.interpolate_with(camera.transform,u)
 		camera.fov = lerpf(_glide_fov,Player.FOV,u)
-	if _shake>0.:
-		_shake = maxf(0.,_shake-delta*1.6)
-		camera.position += Vector3(randf_range(-1,1),randf_range(-1,1),0)*_shake*.12
+	_rock(delta)
 	for crowd: Node3D in [spots,helpers,strays,guests,looks]:
 		crowd.player = player.at
 	strays.facing = player.facing()

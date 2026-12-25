@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
+render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap, shadows_disabled;
 // 백기: 깃대 쪽은 붙어 있고 끝으로 갈수록 펄럭인다.
 uniform float time_now = 0.;
 uniform float sway = 0.;

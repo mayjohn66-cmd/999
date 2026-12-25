@@ -43,6 +43,7 @@ var player := Vector3.ZERO
 var fx: Node3D
 var mayor: Node3D
 var staged := false               # 엔딩이 구청장을 직접 움직이는 중
+var doors: Array[Node3D] = []     # 구청 현관문 두 짝
 var _mesh := {}
 var _paint: ShaderMaterial
 var _statue_mats: Array[ShaderMaterial] = []
@@ -63,6 +64,7 @@ func setup(plaza: Node3D, effects: Node3D) -> void:
 		_mesh[String(node.name)] = node.mesh
 	source.free()
 	_name_sign()
+	_entrance()
 
 ## 저장을 불러왔거나 새로 시작할 때: 지금 단계까지의 것을 말없이 놓아 둔다.
 func settle() -> void:
@@ -207,6 +209,26 @@ func _name_sign() -> void:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = Vector3(0,2.19,.095)
 	sign_root.add_child(node)
+
+## 늘 있는 구청 현관: 유리 여닫이문, 발판, 화분. 문은 엔딩에서만 열린다.
+func _entrance() -> void:
+	var root := Node3D.new()
+	root.name = "Entrance"
+	root.position = Vector3(0,.50,-21.40)
+	add_child(root)
+	_piece(root,"Hall",Vector3(0,0,-.03))
+	for side in [-1.,1.]:
+		var leaf := _piece(root,"DoorLeaf",Vector3(1.07*side,0,.02),Vector3(0,0. if side<0. else PI,0))
+		leaf.set_meta("shut",leaf.rotation.y)
+		leaf.set_meta("side",side)
+		doors.append(leaf)
+		_piece(root,"Topiary",Vector3(2.35*side,-.06,.62))
+	_piece(root,"DoorMat",Vector3(0,-.055,.62))
+
+## 0 닫힘, 1 활짝
+func open_doors(amount: float) -> void:
+	for leaf in doors:
+		leaf.rotation.y = float(leaf.get_meta("shut"))+float(leaf.get_meta("side"))*1.95*amount
 
 func _sign(fresh: bool) -> void:
 	var root := _root("sign",SIGN,atan2(-SIGN.x,7.4-SIGN.z))
@@ -470,6 +492,8 @@ func _takeover(fresh: bool) -> void:
 	body.scale = Vector3.ONE*5.4
 	root.add_child(body)
 	_statue_body(body,1.)
+	if not made.has("banner"):             # 엔딩을 본 저장을 불러왔다
+		_banner(false,IncData.MILESTONES.size()-1)
 	var banner: Node3D = made.banner
 	for sheet in banner.get_children():
 		if sheet.has_meta("cloth"):
@@ -497,9 +521,28 @@ func _takeover(fresh: bool) -> void:
 		flag.scale = Vector3.ONE*4.4
 		flag.position = Vector3(.04,3.8,0)
 		pole.add_child(flag)
-	settle_mayor()
+	if not staged:
+		settle_mayor()
 	if fresh:
-		_pop(root)
+		_pop(root,.05,.9)
+		_sparkle(ROOF+Vector3(0,3.,2.),16,6.)
+
+## 말풍선을 치운다.
+func hush() -> void:
+	_bubble_left = 0.
+	if _bubble:
+		_bubble.hide()
+
+## 엔딩이 끝나면 더미에서 내려와 계단 옆 제자리로 걸어간다.
+func walk_home() -> void:
+	staged = false
+	mayor.megaphone = 0.
+	mayor.shout = 0.
+	mayor.panic = .12
+	mayor.tremble = 0.
+	mayor.surrender = 1.
+	create_tween().tween_property(mayor,"position:y",Ground.height(mayor.position.x,mayor.position.z),.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	mayor.stroll(Ground.nearest(STEPS,.3),1.9)
 
 ## 항복한 구청장은 계단 옆에 서 있다.
 func settle_mayor() -> void:
@@ -549,6 +592,8 @@ func _process(delta: float) -> void:
 	if mayor!=null and not staged:
 		if stage==8:
 			_plead(delta)
+		elif not mayor.moving():
+			mayor.yaw = lerp_angle(mayor.yaw,PI-.35,1.-exp(-delta*5.))
 		mayor.advance(delta)
 
 ## 발코니에서 이리저리 서성이다 확성기로 애원한다.

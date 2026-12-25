@@ -33,6 +33,7 @@ var player := Vector3(0,.16,6)    # 사람이 선 자리 (main이 매 프레임 
 var player_speed := 0.0
 var guests: Array[Vector4] = []      # 쥐·고양이가 선 자리(x, y, z)와 비워 둘 둘레(w)
 var march := -1.0                 # 10억 마리 장면: 모두 떠올라 구청 앞을 돈다
+var aloft := false                # 부를 때까지 내려오지 않는다
 
 var _rng := RandomNumberGenerator.new()
 var _spacing := Spacing.new(MAX_GROUND+64)
@@ -176,6 +177,8 @@ func settle(center: Vector3) -> void:
 	_reserved = 0
 	_rally = 0.
 	march = -1.
+	aloft = false
+	lift_ring(0.)
 	_center = Vector3(center.x,.16,center.z)
 	_wanted = _center
 	while count.x>0:
@@ -527,10 +530,22 @@ func rallying() -> bool:
 	return _rally>0.
 
 ## 10억 마리: 모두 떠올라 구청 앞에서 큰 고리를 그린다.
-func launch() -> void:
+func launch(stay := false) -> void:
 	march = 0.
+	aloft = stay
 	_rally = 0.
+	_near_reach = 0.      # 가까운 모델은 하늘을 돌 줄 모른다
 	Sfx.play_wingbeats()
+
+## 도는 새 떼를 위로 띄운다. 사람 키에서 찍는 장면에서 카메라를 스치지 않게 한다.
+func lift_ring(height: float) -> void:
+	for mat in _materials:
+		mat.set_shader_parameter("ring_up",height)
+
+## 노을처럼 온 무리에 빛을 물들인다.
+func light(tint: Color) -> void:
+	for mat in _materials:
+		mat.set_shader_parameter("light_tint",tint)
 
 # ---------------------------------------------------------------------------
 # 매 프레임
@@ -542,8 +557,9 @@ func _process(delta: float) -> void:
 	_time += delta
 	if march>=0.:
 		march += delta
-		if march>MARCH_LENGTH:
+		if march>MARCH_LENGTH and not aloft:
 			march = -1.
+			_near_reach = NEAR_REACH
 	for mat in _materials:
 		mat.set_shader_parameter("clock",_time)
 		mat.set_shader_parameter("march",march)

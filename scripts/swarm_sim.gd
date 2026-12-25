@@ -340,6 +340,13 @@ func _burst(pos: Vector3, col: Color, count: int, trail := false) -> void:
 		_crumbs.append({"node":mi,"life":.22 if trail else .5,
 			"vel":Vector3.ZERO if trail else Vector3(randf_range(-2.1,2.1),randf_range(1.8,3.7),randf_range(-2.1,2.1))})
 
+## 엔딩: 먹던 새와 부스러기만 치운다. 던진 먹이는 셈이 끝날 때까지, 동전은 그대로 둔다.
+func tidy() -> void:
+	for list: Array in [_crumbs,_visitors]:
+		for fx: Dictionary in list:
+			fx.node.queue_free()
+		list.clear()
+
 func clear() -> void:
 	for list: Array in [_flying,_crumbs,_visitors]:
 		for fx: Dictionary in list:
