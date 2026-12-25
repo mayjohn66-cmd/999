@@ -1,15 +1,16 @@
 extends RefCounted
 
-# Coordinates are confined to the paved area, with a full guard cell
-# around it. Linked buckets also handle several birds entering one cell.
+# 새끼리 겹치지 않게 살짝 밀어낸다. 광장 전체를 .5m 칸으로 나눈 격자에
+# 이어 붙인 목록으로 새를 담는다. 새마다 몸 반지름이 다르다(참새 < 까마귀 < 갈매기).
 const CELL := .5
-const GAP := .38
-const WIDTH := 40
-const ROWS := 64
-const NEAR := [-41,-40,-39,-1,0,1,39,40,41]
-# Larger foreground birds can overlap across two .5 m cells.
-const WIDE := [-82,-81,-80,-79,-78,-42,-41,-40,-39,-38,-2,-1,0,1,2,
-	38,39,40,41,42,78,79,80,81,82]
+const X0 := -26.
+const Z0 := -25.
+const WIDTH := 108
+const ROWS := 88
+const NEAR := [-109,-108,-107,-1,0,1,107,108,109]
+# 큰 새는 .5m 칸 두 개까지 걸친다.
+const WIDE := [-218,-217,-216,-215,-214,-110,-109,-108,-107,-106,-2,-1,0,1,2,
+	106,107,108,109,110,214,215,216,217,218]
 var _head := PackedInt32Array()
 var _next := PackedInt32Array()
 var _prev := PackedInt32Array()
@@ -22,7 +23,6 @@ func _init(capacity: int) -> void:
 	_head.resize(WIDTH*ROWS)
 	_index.resize(capacity)
 	_next.resize(capacity)
-
 	_prev.resize(capacity)
 	clear()
 
@@ -31,7 +31,8 @@ func clear() -> void:
 	_index.fill(-1)
 	_tick = 0
 
-func solve(points: PackedVector3Array, count: int, minimum: float) -> void:
+# free[i] = 1이면 나는 중이라 밀지 않는다.
+func solve(points: PackedVector3Array, radii: PackedFloat32Array, free: PackedByteArray, count: int, scale: float) -> void:
 	var start := Time.get_ticks_usec()
 	if count<_count:
 		clear()
@@ -39,12 +40,14 @@ func solve(points: PackedVector3Array, count: int, minimum: float) -> void:
 	# Incremental membership. Interleave even/odd sets and split large sets
 	# into stripes. Each visit also moves neighbours in the other stripe.
 	var stride := clampi(ceili(count/164.)*2,2,16)
-	var offsets := WIDE if minimum>CELL else NEAR
 	for i in range(_tick%stride,count,stride):
 		var p := points[i]
 		var key := -1
-		if p.y<.21 and absf(p.x)<7.5 and p.z>-21. and p.z<6.:
-			key = int((p.x+10.)/CELL)+WIDTH*int((p.z+23.)/CELL)
+		if free[i]==0:
+			var cx := int((p.x-X0)/CELL)+2
+			var cz := int((p.z-Z0)/CELL)+2
+			if cx>=2 and cz>=2 and cx<WIDTH-2 and cz<ROWS-2:
+				key = cx+WIDTH*cz
 		var old := _index[i]
 		if old!=key:
 			if old>=0:
@@ -66,20 +69,26 @@ func solve(points: PackedVector3Array, count: int, minimum: float) -> void:
 				_head[key] = i
 		if key<0:
 			continue
+		var r := radii[i]*scale
+		var offsets := WIDE if r>.24 else NEAR
 		for offset: int in offsets:
 			var j := _head[key+offset]
 			while j>=0:
 				if j!=i:
-					var d := p-points[j]
-					d.y = 0.0
-					var dsq := d.length_squared()
+					var q := points[j]
+					var dx := p.x-q.x
+					var dz := p.z-q.z
+					var minimum := r+radii[j]*scale
+					var dsq := dx*dx+dz*dz
 					if dsq<minimum*minimum:
 						if dsq<.000001:
-							d = Vector3(.01,0,0)
+							dx = .01
+							dz = 0.
 							dsq = .0001
-						var push := d*(.51*(minimum/sqrt(dsq)-1.))
-						p += push
-						points[j] -= push
+						var f := .51*(minimum/sqrt(dsq)-1.)
+						p.x += dx*f
+						p.z += dz*f
+						points[j] = Vector3(q.x-dx*f,q.y,q.z-dz*f)
 				j = _next[j]
 		points[i] = p
 	_tick += 1

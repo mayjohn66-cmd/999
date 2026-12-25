@@ -11,8 +11,6 @@ const CUSTOM_MODEL_DIR := "res://assets/models/"
 static var _cached_kr_font: SystemFont = null
 static var _mat_cache: Dictionary = {}
 static var _outline_pass_cache: Dictionary = {}
-static var _pigeon_flap_shader: Shader = null
-static var _pigeon_outline_shader: Shader = null
 
 # Local units: one bird height. Cycle length, toe clearance, head thrust, sway.
 const PIGEON_TINT := Color("#a3adbf")
@@ -57,10 +55,10 @@ void vertex() {
 	p.z -= sin(2.0 * TAU * cycle) * gait.z * head * weight;
 	// Distant MultiMesh birds share a cheap wing deformation. Close-ups use feather meshes.
 	float dip = flock ? INSTANCE_CUSTOM.z : peck;
-	float stroke = flock ? INSTANCE_CUSTOM.w : 0.0;
-	float wing = smoothstep(0.17, 0.32, abs(p.x)) * smoothstep(0.24, 0.4, p.y) * (1.0 - head);
-	p.x += sign(p.x) * wing * stroke * 0.16;
-	p.y += wing * stroke * 0.32;
+	// 나는 새: Flight 동작의 든 자세(CUSTOM0) · 편 자세(CUSTOM2) · 내린 자세(CUSTOM1)를 곡선으로 잇는다.
+	float fly = flock ? INSTANCE_CUSTOM.w : 0.0;
+	float beat = sin(TAU * cycle);
+	p += fly * (CUSTOM2.xyz + beat * 0.5 * (CUSTOM0.xyz - CUSTOM1.xyz) + beat * beat * (0.5 * (CUSTOM0.xyz + CUSTOM1.xyz) - CUSTOM2.xyz));
 	float neck = smoothstep(0.32, 0.66, p.y);
 	float angle = -dip * mix(0.27 * smoothstep(0.10, 0.30, p.y), beak_angle, neck);
 	mat2 pitch = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
@@ -79,10 +77,13 @@ void vertex() {
 }
 """
 
-static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float = 0.015, use_instance_tint: bool = false) -> ShaderMaterial:
-	if _pigeon_flap_shader == null:
-		_pigeon_flap_shader = Shader.new()
-		_pigeon_flap_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + BIRD_VERTEX + """
+static var _flap_shaders := {}
+
+## 무리의 가까운 새 재질. 관절 모델처럼 비둘기는 부드러운 음영, 나머지는 툰 음영을 쓴다.
+static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float = 0.015, use_instance_tint: bool = false, soft := true) -> ShaderMaterial:
+	if not _flap_shaders.has(soft):
+		var body := Shader.new()
+		body.code = "shader_type spatial; render_mode %s, specular_disabled;" % ("diffuse_lambert" if soft else "diffuse_toon") + BIRD_VERTEX + """
 void fragment() {
 	if (UV.x < -2.5) {
 		ALBEDO = UV.x < -3.5 ? vec3(1.,.91,.75) : vec3(.83,.018,.027);
@@ -91,19 +92,22 @@ void fragment() {
 	}
 }
 """
-		_pigeon_outline_shader = Shader.new()
-		_pigeon_outline_shader.code = "shader_type spatial; render_mode cull_front, unshaded;" + BIRD_VERTEX + """
+		_flap_shaders[soft] = body
+	if not _flap_shaders.has("outline"):
+		var line := Shader.new()
+		line.code = "shader_type spatial; render_mode cull_front, unshaded;" + BIRD_VERTEX + """
 void fragment() {
 	ALBEDO = vec3(0.013, 0.013, 0.018);
 }
 """
+		_flap_shaders["outline"] = line
 	var mat := ShaderMaterial.new()
-	mat.shader = _pigeon_flap_shader
+	mat.shader = _flap_shaders[soft]
 	mat.set_shader_parameter("albedo_tex", albedo_tex)
 	mat.set_shader_parameter("flock", use_instance_tint)
 	if outline_grow > 0.0:
 		var outline := ShaderMaterial.new()
-		outline.shader = _pigeon_outline_shader
+		outline.shader = _flap_shaders["outline"]
 		outline.set_shader_parameter("outline_grow", outline_grow)
 		outline.set_shader_parameter("flock", use_instance_tint)
 		mat.next_pass = outline
@@ -227,64 +231,183 @@ static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0,
 			wing.basis = Basis(Vector3.BACK, side * stroke) * Basis(Vector3.UP, -side * sweep) * Basis.from_scale(Vector3(side * float(action[2]) * spread, spread, spread))
 
 
-# Bake the folded Idle pose once. The crowd keeps its instanced walk shader
-# without a skeleton or AnimationPlayer per pigeon.
+# Bake the folded Idle pose once per species. The nearest birds of the crowd use
+# this mesh with the instanced walk shader: no skeleton, no AnimationPlayer.
+# Feathers, eyes and legs become vertex colours, so one surface draws the bird.
+# CUSTOM0 / 1 / 2 = how far each point moves to the raised / lowered / spread wing pose of "Flight".
 static var _flock_data: Dictionary = {}
 
-static func extract_custom_pigeon_mesh_data() -> Dictionary:
-	if not _flock_data.is_empty():
-		return _flock_data
-	var bird: Node = RIGS.pigeon.instantiate()
-	var player := bird.get_node("AnimationPlayer") as AnimationPlayer
-	player.play(&"Idle")
-	player.seek(0,true)
+static func _bone_poses(bird: Node, src: MeshInstance3D, clip: StringName, seconds: float) -> Array[Transform3D]:
+	# 트리 밖의 AnimationPlayer와 Skeleton3D는 갱신되지 않으므로 동작 자료를 직접 읽어 곱한다.
 	var skeleton := bird.get_node("Skeleton3D") as Skeleton3D
-	var src := skeleton.get_node("Pigeon2") as MeshInstance3D
-	var skin := src.skin
-	var transforms: Array[Transform3D] = []
-	for i in skin.get_bind_count():
-		var bone := skin.get_bind_bone(i)
+	var action := (bird.get_node("AnimationPlayer") as AnimationPlayer).get_animation(clip)
+	for t in action.get_track_count():
+		var joint := skeleton.find_bone(action.track_get_path(t).get_concatenated_subnames())
+		if joint<0:
+			continue
+		match action.track_get_type(t):
+			Animation.TYPE_POSITION_3D:
+				skeleton.set_bone_pose_position(joint,action.position_track_interpolate(t,seconds))
+			Animation.TYPE_ROTATION_3D:
+				skeleton.set_bone_pose_rotation(joint,action.rotation_track_interpolate(t,seconds))
+			Animation.TYPE_SCALE_3D:
+				skeleton.set_bone_pose_scale(joint,action.scale_track_interpolate(t,seconds))
+	var world: Array[Transform3D] = []
+	for bone in skeleton.get_bone_count():
+		var parent := skeleton.get_bone_parent(bone)
+		var pose := skeleton.get_bone_pose(bone)
+		world.append(pose if parent<0 else world[parent]*pose)
+	var out: Array[Transform3D] = []
+	for i in src.skin.get_bind_count():
+		var bone := src.skin.get_bind_bone(i)
 		if bone<0:
-			bone = skeleton.find_bone(skin.get_bind_name(i))
-		transforms.append(skeleton.get_bone_global_pose(bone)*skin.get_bind_pose(i))
-	var mesh := ArrayMesh.new()
-	var tex: Texture2D
+			bone = skeleton.find_bone(src.skin.get_bind_name(i))
+		out.append(world[bone]*src.skin.get_bind_pose(i))
+	return out
+
+static func _skinned(from: PackedVector3Array, joints: PackedInt32Array, weights: PackedFloat32Array, poses: Array[Transform3D], only := -1) -> PackedVector3Array:
+	var influences := weights.size()/from.size()
+	var out := PackedVector3Array()
+	for i in (range(from.size()) if only<0 else [only]):
+		var p := Vector3.ZERO
+		for k in range(i*influences,(i+1)*influences):
+			if weights[k]>0.:
+				p += (poses[joints[k]]*from[i])*weights[k]
+		out.append(p)
+	return out
+
+## "Flight" 동작에서 날개 끝이 가장 높은 때, 가장 낮은 때, 가장 넓게 편 때의 뼈 자세
+static func _wing_strokes(bird: Node, src: MeshInstance3D) -> Array:
+	var length := (bird.get_node("AnimationPlayer") as AnimationPlayer).get_animation(&"Flight").length
+	var tip := Vector3i(-1,-1,0)
+	var widest := 0.
+	var first := _bone_poses(bird,src,&"Flight",0.)
 	for surface in src.mesh.get_surface_count():
 		var a := src.mesh.surface_get_arrays(surface)
-		var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var moved := _skinned(a[Mesh.ARRAY_VERTEX],a[Mesh.ARRAY_BONES],a[Mesh.ARRAY_WEIGHTS],first)
+		for i in moved.size():
+			if absf(moved[i].x)>widest:
+				widest = absf(moved[i].x)
+				tip = Vector3i(surface,i,0)
+	var a := src.mesh.surface_get_arrays(tip.x)
+	var best := [null,null,null]
+	var high := -INF
+	var low := INF
+	var wide := 0.
+	for k in 10:
+		var poses := _bone_poses(bird,src,&"Flight",length*k/10.)
+		var end := _skinned(a[Mesh.ARRAY_VERTEX],a[Mesh.ARRAY_BONES],a[Mesh.ARRAY_WEIGHTS],poses,tip.y)[0]
+		if end.y>high:
+			high = end.y
+			best[0] = poses
+		if end.y<low:
+			low = end.y
+			best[1] = poses
+		if absf(end.x)>wide:
+			wide = absf(end.x)
+			best[2] = poses
+	return best
+
+static func flock_mesh(species: String, hat := false) -> Dictionary:
+	var key := species + ("+" if hat else "")
+	if _flock_data.has(key):
+		return _flock_data[key]
+	var bird: Node = RIGS[species].instantiate()
+	var src := bird.get_node("Skeleton3D/"+species.capitalize()+"2") as MeshInstance3D
+	var transforms := _bone_poses(bird,src,&"Idle",0.)
+	var strokes := _wing_strokes(bird,src)
+	var wings: Array[PackedFloat32Array] = [PackedFloat32Array(),PackedFloat32Array(),PackedFloat32Array()]
+	var tex: Texture2D
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var colors := PackedColorArray()
+	var index := PackedInt32Array()
+	for surface in src.mesh.get_surface_count():
+		var a := src.mesh.surface_get_arrays(surface)
+		var from: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var facing: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 		var joints: PackedInt32Array = a[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
-		var influences := weights.size()/points.size()
-		for i in points.size():
+		var influences := weights.size()/from.size()
+		var mat := src.get_active_material(surface) as StandardMaterial3D
+		var picture: Image
+		if mat.albedo_texture and tex == null:
+			tex = mat.albedo_texture
+		elif mat.albedo_texture:
+			picture = mat.albedo_texture.get_image()
+			if picture.is_compressed():
+				picture.decompress()
+		var base := points.size()
+		for i in from.size():
 			var p := Vector3.ZERO
 			var n := Vector3.ZERO
 			for j in influences:
 				var k := i*influences+j
 				var tr := transforms[joints[k]]
-				p += (tr*points[i])*weights[k]
-				n += (tr.basis*normals[i])*weights[k]
-			points[i] = p
-			normals[i] = n.normalized()
-		a[Mesh.ARRAY_VERTEX] = points
-		a[Mesh.ARRAY_NORMAL] = normals
-		a[Mesh.ARRAY_BONES] = null
-		a[Mesh.ARRAY_WEIGHTS] = null
-		a[Mesh.ARRAY_TANGENT] = null
-		var mat := src.get_active_material(surface) as StandardMaterial3D
-		if mat.albedo_texture:
-			tex = mat.albedo_texture
+				p += (tr*from[i])*weights[k]
+				n += (tr.basis*facing[i])*weights[k]
+			points.append(p)
+			normals.append(n.normalized())
+			# Vertex colours are linear; material colours and pictures are sRGB.
+			var tone := mat.albedo_color.srgb_to_linear()
+			if mat.albedo_texture == null:
+				if a[Mesh.ARRAY_COLOR] != null:
+					tone *= a[Mesh.ARRAY_COLOR][i]
+				uvs.append(Vector2(-2,0))
+			elif picture:
+				var at: Vector2 = a[Mesh.ARRAY_TEX_UV][i]
+				tone *= picture.get_pixel(clampi(int(fposmod(at.x,1.)*picture.get_width()),0,picture.get_width()-1),
+					clampi(int(fposmod(at.y,1.)*picture.get_height()),0,picture.get_height()-1)).srgb_to_linear()
+				uvs.append(Vector2(-2,0))
+			else:
+				uvs.append(a[Mesh.ARRAY_TEX_UV][i])
+			colors.append(Color(tone,1))
+		for w in 3:
+			var moved := _skinned(from,joints,weights,strokes[w])
+			for i in from.size():
+				var d := moved[i]-points[base+i]
+				wings[w].append_array([d.x,d.y,d.z])
+		var order: Variant = a[Mesh.ARRAY_INDEX]
+		if order == null or order.is_empty():
+			for i in from.size():
+				index.append(base+i)
 		else:
-			# Feather colours come from the vertices rather than the body atlas.
-			var uv := PackedVector2Array()
-			uv.resize(points.size())
-			uv.fill(Vector2(-2,0))
-			a[Mesh.ARRAY_TEX_UV] = uv
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-	preload("res://scripts/flock_lod.gd").dress_detail(mesh)
-	_flock_data = {"mesh":mesh,"albedo_tex":tex}
+			for i: int in order:
+				index.append(base+i)
 	bird.free()
-	return _flock_data
+	if hat:
+		var extra := preload("res://scripts/flock_lod.gd").hat_arrays(species)
+		var base := points.size()
+		points.append_array(extra[Mesh.ARRAY_VERTEX])
+		normals.append_array(extra[Mesh.ARRAY_NORMAL])
+		uvs.append_array(extra[Mesh.ARRAY_TEX_UV])
+		# 모자는 정수리의 점을 따라 움직인다.
+		var crown := 0
+		for i in base:
+			if points[i].y>points[crown].y:
+				crown = i
+		for i in extra[Mesh.ARRAY_VERTEX].size():
+			for w in 3:
+				wings[w].append_array(wings[w].slice(crown*3,crown*3+3))
+			colors.append(Color.WHITE)
+			index.append(base+i+2-2*(i%3))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = index
+	arrays[Mesh.ARRAY_CUSTOM0] = wings[0]
+	arrays[Mesh.ARRAY_CUSTOM1] = wings[1]
+	arrays[Mesh.ARRAY_CUSTOM2] = wings[2]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},
+		(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+		|(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT))
+	_flock_data[key] = {"mesh":mesh,"albedo_tex":tex}
+	return _flock_data[key]
 
 # Intersect a horizontal line with the side plane at the requested depth.
 # Extra clearance covers the extended wings and the first frame of motion.
@@ -457,49 +580,24 @@ const BODY_CM := {
 const MODEL_LENGTH := {"pigeon": .925496, "sparrow": 1.221568, "crow": 1.237210, "seagull": 1.335067, "rat": .80, "cat": 2.10}
 const PROCEDURAL_BIRD_LENGTH := 1.50
 
+static func species_of(creature_id: String) -> String:
+	return creature_id.get_slice("_", 0)
+
 ## Uniform scale for a creature standing among pigeons drawn at `pigeon_scale`.
 static func world_scale(creature_id: String, pigeon_scale: float) -> float:
-	var species := str(IncData.get_creature(creature_id).base)
+	var species := species_of(creature_id)
 	var length: float = PROCEDURAL_BIRD_LENGTH if creature_id in ["pigeon_chicken", "pigeon_mecha"] else float(MODEL_LENGTH[species])
 	var cm: float = BODY_CM.get(creature_id, BODY_CM[species + "_base"])
 	return pigeon_scale * cm / float(BODY_CM.pigeon_base) * float(MODEL_LENGTH.pigeon) / length
 
-## `scale` in IncData only sets the size inside thumbnails; use world_scale() in the plaza.
+## 광장의 크기는 world_scale()로 정한다.
 static func build_variant_creature_visual(creature_id: String) -> Node3D:
-	var cdef: Dictionary = IncData.get_creature(creature_id)
-	var base_sp: String = str(cdef["base"])
-	var tier: int = int(cdef["tier"])
-	var sc: float = float(cdef["scale"])
-	var v: Node3D
-	if creature_id == "pigeon_chicken":
-		v = build_bird_visual("chicken_pigeon", false, false)
-	elif creature_id == "pigeon_mecha":
-		v = build_bird_visual("mecha_pigeon", false, false)
-	elif base_sp == "rat":
-		v = build_rat_visual()
-	elif base_sp == "cat":
-		v = build_cat_visual()
-	else:
-		var use_gold: bool = (tier == 2 and base_sp == "sparrow")
-		v = build_bird_visual(base_sp, false, use_gold)
-		if creature_id in ["seagull_gang", "seagull_squad"]:
-			var glasses := BoneAttachment3D.new()
-			var skull := v.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-			skull.add_child(glasses)
-			glasses.bone_name = "Head"
-			var frame := make_toon_mat(Color("#192132"), 0.007)
-			var lens := BoxMesh.new()
-			lens.size = Vector3(0.167, 0.114, 0.048)
-			var arm := BoxMesh.new()
-			arm.size = Vector3(0.022, 0.025, 0.215)
-			for side in [-1, 1]:
-				_add_mesh(glasses, lens, frame, Vector3(side * 0.115, 0.186, -0.106), Vector3.ONE, Vector3(0, -side * 34.0, 0))
-				_add_mesh(glasses, arm, frame, Vector3(side * 0.188, 0.213, 0.029))
-			var bridge := BoxMesh.new()
-			bridge.size = Vector3(0.112, 0.025, 0.034)
-			_add_mesh(glasses, bridge, frame, Vector3(0, 0.202, -0.153))
-	v.scale = Vector3.ONE * sc
-	return v
+	var species := species_of(creature_id)
+	if species == "rat":
+		return build_rat_visual()
+	if species == "cat":
+		return build_cat_visual()
+	return build_bird_visual(species, false, false)
 
 ## 주인공: 쉬었음 청년 김구구 (오버핏 회색 후드티 + 츄리닝 + 삼선 슬리퍼 + 편의점 폐기 빵 봉투 + 어깨 위 단짝 비둘기!)
 static func build_youth_hero_visual() -> Node3D:

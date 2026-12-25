@@ -1,14 +1,14 @@
 extends RefCounted
 class_name ModelPhoto
 ## ADR-028 "3D model photo" thumbnails: the real low-poly model is rendered once in a
-## small warm studio SubViewport and the ViewportTexture is cached by kind:id.
+## small studio SubViewport and the ViewportTexture is cached by kind:id.
 ## Swapping a .glb automatically updates creature and equipment thumbnails.
-## Baits use baked PNGs instead: the live shot of the white bread came out as a close-up of
-## its crust on a PC. After changing a bait .glb, run tools/bake_bait_photos.gd again
-## (impl_contract_test fails until the photos match the models).
+## Baits use baked transparent PNGs instead: tools/bake_bait_photos.gd (run it again after
+## changing a bait .glb; tests/v5_assets.gd fails until the photos match the models).
 
 const Bait = preload("res://scripts/bait_visual.gd")
-const SIZE := Vector2i(192, 192)
+const SIZE := Vector2i(256, 256)
+static var SIZE_NOW := SIZE       # 굽는 도구만 크게 바꾼다
 static var _cache: Dictionary = {}
 static var _host: Node
 
@@ -36,9 +36,9 @@ static func _photo(kind: String, id: String) -> Texture2D:
 		_host.name = "ModelPhotoStudio"
 		tree.root.add_child.call_deferred(_host)
 	var vp := SubViewport.new()
-	vp.size = SIZE
+	vp.size = SIZE_NOW
 	vp.own_world_3d = true
-	vp.transparent_bg = false
+	vp.transparent_bg = true
 	vp.msaa_3d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var env := WorldEnvironment.new()
@@ -47,7 +47,7 @@ static func _photo(kind: String, id: String) -> Texture2D:
 	e.background_color = Color("#f3efe8")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#fff6e8")
-	e.ambient_light_energy = 0.5
+	e.ambient_light_energy = 0.95 if kind == "bait" else 0.5   # 빵 그림은 어두워서 더 밝게 찍는다
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.environment = e
 	vp.add_child(env)
@@ -62,11 +62,16 @@ static func _photo(kind: String, id: String) -> Texture2D:
 	vp.add_child(cam)
 	var aabb := _bounds(model)
 	var center := aabb.get_center()
-	var radius := maxf(0.05, aabb.size.length() * 0.5)
-	var dist := radius / sin(deg_to_rad(cam.fov * 0.5)) * 0.92
 	var dir := Vector3(0.38, 0.42, 1.0).normalized()
-	cam.position = center + dir * dist
-	cam.look_at_from_position(cam.position, center, Vector3.UP)
+	if kind == "bait" and aabb.size.y < 0.4 * maxf(aabb.size.x, aabb.size.z):
+		dir = Vector3(0.12, 1.25, 1.0).normalized()   # 납작한 것은 위에서 찍어야 무엇인지 보인다
+	cam.look_at_from_position(center + dir * 10.0, center, Vector3.UP)
+	# 상자의 여덟 모서리가 화면에 꽉 차는 거리
+	var reach := 0.05
+	for k in 8:
+		var p := cam.transform.affine_inverse() * aabb.get_endpoint(k)
+		reach = maxf(reach, maxf(absf(p.x), absf(p.y)))
+	cam.position = center + dir * (reach / tan(deg_to_rad(cam.fov * 0.5)) * 1.04 + aabb.size.length() * 0.2)
 	# Defer so the studio exists before the viewport enters the tree.
 	_attach.call_deferred(vp)
 	var tex := vp.get_texture()

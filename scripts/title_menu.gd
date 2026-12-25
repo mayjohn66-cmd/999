@@ -4,7 +4,7 @@ const UISkin = preload("res://scripts/ui_skin.gd")
 const InkUI = preload("res://scripts/ui/ink_ui.gd")
 ## ADR-036: 정식 타이틀 Billigeon (Billion + Pigeon). 화면에는 영문 워드마크 + 빨간 도장만.
 const GAME_TITLE := "BILLIGEON"
-const STAMP := "999,999,999!"
+const STAMP := "1,000,000,000!"
 
 signal settings_requested
 var continue_button: Button
@@ -27,7 +27,7 @@ func _ready() -> void:
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	number.add_theme_stylebox_override("normal",UISkin.paper(Color("#e03131"),6,5,Color("#1e1e24"),3))
-	number.size = Vector2(188,44)
+	number.size = Vector2(212,44)
 	number.position = Vector2(logo.get_minimum_size().x-28,logo.get_minimum_size().y*.5+4)
 	UISkin.tilt(number,-7.)
 
@@ -72,16 +72,15 @@ func _place_save_chip() -> void:
 	_save_label.size = s
 	_save_label.position = Vector2(continue_button.size.x-s.x-30,(continue_button.size.y-s.y)*.5-1)
 
+## 저장된 판의 새 수만 읽는다. 불러오는 일은 [이어하기]를 눌렀을 때만 한다.
 func _save_caption() -> String:
 	if not GameState.has_saved_run:
 		return "저장 기록 없음"
-	# The live day resets to 1 on the title screen. Read only the display
-	# value here; loading the run must remain an explicit Continue action.
-	if GameState.save_enabled and FileAccess.file_exists(GameState.SAVE_PATH):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(GameState.SAVE_PATH))
-		if data is Dictionary and data.has("total_day"):
-			return "DAY %d"%maxi(1,int(data.total_day))
-	return ""
+	var data := GameState.read_save()
+	var total := 0
+	for n: Variant in (data.get("birds",{}) as Dictionary).values():
+		total += int(str(n))
+	return "%s마리"%IncData.fmt_num(total)
 
 func _text(parent: Control, words: String, px: int, ink: Color, font: Font) -> Label:
 	var label := Label.new()

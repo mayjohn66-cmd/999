@@ -2,11 +2,11 @@ extends PanelContainer
 class_name SettingsPanel
 ## ADR-035 설정 / 게임 메뉴 v3 (docs/references/settings_ui_spec.png)
 ## 다크 먹지 프레임(ui_settings_frame.png) + 세그먼트 토글(seg_on/off) + 노란 팝-잉크 볼륨 슬라이더.
-##  화면·성능: 화면 모드(창/전체) · 해상도(3단) · 군집 밀도(3단)
+##  화면·성능: 화면 모드(창/전체) · 해상도(3단) · 새 떼 크기(3단)
+##  조작: 마우스 빠르기 (v5.5 걸어 다니는 광장)
 ##  사운드: 전체 / 배경음 / 효과음 0~100% (0% = 음소거)
-##  하단: 영구 업그레이드 · 30종 도감 / 닫기(게임으로 돌아가기) / 타이틀 화면으로 · 게임 종료 (작게)
+##  하단: 닫기(게임으로 돌아가기) / 타이틀 화면으로 · 게임 종료 (작게)
 
-signal board_requested
 signal close_requested
 signal title_requested
 signal quit_requested
@@ -30,7 +30,6 @@ var segs := {}            # key -> Array[Button]
 var sliders := {}         # key -> HSlider
 var values := {}          # key -> Label
 var close_button: Button
-var board_button: Button
 var title_button: Button
 var quit_button: Button
 
@@ -62,19 +61,13 @@ func _init() -> void:
 	var dens: Array[String] = []
 	for i in GameState.SWARM_DENSITY_NAMES.size():
 		dens.append("%s %d%%" % [GameState.SWARM_DENSITY_NAMES[i], roundi(GameState.SWARM_DENSITY_SCALE[i] * 100)])
-	col.add_child(_seg_row("swarm_density", "군집 밀도", dens))
+	col.add_child(_seg_row("swarm_density", "화면에 보이는 새", dens))
+	col.add_child(_slider_row("look_speed", "마우스 빠르기"))
 	col.add_child(_section("사운드"))
 	for v in VOLUMES:
 		col.add_child(_slider_row(v[0], v[1]))
 	col.add_child(_rule())
 
-	board_button = Button.new()
-	board_button.text = "영구 업그레이드 · 30종 도감"
-	board_button.custom_minimum_size = Vector2(0, 56)
-	Ink.choice_button(board_button, 18, 0)
-	board_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	board_button.pressed.connect(func(): board_requested.emit())
-	col.add_child(board_button)
 	close_button = Button.new()
 	close_button.text = "닫기  (게임으로 돌아가기)"
 	close_button.custom_minimum_size = Vector2(0, 56)

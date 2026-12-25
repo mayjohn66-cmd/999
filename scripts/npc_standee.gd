@@ -18,7 +18,6 @@ const MODELS := {
 	"baker": {"path": "res://assets/models/npcs/npc_baker_toon.glb", "at": Vector3(-5.9, .16, 3.5)},
 }
 const MODEL_SCALE := 1.85   # 선 사람의 눈이 벤치에 앉은 플레이어의 눈높이(2.85m)에 온다
-const EVENING := Color("#ffb795")   # 노을 때 광장 소품과 같은 빛
 const HEIGHT := 2.5
 const FOOT := .30
 const CHEER := 1.6
@@ -47,20 +46,17 @@ func _ready() -> void:
 			_build_model(id)
 		elif ResourceLoader.exists("res://assets/portraits/npc_%s_%s.png" % [id, CAST[id][0]]):
 			_build(id)
-	GameState.bait_throw_resolved.connect(func(_bait, _events): cheer())
-	GameState.phase_changed.connect(func(_p): _show_for_phase())
-	GameState.title_dismissed.connect(_show_for_phase)
-	_show_for_phase()
+	GameState.milestone_reached.connect(func(_stage: int) -> void: cheer())
+	GameState.title_dismissed.connect(_wake)
+	_wake()
 
 ## 타이틀 화면은 기존 구도를 그대로 둔다.
-func _show_for_phase() -> void:
-	visible = not GameState.title_active and GameState.phase in [GameState.Phase.PARK_DAY, GameState.Phase.PHONE_MARKET]
+func _wake() -> void:
+	visible = not GameState.title_active
 	set_process(visible)
 	for actor: Dictionary in _actors.values():
 		actor.player.active = visible
-		for mat: ShaderMaterial in actor.mats:
-			mat.set_shader_parameter("tint", EVENING if GameState.phase == GameState.Phase.PHONE_MARKET else Color.WHITE)
-	_hello = .9 if visible and GameState.phase == GameState.Phase.PARK_DAY else 0.0
+	_hello = .9 if visible else 0.0
 
 func ids() -> Array:
 	return _boards.keys() + _actors.keys()
@@ -89,7 +85,7 @@ func _build_model(id: String) -> void:
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for mat in mats:
 		mat.set_shader_parameter("art", art)
-	preload("res://scripts/home_prop.gd").shadow(root, Vector3.ZERO, Vector2(1.15, .85))
+	preload("res://scripts/soft_shadow.gd").add(root, Vector2(1.15, .85) * MODEL_SCALE / 1.85)
 	var player: AnimationPlayer = body.get_node("AnimationPlayer")
 	player.set_blend_time("Idle", "Greet", .25)
 	player.set_blend_time("Greet", "Idle", .35)
@@ -179,7 +175,7 @@ void fragment() {
 		m.position = part[1]
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivot.add_child(m)
-	preload("res://scripts/home_prop.gd").shadow(root, Vector3.ZERO, Vector2(2.0, 1.1))
+	preload("res://scripts/soft_shadow.gd").add(root, Vector2(2.0, 1.1))
 	_boards[id] = {"pivot": pivot, "mat": mat, "faces": faces, "phase": _boards.size() * 2.1, "cheer": 0.0}
 
 ## 먹이를 던지면 톡톡 튀며 표정을 바꾼다. 3D 모델은 손을 흔든다.

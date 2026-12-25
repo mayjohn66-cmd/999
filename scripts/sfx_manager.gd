@@ -68,11 +68,10 @@ func _ready() -> void:
 
 	if DisplayServer.get_name() == "headless":
 		return
-	_switch_bgm_for_phase(GameState.phase, false)
-	if GameState.has_signal("phase_changed"):
-		GameState.phase_changed.connect(_on_phase_changed)
-	if GameState.has_signal("fever_changed"):
-		GameState.fever_changed.connect(_on_fever_changed)
+	play_music("park", false)
+	GameState.fever_changed.connect(func(mult: float, _seconds: float) -> void:
+		_bgm_player.pitch_scale = 1.08 if mult > 1.0 else 1.0
+	)
 
 func _load_bgm_ogg(res_path: String, loop_offset: float) -> AudioStream:
 	var stream: AudioStream = null
@@ -86,31 +85,12 @@ func _load_bgm_ogg(res_path: String, loop_offset: float) -> AudioStream:
 		ogg.loop_offset = loop_offset
 	return stream
 
-func _resolve_bgm_key_for_phase(phase: int) -> String:
-	match phase:
-		GameState.Phase.PHONE_MARKET:
-			if _bgm_streams.has("market"):
-				return "market"
-		GameState.Phase.HOME_PREP, GameState.Phase.EVENT:
-			if _bgm_streams.has("room"):
-				return "room"
-			if _bgm_streams.has("market"):
-				return "market"
-		GameState.Phase.PROTEST:
-			if _bgm_streams.has("protest"):
-				return "protest"
-		GameState.Phase.VICTORY:
-			if _bgm_streams.has("victory"):
-				return "victory"
-	if _bgm_streams.has("park"):
-		return "park"
-	return "fallback"
-
-func _on_phase_changed(new_phase: int) -> void:
-	_switch_bgm_for_phase(new_phase, true)
-
-func _switch_bgm_for_phase(phase: int, crossfade: bool) -> void:
-	var key := _resolve_bgm_key_for_phase(phase)
+## 광장은 "park", 10억 마리 장면은 "victory"
+func play_music(key: String, crossfade := true) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if not _bgm_streams.has(key):
+		key = "fallback"
 	if key == _bgm_current_key and _bgm_player.playing:
 		return
 	_bgm_current_key = key
@@ -169,9 +149,6 @@ func toggle_mute() -> bool:
 	if _bgm_player_alt != null:
 		_bgm_player_alt.stream_paused = muted
 	return muted
-
-func _on_fever_changed(active: bool, _progress: float) -> void:
-	_bgm_player.pitch_scale = 1.13 if active else 1.0
 
 func _play(wav: AudioStreamWAV, vol_db: float = -4.0, pitch: float = 1.0) -> void:
 	if muted or wav == null or DisplayServer.get_name() == "headless":
@@ -478,7 +455,8 @@ func set_sms_focus(reading: bool) -> void:
 	if _music_fade:
 		_music_fade.kill()
 	_music_fade = create_tween()
-	_music_fade.tween_property(_bgm_player,"volume_db",-40.0 if reading else -15.0,.25 if reading else .48)
+	var normal: float = float(BGM_TRACKS.get(_bgm_current_key, {}).get("vol_db", -15.0))
+	_music_fade.tween_property(_bgm_player,"volume_db",-40.0 if reading else normal,.25 if reading else .48)
 
 
 func play_sms_alert() -> void:
@@ -569,3 +547,123 @@ func play_laptop_close() -> void:
 
 func play_box_open() -> void:
 	_play(_paper_wav("box"), -4.0, randf_range(0.9, 1.05))
+
+## ============================================================================
+## v5.5 광장 소리: 휘파람 · 동전 · 뒤지기 · 쭈쭈쭈 · 야옹 · 찍찍 · 팡파르
+## ============================================================================
+var _plaza_wavs: Dictionary = {}
+
+func _plaza_wav(kind: String) -> AudioStreamWAV:
+	if _plaza_wavs.has(kind):
+		return _plaza_wavs[kind]
+	var dur: float = {"whistle": .78, "coin": .42, "drop": .12, "kiss": .52, "meow": .56, "squeak": .2,
+		"purr": .8, "rummage": .5, "fanfare": 1.35, "heart": .42}[kind]
+	var n := int(SAMPLE_RATE * dur)
+	var samples := PackedFloat32Array()
+	samples.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	var ph := 0.0
+	var ph2 := 0.0
+	var air := 0.0
+	for i in n:
+		var t := float(i) / SAMPLE_RATE
+		var u := float(i) / n
+		var w := rng.randf_range(-1.0, 1.0)
+		var v := 0.0
+		match kind:
+			"whistle":
+				# 휘이이익~: 낮게 들어가 길게 올리고 끝에서 살짝 꺾는다
+				var f := lerpf(1180.0, 1960.0, smoothstep(.0, .24, u)) + 330.0 * smoothstep(.55, .9, u) - 420.0 * smoothstep(.92, 1.0, u)
+				f += 26.0 * sin(TAU * 6.1 * t) * smoothstep(.2, .5, u)
+				ph += TAU * f / SAMPLE_RATE
+				air = lerpf(air, w, .5)
+				v = (sin(ph) * .5 + sin(ph * 2.0) * .05 + air * .055) * smoothstep(.0, .05, u) * (1.0 - smoothstep(.86, 1.0, u))
+			"coin":
+				# 챠링!
+				var t2 := t - .062
+				v = (sin(TAU * 1568.0 * t) + .4 * sin(TAU * 4186.0 * t)) * exp(-t * 34.0) * .3
+				if t2 > 0.0:
+					v += (sin(TAU * 2349.3 * t2) + .45 * sin(TAU * 4703.0 * t2) + .22 * sin(TAU * 7046.0 * t2)) * exp(-t2 * 11.0) * .3
+			"drop":
+				ph += TAU * lerpf(520.0, 1240.0, u) / SAMPLE_RATE
+				v = sin(ph) * (1.0 - u) * .34
+			"kiss":
+				# 쭈쭈쭈~: 짧게 빨아들이는 소리 세 번, 마지막은 길게
+				var k := mini(2, int(t / .155))
+				var q := (t - k * .155) / (.105 if k < 2 else .19)
+				if q < 1.0:
+					ph += TAU * (820.0 + 1500.0 * q * q + 90.0 * k) / SAMPLE_RATE
+					air = lerpf(air, w, .62)
+					v = (sin(ph) * .34 + air * .3 * (1.0 - q)) * sin(PI * pow(q, .7))
+			"meow":
+				# 야~옹: 목소리 높이가 올라갔다 내려오고, 입을 벌렸다 다문다
+				var f := lerpf(560.0, 830.0, smoothstep(0.0, .28, u)) - 300.0 * smoothstep(.38, 1.0, u) + 9.0 * sin(TAU * 7.0 * t)
+				ph += TAU * f / SAMPLE_RATE
+				var open := sin(PI * pow(u, .8))
+				v = (sin(ph) * .5 + sin(ph * 2.0) * .42 * open + sin(ph * 3.0) * .3 * open * open + sin(ph * 4.0) * .13 * open) \
+					* smoothstep(0.0, .1, u) * (1.0 - smoothstep(.72, 1.0, u)) * .36
+			"squeak":
+				var k := 0 if t < .095 else 1
+				var q := clampf((t - k * .1) / .085, 0.0, 1.0)
+				ph += TAU * (2350.0 + 900.0 * sin(PI * q) + 260.0 * k) / SAMPLE_RATE
+				v = (sin(ph) + .25 * sin(ph * 2.0)) * sin(PI * q) * .22
+			"purr":
+				air = lerpf(air, w, .09)
+				v = (air * 2.1 + .2 * sin(TAU * 52.0 * t)) * (.55 + .45 * sin(TAU * 24.0 * t)) * sin(PI * u) * .5
+			"rummage":
+				var grain := maxf(0.0, sin(TAU * 7.4 * t)) * (.5 + .5 * sin(TAU * 31.0 * t))
+				air = lerpf(air, w, .42)
+				v = air * grain * (1.0 - u) * .75
+			"fanfare":
+				# 빰 빠 빰 빠~암
+				var at: Array[float] = [0.0, .15, .3, .45]
+				var notes: Array[float] = [523.25, 659.25, 783.99, 1046.5]
+				for k in 4:
+					var q := t - at[k]
+					if q > 0.0:
+						var env := smoothstep(0.0, .012, q) * exp(-q * (7.0 if k < 3 else 2.6))
+						for h in 3:
+							v += sin(TAU * notes[k] * (h + 1) * q) * env * [.2, .1, .055][h]
+				if t > .45:
+					v += (sin(TAU * 659.25 * t) + sin(TAU * 783.99 * t)) * exp(-(t - .45) * 2.8) * .07
+			"heart":
+				ph += TAU * (740.0 if u < .42 else 988.0) / SAMPLE_RATE
+				ph2 = fmod(t, dur * .42)
+				v = sin(ph) * exp(-ph2 * 11.0) * .34
+		samples[i] = clampf(v, -.95, .95)
+	var wav := _make_wav(samples)
+	_plaza_wavs[kind] = wav
+	return wav
+
+func play_whistle(pitch := 1.0) -> void:
+	_play(_plaza_wav("whistle"), -5.0, pitch)
+
+## 이어서 주울수록 음이 올라간다
+func play_coin(combo := 1) -> void:
+	var semi: Array[float] = [0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 12.0]
+	_play(_plaza_wav("coin"), -8.0, pow(2.0, semi[clampi(combo - 1, 0, 7)] / 12.0))
+
+func play_coin_drop() -> void:
+	_play(_plaza_wav("drop"), -14.0, randf_range(.92, 1.15))
+
+func play_kiss_call() -> void:
+	_play(_plaza_wav("kiss"), -4.0, randf_range(.97, 1.05))
+
+func play_meow(pitch := 1.0, far := 0.0) -> void:
+	_play(_plaza_wav("meow"), -9.0 - far, pitch * randf_range(.95, 1.06))
+
+func play_squeak(pitch := 1.0, far := 0.0) -> void:
+	_play(_plaza_wav("squeak"), -10.0 - far, pitch * randf_range(.94, 1.08))
+
+func play_purr() -> void:
+	_play(_plaza_wav("purr"), -4.0)
+
+func play_rummage() -> void:
+	_play(_plaza_wav("rummage"), -5.0, randf_range(.92, 1.1))
+
+func play_heart() -> void:
+	_play(_plaza_wav("heart"), -8.0)
+
+func play_fanfare(pitch := 1.0) -> void:
+	_play(_plaza_wav("fanfare"), -4.0, pitch)

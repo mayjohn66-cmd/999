@@ -2,622 +2,306 @@ extends RefCounted
 class_name IncData
 
 ## ============================================================================
-## 구구단 v4.3 마스터 데이터 (ADR-014: 5등급 30종 · 유일 6대장 영구 오라 · 등급별 판매 이탈 5/10/15/20%)
+## 빌리전 v5.5 데이터 (ADR-042 · ADR-043 · ADR-044)
+## 광장 한 곳에서 새 10억 마리를 모은다. 숫자를 바꾸려면 이 파일만 고치면 된다.
+## 진행 속도 확인: godot --headless --path . -s res://tools/balance_sim.gd
 ## ============================================================================
 
-const FAMILY_META: Dictionary = {
-	"bread": {"name": "빵 계열", "color": Color("#f4b942"), "creatures": ["pigeon", "sparrow"]},
-	"snack": {"name": "과자 계열", "color": Color("#ff9f1c"), "creatures": ["crow", "seagull"]},
-	"feed":  {"name": "사료 계열", "color": Color("#e07a5f"), "creatures": ["rat", "cat"]},
+const GOAL := 1_000_000_000
+
+const SPECIES_IDS: Array[String] = ["pigeon", "sparrow", "crow", "seagull"]
+const SPECIES := {
+	"pigeon": {"name": "비둘기", "color": Color("#9ec1de")},
+	"sparrow": {"name": "참새", "color": Color("#c88a55")},
+	"crow": {"name": "까마귀", "color": Color("#4a5163")},
+	"seagull": {"name": "갈매기", "color": Color("#f1f5f9")},
 }
+const FAMILY_NAMES := {"bread": "빵", "snack": "과자", "feed": "별미"}
 
-const SLOT_NAMES: Dictionary = {
-	"hat": "모자",
-	"top": "상의",
-	"bag": "가방",
-	"acc": "소지품",
-}
-
-const TIER_NAMES: Array[String] = ["일반", "변종", "희귀", "영웅", "유일"]
-## ADR-024 이모지 없는 표시용 (종이 UI · 배지 텍스트)
-const TIER_LABELS: Array[String] = ["일반", "변종", "희귀", "영웅", "유일"]
-const SLOT_LABELS: Dictionary = {"hat": "모자", "top": "상의", "bag": "가방", "acc": "소지품"}
-const TIER_COLORS: Array[Color] = [Color("#dce5f2"), Color("#7ee081"), Color("#4cc9f0"), Color("#c77dff"), Color("#ffd60a")]
-
-## ============================================================================
-## 1. 먹이 10종 (3계열 × 크기 1~3칸 = 차지 칸수 & 동시 투척량)
-## ============================================================================
+## ----------------------------------------------------------------------------
+## 1. 먹이 18종
+##    price = 한 묶음 값, clicks = 한 묶음으로 던지는 횟수 (size의 배수)
+##    birds / coin = 한 번 던질 때 오는 새와 떨어지는 동전 (배율 전)
+##    mix = 비둘기 : 참새 : 까마귀 : 갈매기, stage = 마일스톤 몇 개를 지나면 열리는지
+## ----------------------------------------------------------------------------
 const BAITS: Array[Dictionary] = [
-	# --- 빵 계열 (비둘기 · 참새) ---
-	{
-		"id": "bread_white", "family": "bread", "size": 1, "price": 400,
-		"name": "식빵", "color": Color("#f3dfb5"),
-		"short_tag": "비둘기·참새", "seller": "모이동 동네마트", "manner_temp": 38.0,
-		"market_flavor": "가장 무난한 공원 국룰 식빵. 가방 1칸 차지.",
-		"desc": "1칸 · 기본 빵. 비둘기·참새가 고르게 찾아온다.",
-	},
-	{
-		"id": "bread_salt", "family": "bread", "size": 2, "price": 1500,
-		"name": "소금빵", "color": Color("#f4b942"),
-		"short_tag": "비둘기 +1 호출", "seller": "모이동 소금빵집", "manner_temp": 41.5,
-		"market_flavor": "버터 향 맡고 비둘기가 친구 한 마리 더 데려옵니다!",
-		"desc": "2칸(2개치) · 비둘기가 몰려오고 친구를 1마리 더 부른다!",
-	},
-	{
-		"id": "bread_soboro", "family": "bread", "size": 2, "price": 1500,
-		"name": "소보로빵", "color": Color("#c7813a"),
-		"short_tag": "참새 +1 떼거리", "seller": "모이동 소보로집", "manner_temp": 39.6,
-		"market_flavor": "소보로 가루 털면 참새들이 와글와글 몰려와요!",
-		"desc": "2칸(2개치) · 소보로 부스러기에 참새가 몰려오고 조각당 참새 +1마리 더!",
-	},
-	{
-		"id": "bread_baguette", "family": "bread", "size": 3, "price": 4200,
-		"name": "긴 바게트", "color": Color("#d9822b"),
-		"short_tag": "빵 고등급 UP", "seller": "모이동 베이커리", "manner_temp": 40.2,
-		"market_flavor": "3조각 투척! 메카비둘기·구구황제 노릴 때 강추.",
-		"desc": "3칸(3개치) · 3조각 투척! 닭둘기·메카비둘기·참새 대장떼 확률 UP!",
-	},
-	# --- 과자 계열 (까마귀 · 갈매기) ---
-	{
-		"id": "snack_shrimp", "family": "snack", "size": 1, "price": 900,
-		"name": "새우깡", "color": Color("#f7a072"),
-		"short_tag": "까마귀·갈매기", "seller": "은빛강 매점", "manner_temp": 38.5,
-		"market_flavor": "은빛강 갈매기·까마귀 최애 국민 과자.",
-		"desc": "1칸 · 은빛강 국룰 과자. 까마귀·갈매기가 고르게 찾아온다.",
-	},
-	{
-		"id": "snack_chips", "family": "snack", "size": 2, "price": 2800,
-		"name": "감자칩 통", "color": Color("#ffe066"),
-		"short_tag": "까마귀 동전 ×2", "seller": "구포동 편의점", "manner_temp": 37.6,
-		"market_flavor": "바스락 소리에 까마귀가 동전을 두 배로 물어옵니다!",
-		"desc": "2칸(2개치) · 까마귀가 몰려오고 동전을 2배로 물어온다!",
-	},
-	{
-		"id": "snack_popcorn", "family": "snack", "size": 3, "price": 6200,
-		"name": "롱 강냉이", "color": Color("#fff3b0"),
-		"short_tag": "갈매기 연쇄↑", "seller": "구포역 영화관", "manner_temp": 39.0,
-		"market_flavor": "3조각 폭격! 편대장 갈매기·탈출 펭귄 저격용.",
-		"desc": "3칸(3개치) · 갈매기가 몰려오고 추가 호출·편대 갈매기 확률 UP!",
-	},
-	# --- 사료 계열 (쥐 · 고양이) ---
-	{
-		"id": "feed_kibble", "family": "feed", "size": 1, "price": 900,
-		"name": "길냥이 사료", "color": Color("#b07d62"),
-		"short_tag": "쥐·고양이", "seller": "구포동 동물병원", "manner_temp": 40.8,
-		"market_flavor": "가성비 좋은 1칸 기본 사료. 쥐와 고양이가 고르게 옴.",
-		"desc": "1칸 · 무난한 건사료. 쥐·고양이가 고르게 찾아온다.",
-	},
-	{
-		"id": "feed_cheese", "family": "feed", "size": 2, "price": 2800,
-		"name": "치즈 덩어리", "color": Color("#ffd166"),
-		"short_tag": "쥐 대형먹이↑", "seller": "모이동 마트", "manner_temp": 38.3,
-		"market_flavor": "쥐·햄스터·땃쥐가 공짜 대형 먹이를 물어옵니다!",
-		"desc": "2칸(2개치) · 쥐가 몰려오고 더 큰 먹이(2~3칸)를 물어온다!",
-	},
-	{
-		"id": "feed_tuna", "family": "feed", "size": 3, "price": 6500,
-		"name": "참치캔 묶음", "color": Color("#4ea8de"),
-		"short_tag": "고양이 고등급↑", "seller": "은빛동 수산시장", "manner_temp": 41.0,
-		"market_flavor": "뚜껑 따면 너구리·삼색냥·황금 복고양이까지 총출동!",
-		"desc": "3칸(3개치) · 고양이가 몰려오고 치즈태비·삼색냥 출현율 UP!",
-	},
+	{"id": "bread_white", "family": "bread", "size": 1, "stage": 0, "price": 400, "clicks": 10, "birds": 5, "coin": 100, "mix": [7, 3, 0, 0],
+		"name": "식빵", "unit": "봉지", "color": Color("#f3dfb5"), "flavor": "공원 하면 역시 식빵이죠."},
+	{"id": "bread_morning", "family": "bread", "size": 1, "stage": 1, "price": 600, "clicks": 10, "birds": 6, "coin": 150, "mix": [3, 7, 0, 0],
+		"name": "모닝빵", "unit": "봉지", "color": Color("#ffe7a8"), "flavor": "동글동글해서 참새가 먼저 찾아요."},
+	{"id": "bread_salt", "family": "bread", "size": 2, "stage": 1, "price": 1500, "clicks": 10, "birds": 8, "coin": 300, "mix": [9, 1, 0, 0],
+		"name": "소금빵", "unit": "봉지", "color": Color("#f4b942"), "flavor": "버터 냄새에 비둘기가 줄을 서요."},
+	{"id": "bread_soboro", "family": "bread", "size": 2, "stage": 2, "price": 1500, "clicks": 10, "birds": 9, "coin": 310, "mix": [2, 8, 0, 0],
+		"name": "소보로빵", "unit": "봉지", "color": Color("#c7813a"), "flavor": "부스러기를 털면 참새가 우르르."},
+	{"id": "snack_shrimp", "family": "snack", "size": 1, "stage": 2, "price": 900, "clicks": 10, "birds": 9, "coin": 220, "mix": [1, 1, 2, 6],
+		"name": "새우깡", "unit": "상자", "color": Color("#f7a072"), "flavor": "강변 갈매기가 여기까지 날아와요."},
+	{"id": "bread_croissant", "family": "bread", "size": 1, "stage": 3, "price": 900, "clicks": 10, "birds": 11, "coin": 260, "mix": [6, 4, 0, 0],
+		"name": "크루아상", "unit": "봉지", "color": Color("#e0a04c"), "flavor": "결이 바삭해서 부스러기가 많아요."},
+	{"id": "bread_garlic", "family": "bread", "size": 1, "stage": 3, "price": 1000, "clicks": 10, "birds": 12, "coin": 280, "mix": [7, 1, 2, 0],
+		"name": "마늘빵", "unit": "봉지", "color": Color("#d9b04a"), "flavor": "냄새가 멀리 가서 까마귀도 와요."},
+	{"id": "snack_chips", "family": "snack", "size": 2, "stage": 3, "price": 2800, "clicks": 10, "birds": 15, "coin": 560, "mix": [1, 1, 5, 3],
+		"name": "감자칩", "unit": "상자", "color": Color("#ffe066"), "flavor": "바스락 소리에 까마귀가 돌아봐요."},
+	{"id": "bread_redbean", "family": "bread", "size": 2, "stage": 4, "price": 1700, "clicks": 10, "birds": 16, "coin": 430, "mix": [6, 2, 2, 0],
+		"name": "단팥빵", "unit": "봉지", "color": Color("#8a4b32"), "flavor": "팥이 꽉 차서 배부르게 먹고 가요."},
+	{"id": "bread_twist", "family": "bread", "size": 2, "stage": 4, "price": 1800, "clicks": 10, "birds": 17, "coin": 450, "mix": [4, 5, 0, 1],
+		"name": "꽈배기", "unit": "봉지", "color": Color("#dfa865"), "flavor": "설탕 가루까지 싹싹 주워 먹어요."},
+	{"id": "feed_cheese", "family": "feed", "size": 2, "stage": 4, "price": 2800, "clicks": 10, "birds": 18, "coin": 640, "mix": [2, 1, 6, 1],
+		"name": "치즈", "unit": "상자", "color": Color("#ffd166"), "flavor": "까마귀가 반짝이는 걸 물고 와요."},
+	{"id": "feed_kibble", "family": "feed", "size": 1, "stage": 5, "price": 900, "clicks": 10, "birds": 13, "coin": 300, "mix": [2, 1, 6, 1],
+		"name": "길냥이 사료", "unit": "봉지", "color": Color("#b07d62"), "flavor": "한 움큼에 까마귀가 모여들어요."},
+	{"id": "bread_baguette", "family": "bread", "size": 3, "stage": 5, "price": 4200, "clicks": 12, "birds": 24, "coin": 850, "mix": [8, 2, 0, 0],
+		"name": "바게트", "unit": "묶음", "color": Color("#d9822b"), "flavor": "뚝뚝 꺾어서 세 번 던져요."},
+	{"id": "bread_castella", "family": "bread", "size": 3, "stage": 5, "price": 4400, "clicks": 12, "birds": 27, "coin": 900, "mix": [5, 5, 0, 0],
+		"name": "카스테라", "unit": "상자", "color": Color("#f6d365"), "flavor": "폭신해서 다 같이 나눠 먹어요."},
+	{"id": "snack_popcorn", "family": "snack", "size": 3, "stage": 5, "price": 6200, "clicks": 12, "birds": 30, "coin": 1150, "mix": [1, 3, 1, 5],
+		"name": "강냉이", "unit": "자루", "color": Color("#fff3b0"), "flavor": "한 자루면 광장이 하얗게 돼요."},
+	{"id": "bread_pizza", "family": "bread", "size": 3, "stage": 6, "price": 4600, "clicks": 12, "birds": 34, "coin": 1050, "mix": [3, 2, 2, 3],
+		"name": "피자빵", "unit": "상자", "color": Color("#e76f51"), "flavor": "네 종류 새가 다 좋아해요."},
+	{"id": "feed_tuna", "family": "feed", "size": 3, "stage": 6, "price": 6500, "clicks": 12, "birds": 36, "coin": 1350, "mix": [1, 0, 3, 6],
+		"name": "참치캔", "unit": "상자", "color": Color("#4ea8de"), "flavor": "뚜껑 따는 소리에 갈매기 떼가 떠요."},
+	{"id": "bread_loaf", "family": "bread", "size": 3, "stage": 7, "price": 4800, "clicks": 12, "birds": 46, "coin": 1500, "mix": [6, 3, 1, 0],
+		"name": "대왕 통식빵", "unit": "상자", "color": Color("#f0c987"), "flavor": "한 덩이가 주먹만 해요."},
+]
+const START_BAIT := "bread_white"
+const START_STOCK := 10
+
+## ----------------------------------------------------------------------------
+## 2. 마일스톤 9단계: 입소문 배율 · 광장 변화 · 새 먹이와 도우미
+##    배율은 부지런한 플레이 약 50분, 느긋한 플레이 약 80분에 10억 마리가 되도록 맞췄다.
+## ----------------------------------------------------------------------------
+const MILESTONES: Array[Dictionary] = [
+	{"at": 50, "hype": 3.0, "look": "sign", "title": "단골 새가 생겼어요",
+		"news": "새들 사이에 빵 맛집 소문이 났습니다."},
+	{"at": 500, "hype": 5.0, "look": "banner", "title": "구포동 명물이 됐어요",
+		"news": "구청 직원: \"저기... 새 500마리랑 뭐 하시는 거예요?\""},
+	{"at": 5_000, "hype": 9.0, "look": "statue", "title": "옥상까지 새가 앉았어요",
+		"news": "경비실: \"정문 앞이 안 보입니다!\""},
+	{"at": 50_000, "hype": 15.0, "look": "bunting", "title": "뉴스에 나왔어요",
+		"news": "구포 뉴스: \"광장 바닥이 새로 덮였습니다.\""},
+	{"at": 500_000, "hype": 30.0, "look": "sky", "title": "하늘이 새로 덮였어요",
+		"news": "재난문자: \"[한울시] 구포구 상공 새 떼 주의\""},
+	{"at": 5_000_000, "hype": 70.0, "look": "crest", "title": "구청 휘장이 비둘기로 바뀌었어요",
+		"news": "민원실장: \"민원 창구가 새 소리로 안 들립니다!\""},
+	{"at": 50_000_000, "hype": 250.0, "look": "gold", "title": "황금 비둘기상이 섰어요",
+		"news": "한울시청: \"시 전체가 날갯짓 소리로 울립니다!\""},
+	{"at": 250_000_000, "hype": 900.0, "look": "mayor", "title": "구청장이 창밖을 내다봐요",
+		"news": "구청장: \"제발 말로 합시다, 말로!\""},
+	{"at": GOAL, "hype": 1_000_000.0, "look": "surrender", "title": "구청장이 항복했어요",
+		"news": "구포구청이 새들의 것이 됐습니다."},
 ]
 
-## ============================================================================
-## 2. 도심 생물 30종 (6계열 × 5등급: 일반 / 변종 / 희귀 ×2 / 영웅 ×3 / 유일 · ADR-014)
-## ============================================================================
-## tier 0 일반 · 1 변종 · 2 희귀(이번 투척 +100%) · 3 영웅(이번 투척 +200%) · 4 유일(런당 1마리, 보유 중 영구 오라)
-const CREATURES: Array[Dictionary] = [
-	# --- 비둘기계 ---
-	{
-		"id": "pigeon_base", "base": "pigeon", "family": "bread", "tier": 0,
-		"name": "집비둘기", "sell_price": 400, "scale": 1.0,
-		"color": Color("#9ec1de"), "desc": "빵을 먹으면 비둘기 +1마리를 부른다. (총 +2×입소문)",
-	},
-	{
-		"id": "pigeon_chicken", "base": "pigeon", "family": "bread", "tier": 1,
-		"name": "닭둘기", "sell_price": 700, "scale": 1.38,
-		"color": Color("#e9c46a"), "desc": "덩치값(+2) + 호출(+2)! (총 +4×입소문)",
-	},
-	{
-		"id": "pigeon_hen", "base": "pigeon", "family": "bread", "tier": 2,
-		"name": "시장 탈출 토종닭", "sell_price": 1400, "scale": 1.42,
-		"color": Color("#d62828"), "desc": "+3×입소문 + 이번 투척 비둘기계 ×2!",
-	},
-	{
-		"id": "pigeon_mecha", "base": "pigeon", "family": "bread", "tier": 3,
-		"name": "메카비둘기", "sell_price": 2600, "scale": 1.25,
-		"color": Color("#4cc9f0"), "desc": "전파 송출! +4×입소문 + 이번 투척 비둘기계 ×3!!",
-	},
-	{
-		"id": "pigeon_emperor", "base": "pigeon", "family": "bread", "tier": 4,
-		"name": "구포 구구황제", "sell_price": 12000, "scale": 1.45,
-		"color": Color("#ffd60a"), "desc": "유일! 즉시 +10×입소문 + 보유 시 모든 비둘기계 추가분 상시 +50%!",
-	},
-	# --- 참새계 ---
-	{
-		"id": "sparrow_base", "base": "sparrow", "family": "bread", "tier": 0,
-		"name": "동네 참새", "sell_price": 350, "scale": 0.72,
-		"color": Color("#c88a55"), "desc": "작아서 2마리가 함께 온다. (×입소문)",
-	},
-	{
-		"id": "sparrow_chick", "base": "sparrow", "family": "bread", "tier": 1,
-		"name": "문방구 병아리", "sell_price": 600, "scale": 0.80,
-		"color": Color("#ffd166"), "desc": "귀여워서 4마리가 우르르 함께 온다! (×입소문)",
-	},
-	{
-		"id": "sparrow_bushtit", "base": "sparrow", "family": "bread", "tier": 2,
-		"name": "찹쌀떡 뱁새", "sell_price": 1300, "scale": 0.70,
-		"color": Color("#f8edeb"), "desc": "+4×입소문 + 이번 투척 참새계 ×2!",
-	},
-	{
-		"id": "sparrow_parrot", "base": "sparrow", "family": "bread", "tier": 3,
-		"name": "탈출 모란앵무", "sell_price": 2500, "scale": 0.95,
-		"color": Color("#80ed99"), "desc": "+5×입소문 + 이번 투척 참새계 ×3!!",
-	},
-	{
-		"id": "sparrow_owl", "base": "sparrow", "family": "bread", "tier": 4,
-		"name": "천연기념물 소쩍새", "sell_price": 12000, "scale": 1.10,
-		"color": Color("#ffd60a"), "desc": "유일! 즉시 +10×입소문 + 보유 시 참새계 투척마다 +3×입소문 상시 합류!",
-	},
-	# --- 까마귀계 ---
-	{
-		"id": "crow_base", "base": "crow", "family": "snack", "tier": 0,
-		"name": "큰부리까마귀", "sell_price": 500, "scale": 1.05,
-		"color": Color("#3a3f4b"), "desc": "과자를 먹으면 반짝이는 동전(₩1,800)을 물어온다.",
-	},
-	{
-		"id": "crow_magpie", "base": "crow", "family": "snack", "tier": 1,
-		"name": "모이동 까치", "sell_price": 800, "scale": 1.10,
-		"color": Color("#e5e5e5"), "desc": "길조! 은화(₩3,600)를 물어다 준다!",
-	},
-	{
-		"id": "crow_kestrel", "base": "crow", "family": "snack", "tier": 2,
-		"name": "은빛강 황조롱이", "sell_price": 1600, "scale": 1.12,
-		"color": Color("#bc6c25"), "desc": "반짝이 보물(₩6,500)을 물어다 준다!",
-	},
-	{
-		"id": "crow_chaebol", "base": "crow", "family": "snack", "tier": 3,
-		"name": "재벌 까마귀", "sell_price": 3000, "scale": 1.25,
-		"color": Color("#ffd700"), "desc": "강남에서 지폐 뭉치(₩15,000)를 툭 떨어뜨리고 간다!!",
-	},
-	{
-		"id": "crow_eagle", "base": "crow", "family": "snack", "tier": 4,
-		"name": "금융섬 월가 독수리", "sell_price": 12000, "scale": 1.45,
-		"color": Color("#ffd60a"), "desc": "유일! 즉시 ₩12,000 + 보유 시 매일 저녁 배당금 +₩3,000 자동 상납!",
-	},
-	# --- 갈매기계 ---
-	{
-		"id": "seagull_base", "base": "seagull", "family": "snack", "tier": 0,
-		"name": "은빛강 갈매기", "sell_price": 450, "scale": 1.12,
-		"color": Color("#f1f5f9"), "desc": "28% 확률로 갈매기 +2마리를 부른다. (×입소문)",
-	},
-	{
-		"id": "seagull_duck", "base": "seagull", "family": "snack", "tier": 1,
-		"name": "은빛강 청둥오리", "sell_price": 750, "scale": 1.15,
-		"color": Color("#2d6a4f"), "desc": "50% 확률로 갈매기계 +4마리를 부른다! (×입소문)",
-	},
-	{
-		"id": "seagull_gang", "base": "seagull", "family": "snack", "tier": 2,
-		"name": "깡패 갈매기", "sell_price": 1500, "scale": 1.28,
-		"color": Color("#90e0ef"), "desc": "+3×입소문 + 이번 투척 갈매기계 ×2!",
-	},
-	{
-		"id": "seagull_squad", "base": "seagull", "family": "snack", "tier": 3,
-		"name": "편대장 갈매기", "sell_price": 2800, "scale": 1.35,
-		"color": Color("#00bbf9"), "desc": "+4×입소문 + 이번 투척 갈매기계 ×3 + 35% 1연쇄(+200%)!!",
-	},
-	{
-		"id": "seagull_penguin", "base": "seagull", "family": "snack", "tier": 4,
-		"name": "아쿠아리움 탈출 펭귄", "sell_price": 12000, "scale": 1.45,
-		"color": Color("#ffd60a"), "desc": "유일! 즉시 +10×입소문 + 보유 시 갈매기계 호출·연쇄 확률 상시 +20%!",
-	},
-	# --- 쥐계 ---
-	{
-		"id": "rat_base", "base": "rat", "family": "feed", "tier": 0,
-		"name": "골목 시궁쥐", "sell_price": 400, "scale": 1.0,
-		"color": Color("#8d99ae"), "desc": "어디서 주운 1칸 먹이를 하나 물어다 준다.",
-	},
-	{
-		"id": "rat_hamster", "base": "rat", "family": "feed", "tier": 1,
-		"name": "탈출 골든햄스터", "sell_price": 700, "scale": 1.05,
-		"color": Color("#f4a261"), "desc": "1~2칸 먹이를 물어다 준다! (2칸 60%)",
-	},
-	{
-		"id": "rat_shrew", "base": "rat", "family": "feed", "tier": 2,
-		"name": "뾰족코 땃쥐", "sell_price": 1400, "scale": 0.95,
-		"color": Color("#6c584c"), "desc": "2칸 특화 먹이를 확정으로 물어다 준다!",
-	},
-	{
-		"id": "rat_chef", "base": "rat", "family": "feed", "tier": 3,
-		"name": "요리사 쥐", "sell_price": 2400, "scale": 1.20,
-		"color": Color("#fefae0"), "desc": "3칸 대형 먹이(바게트·롱 강냉이·참치캔 묶음)를 확정으로 물어다 준다!!",
-	},
-	{
-		"id": "rat_capybara", "base": "rat", "family": "feed", "tier": 4,
-		"name": "유자 올린 카피바라", "sell_price": 12000, "scale": 1.50,
-		"color": Color("#ffd60a"), "desc": "유일! 즉시 3칸 먹이 + 보유 시 매일 밤 3칸 대형 먹이 1개 공짜 택배!",
-	},
-	# --- 고양이계 ---
-	{
-		"id": "cat_base", "base": "cat", "family": "feed", "tier": 0,
-		"name": "고등어 길냥이", "sell_price": 600, "scale": 1.0,
-		"color": Color("#adb5bd"), "desc": "보답으로 다음 날 아침 비둘기 +3×입소문을 물고 온다.",
-	},
-	{
-		"id": "cat_cheese", "base": "cat", "family": "feed", "tier": 1,
-		"name": "치즈태비 뚱냥이", "sell_price": 900, "scale": 1.25,
-		"color": Color("#f4a261"), "desc": "다음 날 아침 비둘기 +7×입소문을 한가득 물고 온다!",
-	},
-	{
-		"id": "cat_raccoon", "base": "cat", "family": "feed", "tier": 2,
-		"name": "은빛강 야생 너구리", "sell_price": 1800, "scale": 1.20,
-		"color": Color("#6b705c"), "desc": "다음 날 아침 비둘기 +14×입소문을 몰고 온다!",
-	},
-	{
-		"id": "cat_calico", "base": "cat", "family": "feed", "tier": 3,
-		"name": "동네 대장 삼색냥", "sell_price": 3200, "scale": 1.32,
-		"color": Color("#e76f51"), "desc": "다음 날 아침 어제 공원 증가분만큼 한 번 더(+100%)!! (하루 1회 · 최소 +12×입소문)",
-	},
-	{
-		"id": "cat_lucky", "base": "cat", "family": "feed", "tier": 4,
-		"name": "구포구 황금 복고양이", "sell_price": 12000, "scale": 1.45,
-		"color": Color("#ffd60a"), "desc": "유일! 즉시 +10×입소문 + 보유 시 매일 아침 어제 증가분 +50% 상시 보은!",
-	},
+## ----------------------------------------------------------------------------
+## 3. 도우미: 쥐는 먹이를 던지고 고양이는 동전을 줍는다 (10억 마리에는 들어가지 않는다)
+##    쥐가 던지는 먹이는 공짜다. 값은 한 단계 오를 때마다 HELPER_GROW배.
+## ----------------------------------------------------------------------------
+const HELPER_GROW := 1.75
+const RAT_SHARE := .5            # 쥐가 한 번 던지면 사람이 던진 것의 절반만큼 온다
+const RAT_LEVEL := .20           # 단계마다 새와 동전 +20%
+const HELPERS: Array[Dictionary] = [
+	{"id": "rat_base", "kind": "rat", "stage": 1, "price": 1200, "every": 3.0, "baits": ["bread_white"],
+		"name": "골목 시궁쥐", "job": "3초마다 식빵을 던져요", "color": Color("#8d99ae")},
+	{"id": "cat_base", "kind": "cat", "stage": 2, "price": 2500,
+		"name": "고등어 길냥이", "job": "떨어진 동전을 주워 와요", "color": Color("#adb5bd")},
+	{"id": "rat_hamster", "kind": "rat", "stage": 3, "price": 8000, "every": 2.0, "baits": ["bread_soboro", "snack_shrimp"],
+		"name": "골든햄스터", "job": "2초마다 소보로와 과자를 던져요", "color": Color("#f4a261")},
+	{"id": "cat_cheese", "kind": "cat", "stage": 3, "price": 15000,
+		"name": "치즈태비 뚱냥이", "job": "모든 새가 25% 더 와요", "color": Color("#f4a261")},
+	{"id": "rat_shrew", "kind": "rat", "stage": 4, "price": 50000, "every": 4.0, "baits": ["feed_cheese", "snack_chips"],
+		"name": "뾰족코 땃쥐", "job": "4초마다 치즈와 감자칩을 던져요", "color": Color("#6c584c")},
+	{"id": "cat_raccoon", "kind": "cat", "stage": 4, "price": 120000,
+		"name": "은빛강 너구리", "job": "동전 값이 2배가 돼요", "color": Color("#6b705c")},
+	{"id": "rat_chef", "kind": "rat", "stage": 5, "price": 400000, "every": 5.0, "baits": ["bread_baguette", "bread_croissant"],
+		"name": "요리사 쥐", "job": "5초마다 바게트와 크루아상을 던져요", "color": Color("#fefae0")},
+	{"id": "cat_calico", "kind": "cat", "stage": 5, "price": 900000,
+		"name": "대장 삼색냥", "job": "1분마다 새가 3배로 몰려와요", "color": Color("#e76f51")},
 ]
+const CALICO_EVERY := 60.0
+const CALICO_SECONDS := 10.0
+const CALICO_MULT := 3.0
 
-## (ADR-014) v4.2 이전 세이브의 생물 ID → v4.3 ID (등급이 바뀐 종을 같은 등급의 새 종으로 옮김)
-const LEGACY_CREATURE_IDS: Dictionary = {
-	"sparrow_chubby": "sparrow_chick",
-	"sparrow_king": "sparrow_parrot",
-	"crow_gem": "crow_magpie",
-	"seagull_gang": "seagull_duck",
-	"rat_fat": "rat_hamster",
-}
+## ----------------------------------------------------------------------------
+## 4. 투척 강화
+## ----------------------------------------------------------------------------
+const UPGRADES: Array[Dictionary] = [
+	{"id": "magnet", "price": 600, "grow": 3.0, "max": 6, "name": "동전 자석", "text": "동전 줍는 거리 +0.8m"},
+	{"id": "handful", "price": 1000, "grow": 4.2, "max": 5, "name": "한 움큼 크게", "text": "한 번에 새와 동전 +25%"},
+	{"id": "coin", "price": 1500, "grow": 2.4, "max": 15, "name": "반짝 동전", "text": "동전 값 +15%"},
+	{"id": "speed", "price": 1600, "grow": 4.5, "max": 5, "name": "빠른 손", "text": "던지는 속도 +12%"},
+]
+const PICK_RADIUS := 1.35        # 처음 줍는 거리(m)
+const PICK_STEP := .8
 
-## ============================================================================
-## 3. 장비 20종 (4부위 × 5종 · 심플 1줄 효과 · 엄격한 장착 or 버리기)
-## ============================================================================
+## ----------------------------------------------------------------------------
+## 5. 장비 20종: 사면 버리지 않고 계속 쌓이는 보너스
+## ----------------------------------------------------------------------------
+const SLOTS: Array[Dictionary] = [
+	{"id": "hat", "name": "모자"}, {"id": "top", "name": "상의"}, {"id": "bag", "name": "가방"}, {"id": "acc", "name": "소지품"},
+]
 const EQUIPMENTS: Array[Dictionary] = [
-	# --- 모자 (5종) ---
-	{
-		"id": "hat_baker", "slot": "hat", "price": 4500, "bag_bonus": 0, "no_size1": false,
-		"name": "빵집 알바 모자",
-		"short_tag": "비둘기 +1↑", "seller": "모이동 제빵사", "manner_temp": 38.2,
-		"market_flavor": "알바 그만두고 급처해요. 빵 냄새 좀 배어있음.",
-		"desc": "비둘기계가 친구를 1마리 더 부른다! (+비둘기계 고등급 확률↑)",
-	},
-	{
-		"id": "hat_chick", "slot": "hat", "price": 4200, "bag_bonus": 0, "no_size1": false,
-		"name": "노란 병아리 비니",
-		"short_tag": "참새 +1↑", "seller": "구포동 뜨개장인", "manner_temp": 39.1,
-		"market_flavor": "쓰고 나가면 참새들이 자꾸 따라와요. 네고 가능.",
-		"desc": "참새계가 1마리씩 더 몰려온다! (+참새계 고등급 확률↑)",
-	},
-	{
-		"id": "hat_shades", "slot": "hat", "price": 4000, "bag_bonus": 0, "no_size1": false,
-		"name": "반짝이 선글라스",
-		"short_tag": "까마귀 +₩1.2k", "seller": "은빛동 버스커", "manner_temp": 36.8,
-		"market_flavor": "너무 반짝여서 까마귀가 훔쳐가려 함. 직거래만.",
-		"desc": "까마귀가 동전을 물어올 때 +₩1,200 추가!",
-	},
-	{
-		"id": "hat_captain", "slot": "hat", "price": 4800, "bag_bonus": 0, "no_size1": false,
-		"name": "은빛강 선장 모자",
-		"short_tag": "갈매기 +1·연쇄↑", "seller": "은빛동 유람선장", "manner_temp": 40.5,
-		"market_flavor": "오리배 10년 경력. 갈매기들 기강 잡기 딱 좋음.",
-		"desc": "갈매기계 호출 성공 시 +1마리 추가 & 편대 연쇄 확률 UP! (+갈매기계 고등급 확률↑)",
-	},
-	{
-		"id": "hat_catband", "slot": "hat", "price": 5200, "bag_bonus": 0, "no_size1": false,
-		"name": "고양이 귀 헤어밴드",
-		"short_tag": "보은 +3↑", "seller": "구포동 캣맘", "manner_temp": 41.2,
-		"market_flavor": "이거 쓰면 동네 냥이들이 아는 척해요. 깨끗함.",
-		"desc": "고양이계 보은 비둘기 +3마리 추가! (+고양이계 고등급 확률↑)",
-	},
-	# --- 상의 (5종) ---
-	{
-		"id": "top_hoodie", "slot": "top", "price": 3800, "bag_bonus": 0, "no_size1": false,
-		"name": "늘어난 회색 후드티",
-		"short_tag": "빵 참새 +1~2", "seller": "구포동 301호", "manner_temp": 36.5,
-		"market_flavor": "목 좀 늘어났는데 공원 마실용으론 최고입니다.",
-		"desc": "빵을 던질 때마다 참새 +1마리 덤! 1칸 먹이면 +2마리!",
-	},
-	{
-		"id": "top_apron", "slot": "top", "price": 4600, "bag_bonus": 0, "no_size1": false,
-		"name": "빵집 앞치마",
-		"short_tag": "빵 비둘기 +1", "seller": "모이동 빵집사장", "manner_temp": 38.9,
-		"market_flavor": "주머니에 빵가루 기본 내장. 세탁 안 하고 드림.",
-		"desc": "빵 계열을 던지면 부스러기가 남아 비둘기 +1마리 추가!",
-	},
-	{
-		"id": "top_vest", "slot": "top", "price": 4400, "bag_bonus": 0, "no_size1": false,
-		"name": "편의점 알바 조끼",
-		"short_tag": "과자 +₩1.5k", "seller": "구포역 야간알바", "manner_temp": 37.1,
-		"market_flavor": "동전 굴러다니는 주머니 맛집. 쿨거래 시 500원 깎음.",
-		"desc": "과자 계열을 던지면 50% 확률로 ₩1,500 동전을 줍는다!",
-	},
-	{
-		"id": "top_padding", "slot": "top", "price": 5000, "bag_bonus": 0, "no_size1": false,
-		"name": "동네 캣대디 패딩",
-		"short_tag": "사료 고양이↑", "seller": "은빛동 집사", "manner_temp": 42.0,
-		"market_flavor": "사료 냄새가 살짝 나서 길냥이들이 반겨줍니다.",
-		"desc": "사료 계열을 던지면 고양이 등장 확률이 크게 오른다!",
-	},
-	{
-		"id": "top_tank", "slot": "top", "price": 6800, "bag_bonus": 0, "no_size1": false,
-		"name": "헬스장 민소매",
-		"short_tag": "3칸 +1조각", "seller": "구포동 헬창", "manner_temp": 37.4,
-		"market_flavor": "3대 500 투척 가능. 큰 빵 던질 때 어깨 안 낌.",
-		"desc": "3칸 대형 먹이를 던지면 1개치를 더 뿌린다! (3→4개치)",
-	},
-	# --- 가방 (5종) ---
-	{
-		"id": "bag_plastic", "slot": "bag", "price": 3500, "bag_bonus": 1, "no_size1": false,
-		"name": "편의점 비닐봉지(대)",
-		"short_tag": "가방 +1칸", "seller": "모이동 자취생", "manner_temp": 36.5,
-		"market_flavor": "100원 주고 산 건데 튼튼해서 프리미엄 붙였습니다.",
-		"desc": "먹이 가방 +1칸 확장!",
-	},
-	{
-		"id": "bag_backpack", "slot": "bag", "price": 6200, "bag_bonus": 2, "no_size1": false,
-		"name": "낡은 대학생 백팩",
-		"short_tag": "가방 +2칸", "seller": "구포대 복학생", "manner_temp": 37.9,
-		"market_flavor": "전공책 빼면 빵이 엄청 들어가요. 지퍼 멀쩡함.",
-		"desc": "먹이 가방 +2칸 확장!",
-	},
-	{
-		"id": "bag_costco", "slot": "bag", "price": 8500, "bag_bonus": 3, "no_size1": true,
-		"name": "창고마트 장바구니",
-		"short_tag": "가방 +3칸·1칸×", "seller": "은빛동 대량구매러", "manner_temp": 38.6,
-		"market_flavor": "엄청 큰데 작은 식빵 넣으면 바닥에서 못 찾음.",
-		"desc": "먹이 가방 +3칸!! 대신 1칸 소형 먹이는 넣을 수 없다!",
-	},
-	{
-		"id": "bag_carrot", "slot": "bag", "price": 5600, "bag_bonus": 1, "no_size1": false,
-		"name": "구구 무료나눔 박스",
-		"short_tag": "가방+1·쥐선택", "seller": "구포동 나눔천사", "manner_temp": 43.1,
-		"market_flavor": "쥐들이 먹이 물어올 때 골라 담기 좋은 명품 박스.",
-		"desc": "먹이 가방 +1칸 + 쥐가 물어오는 먹이를 2개 중 골라 챙긴다!",
-	},
-	{
-		"id": "bag_lunch", "slot": "bag", "price": 5800, "bag_bonus": 0, "no_size1": false,
-		"name": "보온 도시락 가방",
-		"short_tag": "2칸↑ 다음날 +4", "seller": "모이동 직장인", "manner_temp": 38.0,
-		"market_flavor": "따뜻한 냄새가 오래가서 다음 날 아침에도 새가 옴.",
-		"desc": "2칸 이상 먹이를 던지면 다음 날 아침 비둘기 +4마리가 더 온다!",
-	},
-	# --- 소지품 (5종) ---
-	{
-		"id": "acc_bell", "slot": "acc", "price": 5500, "bag_bonus": 0, "no_size1": false,
-		"name": "고양이 방울 목걸이",
-		"short_tag": "보은 35% ×2", "seller": "구포동 냥집사", "manner_temp": 39.4,
-		"market_flavor": "딸랑거리면 다음 날 길냥이가 비둘기 두 배로 데려옴.",
-		"desc": "다음 날 고양이 보은이 터질 때 35% 확률로 2배로 물고 온다!",
-	},
-	{
-		"id": "acc_coin", "slot": "acc", "price": 3600, "bag_bonus": 0, "no_size1": false,
-		"name": "행운의 500원 동전",
-		"short_tag": "첫 갱신 무료", "seller": "구포역 앞", "manner_temp": 36.9,
-		"market_flavor": "자판기 밑에서 주운 행운의 동전. 시세 보기 좋음.",
-		"desc": "스마트폰 중고마켓 첫 번째 새로고침이 매일 무료!",
-	},
-	{
-		"id": "acc_cheese", "slot": "acc", "price": 4800, "bag_bonus": 0, "no_size1": false,
-		"name": "주머니 속 묵은 치즈",
-		"short_tag": "첫 투척 쥐 확정", "seller": "모이동 치즈덕후", "manner_temp": 35.8,
-		"market_flavor": "유통기한은 살짝 지났는데 쥐들이 미쳐 날뜁니다.",
-		"desc": "매일 첫 투척에 쥐 1마리가 무조건 함께 튀어나온다!",
-	},
-	{
-		"id": "acc_phone", "slot": "acc", "price": 4500, "bag_bonus": 0, "no_size1": false,
-		"name": "중고 구구폰",
-		"short_tag": "동물 판매 +50%", "seller": "구포동 폰팔이", "manner_temp": 37.2,
-		"market_flavor": "액정 미세 기스 있음. 이걸로 올리면 비싸게 팔림!",
-		"desc": "중고마켓에 동물을 팔 때 판매 금액 +50% 추가!",
-	},
-	{
-		"id": "acc_clip", "slot": "acc", "price": 6200, "bag_bonus": 0, "no_size1": false,
-		"name": "식빵 클립",
-		"short_tag": "막타 +1회", "seller": "모이동 빵집알바", "manner_temp": 37.8,
-		"market_flavor": "식빵 다 먹고 클립만 남아서 급처. 네고 사절.",
-		"desc": "하루 마지막 먹이를 던질 때 1개치를 공짜로 한 번 더 뿌린다!",
-	},
+	{"id": "hat_shades", "slot": "hat", "price": 4000, "name": "반짝이 선글라스", "text": "까마귀 +20%", "fx": {"crow": .2}},
+	{"id": "hat_chick", "slot": "hat", "price": 4200, "name": "노란 병아리 비니", "text": "참새 +10%", "fx": {"sparrow": .1}},
+	{"id": "hat_baker", "slot": "hat", "price": 4500, "name": "빵집 알바 모자", "text": "비둘기 +10%", "fx": {"pigeon": .1}},
+	{"id": "hat_captain", "slot": "hat", "price": 4800, "name": "은빛강 선장 모자", "text": "갈매기 +20%", "fx": {"seagull": .2}},
+	{"id": "hat_catband", "slot": "hat", "price": 5200, "name": "고양이 귀 머리띠", "text": "쭈쭈쭈를 30% 자주", "fx": {"call": .3}},
+	{"id": "top_hoodie", "slot": "top", "price": 3800, "name": "늘어난 회색 후드티", "text": "빵 던지면 새 +5%", "fx": {"bread": .05}},
+	{"id": "top_vest", "slot": "top", "price": 4400, "name": "편의점 알바 조끼", "text": "과자 동전 +30%", "fx": {"snack_coin": .3}},
+	{"id": "top_apron", "slot": "top", "price": 4600, "name": "빵집 앞치마", "text": "빵 던지면 새 +8%", "fx": {"bread": .08}},
+	{"id": "top_padding", "slot": "top", "price": 5000, "name": "동네 캣대디 패딩", "text": "길고양이 선물 2배", "fx": {"gift": 1.0}},
+	{"id": "top_tank", "slot": "top", "price": 6800, "name": "헬스장 민소매", "text": "큰 먹이 새 +25%", "fx": {"big": .25}},
+	{"id": "bag_plastic", "slot": "bag", "price": 3500, "name": "편의점 비닐봉지", "text": "먹이 살 때 덤 10%", "fx": {"extra": .1}},
+	{"id": "bag_carrot", "slot": "bag", "price": 5600, "name": "무료나눔 박스", "text": "쥐가 부르는 새 +20%", "fx": {"rat": .2}},
+	{"id": "bag_lunch", "slot": "bag", "price": 5800, "name": "보온 도시락 가방", "text": "쥐가 10% 빨리 던짐", "fx": {"rat_speed": .1}},
+	{"id": "bag_backpack", "slot": "bag", "price": 6200, "name": "낡은 대학생 백팩", "text": "먹이 살 때 덤 20%", "fx": {"extra": .2}},
+	{"id": "bag_costco", "slot": "bag", "price": 8500, "name": "창고마트 장바구니", "text": "먹이 값 10% 할인", "fx": {"discount": .1}},
+	{"id": "acc_coin", "slot": "acc", "price": 3600, "name": "행운의 500원", "text": "뒤져서 나온 동전 2배", "fx": {"rummage": 1.0}},
+	{"id": "acc_phone", "slot": "acc", "price": 4500, "name": "중고 구구폰", "text": "동전 값 +10%", "fx": {"coin": .1}},
+	{"id": "acc_cheese", "slot": "acc", "price": 4800, "name": "주머니 속 치즈", "text": "쥐가 가끔 두 번 던짐", "fx": {"rat_double": .2}},
+	{"id": "acc_bell", "slot": "acc", "price": 5500, "name": "고양이 방울", "text": "고양이가 25% 빨라짐", "fx": {"cat_speed": .25}},
+	{"id": "acc_clip", "slot": "acc", "price": 6200, "name": "식빵 클립", "text": "가끔 먹이가 안 줄어듦", "fx": {"free": .2}},
 ]
 
-## ============================================================================
-## 4. 단일 구역(구포구) 총 9차 연속 마감 목표 (ADR-017 개정 · 3일마다 구청 시위 · 기본 27일 + 재도전 · 군단 누적!)
-## ============================================================================
-const DEADLINES: Array[Dictionary] = [
-	{
-		"num": 1, "target": 19.0, "reward": 3000, "hype": 1, "landmark": "plaza_statue",
-		"title": "1차 구포구청 시위", "quote": "구청 직원: \"저기... 비둘기 19마리랑 뭐 하시는 거예요?\"",
-		"sky_top": Color("#48a9e6"), "sky_hor": Color("#d8f3ff"),
-	},
-	{
-		"num": 2, "target": 99.0, "reward": 5000, "hype": 4, "landmark": "yeonnam_bakery",
-		"title": "2차 구포구청 시위", "quote": "경비실: \"어제보다 늘었네? 정문 바리케이드 쳐!!\"",
-		"sky_top": Color("#4399dd"), "sky_hor": Color("#cbeeff"),
-	},
-	{
-		"num": 3, "target": 999.0, "reward": 7500, "hype": 22, "landmark": "hongdae_stage",
-		"title": "3차 구포구청 시위", "quote": "민원실장: \"민원 창구가 새 소리로 안 들립니다!!\"",
-		"sky_top": Color("#3b8ad4"), "sky_hor": Color("#c4e4ff"),
-	},
-	{
-		"num": 4, "target": 9999.0, "reward": 9500, "hype": 88, "landmark": "hanriver_ramen",
-		"title": "4차 구포구청 시위", "quote": "뉴스 속보: \"구포구 하늘이 까맣습니다! 9,999마리 집결!\"",
-		"sky_top": Color("#5578c7"), "sky_hor": Color("#f5d7b3"),
-	},
-	{
-		"num": 5, "target": 99999.0, "reward": 14000, "hype": 600, "landmark": "hongdae_exit",
-		"title": "5차 구포구청 시위 (보름)", "quote": "구청장: \"옥상 헬기가 못 뜹니다!! 비둘기 99,999마리?!\"",
-		"sky_top": Color("#5d6ab8"), "sky_hor": Color("#f4c29f"),
-	},
-	{
-		"num": 6, "target": 999999.0, "reward": 20000, "hype": 4000, "landmark": "",
-		"title": "6차 구포구청 시위", "quote": "재난문자: \"[한울시] 구포구 일대 999,999마리 조류 집회 주의\"",
-		"sky_top": Color("#635aa8"), "sky_hor": Color("#ffaa85"),
-	},
-	{
-		"num": 7, "target": 9999999.0, "reward": 30000, "hype": 30000, "landmark": "",
-		"title": "7차 구포구청 시위", "quote": "구청장: \"제발 협상합시다!! 월세 조례 써드릴게!!\"",
-		"sky_top": Color("#564592"), "sky_hor": Color("#ff8c6b"),
-	},
-	{
-		"num": 8, "target": 99999999.0, "reward": 45000, "hype": 280000, "landmark": "",
-		"title": "8차 구포구청 시위 — 결전 전야", "quote": "한울시청: \"한울시 전체가 비둘기 날갯짓 소리로 진동합니다!\"",
-		"sky_top": Color("#4d3c88"), "sky_hor": Color("#ff9a6a"),
-	},
-	{
-		"num": 9, "target": 999999999.0, "reward": 999999, "hype": 2400000, "landmark": "mapo_office",
-		"title": "9차 최종 결전 — 999,999,999마리!", "quote": "초대 《구구구청장》 김구구 취임!! (월세 면제 조례 제정!)",
-		"sky_top": Color("#3c2f74"), "sky_hor": Color("#ffd166"),
-	},
+## ----------------------------------------------------------------------------
+## 6. 수집 도감: 조건을 채우면 반드시 찾아와 광장에 산다
+## ----------------------------------------------------------------------------
+const COLLECTORS: Array[Dictionary] = [
+	{"id": "hen", "name": "시장 탈출 토종닭", "need": 100, "hint": "빵을 100번 던지면 와요",
+		"bonus": "비둘기가 1.5배로 와요", "color": Color("#d62828")},
+	{"id": "bushtit", "name": "찹쌀떡 뱁새", "need": 1000, "hint": "참새가 1,000마리 모이면 와요",
+		"bonus": "참새가 1.5배로 와요", "color": Color("#f8edeb")},
+	{"id": "duck", "name": "은빛강 청둥오리", "need": 50, "hint": "과자를 50번 던지면 와요",
+		"bonus": "갈매기가 1.5배로 와요", "color": Color("#2d6a4f")},
+	{"id": "owl", "name": "천연기념물 소쩍새", "need": 50_000, "hint": "참새가 5만 마리 모이면 와요",
+		"bonus": "던질 때마다 참새 떼가 따라와요", "color": Color("#9c6644")},
+	{"id": "eagle", "name": "금융섬 월가 독수리", "need": 100_000, "hint": "번 돈이 모두 ₩100,000이 되면 와요",
+		"bonus": "가끔 황금 지폐를 떨어뜨려요", "color": Color("#ffd60a")},
+	{"id": "capybara", "name": "유자 올린 카피바라", "need": 3, "hint": "쥐 도우미 3종을 데려오면 와요",
+		"bonus": "쥐들이 2배 빨리 던져요", "color": Color("#b08968")},
+	{"id": "penguin", "name": "수족관 탈출 펭귄", "need": 5_000, "hint": "갈매기 5,000마리와 참치캔이 있으면 와요",
+		"bonus": "새가 친구를 더 자주 데려와요", "color": Color("#33415c")},
+	{"id": "lucky", "name": "구포 황금 복고양이", "need": 1000, "hint": "고양이 도우미 3종, 동전 1,000개를 주우면 와요",
+		"bonus": "새와 동전이 모두 2배", "color": Color("#ffce3a")},
+	{"id": "santa", "name": "산타 비둘기", "need": 100_000, "hint": "비둘기가 10만 마리 모이면 와요", "hidden": true,
+		"bonus": "산타 모자 스킨을 쓸 수 있어요", "color": Color("#e42431")},
 ]
-
-## ============================================================================
-## 5. 귀갓길 돌발 이벤트 (먹이 가방 영구 +1칸 등)
-## ============================================================================
-const EVENTS: Array[Dictionary] = [
-	{
-		"id": "grandma_basket", "title": "할머니의 장바구니 나눔",
-		"desc": "집으로 돌아가는 골목에서 동네 할머니가 튼튼한 장바구니를 건네주신다!\n\"학생, 빵봉투가 찢어지겠네. 이거 써!\"",
-		"opt_a_label": "\"감사합니다!\" (먹이 가방 영구 +1칸!)",
-		"opt_b_label": "\"빵만 주셔도...\" (소금빵 2개 택배 받기)",
-	},
-	{
-		"id": "rider_bag", "title": "배달 기사님의 여분 보온백",
-		"desc": "편의점 앞에서 쉬던 배달 기사님이 남는 보온백을 싸게 넘겨준다고 한다.",
-		"opt_a_label": "₩2,500 주고 사기 (먹이 가방 영구 +1칸!)",
-		"opt_b_label": "거절하고 무료 중고 장비 택배 1개 줍기",
-	},
-	{
-		"id": "cat_meeting", "title": "골목 길냥이 대집회 목격",
-		"desc": "자취방 앞 골목에 동네 대장 삼색냥과 길냥이들이 둥글게 모여 회의 중이다!",
-		"opt_a_label": "참치 나눠주기 (내일 아침 삼색냥 2배 보은 확정!)",
-		"opt_b_label": "조용히 지나가기 (바닥에서 ₩3,500 줍기)",
-	},
+const SKINS: Array[Dictionary] = [
+	{"id": "santa", "name": "산타 모자", "text": "광장의 모든 동물이 산타 모자를 써요", "from": "santa"},
 ]
+const CHAIN_BASE := .05          # 새가 친구를 데려와 두 배로 올 확률
+const CHAIN_PENGUIN := .15
+const OWL_SPARROWS := .25        # 던진 양의 25%만큼 참새가 더 온다
+const EAGLE_CHANCE := .08
+const EAGLE_BILLS := 5.0
 
-## ============================================================================
-## 6. 영구 인크리멘탈 업그레이드 (민원 도장 — 다음 판이 확실히 세지는 6노드!)
-## ============================================================================
-const META_UPGRADES: Array[Dictionary] = [
-	{
-		"id": "meta_bag", "name": "기본 가방 확장", "max_lv": 2, "base_cost": 4, "cost_step": 4,
-		"desc": "레벨당 영구 기본 가방 용량 +1칸! (최대 +2칸)",
-	},
-	{
-		"id": "meta_cash", "name": "취업준비 시드머니", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 시작 자금 +₩600 추가!",
-	},
-	{
-		"id": "meta_rare", "name": "희귀 변종 자석", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 고등급 출현 확률 UP! (희귀 +1.0% · 영웅 +1.0% · 유일 +0.06%)",
-	},
-	{
-		"id": "meta_gold", "name": "반짝이 시세 조작", "max_lv": 5, "base_cost": 2, "cost_step": 2,
-		"desc": "레벨당 까마귀 동전 & 중고마켓 동물 판매가 +10%!",
-	},
-	{
-		"id": "meta_start_army", "name": "단골 비둘기 소집", "max_lv": 5, "base_cost": 2, "cost_step": 3,
-		"desc": "시작부터 단골 비둘기 합류! (1 → 2 → 3 → 4 → 5마리)",
-	},
-]
+## ----------------------------------------------------------------------------
+## 7. 캣콜링 · 뒤지기
+## ----------------------------------------------------------------------------
+const CALL_COOLDOWN := 9.0
+const STRAY_FEVER := 2.0
+const STRAY_FEVER_SECONDS := 8.0
+const RUMMAGE_COOLDOWN := 18.0
 
-static func get_meta_def(mid: String) -> Dictionary:
-	for m in META_UPGRADES:
-		if str(m["id"]) == mid:
-			return m
+## ----------------------------------------------------------------------------
+## 조회
+## ----------------------------------------------------------------------------
+static func _find(rows: Array, id: String) -> Dictionary:
+	for row: Dictionary in rows:
+		if row.id == id:
+			return row
 	return {}
 
-## ============================================================================
-## 조회 & 포맷 유틸
-## ============================================================================
-static func get_bait(bait_id: String) -> Dictionary:
-	for b in BAITS:
-		if str(b["id"]) == bait_id:
-			return b
-	return BAITS[0]
+static func get_bait(id: String) -> Dictionary:
+	var found := _find(BAITS, id)
+	return found if not found.is_empty() else BAITS[0]
 
-static func get_creature(cid: String) -> Dictionary:
-	for c in CREATURES:
-		if str(c["id"]) == cid:
-			return c
-	return CREATURES[0]
+static func get_helper(id: String) -> Dictionary:
+	return _find(HELPERS, id)
 
-static func get_equip(eid: String) -> Dictionary:
-	for e in EQUIPMENTS:
-		if str(e["id"]) == eid:
-			return e
-	return {}
+static func get_upgrade(id: String) -> Dictionary:
+	return _find(UPGRADES, id)
 
-static func fmt_num(v: float) -> String:
-	# ADR-017: 반올림 금지(버림) — 999,999,999가 "10.00억", 99,999가 "10.0만"으로 보이지 않게
-	var n: float = maxf(0.0, floor(v + 0.0001))
-	if n >= 100000000.0:
-		var eok: float = n / 100000000.0
-		return "%.2f억" % (floor(eok * 100.0) / 100.0) if eok < 10.0 else "%.1f억" % (floor(eok * 10.0) / 10.0)
-	if n >= 10000.0:
-		var man: float = n / 10000.0
-		return "%.1f만" % (floor(man * 10.0) / 10.0) if man < 100.0 else "%d만" % int(floor(man))
-	return _add_commas(int(n))
+static func get_equip(id: String) -> Dictionary:
+	return _find(EQUIPMENTS, id)
 
-## ADR-017: 시위 목표 머릿수는 "9가 줄줄이" 보이도록 축약 없이 콤마 전체 표기 (999,999,999)
-static func fmt_target(v: float) -> String:
-	return _add_commas(int(maxf(0.0, floor(v + 0.0001))))
+static func get_collector(id: String) -> Dictionary:
+	return _find(COLLECTORS, id)
 
-static func fmt_won(amount: int) -> String:
-	return "₩%s" % _add_commas(maxi(0, amount))
+static func get_skin(id: String) -> Dictionary:
+	return _find(SKINS, id)
 
-static func _add_commas(n: int) -> String:
-	var s: String = str(n)
-	var out: String = ""
-	var cnt: int = 0
-	for i in range(s.length() - 1, -1, -1):
-		if cnt > 0 and cnt % 3 == 0:
-			out = "," + out
-		out = s[i] + out
-		cnt += 1
+## 먹이 카드에 적는 "주로 오는 새": 비중이 큰 순서로 최대 두 종
+static func main_birds(bait: Dictionary) -> String:
+	var order := [0, 1, 2, 3]
+	order.sort_custom(func(a: int, b: int) -> bool: return bait.mix[a] > bait.mix[b] or (bait.mix[a] == bait.mix[b] and a < b))
+	var names: Array[String] = []
+	for i: int in order:
+		if names.size() < 2 and bait.mix[i] >= (3 if names.is_empty() else 4 if bait.mix[order[0]] >= 7 else 3):
+			names.append(SPECIES[SPECIES_IDS[i]].name)
+	return "·".join(names)
+
+## 이 단계에서 새로 열리는 먹이와 도우미 이름
+static func unlocks(stage: int) -> Array[String]:
+	var out: Array[String] = []
+	for row: Dictionary in BAITS + HELPERS:
+		if row.stage == stage and stage > 0:
+			out.append(row.name)
 	return out
 
-## ============================================================================
-## ADR-038 구구마켓 `동네생활`: 글 · 확률 · 보상 · 문자 문구는 전부 CSV 한 파일 (원본 docs/data/)
-## share 무료나눔(확정) · news 동네소식(확률) · chat 동네잡담
-## ============================================================================
-const COMMUNITY_CATEGORIES: Array[Dictionary] = [
-	{"id": "all", "label": "전체"}, {"id": "share", "label": "무료나눔"},
-	{"id": "news", "label": "동네소식"}, {"id": "chat", "label": "동네잡담"},
-]
-const COMMUNITY_CSV: String = "res://assets/data/community_posts.csv"
-static var _community_posts: Array[Dictionary] = []
+## ----------------------------------------------------------------------------
+## 숫자 표기: 반올림하지 않고 버린다 (9,999마리가 1만으로 보이지 않게)
+## ----------------------------------------------------------------------------
+const UNITS := [[10_000_000_000_000_000, "경"], [1_000_000_000_000, "조"], [100_000_000, "억"], [10_000, "만"]]
+
+static func fmt_num(v: float) -> String:
+	var n := int(maxf(0.0, floorf(v + .0001)))
+	for unit: Array in UNITS:
+		if n >= unit[0]:
+			var whole: int = n / int(unit[0])
+			if whole >= 100:
+				return comma(whole) + unit[1]
+			var tenth: int = n / (int(unit[0]) / 10) % 10
+			return "%d%s" % [whole, unit[1]] if tenth == 0 else "%d.%d%s" % [whole, tenth, unit[1]]
+	return comma(n)
+
+static func fmt_won(amount: int) -> String:
+	return "₩" + comma(maxi(0, amount))
+
+## 큰 돈은 버튼에 들어가게 줄인다: ₩1,234,567 → ₩123.4만
+static func fmt_won_short(amount: int) -> String:
+	return "₩" + (comma(amount) if amount < 1_000_000 else fmt_num(amount))
+
+static func comma(n: int) -> String:
+	var s := str(n)
+	var i := s.length() - 3
+	while i > 0:
+		s = s.insert(i, ",")
+		i -= 3
+	return s
+
+## ----------------------------------------------------------------------------
+## 동네생활 글: 읽기 전용 (원본 docs/data/community_posts.csv)
+## ----------------------------------------------------------------------------
+const COMMUNITY_CSV := "res://assets/data/community_posts.csv"
+static var _posts: Array[Dictionary] = []
 
 static func community_posts() -> Array[Dictionary]:
-	if _community_posts.is_empty():
-		_community_posts = _read_csv(COMMUNITY_CSV)
-	return _community_posts
+	if _posts.is_empty():
+		_posts = _read_csv(COMMUNITY_CSV)
+	return _posts
 
-static func get_community_post(id: String) -> Dictionary:
-	for p in community_posts():
-		if str(p["id"]) == id:
-			return p
-	return {}
-
-## 표형 기획 데이터 공용: 첫 줄 = 열 이름, 값은 모두 문자열. UTF-8 BOM은 첫 열 이름에서 뗀다.
+## 첫 줄은 열 이름, 값은 모두 문자열. UTF-8 BOM은 첫 열 이름에서 뗀다.
 static func _read_csv(path: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		push_error("CSV를 열 수 없음: " + path)
 		return out
-	var head: PackedStringArray = f.get_csv_line()
+	var head := f.get_csv_line()
 	head[0] = head[0].trim_prefix("\ufeff")
 	while not f.eof_reached():
-		var line: PackedStringArray = f.get_csv_line()
+		var line := f.get_csv_line()
 		if line.size() < head.size():
 			continue
-		var row: Dictionary = {}
+		var row := {}
 		for i in head.size():
 			row[head[i]] = line[i]
 		out.append(row)

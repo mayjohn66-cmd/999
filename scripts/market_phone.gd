@@ -1,5 +1,7 @@
 extends TextureRect
 
+signal clicked_outside     # 폰 바깥을 누르거나 오른쪽 단추를 눌렀다
+
 # Model units are display pixels. Orthographic projection keeps text crisp and
 # makes the inverse projected screen transform exact, including during tilt.
 const DISPLAY := Vector2i(350, 626)
@@ -190,9 +192,9 @@ void fragment(){
 func draw_status(bar: Control) -> void:
 	var ink := Color("#24242c")
 	var x := bar.size.x - 34
-	bar.draw_string(preload("res://assets/fonts/Pretendard-Bold.otf"), Vector2(x-49,15), "5G  14%", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
+	bar.draw_string(preload("res://assets/fonts/Pretendard-Bold.otf"), Vector2(x-56,15), "5G  14%", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ink)
 	for i in 4:
-		bar.draw_rect(Rect2(x-68+i*4, 13-i*2, 3, i*2+3), ink)
+		bar.draw_rect(Rect2(x-76+i*4, 13-i*2, 3, i*2+3), ink)
 	bar.draw_rect(Rect2(x, 6, 19, 10), ink, false, 1.5)
 	bar.draw_rect(Rect2(x+20, 9, 2, 4), ink)
 	bar.draw_rect(Rect2(x+2, 8, 3, 6), Color("#d83129"))
@@ -219,6 +221,12 @@ func _pose() -> void:
 	screen_transform = screen_transform.scaled(size / Vector2(stage.size))
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		var at: Vector2 = screen_transform.affine_inverse() * event.position
+		if event.button_index == MOUSE_BUTTON_RIGHT or not Rect2(-24,-24,DISPLAY.x+48,DISPLAY.y+48).has_point(at):
+			accept_event()
+			clicked_outside.emit()
+			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_tap_side = 0 if (screen_transform.affine_inverse() * event.position).x >= DISPLAY.x*0.5 else 1
 		touch = 1

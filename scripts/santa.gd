@@ -1,6 +1,13 @@
 extends RefCounted
 
+## 산타 모자는 스킨이다(v5.5). 모든 모델이 숨긴 채 갖고 있다가 스킨을 켜면 한꺼번에 쓴다.
 const HAT := preload("res://assets/models/props/prop_santa_hat.glb")
+const GROUP := &"santa_hat"
+static var enabled := false
+
+static func set_enabled(tree: SceneTree, on: bool) -> void:
+	enabled = on
+	tree.call_group(GROUP,&"set_visible",on)
 
 # Head-local brim center (xyz) and hat width (w). The imported brim is
 # offset toward +X and slopes up on that side.
@@ -18,6 +25,8 @@ static func wear(parent: Node3D, species: String) -> void:
 	var fit: Vector4 = FIT[species]
 	var hat: Node3D = HAT.instantiate()
 	hat.name = "SantaHat"
+	hat.visible = enabled
+	hat.add_to_group(GROUP)
 	parent.add_child(hat)
 	hat.scale = Vector3.ONE * fit.w
 	var brim := Vector3(.104,0,0)

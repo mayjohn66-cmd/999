@@ -204,6 +204,15 @@ static func text(t: String, size := 14, col := INK, title := false) -> Label:
 	l.add_theme_color_override("font_color", col)
 	return l
 
+## 한글이 낱말 중간에서 줄바꿈되지 않게 글자 사이를 보이지 않는 이음표로 묶는다.
+static func keep(words: String) -> String:
+	var out := ""
+	for i in words.length():
+		out += words[i]
+		if i + 1 < words.length() and not words[i] in " \n" and not words[i + 1] in " \n":
+			out += "\u2060"
+	return out
+
 ## Flat rounded app surface without the paper drop shadow.
 static func flat(bg: Color, radius := 10, pad := 10, edge := Color(0, 0, 0, 0), width := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
