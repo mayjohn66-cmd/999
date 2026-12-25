@@ -104,3 +104,23 @@ flowchart TD
 
 > [!NOTE]
 > **인간 NPC 3인 (`빵집 사장님` · `배달 라이더` · `신입 순경`) 이벤트는 1차 스코프에서 제외(보류)**하고, 현재는 **동물 종 확대 · 3D 모델링 · 물리 자동화 · 광장 상호작용**에 100% 집중합니다. *(완성된 초상화·명함·삼면도 에셋은 `docs/`에 그대로 보관)*
+
+---
+
+## 6. 🤝 추후 확장 (Phase 2): Steam 2~4인 코옵 멀티플레이 (`ADR-045`)
+
+> **Phase 1(싱글플레이 코어 완성) 이후 확장 목표**: 스팀 친구 2~4명이 구포구청 광장에서 다 같이 먹이를 뿌리고 휘파람을 불며 `10억 마리`를 모으는 **서버비 0원 코옵 멀티플레이**.
+
+- **네트워크 구조**: **`GodotSteam` (GDExtension)** + **`SteamMultiplayerPeer`** 기반 **Listen Server (Host = 방장 PC)**
+  - 스팀 로비(`SteamMatchmaking`) 친구 초대 + 스팀 릴레이(`Steam Networking Sockets` / SDR) 활용 → 별도 서버 유지비 **₩0** *(개발 테스트는 Steam 테스트 앱 ID `480` 활용)*.
+- **대역폭 최적화 (Host Authority + 경량 이벤트 동기화)**:
+  - **플레이어(2~4명)**: `MultiplayerSynchronizer`로 위치·회전·애니 상태(`Idle`/`Run`/`Throw`/`Whistle`)만 초당 `15~20Hz` 동기화.
+  - **먹이 투척 · 휘파람**: `@rpc` 이벤트(좌표·방향)만 Host에 전송 → 검증 후 브로드캐스트.
+  - **동물 군집(수백 마리)**: 개체별 좌표 매 프레임 동기화 **금지**! 종별 마릿수 + 목표 지점(먹이/휘파람 좌표)만 동기화하고 실제 이동·날갯짓은 각 클라이언트 로컬(MultiMesh/Boids)에서 연출.
+  - **재화 · 누적 마릿수 · 업그레이드**: Host 단독 계산(Authority) 후 결과만 전파.
+- **아바타 구조 (`ref_human_base.glb` 단일 베이스)**:
+  - 각진 로우폴리 기본 사람 모델 1종만 기본 4종 모션(`Idle`/`Run`/`Throw`/`Whistle`) 리깅.
+  - 플레이어 구분은 **티셔츠/바지 Shader 색상 + 머리 소품 소켓**(`prop_santa_hat.glb` 등)으로 처리하며, 1인칭 자기 머리는 `VisualInstance3D.layers` 컬링 레이어로 숨김.
+- **Phase 1 사전 준비 규칙 (`@IMPL`)**:
+  - 싱글플레이 단계에서도 `throw_bait(pos, dir)` · `do_whistle(pos)` · `collect_coin(id)` · `buy_item(id)` 같은 핵심 액션을 상태 변경 함수로 깔끔하게 분리해 두어, Phase 2에서 `@rpc` 래핑만으로 매끄럽게 확장 가능하게 유지.
+
