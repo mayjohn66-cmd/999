@@ -388,6 +388,9 @@ func _generate_all_sounds() -> void:
 var _rustle: AudioStreamWAV
 var _foot: AudioStreamWAV
 var _swipe: AudioStreamWAV
+@onready var _bag_open: AudioStreamWAV = load("res://assets/audio/sfx/bag_open.wav")
+@onready var _bag_reach: AudioStreamWAV = load("res://assets/audio/sfx/bag_reach.wav")
+@onready var _snack_crunch: AudioStreamWAV = load("res://assets/audio/sfx/snack_crunch.wav")
 @onready var _bread_rip: AudioStreamWAV = load("res://assets/audio/sfx/bread_tear.wav")
 @onready var _crumb_sweep: AudioStreamWAV = load("res://assets/audio/sfx/bread_scatter.wav")
 
@@ -537,7 +540,16 @@ func _paper_wav(kind: String) -> AudioStreamWAV:
 	return wav
 
 ## SB-01/02 빵 찢기 · 과자 봉지 절취선 (juice): 종이 찢김을 높게 · 작게
-func play_bread_tear() -> void:
+func play_bag_open(quick := false) -> void:
+	_play(_bag_open, -7.5, 1.48 if quick else 1.24)
+
+func play_bag_reach(pitch := 1.0) -> void:
+	_play(_bag_reach, -9.0, pitch)
+
+func play_snack_crunch(second: bool) -> void:
+	_play(_snack_crunch, -8.0, .96 if second else 1.05)
+
+func play_chip_lid() -> void:
 	_play(_paper_wav("tear"), -13.0, randf_range(1.45, 1.7))
 
 func play_paper_tear() -> void:
