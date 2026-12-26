@@ -4,8 +4,8 @@ class_name ModelPhoto
 ## small studio SubViewport and the ViewportTexture is cached by kind:id.
 ## Swapping a .glb automatically updates creature and equipment thumbnails.
 ## Baits and plaza animals use baked transparent PNGs instead: tools/bake_bait_photos.gd and
-## tools/bake_creature_photos.gd (run them again after changing a .glb; tests/v5_assets.gd
-## fails until the photos match the models).
+## tools/bake_creature_photos.gd (tests/v5_assets.gd fails until the photos match the models).
+## 동물 모델 파일을 바꿔 넣으면 굽지 않아도 된다. 사진관(photo_studio.gd)이 게임 안에서 새로 찍는다.
 
 const Bait = preload("res://scripts/bait_visual.gd")
 const SIZE := Vector2i(256, 256)
@@ -20,10 +20,39 @@ static func bait(id: String) -> Texture2D:
 	return load(path) if ResourceLoader.exists(path) else _photo("bait", id)
 
 const CREATURE_DIR := "res://assets/ui/creature_photos/"
+const Studio = preload("res://scripts/ui/photo_studio.gd")
+const Cast = preload("res://scripts/companion_cast.gd")
+static var _baked: Dictionary = {}      # 이름 → 구울 때 쓴 모델 {from, md5, bytes}
+static var _studio: Node
 
+## 동료 28종, 비둘기 8색, 산타 스킨의 사진. 새로 찍어야 하면 빈 그림을 먼저 주고, 찍히는 대로 바뀐다.
 static func creature(id: String) -> Texture2D:
 	var path := CREATURE_DIR + id + ".png"
-	return load(path) if ResourceLoader.exists(path) else _photo("creature", id)
+	if _up_to_date(id) and ResourceLoader.exists(path):
+		return load(path)
+	var key := "creature:" + id
+	if not _cache.has(key):
+		var blank := Image.create(Studio.OUT, Studio.OUT, false, Image.FORMAT_RGBA8)
+		_cache[key] = ImageTexture.create_from_image(blank)
+		if _studio == null or not is_instance_valid(_studio):
+			_studio = Studio.new()
+			_studio.name = "PhotoStudio"
+			(Engine.get_main_loop() as SceneTree).root.add_child.call_deferred(_studio)
+		_studio.order(id, _cache[key])
+	return _cache[key]
+
+## 구운 사진이 지금 쓰는 모델의 사진인지. 파일의 길과 크기만 본다 (자세한 비교는 tests/v5_assets.gd).
+static func _up_to_date(id: String) -> bool:
+	if not Cast.STAND_INS.has(id):
+		return true
+	if _baked.is_empty():
+		_baked = JSON.parse_string(FileAccess.get_file_as_string(CREATURE_DIR + "sources.json"))
+	var row: Dictionary = _baked.get(id, {})
+	var from := Cast.source(id)
+	if row.get("from", "") != from:
+		return false
+	var file := FileAccess.open(from, FileAccess.READ)      # 내보낸 게임에는 원본 파일이 없다
+	return file == null or file.get_length() == int(row.bytes)
 
 static func equip(id: String) -> Texture2D:
 	return _photo("equip", id)
@@ -97,10 +126,6 @@ static func _build(kind: String, id: String) -> Node3D:
 			Bait.apply(m, id)
 			m.rotation_degrees = Vector3(0, -28, 0)
 			root.add_child(m)
-		"creature":
-			var c: Node3D = ToonFactory.build_variant_creature_visual(id)
-			c.rotation_degrees.y = 200
-			root.add_child(c)
 		"equip":
 			root.add_child(_equip_prop(id))
 	return root

@@ -164,9 +164,10 @@ func _film(delta: float) -> void:
 # 모임
 # ---------------------------------------------------------------------------
 func _gather() -> void:
+	_m.swarm.flock.summon()           # 평소에는 안 그리던 새까지 온 광장을 채운다
 	Sfx.stop_music(.4)
 	Sfx.play_scene("roll",-6.)
-	card.count(maxi(1,GameState.birds_total()-IncData.GOAL/3),IncData.GOAL)
+	card.count(maxi(1,GameState.pigeons-IncData.GOAL/3),IncData.GOAL)
 	_m.player.pose(_m.camera,0.)
 	var cam: Camera3D = _m.camera
 	var ahead: Vector3 = cam.position-cam.global_basis.z*8.
@@ -416,6 +417,7 @@ func leave() -> void:
 	over = true
 	card.close()
 	Sfx.play_ui_click()
+	_m.swarm.flock.release()
 	pile.scatter()
 	Sfx.play_wingbeats()
 	Sfx.play_music("park")
@@ -429,7 +431,7 @@ func _day(_delta: float) -> void:
 
 ## 도우미와 도감 동물, 떨어진 동전은 장면 뒤로 물러난다.
 func _hide_others(gone: bool) -> void:
-	for crowd: Node3D in [_m.helpers,_m.strays,_m.guests,_m.swarm.coins]:
+	for crowd: Node3D in [_m.friends,_m.strays,_m.swarm.coins]:
 		crowd.visible = not gone
 		crowd.process_mode = Node.PROCESS_MODE_DISABLED if gone else Node.PROCESS_MODE_INHERIT
 	if gone:

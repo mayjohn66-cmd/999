@@ -1,0 +1,140 @@
+extends Node3D
+## 광장에 사는 동물 한 마리의 공통 몸놀림 (v5.6): 길 찾아 걷기, 날아와 앉기, 폴짝 뛰기, 사람 피하기.
+## 몸은 셋 가운데 하나다: 파일로 넣은 모델과 새(model_actor) · 털(critter_actor) · 점토(clay_actor).
+## 어떤 몸을 쓸지는 companion_cast.gd가, 무엇을 할지는 plaza_companions.gd와 plaza_strays.gd가 정한다.
+
+const Ground = preload("res://scripts/plaza_ground.gd")
+const Shadow = preload("res://scripts/soft_shadow.gd")
+
+var id := ""                      # 몸의 이름
+var who := ""                     # 동물의 이름 (IncData.companions의 id나 이웃)
+var body: Node3D
+var tall := 1.0                   # 광장에서의 키(m)
+var girth := .3                   # 다른 동물과 겹치지 않을 반지름(m)
+var yaw := 0.0
+var perk := 0.0                   # 귀 쫑긋 0~1
+var gaze_at := Vector3(0,-99,0)   # 이곳을 쳐다본다. y가 -90보다 낮으면 딴 데를 본다
+var keep_off := Vector3(0,-99,0)  # 사람이 선 자리. 발밑으로 파고들지 않는다
+var act_t := -1.0                 # 재롱 진행 0~1, 쉬는 중이면 -1
+var act_long := 1.2
+var _turning := 10.0              # 걸을 때 몸을 돌리는 빠르기
+var _path := PackedVector3Array()
+var _pace := 1.0
+var _flight := {}
+var _hop := 0.0
+var _hop_t := 0.0
+
+func _place(at: Vector3, facing: float) -> void:
+	position = at
+	yaw = facing
+	rotation.y = yaw
+
+func moving() -> bool:
+	return not _path.is_empty() or not _flight.is_empty()
+
+func flying() -> bool:
+	return not _flight.is_empty()
+
+## 머리 위 한 뼘
+func top() -> Vector3:
+	return position+Vector3.UP*(tall+.12)
+
+## 길을 찾아 간다. 갈 수 없으면 false.
+func go(to: Vector3, pace: float) -> bool:
+	_pace = pace
+	_path = Ground.path(position,to)
+	return not _path.is_empty()
+
+## 화단 턱처럼 길이 없는 곳도 곧장 간다.
+func leap(to: Vector3, pace: float) -> void:
+	_pace = pace
+	_path = PackedVector3Array([to])
+
+func halt() -> void:
+	_path = PackedVector3Array()
+
+## 날아서 내려앉는다.
+func fly(to: Vector3, seconds: float, arc := 1.6) -> void:
+	halt()
+	_flight = {"from":position,"to":to,"t":0.,"long":seconds,"arc":arc}
+
+func hop(high := .18) -> void:
+	_hop = maxf(_hop,high)
+	_hop_t = 0.
+
+func face(p: Vector3, delta: float, speed := 7.) -> void:
+	var d := p-position
+	if Vector2(d.x,d.z).length()>.05:
+		yaw = lerp_angle(yaw,atan2(-d.x,-d.z),1.-exp(-delta*speed))
+
+## 저마다의 재롱
+func perform() -> void:
+	if act_t<0.:
+		act_t = 0.
+
+## 할 일이 없을 때 한 프레임. 저마다 딴짓을 한다.
+func rest(_delta: float) -> void:
+	pass
+
+## 바닥에 있는 것을 덥석 문다.
+func munch() -> void:
+	pass
+
+## 먹이를 던지려고 두 발로 선다. 다시 앉을 때는 false.
+func stand(_on: bool) -> void:
+	pass
+
+## 먹이를 던질 때 몸을 젖혔다 숙인다.
+func swing(angle: float) -> void:
+	body.rotation.x = angle
+
+## 던질 먹이를 드는 자리 (몸 기준)
+func hand() -> Vector3:
+	return Vector3(0,tall*.62,-girth-.06)
+
+func advance(delta: float) -> void:
+	_travel(delta)
+	rotation.y = yaw
+
+func _travel(delta: float) -> void:
+	if act_t>=0.:
+		act_t += delta/act_long
+		if act_t>=1.:
+			act_t = -1.
+	if not _flight.is_empty():
+		var f := _flight
+		f.t += delta/f.long
+		var u: float = minf(1.,f.t)
+		var before := position
+		position = f.from.lerp(f.to,u*u*(3.-2.*u))+Vector3.UP*float(f.arc)*4.*u*(1.-u)
+		var d := position-before
+		if Vector2(d.x,d.z).length()>.004:
+			yaw = lerp_angle(yaw,atan2(-d.x,-d.z),1.-exp(-delta*9.))
+		if u>=1.:
+			_flight = {}
+		return
+	if not _path.is_empty():
+		var to := _path[0]
+		var way := Vector3(to.x-position.x,0,to.z-position.z)
+		var step := _pace*delta
+		if way.length()<=maxf(step,.05):
+			position.x = to.x
+			position.z = to.z
+			_path.remove_at(0)
+		else:
+			position += way.normalized()*step
+			yaw = lerp_angle(yaw,atan2(-way.x,-way.z),1.-exp(-delta*_turning))
+	var off := Vector3(position.x-keep_off.x,0,position.z-keep_off.z)
+	var room := girth+.38
+	if keep_off.y>-90. and off.length()<room and off.length()>.01:
+		var pushed := position+off.normalized()*(room-off.length())*minf(1.,delta*9.)
+		if Ground.open(pushed.x,pushed.z):
+			position = pushed
+	var floor_y := Ground.height(position.x,position.z)
+	if absf(position.y-floor_y)<.8 and Ground.open(position.x,position.z):     # 가로등에 앉은 새는 그대로 둔다
+		position.y = lerpf(position.y,floor_y,1.-exp(-delta*13.))
+	if _hop>0.:
+		_hop_t += delta/.35
+		body.position.y = _hop*4.*_hop_t*(1.-_hop_t) if _hop_t<1. else 0.
+		if _hop_t>=1.:
+			_hop = 0.

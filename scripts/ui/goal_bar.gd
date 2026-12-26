@@ -1,5 +1,5 @@
 extends Control
-## 모은 새 / 1,000,000,000. 막대는 아홉 칸이고 한 칸이 한 단계다. 칸 끝의 숫자가 다음 목표.
+## 모은 비둘기 / 1,000,000,000. 막대는 아홉 칸이고 한 칸이 한 단계다. 칸 끝의 숫자가 다음 목표.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const WIDTH := 560.0
@@ -29,20 +29,20 @@ func _ready() -> void:
 	_goal = Ink.label("/ "+IncData.comma(IncData.GOAL),18,Color("#FFF4C4"))
 	Ink.outline(_goal,6,Color("#1A1A20"))
 	add_child(_goal)
-	GameState.birds_changed.connect(_on_birds)
+	GameState.pigeons_changed.connect(_on_pigeons)
 	GameState.fever_changed.connect(_on_fever)
 	GameState.milestone_reached.connect(func(_stage: int) -> void: _flash = 1.)
 	snap()
 
 func snap() -> void:
-	_total = GameState.birds_total()
+	_total = GameState.pigeons
 	_shown = _total
 	_fever = GameState.fever_mult()
 	_fever_left = GameState.fever_seconds() if _fever>1. else 0.
 	_fever_full = maxf(_fever_left,.1)
 	_text()
 
-func _on_birds(total: int, added: int) -> void:
+func _on_pigeons(total: int, added: int) -> void:
 	_total = total
 	if added>0:
 		_pop = 1.

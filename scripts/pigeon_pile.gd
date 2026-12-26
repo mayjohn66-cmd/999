@@ -18,18 +18,17 @@ const POUR := 2.35                # 첫 새부터 마지막 새까지
 const FALL := 1.15
 const GOLDEN := 2.39996323
 const LULL := 1.05                # 첫 새가 머리에 앉고 나서 우르르 쏟아지기까지
-const KINDS := ["pigeon","crow","seagull","sparrow"]
-const SHARE := [.74,.10,.08,.08]
+const SHARE := [.20,.15,.12,.13,.11,.09,.11,.09]   # 여덟 색이 고루 쏟아진다
 
 enum K { PILE, CROWD, RAIN }
 
 class Bird:
 	var kind := 0
 	var layer := 0
-	var species := 0
+	var tier := 0
 	var batch: MultiMesh
 	var slot := 0
-	var tint := Color.WHITE
+	var shade := 1.0
 	var size := 1.0
 	var seed := 0.0
 	var home := Vector3.ZERO      # 내려앉을 자리
@@ -49,8 +48,8 @@ var quake := 0.0                  # 안에서 꿈틀대는 정도
 var leaving := -1.0
 var crown_at := Callable()        # 구청장 정수리의 자리를 알려 준다
 var _birds: Array[Bird] = []
-var _batches: Array = [[],[]]     # [뒤쪽 새, 앞쪽 새][종]
-var _used := [[0,0,0,0],[0,0,0,0]]
+var _batches: Array[MultiMesh] = []   # [뒤쪽 새, 앞쪽 새]
+var _used := [0,0]
 var _heart: MeshInstance3D        # 새 사이로 뒤가 비치지 않게 속을 채운다
 var _clock := -1.0
 var _sent := 0
@@ -65,8 +64,7 @@ func setup(at: Vector3) -> void:
 	var hat := GameState.skin_on("santa")
 	var contact := Lod.contact_material(true)
 	for near in 2:
-		for kind: String in KINDS:
-			_batches[near].append(_batch(Lod.bird(kind,2-near,hat,contact),400 if near==0 else 170))
+		_batches.append(_batch(Lod.bird(2-near,hat,contact),640 if near==0 else 260))
 	var order := 0
 	for k in LAYERS.size():
 		var r: float = LAYERS[k][1]
@@ -96,7 +94,7 @@ func setup(at: Vector3) -> void:
 		b.due = LULL+.15+POUR*pow(u,.8)*.9+rng.randf_range(0.,.3)
 		b.inner = true
 		_deal(b,rng,false)
-		b.tint *= .62
+		b.shade *= .62
 		_birds.append(b)
 	_crown = _birds[order-1]
 	_crown.due = .0                   # 첫 새는 머리 위에 톡
@@ -154,28 +152,23 @@ func _batch(mesh: Mesh, capacity: int) -> MultiMesh:
 
 func _deal(b: Bird, rng: RandomNumberGenerator, near: bool) -> void:
 	var pick := rng.randf()
-	var s := 0
-	while s<3 and pick>SHARE[s]:
-		pick -= SHARE[s]
-		s += 1
-	if b.kind==K.PILE and s==3 and b.layer<LAYERS.size()-1:
-		s = 0                            # 참새는 작아서 더미에 구멍이 난다
-	if b.inner or b.kind==K.PILE and b.layer==LAYERS.size()-1:
-		s = 0
+	while b.tier<SHARE.size()-1 and pick>SHARE[b.tier]:
+		pick -= SHARE[b.tier]
+		b.tier += 1
+	if b.kind==K.PILE and not b.inner and b.layer==LAYERS.size()-1:
+		b.tier = SHARE.size()-1              # 머리 위의 첫 새는 무지개
 	var row := 1 if near else 0
-	if _used[row][s]>=(_batches[row][s] as MultiMesh).instance_count:
+	if _used[row]>=_batches[row].instance_count:
 		row = 0
-	b.species = s
-	b.batch = _batches[row][s]
-	b.slot = _used[row][s]
-	_used[row][s] += 1
-	b.batch.visible_instance_count = _used[row][s]
+	b.batch = _batches[row]
+	b.slot = _used[row]
+	_used[row] += 1
+	b.batch.visible_instance_count = _used[row]
 	b.batch.set_instance_transform(b.slot,Transform3D(Basis().scaled(Vector3.ONE*.0001),Vector3.DOWN*50.))
 	b.seed = rng.randf()
-	b.size = SIZE*ToonFactory.world_scale(KINDS[s]+"_base",1.)*rng.randf_range(.94,1.08)
-	var base := ToonFactory.PIGEON_TINT if s==0 else Color.WHITE
+	b.size = SIZE*lerpf(1.,float(IncData.tiers()[b.tier].scale),.4)*rng.randf_range(.94,1.08)
 	var depth := lerpf(.72,1.04,clampf(b.home.y/1.5,0.,1.)) if b.kind==K.PILE else 1.
-	b.tint = base*depth*rng.randf_range(.94,1.05)
+	b.shade = depth*rng.randf_range(.94,1.05)
 	var a := rng.randf()*TAU
 	b.from = Vector3(sin(a)*rng.randf_range(3.5,8.5),rng.randf_range(11.,15.5),cos(a)*rng.randf_range(2.5,6.)-2.5)
 	b.swirl = rng.randf_range(1.6,3.4)
@@ -294,7 +287,7 @@ func advance(delta: float) -> void:
 func _put(b: Bird, at: Vector3, turn: Basis, size: Vector3, pose: Color, look := .5) -> void:
 	b.batch.set_instance_transform(b.slot,Transform3D(turn*Basis.from_scale(size*b.size),at))
 	b.batch.set_instance_custom_data(b.slot,pose)
-	b.batch.set_instance_color(b.slot,Color(b.tint,look))
+	b.batch.set_instance_color(b.slot,Color(b.tier,b.shade,b.seed,look))
 
 ## 회오리를 그리며 떨어진다.
 func _dive(b: Bird, u: float) -> void:

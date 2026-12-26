@@ -13,7 +13,6 @@ static var _mat_cache: Dictionary = {}
 static var _outline_pass_cache: Dictionary = {}
 
 # Local units: one bird height. Cycle length, toe clearance, head thrust, sway.
-const PIGEON_TINT := Color("#c8d4ea")
 const GAITS := {
 	"pigeon": Vector4(0.61, 0.085, 0.062, 0.035),
 	"sparrow": Vector4(0.46, 0.069, 0.035, 0.021),
@@ -37,7 +36,9 @@ uniform int layer = 0;
 uniform float clock = 0.0;
 uniform float march = -1.0;
 uniform float ring_up = 0.0;
-varying vec3 tint;
+varying flat vec3 coat;       // [비둘기 색 번호, 밝기, 새마다 다른 씨앗]
+varying flat vec3 feather;    // 그림이 없는 깃의 색 (UV2.y에 접어 넣은 것)
+varying vec3 skin_at;         // 몸에서의 자리: 반짝임과 무지개가 흐르는 길
 
 // 하늘 띠: 세 줄이 서로 엇갈려 돈다. 새가 늘어도 번호가 그대로라 자리가 튀지 않는다.
 vec3 ribbon(float id, float time, vec2 noise) {
@@ -117,6 +118,7 @@ void vertex() {
 	float weight = max(state.y, 0.0);
 	float crouch = flock ? clamp(-state.y, 0.0, 1.0) : 0.0;
 	vec3 p = VERTEX;
+	skin_at = VERTEX;
 	float leg = (1.0 - smoothstep(0.085, 0.235, p.y)) * (1.0 - smoothstep(0.29, 0.45, p.z));
 	float head = smoothstep(0.54, 0.82, p.y);
 	float phase = fract(cycle + (p.x < 0.0 ? 0.5 : 0.0));
@@ -157,28 +159,106 @@ void vertex() {
 		p += normalize(p - eye) * max(0.03 * fly, 0.012 * fade);
 	}
 	VERTEX = p;
-	tint = flock ? COLOR.rgb : vec3(1.0);
+	coat = flock ? COLOR.rgb : vec3(0.0, 1.0, 0.0);
+	vec3 folded = mod(floor(vec3(UV2.y) / vec3(65536.0, 256.0, 1.0)), 256.0) / 255.0;
+	feather = folded * folded;
 }
 """
 
+# 비둘기 8색 (ADR-046, pigeon_tiers.csv). 무리와 관절 모델이 이 한 코드로 칠해 같은 새로 보인다.
+# 몸은 붉지 않은 곳이 모두 깃털이고(발은 붉다), 머리는 푸른 곳만 깃털이다(눈과 부리는 그대로 둔다).
+const PLUMAGE := """
+uniform vec3 coat_color[8];
+uniform int coat_fx[8];
+const vec3 SUN = vec3(-0.35, 0.67, 0.655);
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+vec3 prism(float h) {
+	return 0.5 + 0.5 * cos(TAU * (h + vec3(0.0, 0.33, 0.67)));
+}
+
+// 돌려주는 값은 빛을 받는 색, glow는 스스로 내는 빛
+vec3 plumage(vec3 raw, int tier, float seed, vec3 at, vec3 normal, vec3 view, mat4 to_view, float now, out vec3 glow) {
+	glow = vec3(0.0);
+	float cool = smoothstep(0.10, 0.24, (raw.b - raw.r) / (raw.b + 0.03));
+	float warm = smoothstep(0.02, 0.14, (raw.r - raw.b) / (raw.r + 0.03));
+	float dyed = mix(1.0 - warm, cool, smoothstep(0.64, 0.72, at.y));
+	float neck = cool * smoothstep(0.0, 0.14, (raw.g - raw.b) / (raw.g + 0.03));
+	vec3 dye = coat_color[tier];
+	int fx = coat_fx[tier];
+	float light = dot(raw, LUMA) / 0.30;           // 원래 그림의 명암 (배가 밝고 날개 끝이 어둡다)
+	float shade = pow(clamp(light, 0.02, 1.7), mix(0.60, 0.30, dot(dye, LUMA) / 0.6));
+	if (tier == 0) {                                // 원래 그림에서 푸른빛을 덜고 목의 초록은 남긴다
+		vec3 plain = raw * vec3(0.578, 0.658, 0.823);
+		return mix(plain, dye * 0.92 * pow(light, 0.7), 0.60 * dyed * (1.0 - 0.75 * neck));
+	}
+	vec3 sun = normalize((to_view * vec4(SUN, 0.0)).xyz);
+	float gleam = dot(normal, normalize(sun + view));
+	vec3 done = dye;
+	if (fx == 4) {                                  // rainbow_cycle
+		done = mix(vec3(0.66), prism(at.y * 0.62 + at.z * 0.42 + seed - now * 0.10) * 0.66, 0.72);
+	}
+	done = mix(done, mix(done * 1.10, vec3(0.62), 0.22), neck) * 1.03 * shade;   // 목 깃은 같은 색의 밝은 띠
+	if (fx == 1) {                                  // matte_tint: 배와 턱 밑이 살짝 밝다
+		done = mix(done, vec3(0.62), 0.22 * smoothstep(0.60, 0.22, at.y));
+	} else if (fx == 2) {                           // soft_gloss
+		done += (0.20 * smoothstep(0.88, 0.985, gleam) + 0.06 * smoothstep(0.55, 0.95, gleam)) * mix(dye, vec3(0.62), 0.6);
+	} else if (fx == 3) {                           // metallic_gold
+		float turn = dot(normal, sun) * 0.5 + 0.5;
+		vec3 metal = mix(vec3(0.42, 0.22, 0.05), dye * 1.02, smoothstep(0.12, 0.66, turn));
+		metal = mix(metal, vec3(0.80, 0.74, 0.50), smoothstep(0.86, 0.99, gleam));
+		done = metal * mix(shade, 1.0, 0.45);
+		float sweep = abs(fract(at.y * 0.42 + at.z * 0.55 + seed - now * 0.32) - 0.5);
+		glow = dyed * (0.05 * dye + vec3(0.72, 0.62, 0.36) * 0.40 * smoothstep(0.05, 0.0, sweep));
+	} else if (fx == 4) {
+		done += 0.12 * smoothstep(0.84, 0.98, gleam);
+		glow = dyed * done * 0.10;
+	}
+	return mix(raw * vec3(0.86), done, dyed);
+}
+"""
+
+static var _coats := []
+
+## 광장의 화면 보정(filmic, 흰색 1)을 거꾸로 셈한 물감 색. 햇빛을 정면으로 받으면 화면에서 바로 그 색이 된다.
+static func paint(c: Color) -> Vector3:
+	var out := Vector3(c.r,c.g,c.b)
+	for k in 3:
+		out[k] = .56*out[k]+.12*pow(out[k],4.)
+	return out
+
+## 색표를 재질에 넣는다.
+static func set_coats(mat: ShaderMaterial) -> void:
+	if _coats.is_empty():
+		var colors := PackedVector3Array()
+		var kinds := PackedInt32Array()
+		for tier in IncData.tiers():
+			colors.append(paint(tier.color))
+			kinds.append(["matte","matte_tint","soft_gloss","metallic_gold","rainbow_cycle"].find(tier.fx))
+		_coats = [colors,kinds]
+	mat.set_shader_parameter("coat_color",_coats[0])
+	mat.set_shader_parameter("coat_fx",_coats[1])
+
 static var _flap_shaders := {}
 
-## 무리의 새 재질. 관절 모델처럼 비둘기는 부드러운 음영, 나머지는 툰 음영을 쓴다.
-static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float = 0.015, use_instance_tint: bool = false, soft := true) -> ShaderMaterial:
-	if not _flap_shaders.has(soft):
+## 무리의 비둘기 재질. sharp는 줄인 모델이 그림을 한 단계 선명하게 읽는 정도다. 눈동자가 원래 모델처럼 검게 남는다.
+static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float, sharp := 0.) -> ShaderMaterial:
+	if _flap_shaders.is_empty():
 		var body := Shader.new()
-		body.code = "shader_type spatial; render_mode %s, specular_disabled;" % ("diffuse_lambert" if soft else "diffuse_toon") + BIRD_VERTEX + """
-uniform float sharp = 0.0;    // 줄인 모델은 그림을 한 단계 선명하게 읽는다. 눈동자가 원래 모델처럼 검게 남는다
+		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + BIRD_VERTEX + PLUMAGE + """
+uniform float sharp = 0.0;
 void fragment() {
 	if (UV.x < -2.5) {
 		ALBEDO = UV.x < -3.5 ? vec3(1.,.91,.75) : vec3(.83,.018,.027);
 	} else {
-		ALBEDO = (UV.x < -1.5 ? vec3(1.) : texture(albedo_tex, UV, sharp).rgb) * tint;
+		vec3 glow;
+		vec3 raw = UV.x < -1.5 ? feather : texture(albedo_tex, UV, sharp).rgb;
+		ALBEDO = plumage(raw, int(coat.x + 0.5), coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, TIME, glow) * coat.y;
+		EMISSION = glow * coat.y;
 	}
 }
 """
-		_flap_shaders[soft] = body
-	if not _flap_shaders.has("outline"):
+		_flap_shaders["body"] = body
 		var line := Shader.new()
 		line.code = "shader_type spatial; render_mode cull_front, unshaded;" + BIRD_VERTEX + """
 void fragment() {
@@ -187,49 +267,26 @@ void fragment() {
 """
 		_flap_shaders["outline"] = line
 	var mat := ShaderMaterial.new()
-	mat.shader = _flap_shaders[soft]
+	mat.shader = _flap_shaders["body"]
 	mat.set_shader_parameter("albedo_tex", albedo_tex)
-	mat.set_shader_parameter("flock", use_instance_tint)
+	mat.set_shader_parameter("sharp", sharp)
+	mat.set_shader_parameter("flock", true)
+	set_coats(mat)
 	if outline_grow > 0.0:
 		var outline := ShaderMaterial.new()
 		outline.shader = _flap_shaders["outline"]
 		outline.set_shader_parameter("outline_grow", outline_grow)
-		outline.set_shader_parameter("flock", use_instance_tint)
+		outline.set_shader_parameter("flock", true)
 		mat.next_pass = outline
 	return mat
 
-# Beak pitch at ground contact, reach, wing length and feather color per GLB.
+# Beak pitch at ground contact and reach per GLB.
 const ACTIONS := {
-	"pigeon": [1.02, 0.715, 1.0, Color("#8293af")],
-	"sparrow": [0.94, 0.749, 0.85, Color("#a46235")],
-	"crow": [0.91, 0.771, 1.10, Color("#34394c")],
-	"seagull": [0.88, 0.760, 1.23, Color("#b5c0ce")],
+	"pigeon": [1.02, 0.715],
+	"sparrow": [0.94, 0.749],
+	"crow": [0.91, 0.771],
+	"seagull": [0.88, 0.760],
 }
-static var _wing_mesh: ArrayMesh
-
-static func _add_wings(bird: Node3D, species: String) -> void:
-	# Bake overlapping flight feathers once. One draw per side, no nodes per feather.
-	if _wing_mesh == null:
-		var builder := SurfaceTool.new()
-		builder.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var feather := SphereMesh.new()
-		feather.radial_segments = 8
-		feather.rings = 5
-		for i in range(7):
-			var u := i / 6.0
-			var tip := Vector3(0.95 - 0.53 * u * u, 0.08 * sin(PI * u), -0.10 + u * 0.65)
-			var basis := Basis(Vector3.UP, -atan2(tip.z, tip.x))
-			basis *= Basis.from_scale(Vector3(tip.length() + 0.12, 0.095, 0.235))
-			builder.append_from(feather, 0, Transform3D(basis, tip * 0.48))
-		_wing_mesh = builder.commit()
-	var wings: Array[MeshInstance3D] = []
-	for side in [-1, 1]:
-		var wing := _add_mesh(bird, _wing_mesh, make_toon_mat(ACTIONS[species][3], 0.012), Vector3(side * 0.23, 0.68, -0.14))
-		wing.visible = false
-		wings.append(wing)
-	bird.set_meta("wings", wings)
-	bird.set_meta("species", species)
-
 static func peck_pulse(t: float) -> float:
 	# Short strike, tiny contact hold and a slower recovery.
 	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
@@ -242,8 +299,12 @@ const RIGS := {
 	"crow": preload("res://assets/models/crow2_rig.glb"),
 }
 
+## 관절이 있는 비둘기. 무리의 새와 같은 색, 같은 음영이다.
+static func pigeon(tier := 0) -> Node3D:
+	return rigged_bird("pigeon",tier)
+
 # Each visitor gets its own player, sampled on the gameplay clock.
-static func _rigged_bird(species: String, golden: bool) -> Node3D:
+static func rigged_bird(species: String, tier := 0) -> Node3D:
 	var root := Node3D.new()
 	var scene: PackedScene = RIGS[species]
 	var model := scene.instantiate() as Node3D
@@ -251,25 +312,64 @@ static func _rigged_bird(species: String, golden: bool) -> Node3D:
 	model.scale = Vector3.ONE * 1.30
 	var mesh := model.get_node("Skeleton3D/" + species.capitalize() + "2") as MeshInstance3D
 	mesh.extra_cull_margin = 1.0
+	var coats: Array[ShaderMaterial] = []
 	for surface in mesh.mesh.get_surface_count():
-		var mat := mesh.get_active_material(surface).duplicate() as StandardMaterial3D
-		if golden:
-			mat.albedo_color = Color("#ffce60")
-		if mesh.mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_COLOR:
-			mat.vertex_color_use_as_albedo = true
+		var worn := mesh.get_active_material(surface) as StandardMaterial3D
+		var painted: bool = mesh.mesh.surface_get_format(surface) & Mesh.ARRAY_FORMAT_COLOR
+		if species == "pigeon":
+			var coat := _coat_material(worn.albedo_texture)
+			coats.append(coat)
+			mesh.set_surface_override_material(surface, coat)
+			continue
+		var mat := worn.duplicate() as StandardMaterial3D
+		mat.vertex_color_use_as_albedo = painted
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		if species == "pigeon" and not golden:
-			mat.albedo_color = PIGEON_TINT
-			mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 		mat.next_pass = _get_outline_pass(0.009)
 		mesh.set_surface_override_material(surface, mat)
 	Santa.attach(model.get_node("Skeleton3D"),species)
 	root.set_meta("rig_player", model.get_node("AnimationPlayer"))
 	root.set_meta("species", species)
 	root.set_meta("gait", GAITS[species])
+	root.set_meta("coats", coats)
+	if species == "pigeon":
+		set_tier(root,tier)
 	sample_rigged_bird(root, &"Idle", 0.0)
 	return root
+
+## 비둘기의 색을 바꾼다. seed는 무지개와 반짝임이 새마다 다르게 흐르게 한다.
+static func set_tier(pigeon_node: Node3D, tier: int, shade := 1., seed_value := 0.) -> void:
+	for coat: ShaderMaterial in pigeon_node.get_meta("coats"):
+		coat.set_shader_parameter("dress",Vector3(tier,shade,seed_value))
+
+static var _coat_shader: Shader
+
+static func _coat_material(picture: Texture2D) -> ShaderMaterial:
+	if _coat_shader==null:
+		_coat_shader = Shader.new()
+		_coat_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + PLUMAGE + """
+uniform sampler2D albedo_tex : source_color;
+uniform bool painted = false;
+uniform vec3 dress = vec3(0.0, 1.0, 0.0);
+varying vec3 skin_at;
+void vertex() {
+	skin_at = VERTEX;
+}
+void fragment() {
+	vec3 glow;
+	vec3 raw = painted ? COLOR.rgb : texture(albedo_tex, UV).rgb;
+	ALBEDO = plumage(raw, int(dress.x + 0.5), dress.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, TIME, glow) * dress.y;
+	EMISSION = glow * dress.y;
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = _coat_shader
+	mat.set_shader_parameter("painted",picture==null)
+	if picture:
+		mat.set_shader_parameter("albedo_tex",picture)
+	set_coats(mat)
+	mat.next_pass = _get_outline_pass(0.009)
+	return mat
 
 static func sample_rigged_bird(bird: Node3D, clip: StringName, seconds: float) -> void:
 	var player: AnimationPlayer = bird.get_meta("rig_player")
@@ -278,43 +378,18 @@ static func sample_rigged_bird(bird: Node3D, clip: StringName, seconds: float) -
 		player.pause()
 	player.seek(clampf(seconds, 0.0, player.get_animation(clip).length), true)
 
-static func feed_bird(bird: Node3D, t: float, rare := false) -> void:
-	if bird.has_meta("rig_player"):
-		if t < 0.51:
-			sample_rigged_bird(bird, &"Peck", t if t < 0.27 else t - 0.27)
-		else:
-			sample_rigged_bird(bird, &"FlapFast" if rare else &"Flap", t - 0.51)
-		return
-	var dip := peck_pulse(t) + peck_pulse(t - 0.27)
-	var spread := smoothstep(0.51, 0.61, t) * (1.0 - smoothstep(0.83, 0.93, t))
-	var beat := (t - 0.56) * (3.0 if rare else 2.0) / 0.36
-	pose_bird(bird, 0.0, 0.0, dip, spread, beat)
+static func feed_bird(node: Node3D, t: float) -> void:
+	if t < 0.51:
+		sample_rigged_bird(node, &"Peck", t if t < 0.27 else t - 0.27)
+	else:
+		sample_rigged_bird(node, &"Flap", t - 0.51)
 
-static func pose_bird(bird: Node3D, distance: float, weight: float, peck := 0.0, spread := 0.0, beat := 0.0) -> void:
-	if not bird.has_meta("gait"):
-		return
-	var gait: Vector4 = bird.get_meta("gait")
-	var stride_scale: float = bird.get_meta("stride_scale", bird.scale.x)
+static func pose_bird(node: Node3D, distance: float, weight: float) -> void:
+	var gait: Vector4 = node.get_meta("gait")
+	var stride_scale: float = node.get_meta("stride_scale", node.scale.x)
 	var cycle := fposmod(distance / (gait.x * 1.30 * stride_scale), 1.0)
-	if bird.has_meta("rig_player"):
-		var player: AnimationPlayer = bird.get_meta("rig_player")
-		sample_rigged_bird(bird, &"Walk" if weight > 0.01 else &"Idle", cycle * player.get_animation(&"Walk").length)
-		return
-	var mat: ShaderMaterial = bird.get_meta("bird_material")
-	for layer in [mat, mat.next_pass]:
-		layer.set_shader_parameter("step_state", Vector2(cycle, weight))
-		layer.set_shader_parameter("peck", peck)
-	var action: Array = ACTIONS[bird.get_meta("species")]
-	var wings: Array = bird.get_meta("wings")
-	for i in range(2):
-		var wing: MeshInstance3D = wings[i]
-		wing.visible = spread > 0.015
-		if wing.visible:
-			var side := -1.0 if i == 0 else 1.0
-			var stroke := 0.38 + 0.77 * sin(TAU * beat)
-			var sweep := 1.25 * (1.0 - spread) + 0.14 * cos(TAU * beat)
-			wing.basis = Basis(Vector3.BACK, side * stroke) * Basis(Vector3.UP, -side * sweep) * Basis.from_scale(Vector3(side * float(action[2]) * spread, spread, spread))
-
+	var player: AnimationPlayer = node.get_meta("rig_player")
+	sample_rigged_bird(node, &"Walk" if weight > 0.01 else &"Idle", cycle * player.get_animation(&"Walk").length)
 
 # Bake the folded Idle pose once per species. The nearest birds of the crowd use
 # this mesh with the instanced walk shader: no skeleton, no AnimationPlayer.
@@ -395,7 +470,16 @@ static func _wing_strokes(bird: Node, src: MeshInstance3D) -> Array:
 
 const FLOCK_DIR := "res://assets/models/flock/"
 
-## 무리에 쓰는 새 한 종. level 0은 관절 모델을 선 자세로 굳힌 원래 모델이고, 1~4는 거기서 면만 줄인 모델이다
+## 선형 색 하나를 실수 하나로 접는다. 셰이더(BIRD_VERTEX)가 되펴는 식과 짝이다.
+static func fold_color(c: Color) -> float:
+	return roundf(sqrt(clampf(c.r,0.,1.))*255.)*65536.+roundf(sqrt(clampf(c.g,0.,1.))*255.)*256.+roundf(sqrt(clampf(c.b,0.,1.))*255.)
+
+static func unfold_color(v: float) -> Color:
+	var n := int(v)
+	var c := Vector3(n>>16&255,n>>8&255,n&255)/255.
+	return Color(c.x*c.x,c.y*c.y,c.z*c.z)
+
+## 무리에 쓰는 비둘기. level 0은 관절 모델을 선 자세로 굳힌 원래 모델이고, 1~4는 거기서 면만 줄인 모델이다
 ## (tools/build_flock_lod.py). 어느 단계든 점마다 나는 자세 셋(CUSTOM0~2)과 날개 뼈에 붙은 정도(UV2.x)가
 ## 들어 있어 같은 셰이더로 움직인다.
 static func flock_mesh(species: String, hat := false, level := 0) -> Dictionary:
@@ -408,7 +492,7 @@ static func flock_mesh(species: String, hat := false, level := 0) -> Dictionary:
 	else:
 		data = {"arrays":(load(FLOCK_DIR+species+".res") as ArrayMesh).surface_get_arrays(level-1),"albedo_tex":load(FLOCK_DIR+species+".png")}
 	if hat:
-		_put_hat(data.arrays,preload("res://scripts/flock_lod.gd").hat_arrays(species,[9,8,6,5,4][level]))
+		_put_hat(data.arrays,preload("res://scripts/flock_lod.gd").hat_arrays([9,8,6,5,4][level]))
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data.arrays,[],{},
 		(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
@@ -450,7 +534,7 @@ static func _close_bird(species: String) -> Dictionary:
 		var bone := src.skin.get_bind_bone(i)
 		var id := String(src.skin.get_bind_name(i) if bone<0 else bird.get_node("Skeleton3D").get_bone_name(bone))
 		winged.append(int(id.begins_with("Wing") or id.begins_with("Elbow") or id.begins_with("Wrist")))
-	var attached := PackedVector2Array()
+	var attached := PackedVector2Array()  # [날개 뼈에 붙은 정도, 접어 넣은 깃 색]
 	var tex: Texture2D
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -485,7 +569,6 @@ static func _close_bird(species: String) -> Dictionary:
 				wing += weights[k]*winged[joints[k]]
 			points.append(p)
 			normals.append(n.normalized())
-			attached.append(Vector2(wing,0))
 			# Vertex colours are linear; material colours and pictures are sRGB.
 			var tone := mat.albedo_color.srgb_to_linear()
 			if mat.albedo_texture == null:
@@ -499,7 +582,8 @@ static func _close_bird(species: String) -> Dictionary:
 				uvs.append(Vector2(-2,0))
 			else:
 				uvs.append(a[Mesh.ARRAY_TEX_UV][i])
-			colors.append(Color(tone,1))
+			attached.append(Vector2(wing,fold_color(tone)))
+			colors.append(Color.WHITE)
 		for w in 3:
 			var moved := _skinned(from,joints,weights,strokes[w])
 			for i in from.size():
@@ -656,31 +740,6 @@ static func get_kr_font() -> SystemFont:
 static func apply_kr_label3d(lbl: Label3D) -> void:
 	lbl.font = get_kr_font()
 
-## 모든 도시 생물 통합 빌더 (새 + 하수구 쥐 + 길고양이 + 부하용 붉은 조직 리본!)
-static func build_creature_visual(species_id: String, is_boss: bool = false, is_ally: bool = false) -> Node3D:
-	var v: Node3D
-	if species_id == "rat":
-		v = build_rat_visual()
-	elif species_id == "cat":
-		v = build_cat_visual()
-	else:
-		v = build_bird_visual(species_id, is_boss, false)
-
-	# 굴복시켜 부하가 된 동물은 선글라스(구구단 조직원 인증!) 착용!
-	if is_ally and not is_boss:
-		var shade_mat := make_toon_mat(Color("#111317"), 0.01)
-		var bar := BoxMesh.new()
-		bar.size = Vector3(0.46, 0.13, 0.16)
-		var y_pos := 1.21
-		var z_pos := -0.52
-		if v.has_meta("skull"):
-			var rat := species_id == "rat"
-			bar.size = Vector3(.46 if rat else .37,.10,.105)
-			_add_mesh(v.get_meta("skull"),bar,shade_mat,Vector3(-.02,.13,-.32 if rat else -.245))
-		else:
-			_add_mesh(v, bar, shade_mat, Vector3(0.0, y_pos, z_pos))
-	return v
-
 ## Accessories go by creature id: tiers shifted when the roster grew from 18 to 30.
 ## 구구단 v4.0 — 18종 도심 생물 변종(닭둘기·메카비둘기·재벌 까마귀·요리사 쥐·삼색냥 등) 3D 빌더!
 ## Real body length in cm. Every animal in the plaza is sized from this one table, so a rare
@@ -714,75 +773,7 @@ static func build_variant_creature_visual(creature_id: String) -> Node3D:
 		var actor := _mammal(species)
 		preload("res://scripts/critter.gd").dress(actor, creature_id)
 		return actor
-	return build_bird_visual(species, false, false)
-
-## 주인공: 쉬었음 청년 김구구 (오버핏 회색 후드티 + 츄리닝 + 삼선 슬리퍼 + 편의점 폐기 빵 봉투 + 어깨 위 단짝 비둘기!)
-static func build_youth_hero_visual() -> Node3D:
-	var custom: Node3D = try_load_custom_glb("hero_gugu", 2.25, 0.016, true)
-	if custom != null:
-		# 오른쪽 어깨 위 단짝 비둘기도 함께 얹어주기!
-		var buddy: Node3D = build_bird_visual("pigeon", false, false)
-		buddy.scale = Vector3.ONE * 0.34
-		buddy.position = Vector3(0.42, 1.62, -0.02)
-		custom.add_child(buddy)
-		return custom
-	var root := Node3D.new()
-	var hoodie_mat := make_toon_mat(Color("#5c6b73"), 0.04)
-	var pants_mat := make_toon_mat(Color("#2b2d42"), 0.035)
-	var skin_mat := make_toon_mat(Color("#ffd6ba"), 0.03)
-	var hair_mat := make_toon_mat(Color("#222228"), 0.035)
-	var slipper_mat := make_toon_mat(Color("#ff9f1c"), 0.025)
-	var bag_mat := make_toon_mat(Color("#f4a261"), 0.03)
-	var eye_mat := make_toon_mat(Color("#111317"), 0.01)
-
-	# 츄리닝 다리 & 주황 삼선 슬리퍼
-	for lx in [-0.22, 0.22]:
-		var leg := CylinderMesh.new()
-		leg.top_radius = 0.14
-		leg.bottom_radius = 0.13
-		leg.height = 0.62
-		_add_mesh(root, leg, pants_mat, Vector3(lx, 0.36, 0.0))
-		var foot := BoxMesh.new()
-		foot.size = Vector3(0.24, 0.12, 0.42)
-		_add_mesh(root, foot, slipper_mat, Vector3(lx, 0.07, -0.06))
-
-	# 오버핏 후드티 몸통 + 양팔
-	var torso := BoxMesh.new()
-	torso.size = Vector3(0.86, 0.88, 0.56)
-	_add_mesh(root, torso, hoodie_mat, Vector3(0.0, 1.06, 0.0))
-	for ax in [-0.54, 0.54]:
-		var arm := CylinderMesh.new()
-		arm.top_radius = 0.12
-		arm.bottom_radius = 0.11
-		arm.height = 0.68
-		_add_mesh(root, arm, hoodie_mat, Vector3(ax, 1.02, -0.06), Vector3(16.0, 0.0, 0.0))
-
-	# 왼손에 든 편의점 폐기 식빵 봉투!
-	var bag := BoxMesh.new()
-	bag.size = Vector3(0.36, 0.46, 0.26)
-	_add_mesh(root, bag, bag_mat, Vector3(-0.60, 0.72, -0.22))
-
-	# 얼굴 + 덥수룩 머리 + 피곤한 점 눈 2개
-	var head := SphereMesh.new()
-	head.radius = 0.38
-	head.height = 0.76
-	_add_mesh(root, head, skin_mat, Vector3(0.0, 1.82, -0.02))
-	var hair := SphereMesh.new()
-	hair.radius = 0.41
-	hair.height = 0.50
-	_add_mesh(root, hair, hair_mat, Vector3(0.0, 2.02, 0.04))
-	for ex in [-0.14, 0.14]:
-		var eye := SphereMesh.new()
-		eye.radius = 0.055
-		eye.height = 0.11
-		_add_mesh(root, eye, eye_mat, Vector3(ex, 1.84, -0.36))
-
-	# 오른쪽 어깨 위 단짝 비둘기!
-	var buddy := build_bird_visual("pigeon", false, false)
-	buddy.scale = Vector3.ONE * 0.34
-	buddy.position = Vector3(0.42, 1.54, -0.02)
-	root.add_child(buddy)
-	return root
+	return rigged_bird(species)
 
 static func make_toon_mat(color: Color, outline_grow: float = 0.045) -> StandardMaterial3D:
 	var key := "%s_%.3f" % [color.to_html(false), outline_grow]
@@ -817,271 +808,10 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, s
 	parent.add_child(mi)
 	return mi
 
-## 도시 새 & 이색 변종 3D 카툰 모델 생성기 (앞 방향: -Z)
-static func build_bird_visual(species_id: String, is_boss: bool = false, is_golden: bool = false) -> Node3D:
-	if not is_boss and RIGS.has(species_id) and (not is_golden or species_id == "sparrow"):
-		return _rigged_bird(species_id, is_golden)
-	if not is_boss and not is_golden:
-		var custom := try_load_custom_glb(species_id, 1.30, 0.016, not GAITS.has(species_id))
-		if custom != null:
-			if GAITS.has(species_id):
-				var meshes: Array[MeshInstance3D] = []
-				_collect_meshes(custom, meshes)
-				for mi in meshes:
-					var orig := mi.get_active_material(0) as StandardMaterial3D
-					if orig == null or orig.albedo_texture == null:
-						continue
-					var skin := create_pigeon_flap_material(orig.albedo_texture, 0.013)
-					for layer in [skin, skin.next_pass]:
-						layer.set_shader_parameter("gait", GAITS[species_id])
-						layer.set_shader_parameter("beak_angle", ACTIONS[species_id][0])
-					mi.set_surface_override_material(0, skin)
-					mi.extra_cull_margin = 0.35
-					custom.set_meta("bird_material", skin)
-					custom.set_meta("gait", GAITS[species_id])
-					_add_wings(custom, species_id)
-			return custom
-	var root := Node3D.new()
-	root.name = "Visual"
-
-	# 종별 색상 팔레트 설정
-	var body_col := Color("#8ec0e4")
-	var wing_col := Color("#6199c4")
-	var neck_col := Color("#6ee0a8")
-	var beak_col := Color("#ff9f1c")
-	var feet_col := Color("#ff595e")
-	var head_col := body_col
-	var belly_scale := Vector3(1.0, 0.85, 1.2)
-	var tail_len := 0.55
-
-	match species_id:
-		"sparrow":
-			body_col = Color("#c88a55")
-			wing_col = Color("#8f5932")
-			neck_col = Color("#f6efe4")
-			head_col = Color("#9b5d33")
-			beak_col = Color("#4a3b32")
-			belly_scale = Vector3(0.95, 0.95, 1.0)
-		"turtle_dove":
-			body_col = Color("#b88664")
-			wing_col = Color("#8c5e3c")
-			neck_col = Color("#2f2f38")
-			head_col = Color("#c49777")
-			beak_col = Color("#403a3a")
-		"chicken_pigeon", "king_chicken_pigeon":
-			body_col = Color("#a8b5c2")
-			wing_col = Color("#7d8b99")
-			neck_col = Color("#6ee0a8")
-			beak_col = Color("#ff9f1c")
-			belly_scale = Vector3(1.38, 1.25, 1.42) # 압도적 닭둘기 뚱뚱함!
-			if species_id == "king_chicken_pigeon":
-				body_col = Color("#ffd166")
-				wing_col = Color("#f4a261")
-				neck_col = Color("#e63946")
-		"magpie":
-			body_col = Color("#1f2229")
-			wing_col = Color("#f8f9fa")
-			neck_col = Color("#3a86ff")
-			head_col = Color("#1f2229")
-			beak_col = Color("#343a40")
-			tail_len = 1.05 # 긴 까치 꼬리!
-		"crow":
-			body_col = Color("#24262e")
-			wing_col = Color("#16181f")
-			neck_col = Color("#353947")
-			head_col = Color("#1d1f26")
-			beak_col = Color("#495057")
-			feet_col = Color("#343a40")
-			belly_scale = Vector3(1.06, 0.92, 1.24)
-		"mecha_pigeon":
-			body_col = Color("#94d2bd")
-			wing_col = Color("#4cc9f0")
-			neck_col = Color("#ff006e")
-			head_col = Color("#ced4da")
-			beak_col = Color("#ffbe0b")
-			feet_col = Color("#495057")
-			belly_scale = Vector3(1.12, 0.96, 1.22)
-		"seagull":
-			body_col = Color("#f8f9fa")
-			wing_col = Color("#adb5bd")
-			neck_col = Color("#e9ecef")
-			head_col = Color("#ffffff")
-			beak_col = Color("#ffbe0b")
-			feet_col = Color("#fb8500")
-			belly_scale = Vector3(1.05, 0.85, 1.35)
-		"thief_pigeon":
-			body_col = Color("#7a8c9e")
-			wing_col = Color("#546475")
-			neck_col = Color("#2b2d42")
-			head_col = Color("#2b2d42") # 검정 복면!
-		"airforce_pigeon":
-			body_col = Color("#8ec0e4")
-			wing_col = Color("#4e84ad")
-			neck_col = Color("#e63946") # 빨간 조종사 목도리!
-
-	if is_golden:
-		body_col = Color("#ffca3a")
-		wing_col = Color("#f77f00")
-
-	var body_mat := make_toon_mat(body_col, 0.042)
-	var wing_mat := make_toon_mat(wing_col, 0.036)
-	var neck_mat := make_toon_mat(neck_col, 0.025)
-	var head_mat := make_toon_mat(head_col, 0.042)
-	var beak_mat := make_toon_mat(beak_col, 0.03)
-	var feet_mat := make_toon_mat(feet_col, 0.022)
-	var white_mat := make_toon_mat(Color.WHITE, 0.02)
-	var black_mat := make_toon_mat(OUTLINE_COLOR, 0.0)
-
-	# 발 (2개)
-	var foot_mesh := CylinderMesh.new()
-	foot_mesh.top_radius = 0.06
-	foot_mesh.bottom_radius = 0.09
-	foot_mesh.height = 0.28
-	_add_mesh(root, foot_mesh, feet_mat, Vector3(-0.18, 0.14, 0.0))
-	_add_mesh(root, foot_mesh, feet_mat, Vector3(0.18, 0.14, 0.0))
-
-	# 몸통
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.45
-	sphere.height = 0.9
-	sphere.radial_segments = 14
-	sphere.rings = 10
-	_add_mesh(root, sphere, body_mat, Vector3(0.0, 0.56, 0.06), belly_scale)
-
-	# 좌우 날개
-	var wing_mesh := SphereMesh.new()
-	wing_mesh.radius = 0.32
-	wing_mesh.height = 0.64
-	wing_mesh.radial_segments = 10
-	wing_mesh.rings = 8
-	var wing_l := _add_mesh(root, wing_mesh, wing_mat, Vector3(-0.42 * belly_scale.x, 0.56, 0.1), Vector3(0.38, 0.68, 1.15), Vector3(0, 0, 12))
-	wing_l.name = "WingL"
-	var wing_r := _add_mesh(root, wing_mesh, wing_mat, Vector3(0.42 * belly_scale.x, 0.56, 0.1), Vector3(0.38, 0.68, 1.15), Vector3(0, 0, -12))
-	wing_r.name = "WingR"
-
-	# 꼬리
-	var tail_mesh := BoxMesh.new()
-	tail_mesh.size = Vector3(0.36, 0.12, tail_len)
-	_add_mesh(root, tail_mesh, wing_mat, Vector3(0.0, 0.52, 0.48 * belly_scale.z + tail_len * 0.3), Vector3.ONE, Vector3(18, 0, 0))
-
-	# 목 털 / 목도리
-	var neck_mesh := CylinderMesh.new()
-	neck_mesh.top_radius = 0.24
-	neck_mesh.bottom_radius = 0.28
-	neck_mesh.height = 0.18
-	_add_mesh(root, neck_mesh, neck_mat, Vector3(0.0, 0.88, -0.26))
-
-	# 머리
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.29
-	head_mesh.height = 0.58
-	head_mesh.radial_segments = 12
-	head_mesh.rings = 9
-	_add_mesh(root, head_mesh, head_mat, Vector3(0.0, 1.12, -0.32))
-
-	# 부리 (-Z 앞 방향)
-	var beak_mesh := CylinderMesh.new()
-	beak_mesh.top_radius = 0.01
-	beak_mesh.bottom_radius = 0.11
-	beak_mesh.height = 0.32
-	_add_mesh(root, beak_mesh, beak_mat, Vector3(0.0, 1.09, -0.66), Vector3.ONE, Vector3(-90, 0, 0))
-
-	# 초점 없는 광기 카툰 눈 (양쪽)
-	var eye_mesh := SphereMesh.new()
-	eye_mesh.radius = 0.095
-	eye_mesh.height = 0.19
-	var pupil_mesh := SphereMesh.new()
-	pupil_mesh.radius = 0.045
-	pupil_mesh.height = 0.09
-	_add_mesh(root, eye_mesh, white_mat, Vector3(-0.17, 1.19, -0.50))
-	_add_mesh(root, eye_mesh, white_mat, Vector3(0.17, 1.19, -0.50))
-	_add_mesh(root, pupil_mesh, black_mat, Vector3(-0.19, 1.20, -0.58))
-	_add_mesh(root, pupil_mesh, black_mat, Vector3(0.19, 1.20, -0.58))
-
-	Santa.wear(root,"boss")
-	if species_id == "airforce_pigeon":
-		var goggle_mat := make_toon_mat(Color("#ffd166"), 0.02)
-		var strap := BoxMesh.new()
-		strap.size = Vector3(0.46, 0.12, 0.16)
-		_add_mesh(root, strap, goggle_mat, Vector3(0.0, 1.28, -0.45))
-	elif species_id == "thief_pigeon":
-		var bag_mat := make_toon_mat(Color("#e9c46a"), 0.03)
-		var bag := SphereMesh.new()
-		bag.radius = 0.24
-		bag.height = 0.48
-		_add_mesh(root, bag, bag_mat, Vector3(0.0, 0.84, 0.35))
-
-	return root
-
-## 현실 비율 카툰 3D 시민 모델 (키 약 2.8m — 비둘기의 약 5배! 다리·신발·몸통·팔·머리·바게트!)
-static func build_citizen_visual() -> Node3D:
-	var custom: Node3D = try_load_custom_glb("citizen", 2.80, 0.025)
-	if custom != null:
-		return custom
-	var root := Node3D.new()
-	var shirt_colors := [Color("#ff6b6b"), Color("#4ea8de"), Color("#f4a261"), Color("#9b5de5"), Color("#2ec4b6"), Color("#e9c46a")]
-	var pants_colors := [Color("#2b2d42"), Color("#3d5a80"), Color("#495057"), Color("#5c4742")]
-	var shirt_mat := make_toon_mat(shirt_colors[randi() % shirt_colors.size()], 0.05)
-	var pants_mat := make_toon_mat(pants_colors[randi() % pants_colors.size()], 0.045)
-	var shoe_mat := make_toon_mat(Color("#1e1e24"), 0.025)
-	var skin_mat := make_toon_mat(Color("#f7d5b5"), 0.045)
-	var hair_mat := make_toon_mat(Color("#2b2d42"), 0.045)
-	var bread_mat := make_toon_mat(Color("#f4b942"), 0.035)
-
-	# 양쪽 긴 다리 + 신발 (비둘기가 발밑으로 쏙 지나가는 압도적 스케일감!)
-	var leg := CylinderMesh.new()
-	leg.top_radius = 0.16
-	leg.bottom_radius = 0.14
-	leg.height = 1.15
-	_add_mesh(root, leg, pants_mat, Vector3(-0.22, 0.65, 0))
-	_add_mesh(root, leg, pants_mat, Vector3(0.22, 0.65, 0))
-
-	var shoe := BoxMesh.new()
-	shoe.size = Vector3(0.26, 0.16, 0.44)
-	_add_mesh(root, shoe, shoe_mat, Vector3(-0.22, 0.08, -0.08))
-	_add_mesh(root, shoe, shoe_mat, Vector3(0.22, 0.08, -0.08))
-
-	# 상체
-	var torso := CapsuleMesh.new()
-	torso.radius = 0.40
-	torso.height = 1.25
-	_add_mesh(root, torso, shirt_mat, Vector3(0, 1.68, 0))
-
-	# 양팔
-	var arm := CapsuleMesh.new()
-	arm.radius = 0.12
-	arm.height = 0.85
-	_add_mesh(root, arm, shirt_mat, Vector3(-0.50, 1.62, 0), Vector3.ONE, Vector3(0, 0, 10))
-	_add_mesh(root, arm, shirt_mat, Vector3(0.50, 1.62, -0.1), Vector3.ONE, Vector3(25, 0, -10))
-
-	# 머리 + 머리카락 (키 ~2.85m)
-	var head := SphereMesh.new()
-	head.radius = 0.35
-	head.height = 0.72
-	_add_mesh(root, head, skin_mat, Vector3(0, 2.52, 0))
-
-	var hair := SphereMesh.new()
-	hair.radius = 0.37
-	hair.height = 0.42
-	_add_mesh(root, hair, hair_mat, Vector3(0, 2.72, 0.03))
-
-	# 손에 든 커다란 바게트 빵
-	var baguette := CapsuleMesh.new()
-	baguette.radius = 0.13
-	baguette.height = 0.78
-	_add_mesh(root, baguette, bread_mat, Vector3(0.58, 1.48, -0.35), Vector3.ONE, Vector3(30, 0, -18))
-	return root
-
 const MAMMALS := {
 	"rat": preload("res://assets/models/rat_rig.glb"),
 	"cat": preload("res://assets/models/cat_rig.glb"),
 }
-
-static func build_rat_visual() -> Node3D:
-	return _mammal("rat")
-
-static func build_cat_visual() -> Node3D:
-	return _mammal("cat")
 
 static func _mammal(kind: String) -> Node3D:
 	var actor := Node3D.new()

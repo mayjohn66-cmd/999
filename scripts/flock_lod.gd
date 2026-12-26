@@ -1,23 +1,27 @@
 extends RefCounted
-## 새 떼의 모델. 가까운 새와 먼 새는 면 수만 다른 같은 새다: 원래 모델에서 면을 줄인 것이라 멀어져도
-## 윤곽, 색, 그림이 그대로다(tools/build_flock_lod.py). 발밑 그림자와 산타 모자도 여기서 만든다.
+## 비둘기 떼의 모델. 가까운 새와 먼 새는 면 수만 다른 같은 새다: 원래 모델에서 면을 줄인 것이라 멀어져도
+## 윤곽, 색, 그림이 그대로다(tools/build_flock_lod.py). 8색은 셰이더가 칠한다(ToonFactory.PLUMAGE).
+## 발밑 그림자와 산타 모자도 여기서 만든다.
 
 const LEVELS := 5                 # 0 원래 모델, 1~4 멀수록 면이 적다
 const FAR := 3                    # 외곽선이 화소보다 가늘어지는 거리에서 쓴다. 여기부터는 외곽선도 없다
 const SPECK := 4                  # 키가 16화소도 안 되는 새 (먼 지붕, 하늘)
 const OUTLINE := .009
 
-## 무리(MultiMesh) 하나에 넣을 새. contact를 주면 발밑 그림자를 면 하나로 더해 같은 자리에 그린다.
-static func bird(species: String, level: int, hat := false, contact: Material = null) -> ArrayMesh:
-	var data := ToonFactory.flock_mesh(species,hat,level)
+## 무리(MultiMesh) 하나에 넣을 비둘기. 새마다 COLOR에 dress()를 적어 색을 정한다.
+## contact를 주면 발밑 그림자를 면 하나로 더해 같은 자리에 그린다.
+static func bird(level: int, hat := false, contact: Material = null) -> ArrayMesh:
+	var data := ToonFactory.flock_mesh("pigeon",hat,level)
 	var mesh := data.mesh.duplicate() as ArrayMesh
-	var skin := ToonFactory.create_pigeon_flap_material(data.albedo_tex,OUTLINE if level<FAR else 0.,true,species=="pigeon")
-	skin.set_shader_parameter("sharp",-1. if level>0 else 0.)
-	mesh.surface_set_material(0,skin)
+	mesh.surface_set_material(0,ToonFactory.create_pigeon_flap_material(data.albedo_tex,OUTLINE if level<FAR else 0.,-1. if level>0 else 0.))
 	if contact:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,footprint().get_mesh_arrays())
 		mesh.surface_set_material(1,contact)
 	return mesh
+
+## 새 한 마리의 COLOR: [색 번호, 밝기, 씨앗, 고개를 돌린 정도(.5 정면)]
+static func dress(tier: int, seed_value: float, look := .5, shade := 1.) -> Color:
+	return Color(tier,shade*(.92+.08*seed_value),seed_value,look)
 
 static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, color: Color) -> void:
 	st.set_normal((b-a).cross(c-a).normalized())
@@ -89,14 +93,13 @@ static func _santa(st: SurfaceTool, center: Vector3, size: float, sides: int) ->
 			offsets.append(center.x+size*part[2][j])
 		_shape(st,rings,part[1],sides,offsets)
 
-## 산타 모자가 얹히는 자리
-const HATS := {"pigeon": Vector3(0,.921,-.18), "sparrow": Vector3(0,.925,-.34), "crow": Vector3(0,.925,-.355), "seagull": Vector3(0,.93,-.35)}
+const HAT_AT := Vector3(0,.92,-.21)     # 산타 모자가 얹히는 자리
 
-## 새의 산타 모자. UV.x가 -3이면 빨강, -4이면 흰 털로 칠한다(toon_factory의 셰이더).
-static func hat_arrays(species: String, sides: int) -> Array:
+## 비둘기의 산타 모자. UV.x가 -3이면 빨강, -4이면 흰 털로 칠한다(toon_factory의 셰이더).
+static func hat_arrays(sides: int) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_santa(st,HATS[species]+Vector3(0,-.001,-.03),1.12 if species=="sparrow" else 1.,sides)
+	_santa(st,HAT_AT,1.,sides)
 	var arrays := st.commit_to_arrays()
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]

@@ -90,7 +90,7 @@ func open() -> void:
 	lead.size = Vector2(336,30)
 	_panel.add_child(lead)
 	var rows := [["걸린 시간",duration(GameState.play_seconds)],["던진 먹이",IncData.fmt_num(GameState.count("throws"))+"번"],
-		["찾아온 동물","%d / %d"%[GameState.collectors.size(),IncData.COLLECTORS.size()]]]
+		["함께 사는 동물","%d / %d"%[GameState.companions.size(),IncData.companions().size()]]]
 	for k in rows.size():
 		var line_box := HBoxContainer.new()
 		line_box.position = Vector2(34,ROW_TOP+ROW_STEP*k)
@@ -178,7 +178,7 @@ func _draw() -> void:
 	if _stamp_t>=0.:
 		_draw_stamp()
 
-## 모은 새: 숫자가 10억까지 굴러가다 쾅 하고 멎는다.
+## 모은 비둘기: 숫자가 10억까지 굴러가다 쾅 하고 멎는다.
 func _draw_count() -> void:
 	var u := clampf(_roll/ROLL,0.,1.)
 	var value := lerpf(_from,_to,1.-pow(1.-u,2.6))
@@ -192,7 +192,7 @@ func _draw_count() -> void:
 	var words := _commas(int(value if u<1. else _to))
 	var tone := Color("#fff6da").lerp(Ink.YELLOW,float(u>=1.))
 	if fade>=.99:
-		_middle(Ink.BOLD,"광장에 모인 새",Vector2(0,-88),30,Color("#fff6da"),12)
+		_middle(Ink.BOLD,"광장에 모인 비둘기",Vector2(0,-88),30,Color("#fff6da"),12)
 		_middle(Ink.NUMBER,words,Vector2(0,26),px,tone,24)
 	else:
 		draw_string(Ink.NUMBER,Vector2(-Ink.NUMBER.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x*.5,26),words,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(tone,fade))

@@ -258,7 +258,7 @@ func _clerks() -> void:
 		_staff.transform_format = MultiMesh.TRANSFORM_3D
 		_staff.use_colors = true
 		_staff.use_custom_data = true
-		_staff.mesh = Lod.bird("pigeon",1,false,Lod.contact_material(true))
+		_staff.mesh = Lod.bird(1,false,Lod.contact_material(true))
 		_staff.instance_count = CLERKS.size()
 		var node := MultiMeshInstance3D.new()
 		node.name = "Clerks"
@@ -268,7 +268,7 @@ func _clerks() -> void:
 		for i in CLERKS.size():
 			var turn := Basis(Vector3.UP,PI+deg_to_rad(CLERKS[i][1])).scaled(Vector3.ONE*.56)
 			_staff.set_instance_transform(i,Transform3D(turn,CLERKS[i][0]))
-			_staff.set_instance_color(i,Color(ToonFactory.PIGEON_TINT,.5))
+			_staff.set_instance_color(i,Lod.dress(i,fposmod(i*.37,1.)))
 			_staff.set_instance_custom_data(i,Color(0,0,0,0))
 			_duty.append({"look":0.,"to":0.,"peck":0.,"wait":.4*i})
 	var seated := 0
@@ -288,7 +288,7 @@ func _work(delta: float) -> void:
 			bird.peck = 1. if randf()<.3 else 0.
 		bird.look = move_toward(bird.look,bird.to,delta*2.4)
 		bird.peck = maxf(0.,bird.peck-delta*1.5)
-		_staff.set_instance_color(i,Color(ToonFactory.PIGEON_TINT,.5+.5*bird.look))
+		_staff.set_instance_color(i,Lod.dress(i,fposmod(i*.37,1.),.5+.5*bird.look))
 		_staff.set_instance_custom_data(i,Color(0,0,sin(PI*bird.peck)*.42,0))
 
 ## 0 닫힘, 1 활짝
@@ -540,7 +540,7 @@ func _mayor_out(fresh: bool) -> void:
 	_bubble.outline_render_priority = 3
 	_bubble.hide()
 	mayor.add_child(_bubble)
-	_bubble.position.y = mayor.height()+.55
+	_bubble.position.y = mayor.tall+.55
 	_plea_wait = 1.2 if fresh else 5.
 	if fresh:
 		mayor.position = TERRACE+Vector3(0,0,-3.4)

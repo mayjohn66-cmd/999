@@ -93,26 +93,37 @@ static func _row(a: PackedVector3Array, center: Vector3, n: int, step := Vector3
 	for i in n:
 		a.append(center + step*(i-(n-1)*.5))
 
+## 가로등, 나무, 난간, 지붕의 비둘기 자리 600곳. 평소에는 서른 마리 남짓만 앉으므로
+## 앞 번호는 광장에서 잘 보이는 곳에 고루 나누고, 나머지는 엔딩에서 다 채운다.
 static func perches() -> PackedVector3Array:
-	var seats := PackedVector3Array()
 	var p := placements(false)
-	# Spread the first arrivals across the office rooftop gardens.
+	var lamps := PackedVector3Array()
+	var trees := PackedVector3Array()
+	var canopy := PackedVector3Array()
+	var rail := PackedVector3Array()
+	for item in p.lamppost:
+		lamps.append(item[0]+Vector3.UP*3.60)
+	for item in p.tree_round:
+		trees.append(item[0]+Vector3(0,3.70,0))
+	_row(canopy,Vector3(0,2.46,-21.12),8)
+	_row(rail,Vector3(0,5.08,-21.78),50)
+	# 가로등, 난간, 현관 지붕, 나무에서 하나씩 번갈아 앉는다.
+	var rest := PackedVector3Array()
+	var front: Array[PackedVector3Array] = [lamps,_every(rail,4,rest),_every(canopy,2,rest),_every(trees,2,rest)]
+	var seats := PackedVector3Array()
+	for i in rail.size():
+		for list in front:
+			if i<list.size():
+				seats.append(list[i])
+	seats.append_array(rest)
+	# The office rooftop gardens and the upper wing terraces.
 	for side in [-1,1]:
 		_row(seats,Vector3(side*14.1,7.46,-24.65),21)
-	# Move former bench perches to the unobstructed upper wing terraces.
-	for side in [-1,1]:
 		_row(seats,Vector3(side*14.1,7.46,-25.32),10)
-	for item in p.lamppost:
-		seats.append(item[0]+Vector3.UP*3.60)
-	_row(seats,Vector3(0,2.46,-21.12),8)
-	for item in p.tree_round:
-		seats.append(item[0]+Vector3(0,3.70,0))
 	_row(seats,Vector3(0,2.46,-20.43),6)
 	# Front terrace and railings.
 	for side in [-1,1]:
 		_row(seats,Vector3(side*5.4,4.595,-23.0),12)
-	_row(seats,Vector3(0,5.08,-21.78),50)
-	for side in [-1,1]:
 		_row(seats,Vector3(side*14.1,8.01,-22.75),25)
 		_row(seats,Vector3(side*19.04,8.01,-25.25),11,Vector3(0,0,.40))
 		_row(seats,Vector3(side*6.25,5.08,-24.10),7)
@@ -133,3 +144,10 @@ static func perches() -> PackedVector3Array:
 			_row(seats,Vector3(side*14.1,7.46,z),15)
 	assert(seats.size()==600)
 	return seats
+
+## n자리마다 하나를 고르고, 고르지 않은 자리는 rest에 넣는다.
+static func _every(row: PackedVector3Array, n: int, rest: PackedVector3Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for i in row.size():
+		(out if i%n==n/2 else rest).append(row[i])
+	return out

@@ -1,17 +1,19 @@
 extends Node3D
-## 캣콜링 "쭈쭈쭈~" (v5.5 · ADR-044). 수풀이나 벤치 옆에서 길고양이·길쥐가 얼굴을 내민다.
+## 캣콜링 "쭈쭈쭈~" (v5.6). 수풀이나 벤치 옆에서 길고양이·길쥐가 얼굴을 내민다.
 ## 부르면 귀를 쫑긋 세우고 쪼르르 달려온다. 쓰다듬으면 동전 선물과 짧은 피버, 정이 다 들면 동료가 된다.
+## 쥐와 고양이가 둘 다 동료가 되면 이웃(요리사 쥐, 고등어, 삼색이)이 놀러 온다. 이웃은 선물만 주고 간다.
 
 signal petted(id: String, gift: Dictionary)
 
-const Actor = preload("res://scripts/critter_actor.gd")
+const Cast = preload("res://scripts/companion_cast.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
 const PEEK_EVERY := Vector2(13.,24.)
 const HEARING := 17.0
+const MIDDLE := Vector3(0,.16,5)
 
 var swarm: SwarmSim
 var fx: Node3D
-var helpers: Node3D
+var friends: Node3D                     # 광장에 사는 동료들 (plaza_companions.gd)
 var player := Vector3(0,-99,0)
 var facing := Vector3.FORWARD
 var places: Array[Dictionary] = []      # {at 얼굴을 내미는 자리, hide 숨는 자리, stand 발이 닿는 바닥, bush}
@@ -24,12 +26,13 @@ var _replan := 0.0
 var _call_wait := 0.0
 
 func setup(sim: SwarmSim, effects: Node3D, crew: Node3D, spots: Array[Dictionary]) -> void:
+	crew.strays = self
 	swarm = sim
 	fx = effects
-	helpers = crew
+	friends = crew
 	for spot in spots:
-		if not spot.kind in ["bush_cluster","bench"]:
-			continue
+		if not spot.kind in ["bush_cluster","bench"] or Ground.path(spot.stand,MIDDLE).is_empty():
+			continue                  # 사방이 막힌 수풀에서는 나와도 사람에게 올 수 없다
 		var out := Vector3(spot.stand.x-spot.at.x,0,spot.stand.z-spot.at.z).normalized()
 		var bush: bool = spot.kind=="bush_cluster"
 		var at: Vector3 = spot.at+out*(.62 if bush else .1)
@@ -58,13 +61,33 @@ func _send_away() -> void:
 	_t = 0.
 	_next = randf_range(PEEK_EVERY.x,PEEK_EVERY.y)
 
+static func _cat(id: String) -> bool:
+	return id.begins_with("cat")
+
+static func name_of(id: String) -> String:
+	return IncData.NEIGHBORS[id] if IncData.NEIGHBORS.has(id) else IncData.get_companion(id).name
+
+## 나와 있던 아이가 그대로 동료가 될 때 넘겨준다. 다른 아이거나 아무도 없으면 null.
+func hand_over(id: String) -> Node3D:
+	if actor==null or actor.who!=id:
+		return null
+	var friend := actor
+	if state in ["peek","hear"]:          # 아직 수풀 속이면 앞으로 뛰어나온다
+		friend.position = _place.stand
+	actor = null
+	_send_away()
+	_next = randf_range(20.,32.)
+	return friend
+
 ## 사람이 볼 수 있는 가까운 수풀에서 나온다.
 func _peek(quick: bool) -> bool:
-	var def := GameState.next_stray()
+	var id := GameState.next_stray()
+	if not Cast.ready(id):
+		return false
 	var best := {}
 	var score := INF
 	for p in places:
-		if def.kind=="cat" and p.low:
+		if _cat(id) and p.low:
 			continue
 		var to: Vector3 = p.at-player
 		var d := Vector2(to.x,to.z).length()
@@ -77,9 +100,7 @@ func _peek(quick: bool) -> bool:
 	if best.is_empty():
 		return false
 	_place = best
-	actor = Actor.new()
-	add_child(actor)
-	actor.setup(def.id,best.hide,atan2(-best.out.x,-best.out.z))
+	actor = Cast.add(self,id,best.hide,atan2(-best.out.x,-best.out.z))
 	state = "peek"
 	_t = 0.
 	if best.bush:
@@ -112,7 +133,7 @@ func _front(r: float) -> Vector3:
 	return Ground.nearest(player+facing*r,.2)
 
 func _process(delta: float) -> void:
-	if GameState.paused or GameState.title_active or helpers==null:
+	if GameState.paused or GameState.title_active or friends==null:
 		return
 	if actor==null:
 		_next -= delta
@@ -137,11 +158,11 @@ func _process(delta: float) -> void:
 		"hear":
 			_pop(1.)
 			actor.perk = 1.
-			actor.look_at_point(player,delta)
+			actor.face(player,delta)
 			if _t-delta<0. and _t>=0.:
-				fx.bang(actor.head_top()+Vector3.UP*.12)
+				fx.bang(actor.top()+Vector3.UP*.12)
 				actor.hop(.14)
-				if actor.kind=="cat":
+				if _cat(actor.who):
 					Sfx.play_meow(1.12,minf(6.,gap*.5))
 				else:
 					Sfx.play_squeak(1.05,minf(6.,gap*.5))
@@ -163,7 +184,7 @@ func _process(delta: float) -> void:
 				_show_hearts()
 		"wait":
 			actor.perk = .8
-			actor.look_at_point(player,delta)
+			actor.face(player,delta)
 			actor.rest(delta)
 			if gap>3.4 and not actor.moving() and _t<13.:
 				actor.go(_front(1.35),clampf(gap*.9,3.,5.5))
@@ -171,7 +192,7 @@ func _process(delta: float) -> void:
 			if _t>14.:
 				_leave()
 		"love":
-			actor.look_at_point(player,delta)
+			actor.face(player,delta)
 			_place_hearts()
 			if _t>1.5:
 				_leave()
@@ -198,35 +219,39 @@ func _leave() -> void:
 	state = "leave"
 	_t = 0.
 
+## 아직 정을 쌓는 중인 쥐나 고양이인지 (이웃은 아니다)
+func courting() -> bool:
+	return actor!=null and actor.who in IncData.STRAYS and not GameState.has_companion(actor.who)
+
 func _show_hearts() -> void:
-	if GameState.helper_level(actor.id)>0:
+	if not courting():
 		return
-	var need := GameState.hearts_needed(actor.id)
-	fx.gauge = {"at":Vector3.ZERO,"have":mini(need,int(GameState.hearts.get(actor.id,0))),"need":need}
+	var need := IncData.STRAY_HEARTS
+	fx.gauge = {"at":Vector3.ZERO,"have":mini(need,int(GameState.hearts.get(actor.who,0))),"need":need}
 	_place_hearts()
 
 func _place_hearts() -> void:
 	if not fx.gauge.is_empty():
-		fx.gauge.at = actor.position+Vector3.UP*(actor.head_top().y-actor.position.y+.26)
+		fx.gauge.at = actor.top()+Vector3.UP*.22
 
 func pet() -> void:
 	if state!="wait":
 		return
 	state = "love"
 	_t = 0.
-	helpers.adopting = true          # 동료가 되는 순간 새 아이를 또 부르지 않게
-	var gift := GameState.pet_stray(actor.id)
-	helpers.adopting = false
-	fx.hearts(actor.head_top()+Vector3.DOWN*.15,9)
+	friends.adopting = true          # 동료가 되는 순간 새 아이를 또 부르지 않게
+	var gift := GameState.pet_stray(actor.who)
+	friends.adopting = false
+	fx.hearts(actor.top()+Vector3.DOWN*.15,9)
 	Sfx.play_heart()
-	if actor.kind=="cat":
+	if _cat(actor.who):
 		Sfx.play_purr()
 	else:
 		Sfx.play_squeak(1.2)
 	actor.hop(.2)
 	for i in gift.coins.size():
 		swarm.coins.drop(gift.coins[i],actor.position+Vector3.UP*.1,.25+.1*i)
-	petted.emit(actor.id,gift)
+	petted.emit(actor.who,gift)
 	if gift.joined:
 		fx.gauge = {}
 		var friend := actor
@@ -234,7 +259,7 @@ func pet() -> void:
 		state = "away"
 		_next = randf_range(20.,32.)
 		friend.perk = 0.
-		helpers.adopt(friend)
+		friends.adopt(friend)
 	else:
 		_show_hearts()
 
@@ -242,12 +267,12 @@ func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 	if actor==null or not state in ["wait","peek"]:
 		return {}
 	var gap := Vector2(actor.position.x-feet.x,actor.position.z-feet.z).length()
-	var to: Vector3 = actor.position+Vector3.UP*actor.size*(.9 if actor.kind=="cat" else .5)-eye
-	var miss: float = look.cross(to).length()/(actor.size*1.35+.02*gap)
+	var to: Vector3 = actor.position+Vector3.UP*actor.tall*.5-eye
+	var miss: float = look.cross(to).length()/(actor.tall*.55+.25+.02*gap)
 	if look.dot(to)<=0. or miss>1.:
 		return {}
 	if state=="wait" and gap<3.:
-		return {"miss":miss*.2,"label":IncData.get_helper(actor.id).name+" 쓰다듬기","act":pet}
+		return {"miss":miss*.2,"label":name_of(actor.who)+" 쓰다듬기","act":pet}
 	if state=="peek" and gap<HEARING:
 		return {"miss":miss*.5,"label":"쭈쭈쭈~ 부르기","act":call_out}
 	return {}

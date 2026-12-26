@@ -1,18 +1,142 @@
 {
-	"bushtit": "167990ee93205f6d12570feecb212d4e",
-	"capybara": "cebca25f11e6cd0500cf1bd256fca79d",
-	"cat_base": "a266817672a4a1ab00bf0d5cd7d76fe6",
-	"cat_calico": "a266817672a4a1ab00bf0d5cd7d76fe6",
-	"cat_cheese": "a266817672a4a1ab00bf0d5cd7d76fe6",
-	"cat_raccoon": "a266817672a4a1ab00bf0d5cd7d76fe6",
-	"duck": "ccdb87c8dd1d1db74ff930e5563be976",
-	"eagle": "d2be5a501194ad3e205d58c1e51ea695",
-	"hen": "90c19910b58f015bbd913418e49183b4",
-	"lucky": "3a44ddd2c532a71f9b6f149b9f1056e8",
-	"owl": "2ba77dd7faae6f60eac7a221b158d75f",
-	"penguin": "6d50fa7fece06a84b056adbbf97dcde6",
-	"rat_base": "f1d40fb99fd87c2fd24b3322325981e8",
-	"rat_chef": "f1d40fb99fd87c2fd24b3322325981e8",
-	"rat_hamster": "f1d40fb99fd87c2fd24b3322325981e8",
-	"rat_shrew": "f1d40fb99fd87c2fd24b3322325981e8"
+	"bushtit": {
+		"bytes": 649752,
+		"from": "res://assets/models/collectors/bushtit.glb",
+		"md5": "167990ee93205f6d12570feecb212d4e"
+	},
+	"capybara": {
+		"bytes": 440792,
+		"from": "res://assets/models/collectors/capybara.glb",
+		"md5": "cebca25f11e6cd0500cf1bd256fca79d"
+	},
+	"cat": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"chick": {
+		"bytes": 649752,
+		"from": "res://assets/models/collectors/bushtit.glb",
+		"md5": "167990ee93205f6d12570feecb212d4e"
+	},
+	"chicken": {
+		"bytes": 840208,
+		"from": "res://assets/models/collectors/hen.glb",
+		"md5": "90c19910b58f015bbd913418e49183b4"
+	},
+	"chipmunk": {
+		"bytes": 6920936,
+		"from": "res://assets/models/rat_rig.glb",
+		"md5": "f1d40fb99fd87c2fd24b3322325981e8"
+	},
+	"crow": {
+		"bytes": 11406180,
+		"from": "res://assets/models/crow2_rig.glb",
+		"md5": "25f5f1cc9c7c24f66a8afc3d0e451cae"
+	},
+	"dog": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"earless_owl": {
+		"bytes": 847228,
+		"from": "res://assets/models/collectors/owl.glb",
+		"md5": "2ba77dd7faae6f60eac7a221b158d75f"
+	},
+	"elephant_shrew": {
+		"bytes": 6920936,
+		"from": "res://assets/models/rat_rig.glb",
+		"md5": "f1d40fb99fd87c2fd24b3322325981e8"
+	},
+	"fox": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"hamster": {
+		"bytes": 6920936,
+		"from": "res://assets/models/rat_rig.glb",
+		"md5": "f1d40fb99fd87c2fd24b3322325981e8"
+	},
+	"hedgehog": {
+		"bytes": 6920936,
+		"from": "res://assets/models/rat_rig.glb",
+		"md5": "f1d40fb99fd87c2fd24b3322325981e8"
+	},
+	"horned_owl": {
+		"bytes": 847228,
+		"from": "res://assets/models/collectors/owl.glb",
+		"md5": "2ba77dd7faae6f60eac7a221b158d75f"
+	},
+	"korean_squirrel": {
+		"bytes": 6920936,
+		"from": "res://assets/models/rat_rig.glb",
+		"md5": "f1d40fb99fd87c2fd24b3322325981e8"
+	},
+	"magpie": {
+		"bytes": 11406180,
+		"from": "res://assets/models/crow2_rig.glb",
+		"md5": "25f5f1cc9c7c24f66a8afc3d0e451cae"
+	},
+	"mallard_duck": {
+		"bytes": 860432,
+		"from": "res://assets/models/collectors/duck.glb",
+		"md5": "ccdb87c8dd1d1db74ff930e5563be976"
+	},
+	"otter": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"parrot": {
+		"bytes": 649752,
+		"from": "res://assets/models/collectors/bushtit.glb",
+		"md5": "167990ee93205f6d12570feecb212d4e"
+	},
+	"penguin": {
+		"bytes": 800204,
+		"from": "res://assets/models/collectors/penguin.glb",
+		"md5": "6d50fa7fece06a84b056adbbf97dcde6"
+	},
+	"rabbit": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"raccoon": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"raccoon_dog": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"rat": {
+		"bytes": 6920936,
+		"from": "res://assets/models/rat_rig.glb",
+		"md5": "f1d40fb99fd87c2fd24b3322325981e8"
+	},
+	"red_panda": {
+		"bytes": 5818464,
+		"from": "res://assets/models/cat_rig.glb",
+		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+	},
+	"seagull": {
+		"bytes": 8708680,
+		"from": "res://assets/models/seagull2_rig.glb",
+		"md5": "af2149ecf36b24ba0098e77ea87382dd"
+	},
+	"sparrow": {
+		"bytes": 10329080,
+		"from": "res://assets/models/sparrow2_rig.glb",
+		"md5": "f394b6526cb15333a3b1a1e15eaf9b71"
+	},
+	"white_duck": {
+		"bytes": 860432,
+		"from": "res://assets/models/collectors/duck.glb",
+		"md5": "ccdb87c8dd1d1db74ff930e5563be976"
+	}
 }

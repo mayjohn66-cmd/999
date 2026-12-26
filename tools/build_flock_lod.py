@@ -1,7 +1,7 @@
-"""멀리 있는 새의 모델을 원래 모델에서 굽는다.  python3 tools/build_flock_lod.py [--work 폴더] [종 …]
+"""멀리 있는 비둘기의 모델을 원래 모델에서 굽는다.  python3 tools/build_flock_lod.py [--work 폴더]
 
 가까운 새(ToonFactory.flock_mesh)를 그대로 읽어 면만 줄인다. 손으로 따로 빚은 모델은 없다.
-새 모델이나 그림을 바꾸면 다시 돌린다 (네 종에 1분쯤, tests/v5_assets.gd가 낡았는지 본다).
+새 모델이나 그림을 바꾸면 다시 돌린다 (30초쯤, tests/v5_assets.gd가 낡았는지 본다).
   1  선 자세와 나는 세 자세(날개를 든 · 내린 · 편)를 한 점의 12차원 자리로 묶어 모서리를 하나씩 합친다.
      그래서 서 있을 때도 날 때도 윤곽이 원래 모델과 같다. 가려진 면이 먼저 줄어든다.
      줄인 뒤 원래 겉면과 어긋난 자리(가는 날개 끝, 꽁지)를 더 아끼면서 몇 번 되풀이해 가장 닮은 것을 고른다.
@@ -25,10 +25,10 @@ from scipy.spatial import cKDTree
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT/'assets/models/flock'
-SPECIES = ['pigeon','sparrow','crow','seagull']
+SPECIES = ['pigeon']            # 떼를 이루는 새는 비둘기뿐이다 (ADR-046)
 POSE = .4                       # 나는 자세의 무게 (선 자세 1)
 SMALL = 130                     # 이보다 면이 적은 조각은 이웃과 합쳐도 된다 (비둘기의 깃)
-EYES = dict(pigeon=(.114,.835,-.303),sparrow=(.172,.80,-.505),crow=(.133,.835,-.488),seagull=(.142,.835,-.485))
+EYES = dict(pigeon=(.114,.835,-.303))
 EYE = .08                       # 눈가의 반지름
 NEAR = np.repeat([1.,2.5],[3,9])   # 가장 가까운 겉면을 찾을 때의 무게: 선 자세, 나는 자세
 TURN = .07                      # 그리고 면의 방향

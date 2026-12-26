@@ -503,6 +503,7 @@ const PLAZA_SOUNDS := {
 	"horn": .55, "cluck": .5, "quack": .34, "hoot": 1.0, "screech": .7, "honk": .5,
 	"howl": .75, "rant": 1.7, "gasp": .34, "pop": .24, "roll": 1.5, "thud": .5,
 	"rustle": .62, "clang": 1.1, "bell": 1.7,
+	"chirp": .36, "caw": .62, "gull": .72, "bark": .40,
 }
 var _brewing := -1
 var _stop_brewing := false
@@ -601,6 +602,34 @@ func _brew(kind: String) -> AudioStreamWAV:
 							v += sin(TAU * notes[k] * (h + 1) * q) * env * [.2, .1, .055][h]
 				if t > .45:
 					v += (sin(TAU * 659.25 * t) + sin(TAU * 783.99 * t)) * exp(-(t - .45) * 2.8) * .07
+			"chirp":
+				# 짹짹짹: 높은 데서 톡 떨어지는 짧은 소리 셋
+				var k := mini(2, int(t / .115))
+				var q := (t - k * .115) / .085
+				if q < 1.0:
+					ph += TAU * lerpf(5200.0 - 350.0 * k, 3300.0, pow(q, .6)) / SAMPLE_RATE
+					v = (sin(ph) + .22 * sin(ph * 2.0)) * sin(PI * pow(q, .55)) * .20
+			"caw", "gull":
+				# 까악까악 / 끼룩끼룩: 목 쉰 소리 두 번. 갈매기는 더 높고 가운데가 솟는다
+				var high := kind == "gull"
+				var k := 0 if t < dur * .46 else 1
+				var q := clampf((t - k * dur * .48) / (dur * .42), 0.0, 1.0)
+				var f := lerpf(1180.0, 860.0, q) + 420.0 * sin(PI * q) if high else lerpf(560.0, 430.0, q) + 60.0 * sin(PI * q)
+				ph += TAU * f / SAMPLE_RATE
+				air = lerpf(air, w, .35)
+				for h in range(1, 7):
+					v += sin(ph * h + (0.0 if high else 1.6 * air)) * [.5, .62, .5, .34, .2, .12][h - 1]
+				v *= (.78 + .22 * sin(TAU * (38.0 if high else 62.0) * t) + (.10 if high else .5) * air) * sin(PI * pow(q, .5)) * (.13 if high else .17)
+			"bark":
+				# 멍멍!
+				var k := 0 if t < .19 else 1
+				var q := (t - k * .2) / .15
+				if q < 1.0:
+					ph += TAU * (lerpf(520.0, 250.0, pow(q, .5)) + 40.0 * k) / SAMPLE_RATE
+					air = lerpf(air, w, .4)
+					for h in range(1, 6):
+						v += sin(ph * h) * [.6, .55, .38, .2, .1][h - 1]
+					v = (v + air * 1.1 * exp(-q * 7.0)) * smoothstep(0.0, .06, q) * exp(-q * 3.2) * .26
 			"horn":
 				# 빵빵: 짧게 두 번
 				var q := fmod(t, .27)
@@ -724,7 +753,8 @@ func play_heart() -> void:
 func play_horn() -> void:
 	_play(_plaza_wav("horn"), -9.0)
 
-## 도감 동물의 울음소리: cluck 닭 · quack 오리 · hoot 소쩍새 · screech 독수리 · honk 펭귄
+## 동료의 울음소리: chirp 참새 · caw 까마귀 · gull 갈매기 · cluck 닭 · quack 오리 · hoot 부엉이 · honk 펭귄
+## · squeak 쥐 · meow 고양이 · bark 개 · whistle 앵무새의 휘파람 흉내
 func play_call(kind: String, far := 0.0, pitch := 1.0) -> void:
 	_play(_plaza_wav(kind), -7.0 - far, pitch * randf_range(.96, 1.05))
 

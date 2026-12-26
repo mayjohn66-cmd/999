@@ -1,5 +1,6 @@
 extends RefCounted
-## 쥐·고양이 도우미 8종의 겉모습 (v5.5). 모델은 두 개지만 털색과 몸집, 소품으로 서로 다른 동물이 된다.
+## 쥐와 고양이 모델에 입히는 털. 모델은 두 개지만 털색과 몸집, 소품으로 서로 다른 동물이 된다.
+## 이웃 셋(요리사 쥐, 고등어, 삼색이)의 모습이고, 아직 모델이 없는 포유류의 임시 모습이다 (companion_cast.gd).
 ## 뼈 크기만 바꾸므로 달리기·먹기·그루밍 동작은 그대로 쓴다.
 
 const FUR := preload("res://scripts/fur.gdshader")
@@ -10,10 +11,19 @@ const COATS := {
 	"rat_hamster": ["#c9702c","#ea9a47","#fff3df","#a9561f","",3],
 	"rat_shrew": ["#3b2e2a","#5f4a40","#a48f80","","",0],
 	"rat_chef": ["#a59683","#d9ccb8","#fbf5e9","","",0],
+	"rat_chipmunk": ["#4a2c1c","#b8743a","#f3dfc0","#5a3622","",3],
+	"rat_squirrel": ["#26262b","#4c4c55","#d9d6d2","","",0],
+	"rat_hedgehog": ["#4a3a30","#8a7058","#f0ddc2","","",0],
 	"cat_base": ["#434852","#98a0ab","#f4f3f0","","",0],
 	"cat_cheese": ["#c96a22","#f0a04a","#fff4e2","","",0],
 	"cat_raccoon": ["#2b2724","#857a6b","#d9cfbf","","#1f1b1a",2],
 	"cat_calico": ["#e9e3da","#fbf7f0","#ffffff","#e2812f","#2e2a2d",1],
+	"cat_dog": ["#c98a45","#dba45c","#f7e6c8","","",0],
+	"cat_rabbit": ["#e6e2de","#f7f5f2","#ffffff","","",0],
+	"cat_raccoondog": ["#3a2a20","#a07c58","#e2c9a4","","#241a16",2],
+	"cat_otter": ["#4d3527","#7a5740","#dcc3a5","","",0],
+	"cat_fox": ["#c4501c","#e0702c","#fff3e4","","",0],
+	"cat_redpanda": ["#5a2214","#b5482a","#f3dcc4","","#2b1712",2],
 }
 const RANGE := {"rat": Vector4(.47,.60,.69,.77), "cat": Vector4(.60,.69,.75,.84)}
 ## 뼈 크기 (가로, 세로, 앞뒤). 몸통을 키우면 머리와 다리도 같이 커져서 거꾸로 되돌린다.
@@ -24,6 +34,15 @@ const SHAPES := {
 	"cat_cheese": {"Spine": Vector3(1.42,1.16,1.03), "Tail0": Vector3(.8,.9,.9)},
 	"cat_raccoon": {"Spine": Vector3(1.20,1.0,1.0), "Tail0": Vector3(1.7,.92,1.55), "EarL": Vector3.ONE*.78, "EarR": Vector3.ONE*.78},
 	"cat_calico": {"Spine": Vector3(1.12,1.06,1.03)},
+	"rat_chipmunk": {"Spine": Vector3(1.05,1.0,.96), "EarL": Vector3.ONE*.7, "EarR": Vector3.ONE*.7, "Tail0": Vector3(2.4,2.4,1.)},
+	"rat_squirrel": {"EarL": Vector3(.7,1.25,.7), "EarR": Vector3(.7,1.25,.7), "Tail0": Vector3(3.2,3.2,1.1)},
+	"rat_hedgehog": {"Spine": Vector3(1.34,1.16,.90), "EarL": Vector3.ONE*.55, "EarR": Vector3.ONE*.55, "Tail0": Vector3.ONE*.06},
+	"cat_dog": {"Spine": Vector3(1.10,1.04,1.02), "EarL": Vector3(1.1,.8,1.), "EarR": Vector3(1.1,.8,1.), "Tail0": Vector3(1.15,1.,1.15)},
+	"cat_rabbit": {"Spine": Vector3(1.16,1.08,.94), "EarL": Vector3(.8,2.5,.8), "EarR": Vector3(.8,2.5,.8), "Tail0": Vector3(1.5,.16,1.5)},
+	"cat_raccoondog": {"Spine": Vector3(1.26,1.02,1.0), "Tail0": Vector3(1.6,.70,1.5), "EarL": Vector3.ONE*.7, "EarR": Vector3.ONE*.7},
+	"cat_otter": {"Spine": Vector3(1.0,.92,1.08), "Tail0": Vector3(1.8,.8,1.2), "EarL": Vector3.ONE*.42, "EarR": Vector3.ONE*.42},
+	"cat_fox": {"Spine": Vector3(.94,.96,1.0), "Tail0": Vector3(2.3,1.05,2.0), "EarL": Vector3(1.05,1.35,1.), "EarR": Vector3(1.05,1.35,1.)},
+	"cat_redpanda": {"Spine": Vector3(1.22,1.02,1.0), "Tail0": Vector3(1.9,1.02,1.7), "EarL": Vector3(1.1,.95,1.), "EarR": Vector3(1.1,.95,1.)},
 }
 
 static var _meshes := {}
@@ -61,7 +80,7 @@ static func _skin(id: String, art: Texture2D) -> ShaderMaterial:
 		mat.set_shader_parameter("range",RANGE[id.get_slice("_",0)])
 		var line := ShaderMaterial.new()
 		line.shader = LINE
-		line.set_shader_parameter("stub_tail",id=="rat_hamster")
+		line.set_shader_parameter("stub_tail",id in ["rat_hamster","rat_hedgehog"])
 		mat.next_pass = line
 		_skins[id] = mat
 	return _skins[id]

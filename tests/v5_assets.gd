@@ -1,10 +1,12 @@
 extends SceneTree
-## 자산 시험 (v5.5): 모델, 사진, 소리, 글자가 게임이 바라는 대로 있는지 본다.
+## 자산 시험 (v5.6): 모델, 사진, 소리, 글자가 게임이 바라는 대로 있는지 본다.
 ##   HOME=$(mktemp -d) godot --headless --path . -s res://tests/v5_assets.gd
 ## 마지막 줄이 V5_ASSETS_OK면 통과. "사진이 낡았다"가 나오면 tools/bake_*_photos.gd를 다시 돌린다.
 
 const HEAVY := 5000              # 이보다 삼각형이 많은 동물은 멀리서 볼 가벼운 모양(LOD)이 있어야 한다
 const MOST := 100000             # 가까이에서 보는 모양 하나의 삼각형
+
+const Cast = preload("res://scripts/companion_cast.gd")
 
 var _checks := 0
 var _fails := 0
@@ -21,6 +23,8 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame
 	_photos()
+	_companions()
+	_fitting()
 	_models()
 	_flock_models()
 	_ground()
@@ -37,20 +41,63 @@ func _json(path: String) -> Dictionary:
 ## 상점 사진은 모델을 찍어 둔 것이다. 모델이 바뀌면 다시 찍어야 한다.
 func _photos() -> void:
 	var photo: GDScript = load("res://scripts/ui/model_photo.gd")
-	var clay: GDScript = load("res://scripts/clay_actor.gd")
 	var baits := _json(photo.BAKED_DIR + "sources.json")
 	for bait in IncData.BAITS:
 		var model := "res://assets/models/baits/%s.glb" % bait.id
 		_check(ResourceLoader.exists(photo.BAKED_DIR + bait.id + ".png"), bait.id + ": 사진 있음")
 		_check(baits.get(bait.id, "") == FileAccess.get_md5(model), bait.id + ": 사진이 낡았다")
+	# 동료 28종과 비둘기 8색. 직접 만든 모델을 넣은 동물은 게임이 스스로 다시 찍으므로 낡아도 된다.
 	var animals := _json(photo.CREATURE_DIR + "sources.json")
-	for def in IncData.COLLECTORS:
-		_check(ResourceLoader.exists(photo.CREATURE_DIR + def.id + ".png"), def.id + ": 사진 있음")
-		if def.id != "santa":
-			_check(animals.get(def.id, "") == FileAccess.get_md5(clay.FOLDER % def.id), def.id + ": 사진이 낡았다")
-	for def in IncData.HELPERS:
-		_check(ResourceLoader.exists(photo.CREATURE_DIR + def.id + ".png"), def.id + ": 사진 있음")
-		_check(animals.get(def.id, "") == FileAccess.get_md5("res://assets/models/%s_rig.glb" % def.kind), def.id + ": 사진이 낡았다")
+	var ids := ["santa"]
+	for tier in IncData.tiers():
+		ids.append(tier.id)
+	for def in IncData.companions():
+		ids.append(def.id)
+		var from: String = Cast.source(def.id)
+		if Cast.file(def.id) == "":
+			_check(animals.get(def.id, {}).get("md5", "") == FileAccess.get_md5(from), def.id + ": 사진이 낡았다")
+			_check(photo._up_to_date(def.id), def.id + ": 구운 사진을 그대로 쓴다")
+	for id: String in ids:
+		_check(ResourceLoader.exists(photo.CREATURE_DIR + id + ".png"), id + ": 사진 있음")
+	for file in ResourceLoader.list_directory(photo.CREATURE_DIR):
+		_check(not file.ends_with(".png") or file.get_basename() in ids, "쓰지 않는 사진: " + file)
+
+## 동물 모델을 넣는 자리: 표와 임시 모델이 28종을 빠짐없이 덮는다.
+func _companions() -> void:
+	var sheet := {}
+	for row in IncData._read_csv(Cast.SHEET):
+		sheet[row.id] = row
+	var lives: Dictionary = load("res://scripts/plaza_companions.gd").LIVES
+	for def in IncData.companions():
+		_check(sheet.has(def.id) and Cast.STAND_INS.has(def.id) and lives.has(def.id), def.id + ": 표, 임시 모델, 사는 자리가 있다")
+		_check(sheet[def.id].name_ko == def.name, "%s: 이름이 같다 (%s)" % [def.id, sheet[def.id].name_ko])
+		_check(float(sheet[def.id].height_m) >= .3 and float(sheet[def.id].height_m) <= 1.2, "%s: 키 %s" % [def.id, sheet[def.id].height_m])
+	_check(sheet.size() == IncData.companions().size() and lives.size() == sheet.size(), "28종 (%d, %d)" % [sheet.size(), lives.size()])
+	_check(Cast.strangers.is_empty(), "이름을 알아볼 수 없는 모델 파일 %s (tools/companion_check.gd)" % [Cast.strangers])
+	var guide := FileAccess.get_file_as_string(Cast.FOLDER + "README.txt")
+	for id: String in sheet:
+		_check(guide.contains("%s.glb" % id) and guide.contains(sheet[id].name_ko), id + ": 안내 글에 이름이 있다")
+	# 넣은 모델은 읽을 수 있어야 하고, 너무 무겁지 않아야 한다
+	for def in IncData.companions():
+		if Cast.file(def.id) != "":
+			var row: Dictionary = Cast._row(def.id)
+			var kit: Dictionary = load("res://scripts/model_actor.gd").prepare(Cast.file(def.id), row.tall, row.turn, row.tilt)
+			_check(kit.triangles > 50 and kit.triangles < MOST, "%s: 넣은 모델의 면 %d" % [def.id, kit.triangles])
+
+## 넣은 파일의 방향, 세우기, 키, 정수리: 있던 모델을 넣은 것처럼 손질해 본다.
+func _fitting() -> void:
+	var actor: GDScript = load("res://scripts/model_actor.gd")
+	for file: String in ["pigeon.glb", "collectors/hen.glb", "collectors/owl.glb", "collectors/capybara.glb", "rat_rig.glb"]:
+		var plain: Dictionary = actor.prepare("res://assets/models/" + file, .8, 0.)
+		var box: AABB = plain.box
+		_check(absf(box.size.y - .8) < .02 and absf(box.position.y) < .02, "%s: 키를 맞추고 바닥에 선다 %s" % [file, box])
+		var crown: Vector4 = plain.crown
+		_check(crown.y > .8 * .55 and crown.y <= .8 and crown.z < box.get_center().z + .06 and absf(crown.x) < .12 and crown.w > .15 and crown.w < .42, "%s: 정수리를 찾는다 %s" % [file, crown])
+		var back: Dictionary = actor.prepare("res://assets/models/" + file, .8, 180.)
+		_check(absf(back.box.size.z - box.size.z) < .02 and absf(back.box.position.z + box.end.z) < .12, file + ": 반대로 돌린다")
+		var lying: Dictionary = actor.prepare("res://assets/models/" + file, .8, 0., 90.)
+		_check(absf(lying.box.size.y - .8) < .02 and absf(lying.box.size.z / .8 - box.size.y / box.size.z) < .04, "%s: 눕힌 모델을 세운다 %s" % [file, lying.box.size])
+	_check(actor.prepare("res://assets/models/rat_rig.glb", .8, 0.).has("scene") and actor.prepare("res://assets/models/pigeon.glb", .8, 0.).has("mesh"), "동작이 있는 모델과 없는 모델을 가른다")
 
 ## [가까이에서 본 삼각형, 가장 가벼운 단계의 삼각형]
 func _triangles(path: String) -> Array[int]:
@@ -71,11 +118,10 @@ func _triangles(path: String) -> Array[int]:
 func _models() -> void:
 	var clay: GDScript = load("res://scripts/clay_actor.gd")
 	var paths: Array[String] = [clay.LOOKS.mayor.file, "res://assets/models/park/billigeon_statue.glb"]
-	for def in IncData.COLLECTORS:
-		if def.id != "santa":
-			paths.append(clay.FOLDER % def.id)
-	for def in IncData.HELPERS:
-		paths.append("res://assets/models/%s_rig.glb" % def.kind)
+	for id: String in Cast.STAND_INS:
+		var own: String = Cast.source(id)
+		if Cast.file(id) == "" and not own.ends_with("2_rig.glb") and not own in paths:      # 새는 flock_lod가 따로 줄인다
+			paths.append(own)
 	for path in paths:
 		var n := _triangles(path)
 		_check(n[0] > 500 and n[0] < MOST, "%s 삼각형 %d" % [path.get_file(), n[0]])
@@ -93,6 +139,9 @@ func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
 	var tones: PackedColorArray = a[Mesh.ARRAY_COLOR]
+	for i in tones.size():
+		if uvs[i].x < -1.5:              # 그림이 없는 깃은 색을 UV2.y에 접어 둔다
+			tones[i] = ToonFactory.unfold_color(a[Mesh.ARRAY_TEX_UV2][i].y)
 	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	var moves: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0+pose-1] if pose > 0 else PackedFloat32Array()
 	var picture: Image = data.albedo_tex.get_image()
@@ -148,7 +197,7 @@ func _flock_models() -> void:
 	var made := _json(toon.FLOCK_DIR + "sources.json")
 	var views := {"옆": Basis(Vector3.UP, PI * .5), "앞": Basis(Vector3.UP, PI * .9), "뒤 위": Basis(Vector3.RIGHT, .5) * Basis(Vector3.UP, .4)}
 	_check(FLOCK.size() == load("res://scripts/flock_lod.gd").LEVELS, "단계의 수")
-	for species: String in IncData.SPECIES_IDS:
+	for species: String in ["pigeon"]:
 		_check(made.get(species, "") == FileAccess.get_md5("res://assets/models/%s2_rig.glb" % species), species + ": 먼 모델이 낡았다 (tools/build_flock_lod.py)")
 		var least := PackedFloat32Array([1, 1, 1, 1, 1])
 		var worst := PackedFloat32Array([0, 0, 0, 0, 0])
@@ -193,7 +242,7 @@ func _flock_models() -> void:
 func _words() -> void:
 	var font: Font = load("res://scripts/ui_skin.gd").BODY      # 기호는 이 스크립트가 다른 글꼴로 이어 준다
 	var bad := {}
-	for row: Dictionary in IncData.BAITS + IncData.HELPERS + IncData.UPGRADES + IncData.EQUIPMENTS + IncData.COLLECTORS + IncData.MILESTONES:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.UPGRADES + IncData.EQUIPMENTS + IncData.SKINS + IncData.MILESTONES:
 		for key: String in row:
 			if row[key] is String:
 				for c: String in row[key]:
@@ -201,7 +250,7 @@ func _words() -> void:
 						bad[c] = row.get("id", row.get("title", ""))
 	_check(bad.is_empty(), "글꼴에 없는 글자 %s" % bad)
 	var blank := []
-	for row: Dictionary in IncData.BAITS + IncData.HELPERS + IncData.EQUIPMENTS + IncData.COLLECTORS:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.EQUIPMENTS:
 		if String(row.get("name", "")) == "":
 			blank.append(row.id)
 	_check(blank.is_empty(), "이름 없는 것 %s" % [blank])
@@ -216,7 +265,7 @@ func _ground() -> void:
 
 ## 모든 스크립트가 읽힌다.
 func _scripts() -> void:
-	var folders := ["res://scripts", "res://scripts/ui"]
+	var folders := ["res://scripts", "res://scripts/ui", "res://tools"]
 	for folder: String in folders:
 		for file in DirAccess.get_files_at(folder):
 			if file.ends_with(".gd"):

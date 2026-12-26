@@ -1,12 +1,12 @@
 #!/bin/bash
-# v5.5 시험을 한꺼번에 돌린다 (한 번에 3개씩).  bash tests/run_v5.sh [갈래 …]
+# v5.6 시험을 한꺼번에 돌린다 (한 번에 3개씩).  bash tests/run_v5.sh [갈래 …]
 # 갈래를 적지 않으면 전부: rules assets fingers sim-busy sim-calm walk throw coins …
 # GODOT=godot 실행 파일을 바꿀 때 쓴다. HOME은 임시 폴더라서 내 저장 파일은 건드리지 않는다.
 cd "$(dirname "$0")/.." || exit 1
 GODOT=${GODOT:-godot}
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-ALL="flock first throw bread ending guests helpers strays snack coins looks skip load title phone walk street rules assets fingers sim-busy sim-calm"
+ALL="flock colors toast call workers friends first throw bread ending strays snack coins looks skip load title phone walk street rules assets fingers sim-busy sim-calm"
 
 one() {
 	local home; home=$(mktemp -d -p "$OUT")

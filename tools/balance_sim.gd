@@ -1,10 +1,9 @@
 extends SceneTree
-## v5.5 진행 속도 확인: 실제 GameState 규칙으로 두 사람이 10억 마리까지 노는 시간을 잰다.
+## v5.6 진행 속도 확인: 실제 GameState 규칙으로 두 사람이 10억 마리까지 노는 시간을 잰다.
 ##   HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd
 ## 목표: 부지런한 사람 45~65분, 느긋한 사람 70~110분, 첫 마일스톤 1분 안.
 
 var GS: Node
-var _buys: Array = []
 var _clock := 0.0
 
 func _initialize() -> void:
@@ -28,22 +27,23 @@ func _run() -> void:
 	print("BALANCE_SIM_OK" if ok else "BALANCE_SIM_FAIL")
 	quit(0 if ok else 1)
 
-## hand = 던지는 부지런함. 동전은 고양이가 없으면 열에 여덟만 줍는다.
+## hand = 던지는 부지런함. 동전은 줍는 동료가 없으면 열에 여덟만 줍는다.
 func _play(who: String, hand: float, rng_seed: int) -> Array[float]:
 	GS._rng.seed = rng_seed
 	GS.reset_run()
 	GS.title_active = false
 	GS.paused = false
-	_buys.clear()
 	var marks: Array[float] = []
 	var visits: Array[String] = []
 	var t := 0.0
 	var next_throw := 2.0
 	var next_shop := 4.0
 	var next_call := 40.0
-	var rats := {}
-	var on_visit := func(id: String) -> void: visits.append("%s %.1f" % [IncData.get_collector(id).name, _clock / 60.0])
-	GS.collector_arrived.connect(on_visit)
+	var next_whistle := 15.0
+	var next_search := 30.0
+	var turns := {}
+	var on_visit := func(id: String) -> void: visits.append("%s %.1f" % [IncData.get_companion(id).name, _clock / 60.0])
+	GS.companion_unlocked.connect(on_visit)
 	var last_mark := 0.0
 	while GS.stage < 9 and t < 4.0 * 3600.0:
 		t += .25
@@ -54,42 +54,48 @@ func _play(who: String, hand: float, rng_seed: int) -> Array[float]:
 				_gather(GS.resolve_throw(GS.begin_throw()))
 			else:
 				GS.rummage()
-			var walk: float = 1.3 if GS.helper_level("cat_base") == 0 else .25
+			var walk: float = .25 if _fetched() else 1.3
 			next_throw = t + (2.7 / GS.throw_speed() + walk) / hand
-		for def in IncData.HELPERS:
-			if def.kind == "rat" and GS.helper_level(def.id) > 0:
-				rats[def.id] = float(rats.get(def.id, 0.0)) + .25
-				while rats[def.id] >= GS.helper_interval(def.id):
-					rats[def.id] -= GS.helper_interval(def.id)
-					for i in 1 + int(GS.helper_throws_twice()):
-						_gather(GS.resolve_throw(GS.helper_throw(def.id)))
+		for id: String in ["rat", "hamster"]:
+			if GS.worker_level(id) > 0:
+				turns[id] = float(turns.get(id, 0.0)) + .25
+				while turns[id] >= GS.worker_interval(id):
+					turns[id] -= GS.worker_interval(id)
+					for i in 1 + int(GS.worker_throws_twice()):
+						_gather(GS.resolve_throw(GS.worker_throw(id)))
+		if t >= next_whistle:
+			next_whistle = t + 22.0 / hand
+			GS.do_whistle()
+		if t >= next_search:
+			next_search = t + 40.0 / hand
+			GS.rummage()
 		if t >= next_call:
 			next_call = t + 60.0 / hand
-			var gift: Dictionary = GS.pet_stray(GS.next_stray().id)
-			for c: int in gift.coins:
+			for c: int in GS.pet_stray(GS.next_stray()).coins:
 				GS.collect(c)
 		if t >= next_shop:
 			next_shop = t + 4.0
 			_shop(t)
 		while marks.size() < GS.stage:
 			marks.append(t / 60.0)
-			print("  %s %-10s %5.1f분 (+%.1f)  번 돈 %s" % [who, IncData.fmt_num(IncData.MILESTONES[marks.size() - 1].at), t / 60.0, t / 60.0 - last_mark, IncData.fmt_won_short(GS.money_earned)])
+			print("  %s %-10s %5.1f분 (+%.1f)  비둘기 배율 ×%.0f  동전 배율 ×%.1f  번 돈 %s" % [who, IncData.fmt_num(IncData.MILESTONES[marks.size() - 1].at),
+				t / 60.0, t / 60.0 - last_mark, GS.bird_mult() / GS.fever_mult(), GS.coin_mult(), IncData.fmt_won_short(GS.money_earned)])
 			last_mark = t / 60.0
-	GS.collector_arrived.disconnect(on_visit)
-	print("  도감: ", ", ".join(visits))
-	print("  도우미: ", GS.helpers, "  강화: ", GS.upgrades, "  장비 ", GS.equips.size(), "  남은 돈 ", IncData.fmt_won_short(GS.money))
-	print("  처음 데려온 때: ", ", ".join(_buys))
+	GS.companion_unlocked.disconnect(on_visit)
+	print("  동료 %d: " % visits.size(), ", ".join(visits))
+	print("  키운 단계: ", GS.levels, "  강화: ", GS.upgrades, "  장비 ", GS.equips.size(), "  남은 돈 ", IncData.fmt_won_short(GS.money))
 	return marks
 
+func _fetched() -> bool:
+	return GS.has_companion("cat") or GS.has_companion("dog")
+
 func _gather(result: Dictionary) -> void:
-	var share: float = .8 + .02 * GS.upgrade_level("magnet") if GS.helper_level("cat_base") == 0 else 1.0
+	var share: float = 1.0 if _fetched() else .8 + .02 * GS.upgrade_level("magnet")
 	for c: int in result.coins:
 		if GS._rng.randf() < share:
-			GS.collect(c)
-	if result.gold > 0:
-		GS.collect(result.gold)
+			GS.collect(c, not _fetched())
 
-func _shop(t: float) -> void:
+func _shop(_t: float) -> void:
 	var best := IncData.START_BAIT
 	for bait in IncData.BAITS:
 		if GS.bait_open(bait.id) and int(bait.birds) > int(IncData.get_bait(best).birds) and GS.money >= GS.bait_price(bait.id):
@@ -103,9 +109,9 @@ func _shop(t: float) -> void:
 	if GS.stage < 3:
 		keep = int(keep * .4)
 	var picks: Array = []
-	for def in IncData.HELPERS:
-		if GS.helper_open(def.id):
-			picks.append([GS.helper_price(def.id), "helper", def.id])
+	for def in IncData.WORKERS:
+		if GS.worker_level(def.id) > 0 and not GS.worker_maxed(def.id):
+			picks.append([GS.worker_price(def.id), "worker", def.id])
 	for def in IncData.UPGRADES:
 		if not GS.upgrade_maxed(def.id):
 			picks.append([GS.upgrade_price(def.id), "upgrade", def.id])
@@ -116,9 +122,6 @@ func _shop(t: float) -> void:
 	if picks.is_empty() or GS.money < picks[0][0] + keep:
 		return
 	match picks[0][1]:
-		"helper":
-			GS.buy_helper(picks[0][2])
-			if GS.helper_level(picks[0][2]) == 1:
-				_buys.append("%s %.1f" % [IncData.get_helper(picks[0][2]).name, t / 60.0])
+		"worker": GS.grow_worker(picks[0][2])
 		"upgrade": GS.buy_upgrade(picks[0][2])
 		"equip": GS.buy_equip(picks[0][2])

@@ -1,6 +1,6 @@
 extends Node3D
 class_name SwarmSim
-## 먹이 투척 (v5.5): 손이나 쥐가 던진 먹이 → 착지 → 새가 와서 먹는다 → 잠시 뒤 그 자리에 동전.
+## 먹이 투척 (v5.6): 손이나 쥐가 던진 먹이 → 착지 → 비둘기가 와서 먹는다 → 잠시 뒤 그 자리에 동전.
 ## 몇 마리가 모이고 얼마가 떨어지는지는 GameState.resolve_throw()가 정한다. 여기서는 보이는 것만 만든다.
 
 # Reference lengths in cm, divided by each idle rig's beak-to-tail span.
@@ -10,6 +10,7 @@ const Ground = preload("res://scripts/plaza_ground.gd")
 const PrepBait = preload("res://scripts/bait_prep_visual.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
 const Lod = preload("res://scripts/flock_lod.gd")
+const Mix = preload("res://scripts/flock_mix.gd")
 
 # Offsets in the thrower's view: x to the right, z back toward the eye. Vary depth
 # so the crumbs do not land in a row. The flock uses the same points as the crumbs.
@@ -21,10 +22,11 @@ const SLICE_FAN := [
 const FAN := .40                  # 걷는 눈높이에서 본 부채꼴 너비
 const REACH := Vector2(2.7,6.2)   # 발밑을 볼 때와 앞을 볼 때 먹이가 떨어지는 거리
 const MAX_VISITORS := 14
-const COIN_AFTER := 1.05          # 착지하고 동전이 튀기까지
+const COIN_AFTER := 1.05          # 착지하고 동전이 튀기까지 (흰 오리가 오면 빨라진다)
 
-# Lane 4 always settles the throw. Other lanes carry the extra pieces of the 한 움큼 upgrade.
-const REWARD_LANES := [PrepBait.SLICE_MIDDLE,2,6,7]
+# Lane 4 always settles the throw. Other lanes carry the extra pieces of the 한 움큼 upgrade,
+# the chipmunk and the hedgehog.
+const REWARD_LANES := [PrepBait.SLICE_MIDDLE,2,6,7,1,5]
 
 var flock := preload("res://scripts/plaza_flock.gd").new()
 var coins := preload("res://scripts/coin_field.gd").new()
@@ -34,6 +36,7 @@ var _crumbs: Array[Dictionary] = []
 var _visitors: Array[Dictionary] = []
 var _points: Array[Vector3] = []
 var _turn := Basis.IDENTITY
+var _debut := -1                  # 방금 처음 나온 색. 이번에 먹으러 오는 첫 새가 입고 온다
 
 func _ready() -> void:
 	_fx = Node3D.new()
@@ -44,6 +47,7 @@ func _ready() -> void:
 	coins.name = "Coins"
 	add_child(coins)
 	GameState.throw_resolved.connect(_on_throw_resolved)
+	GameState.tier_unlocked.connect(func(index: int) -> void: _debut = index)
 
 ## 보고 있는 바닥. 화단이나 벽이면 던진 방향으로 가장 가까운 빈자리를 쓴다.
 func landing(near := 1.0) -> Vector3:
@@ -124,10 +128,14 @@ func launch_bait_throw(ctx: Dictionary, start: Vector3) -> void:
 		_piece(ctx,start,points,-1,randf_range(0,.07),{"end":end,"cosmetic":true,"crumb":true,
 			"dur":float(Bait.FLIGHT[k])*randf_range(.85,1.12),"arc":float(Bait.ARC[k])*randf_range(.4,.75)})
 
-## 쥐 도우미가 던진 한 조각
+## 쥐나 햄스터가 던진 먹이. 고슴도치가 오면 조각이 는다.
 func launch_helper(ctx: Dictionary, start: Vector3, at: Vector3) -> void:
 	var points: Array[Vector3] = [Ground.nearest(at,.2)+Vector3.UP*.045]
-	_piece(ctx,start,points,0,0.0,{"dur":.5,"arc":.7,"small":true})
+	for i in range(1,int(ctx.pieces)):
+		var a := i*2.4+randf()
+		points.append(Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.35,.6),.12)+Vector3.UP*.045)
+	for i in points.size():
+		_piece(ctx,start,points,i,.05*i,{"dur":.5,"arc":.7,"small":true})
 
 func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int, delay: float, extra: Dictionary) -> void:
 	var food: Dictionary = ctx.bait_def
@@ -211,12 +219,11 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 	if points.is_empty():
 		points = [landing()+Vector3.UP*.045]
 	flock.attract(points[0],points,46 if by_hand else 12,.42 if by_hand else 0.)
-	_invite(result,points,5 if by_hand else 1)
+	_invite(result.birds,points,5 if by_hand else 1)
+	var after := COIN_AFTER/GameState.perk("coin_drop_speed")
 	for i in result.coins.size():
 		var from := points[i%points.size()]
-		coins.drop(result.coins[i],from,COIN_AFTER+.13*i,false,_open_side(from) if by_hand else Vector3.INF)
-	if result.gold>0:
-		coins.drop(result.gold,points[0],COIN_AFTER+.4,true,_open_side(points[0]) if by_hand else Vector3.INF)
+		coins.drop(result.coins[i],from,after+.13*i,false,_open_side(from) if by_hand else Vector3.INF)
 
 ## 동전이 떨어질 곳: 모여 선 새에 가리지 않게, 먹이에서 사람 쪽으로 조금 나온 가장 빈 자리
 func _open_side(from: Vector3) -> Vector3:
@@ -225,8 +232,8 @@ func _open_side(from: Vector3) -> Vector3:
 	out = out.normalized() if out.length()>.5 else _turn*Vector3.BACK
 	var best := from
 	var most := -INF
-	for k in 7:
-		var p := Ground.nearest(from+out.rotated(Vector3.UP,randf_range(-1.,1.))*randf_range(.7,1.25),.22)
+	for k in 12:                      # 자리가 없으면 조금씩 더 사람 쪽으로 나온다
+		var p := Ground.nearest(from+out.rotated(Vector3.UP,randf_range(-1.,1.))*randf_range(.7,1.25+.05*k),.22)
 		var free := minf(_elbow(p),coins.gap(p)-.1)
 		if free>most:
 			most = free
@@ -239,7 +246,7 @@ func _open_side(from: Vector3) -> Vector3:
 func _elbow(p: Vector3) -> float:
 	var least := flock.elbow(p)
 	for v in _visitors:
-		least = minf(least,Vector2(v.stand.x-p.x,v.stand.z-p.z).length()-flock.girth(v.species))
+		least = minf(least,Vector2(v.stand.x-p.x,v.stand.z-p.z).length()-flock.girth(v.tier))
 	return least
 
 ## 먹으러 온 새의 자리. 바닥의 새들이 비켜 준다.
@@ -247,30 +254,25 @@ func room() -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	for v in _visitors:
 		if v.t>0.:
-			out.append(Vector4(v.stand.x,v.stand.y,v.stand.z,flock.girth(v.species)+.2))
+			out.append(Vector4(v.stand.x,v.stand.y,v.stand.z,flock.girth(v.tier)+.2))
 	return out
 
-## 늘어난 새 가운데 몇 마리는 관절 모델로 와서 먹고, 자리가 있으면 그대로 무리에 낀다.
-func _invite(result: Dictionary, points: Array[Vector3], most: int) -> void:
-	var total: int = result.birds
-	var used := {}
-	for n in mini(mini(most,total),MAX_VISITORS-_visitors.size()):
-		var best := ""
-		var lack := -INF
-		for id: String in result.by:
-			var short := float(result.by[id])/total*(n+1)-int(used.get(id,0))
-			if short>lack:
-				lack = short
-				best = id
-		used[best] = int(used.get(best,0))+1
-		_visit(best,points[n%points.size()],n)
+## 새로 온 비둘기를 대표하는 몇 마리는 관절 모델로 와서 먹고, 그 색의 자리가 있으면 그대로 무리에 낀다.
+func _invite(birds: int, points: Array[Vector3], most: int) -> void:
+	var top := IncData.top_tier(GameState.pigeons)
+	var list := Mix.arrivals(birds,top,mini(most,MAX_VISITORS-_visitors.size()))
+	if _debut>=0 and not list.is_empty():
+		list[0] = _debut
+		_debut = -1
+	for n in list.size():
+		_visit(list[n],points[n%points.size()],n)
 
-func _visit(species: String, piece: Vector3, n: int) -> void:
+func _visit(tier: int, piece: Vector3, n: int) -> void:
 	var seed_value := randf()
-	var body := ToonFactory.world_scale(species+"_base",flock.bird_scale())*(.92+.08*seed_value)
+	var body := flock.bird_scale()*float(IncData.tiers()[tier].scale)*(.92+.08*seed_value)
 	var stand := Vector3.INF
 	var outward := Vector3.ZERO
-	var reach := float(ToonFactory.ACTIONS[species][1])*1.30*body
+	var reach := float(ToonFactory.ACTIONS.pigeon[1])*1.30*body
 	# 얼굴이 보이게 먹이 너머부터, 다른 새와 겹치지 않는 자리를 찾는다. 자리가 없으면 조금씩 물러난다.
 	var side := 1. if n%2 else -1.
 	var room_best := -INF
@@ -285,7 +287,7 @@ func _visit(species: String, piece: Vector3, n: int) -> void:
 			room_best = free
 			outward = dir
 			stand = Vector3(p.x,Ground.height(p.x,p.z),p.z)
-		if free>flock.girth(species):
+		if free>flock.girth(tier):
 			break
 	if stand==Vector3.INF:
 		return
@@ -304,7 +306,8 @@ func _visit(species: String, piece: Vector3, n: int) -> void:
 	if not run:
 		start = stand+_turn*Vector3(-side*randf_range(9.,13.),0,randf_range(-9.,3.))
 		start.y = stand.y+randf_range(6.5,9.)
-	var node := ToonFactory.build_variant_creature_visual(species+"_base")
+	var node := ToonFactory.pigeon(tier)
+	ToonFactory.set_tier(node,tier,.92+.08*seed_value,seed_value)
 	Lod.attach_contact(node,stand.y+.012)
 	node.scale = Vector3.ONE*body
 	node.set_meta("stride_scale",body)
@@ -320,9 +323,9 @@ func _visit(species: String, piece: Vector3, n: int) -> void:
 	morsel.position = piece
 	morsel.visible = false
 	node.add_child(morsel)
-	_visitors.append({"node":node,"species":species,"start":start,"stand":stand,"t":-n*.13,"run":run,
+	_visitors.append({"node":node,"tier":tier,"start":start,"stand":stand,"t":-n*.13,"run":run,
 		"dur":clampf(start.distance_to(stand)/6.,1.1,1.7) if run else 1.10,"yaw":atan2(outward.x,outward.z),
-		"morsel":morsel,"seed":seed_value,"popped":false,"stay":flock.reserve()})
+		"morsel":morsel,"seed":seed_value,"popped":false,"stay":flock.reserve(tier)})
 
 func _advance_visitor(v: Dictionary, delta: float) -> bool:
 	v.t += delta
@@ -349,7 +352,7 @@ func _advance_visitor(v: Dictionary, delta: float) -> bool:
 		ToonFactory.feed_bird(node,t)
 		return false
 	if v.stay:
-		flock.adopt(v.species,v.stand,v.yaw,v.seed)
+		flock.adopt(v.tier,v.stand,v.yaw,v.seed)
 		node.queue_free()
 		return true
 	# 광장이 꽉 찼으면 먹고 날아간다.

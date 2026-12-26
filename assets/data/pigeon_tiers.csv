@@ -1,0 +1,9 @@
+tier_id,tier_index,name_ko,represents_count,unlock_pigeons_total,albedo_hex,shader_fx,scale_mult,rarity,toast_quip_ko
+pigeon_t0_grey,0,기본 회색 비둘기,1,0,#8E969E,matte,1.00,normal,구포구청 앞 광장의 영원한 터줏대감.
+pigeon_t1_white,1,순백 평화 비둘기,10,50,#F7F7F5,matte,1.04,normal,평화를 상징하지만 식빵 앞에서는 예외다.
+pigeon_t2_choco,2,모카 초코 비둘기,100,500,#8B5A3C,matte,1.08,normal,빵집 굴뚝 냄새를 너무 오래 맡았다.
+pigeon_t3_mint,3,에메랄드 민트 비둘기,1000,5000,#4CC9B0,matte_tint,1.12,normal,민트초코를 좋아한다는 소문이 돈다.
+pigeon_t4_purple,4,자수정 보라 비둘기,10000,50000,#9B5DE5,soft_gloss,1.16,rare,우아한 척하지만 구구 소리는 똑같다.
+pigeon_t5_ruby,5,루비 대장 비둘기,100000,500000,#E63946,soft_gloss,1.22,rare,눈빛만으로 광장 서열을 정리한다.
+pigeon_t6_gold,6,황금 비둘기,1000000,5000000,#F4B83E,metallic_gold,1.28,rare,부리에서 자본주의의 반짝임이 느껴진다.
+pigeon_t7_prism,7,무지개 프리즘 비둘기,10000000,50000000,#FFFFFF,rainbow_cycle,1.35,rare,10억 군단의 전설. 광장이 무지개로 뒤덮인다.

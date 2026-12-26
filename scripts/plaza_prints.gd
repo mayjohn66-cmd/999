@@ -179,14 +179,15 @@ func _draw() -> void:
 			_toast(Vector2(size.x*.775,size.y*.325),size.x*.120)
 			_line(words[0],size.y*.605,size.x*.285,Color("#c23b22"))
 			_line(words[1],size.y*.835,size.x*.300,INK)
-		"banner":     # 청사에 거는 현수막: 경축 / 새 / 수 / 마리 돌파!
+		"banner":     # 청사에 거는 현수막: 경축 / 비둘기 / 수 / 마리 돌파!
 			draw_rect(Rect2(Vector2.ZERO,size),Color("#fffaf0"))
 			draw_rect(Rect2(0,0,size.x,size.y*.27),Color("#d8332f"))
 			draw_rect(Rect2(0,size.y*.27,size.x,12),Color("#f2b632"))
 			draw_rect(Rect2(0,size.y*.955,size.x,size.y*.045),Color("#d8332f"))
 			_line("경축",size.y*.135,size.x*.33,Color("#fff3cf"))
-			_line("새 "+words[0],size.y*.485,size.x*.40,Color("#d8332f"),14,Color("#ffe08a"),.92)
-			_line("마리 돌파!",size.y*.785,size.x*.225,Color("#1f5fa8"),0,Color.WHITE,.92)
+			_line("비둘기",size.y*.385,size.x*.235,Color("#1f5fa8"),0,Color.WHITE,.92)
+			_line(words[0],size.y*.605,size.x*.42,Color("#d8332f"),14,Color("#ffe08a"),.92)
+			_line("마리 돌파!",size.y*.845,size.x*.225,Color("#1f5fa8"),0,Color.WHITE,.92)
 		"takeover":   # 10억 마리 뒤의 현수막
 			draw_rect(Rect2(Vector2.ZERO,size),Color("#c5262b"))
 			draw_rect(Rect2(14,14,size.x-28,size.y-28),Color("#ffd24a"),false,10.)

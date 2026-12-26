@@ -1,8 +1,8 @@
 extends Node3D
-## 바닥의 돈 (v5.5 · ADR-044). 새가 먹은 자리에서 톡 튀어 올라 빙글 돌고,
-## 사람이 가까이 가면 챠링! 하며 빨려 온다. 고양이 도우미도 여기서 하나씩 물어 간다.
+## 바닥의 돈 (v5.6). 비둘기가 먹은 자리에서 톡 튀어 올라 빙글 돌고,
+## 사람이 가까이 가면 챠링! 하며 빨려 온다. 고양이와 개도 여기서 하나씩 물어 간다.
 
-signal picked(value: int, by_cat: bool, at: Vector3)
+signal picked(value: int, by_friend: bool, at: Vector3)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
@@ -112,7 +112,7 @@ func _merge() -> void:
 			items.remove_at(i)
 		return
 
-## 고양이가 집으러 갈 동전. 다른 고양이가 맡은 것은 건너뛴다.
+## 고양이나 개가 집으러 갈 동전. 다른 동료가 맡은 것은 건너뛴다.
 func pick_for(who: String, from: Vector3) -> Dictionary:
 	var best := {}
 	var most := INF
@@ -126,23 +126,23 @@ func pick_for(who: String, from: Vector3) -> Dictionary:
 		best.claim = who
 	return best
 
-func take(c: Dictionary, by_cat: bool) -> void:
+func take(c: Dictionary, by_friend: bool) -> void:
 	var at := items.find(c)
 	if at<0:
 		return
 	items.remove_at(at)
-	_ring(by_cat)
-	GameState.collect(c.value,c.count)
-	picked.emit(c.value,by_cat,c.p)
+	_ring(by_friend)
+	GameState.collect(c.value,not by_friend)
+	picked.emit(c.value,by_friend,c.p)
 
 ## 카메라에 가까울수록 작게 그려, 화면에서 보이는 크기가 더 커지지 않게 한다.
 func slim(p: Vector3) -> float:
 	return clampf(p.distance_to(eye)/1.6,.1,1.)
 
-func _ring(by_cat: bool) -> void:
+func _ring(by_friend: bool) -> void:
 	_combo = _combo+1 if _combo_left>0. else 1
 	_combo_left = COMBO
-	if not by_cat:
+	if not by_friend:
 		Sfx.play_coin(_combo)
 
 func _process(delta: float) -> void:

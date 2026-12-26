@@ -17,8 +17,8 @@ var _cloth: ShaderMaterial
 var _drops: Array[Dictionary] = []
 var _eyes_mat: ShaderMaterial
 
-func setup(_kind := "mayor", at := Vector3.ZERO, facing := 0.0) -> void:
-	super("mayor",at,facing)
+func setup(_kind := "mayor", at := Vector3.ZERO, facing := 0.0, _height := 0., _wash := "", _trim_none := {}) -> void:
+	super("mayor",at,facing,1.64)
 	_eyes_mat = _eye_material("mayor")
 	var hand := BoneAttachment3D.new()
 	_skeleton.add_child(hand)
@@ -69,9 +69,6 @@ func stroll(to: Vector3, pace := 1.1) -> void:
 	_path = PackedVector3Array([to])
 	_pace = pace
 
-func height() -> float:
-	return 1.44*float(look.size)
-
 ## 두 마디 팔로 손목을 target(몸 기준 자리)에 놓는다. 짧은 팔이라 모자라면 만화처럼 조금 늘어난다.
 func _reach(side: String, target: Vector3, hint: Vector3, palm := Quaternion.IDENTITY) -> void:
 	var m := Vector3(-1. if side=="L" else 1.,1,1)
@@ -96,7 +93,7 @@ func _reach(side: String, target: Vector3, hint: Vector3, palm := Quaternion.IDE
 	_skeleton.set_bone_pose_rotation(_bone["Hand"+side],q2.inverse()*palm)
 	_skeleton.set_bone_pose_position(_bone["Hand"+side],q2.inverse()*(target-elbow))
 
-func _shape(_flying: bool) -> void:
+func _shape(_in_air: bool) -> void:
 	var w := _walk
 	var s := sin(_phase)
 	var t := _clock
@@ -147,6 +144,6 @@ func _sweat() -> void:
 		if on:
 			var u: float = row.t/.8
 			var out: float = row.side*(.27+.24*u)
-			node.position = Vector3(out,1.22+.26*u-.42*u*u,-.06)*float(look.size)
+			node.position = Vector3(out,1.22+.26*u-.42*u*u,-.06)*size
 			node.rotation.z = -row.side*(.9+.5*u)
-			node.scale = Vector3.ONE*(1.-.35*u)*float(look.size)
+			node.scale = Vector3.ONE*(1.-.35*u)*size

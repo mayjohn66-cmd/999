@@ -20,8 +20,12 @@ func _run() -> void:
 	quit()
 
 func _dump(folder: String, species: String) -> void:
-	var data: Dictionary = load("res://scripts/toon_factory.gd").flock_mesh(species)
+	var toon: GDScript = load("res://scripts/toon_factory.gd")
+	var data: Dictionary = toon.flock_mesh(species)
 	var a: Array = (data.mesh as ArrayMesh).surface_get_arrays(0)
+	for i in a[Mesh.ARRAY_TEX_UV].size():
+		if a[Mesh.ARRAY_TEX_UV][i].x<-1.5:       # 그림이 없는 깃: UV2.y에 접힌 색을 편다
+			a[Mesh.ARRAY_COLOR][i] = toon.unfold_color(a[Mesh.ARRAY_TEX_UV2][i].y)
 	var file := FileAccess.open(folder.path_join(species+".bin"),FileAccess.WRITE)
 	file.store_32(a[Mesh.ARRAY_VERTEX].size())
 	file.store_32(a[Mesh.ARRAY_INDEX].size())

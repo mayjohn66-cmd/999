@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name PlazaHud
-## 광장 화면 (v5.5). 늘 떠 있는 정보는 셋뿐이다: 모은 새 / 10억, 가진 돈, 남은 먹이.
-## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 축하.
+## 광장 화면 (v5.6). 늘 떠 있는 정보는 셋뿐이다: 모은 비둘기 / 10억, 가진 돈, 남은 먹이.
+## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 새 손님, 축하.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
@@ -12,6 +12,7 @@ const Goal = preload("res://scripts/ui/goal_bar.gd")
 const BaitBar = preload("res://scripts/ui/bait_bar.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const MilestoneCard = preload("res://scripts/ui/milestone_card.gd")
+const Toast = preload("res://scripts/ui/discovery_toast.gd")
 
 signal phone_toggled(open: bool)
 
@@ -43,6 +44,7 @@ var _banner_text: Label
 var _banner_queue: Array = []
 var _banner_left := 0.0
 var _card: Control
+var toast: Control                # 새 동물 발견 알림
 var _phone_tween: Tween
 var _opening_sms := false
 var _aim := ""
@@ -117,6 +119,8 @@ func _build_play() -> void:
 
 	_card = MilestoneCard.new()
 	_play.add_child(_card)
+	toast = Toast.new()
+	_play.add_child(toast)
 
 	_shade = ColorRect.new()
 	_shade.name = "Curtain"
@@ -199,19 +203,25 @@ func curtain(alpha: float) -> void:
 ## 축하: 큰 글씨 한 줄과 설명 한 줄
 func celebrate(title: String, text: String, seconds := 4.2) -> void:
 	_banner_queue.append([title,text,seconds])
-	if _banner_left<=0.:
-		_next_banner()
+
+## 처음 온 동물이나 처음 온 색의 비둘기를 알린다.
+func discover(id: String) -> void:
+	toast.add(id)
 
 ## 단계 축하: 큰 카드 다음에 새로 열린 것을 알린다.
 func milestone(stage: int) -> void:
 	var row: Dictionary = IncData.MILESTONES[stage-1]
-	_banner_queue.push_front(["새 %s 돌파!"%IncData.fmt_birds(row.at),row.title,CARD_SECONDS,row.news])
+	toast.step_aside()
+	_banner.hide()
+	_banner_queue.push_front(["비둘기 %s 돌파!"%IncData.fmt_birds(row.at),row.title,CARD_SECONDS,row.news])
 	_banner_queue.insert(1,["","",2.2])         # 새로 생긴 것을 볼 틈
 	var fresh := IncData.unlocks(stage)
-	var hype := "입소문이 %s배로 퍼졌어요"%IncData.fmt_num(row.hype)
-	_banner_queue.insert(2,[hype,"구구마켓에 새로 나왔어요: "+", ".join(fresh) if not fresh.is_empty() else "같은 먹이에 새가 훨씬 많이 와요",4.6])
-	if _banner_left<=0.:
-		_next_banner()
+	var spread: float = row.hype/(1. if stage==1 else float(IncData.MILESTONES[stage-2].hype))
+	if not fresh.is_empty():
+		_banner_queue.insert(2,["구구마켓에 새 먹이!",", ".join(fresh),4.6])
+	elif spread>=1.5:
+		_banner_queue.insert(2,["입소문이 쫙 퍼졌어요","같은 먹이에 비둘기가 %s배나 와요"%IncData.fmt_num(spread),4.6])
+	_next_banner()
 
 func _next_banner() -> void:
 	if _banner_queue.is_empty():
@@ -240,14 +250,22 @@ func _next_banner() -> void:
 	tween.tween_property(_banner,"scale",Vector2.ONE,.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_banner,"modulate:a",1.,.16)
 
+## 축하가 겹치면 한 번에 하나씩: 단계 카드 → 새로 온 동물 → 축하 글. 폰이나 메뉴를 보는 동안은 기다린다.
 func _process(delta: float) -> void:
 	_play.visible = not GameState.title_active and not cinematic
-	if _banner_left>0. and _play.visible and not GameState.paused and not phone_open:
+	if not _play.visible or GameState.paused or phone_open or toast.advance(delta):
+		return
+	if _banner_left>0.:
 		_banner_left -= delta
 		_card.advance(delta)
-		_banner.modulate.a = minf(_banner.modulate.a,smoothstep(0.,.3,_banner_left)) if _banner_left<.3 else _banner.modulate.a
-		if _banner_left<=0.:
-			_next_banner()
+		if _banner_left<.3:
+			_banner.modulate.a = minf(_banner.modulate.a,smoothstep(0.,.3,_banner_left))
+		if _banner_left>0.:
+			return
+		_banner.hide()
+	var next: Array = _banner_queue[0] if not _banner_queue.is_empty() else []
+	if next.size()>3 or not next.is_empty() and next[0]=="" or not toast.start():
+		_next_banner()
 
 ## ---------------------------------------------------------------------------
 ## 스마트폰
@@ -282,6 +300,9 @@ func open_phone() -> void:
 	phone_open = true
 	_sms.hide()
 	market.show()
+	if toast.visible:                 # 알림이 떠 있을 때 열면 그 동물부터 보여 준다
+		market.look_up(toast.row.id)
+		toast.dismiss()
 	market.opened()
 	_close.reset_size()
 	_close.position = Vector2(_root.size.x*.5+232.,_root.size.y-_close.size.y-34.)
@@ -425,6 +446,9 @@ func _on_title_dismissed() -> void:
 	_title.hide()
 	rejection(0.)
 	subtitle("")
+	toast.clear()
+	_banner_queue.clear()
+	_banner_left = 0.
 	goal.snap()
 	money.snap()
 	baits.refresh()

@@ -34,7 +34,7 @@ var breath := 0.0
 func setup(camera: Camera3D, rig: Prep) -> void:
 	_camera = camera
 	prep = rig
-	bird = ToonFactory.build_variant_creature_visual("pigeon_base")
+	bird = ToonFactory.pigeon()
 	bird.scale *= Swarm.PIGEON_SCALE
 	add_child(bird)
 	for i in Bait.SLICE_COUNT:
