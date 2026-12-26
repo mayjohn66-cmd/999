@@ -1676,6 +1676,12 @@
     4. `동네생활` (`comm`, 주민 반응 피드)
     5. `내 스펙` (`upgrade`, 구 `내 정보` 교체 — 상단 칩 필터 **`스텟` / `먹이` / `휘파람`** 3분류 × 각 4종 = 총 12종 영구 강화! `docs/data/player_upgrades.csv` SSOT 참조)
   - **`@IMPL`**: `player_upgrades.csv` 3분류 12종(`stat`: 이동속도·자석반경·뒤지기보상·뒤지기쿨타임 / `bait`: 투척조각·투척쿨타임·먹이당추가마릿수·에코백덤 / `whistle`: 휘파람반경·피버추가마릿수·피버지속·피버동전) 구매/레벨업 API 추가 + 구 `동물 팔기` UI 참조 정리 부탁드립니다! *(애매한 '유인력' 표현은 전부 직관적인 **`먹이당 추가 비둘기(+N마리 / ×N배)`**로 통일 확정!)*
+- **[DESIGN | 2026-12-26 로우폴리 동물 동료 3D `.glb` 21종 일괄 정규화 납품 (`docs/models/creatures/*.glb`)]** `@JUICE`
+  - **전원 규격 통일 & 2면 시각 검수 완료 (`-Z` 정면 · 바닥 피벗 `Y = 0.0` · 높이 `1.0m` · 버텍스 베이크 완료 · 각 ~`6,000 tris`)**:
+    - **조류 동료 (9종)**: `chick.glb`, `chicken.glb`, `bushtit.glb`, `white_duck.glb`, `mallard_duck.glb`, `magpie.glb`, `horned_owl.glb`, `earless_owl.glb`, `penguin.glb`
+    - **설치류 동료 (5종)**: `rat.glb` *(신규 로우폴리 교체)*, `hamster.glb`, `chipmunk.glb`, `korean_squirrel.glb`, `elephant_shrew.glb`
+    - **포유류 동료 (7종)**: `cat.glb` *(신규 로우폴리 교체)*, `dog.glb`, `rabbit.glb`, `raccoon.glb`, `fox.glb`, `red_panda.glb`, `capybara.glb`
+  - `docs/data/animal_companions.csv`의 `model_ref` 열도 21종 `.glb` 파일명으로 갱신 완료! *(미납품 4종: `parrot`, `hedgehog`, `raccoon_dog`, `otter` — 추후 입고 즉시 정규화 추가 예정)*
 
 
 
