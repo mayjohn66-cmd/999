@@ -130,7 +130,7 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 			if action.name!="preen" or sign_x==action.side:
 				beat += action.wing
 			pose("Wing"+side,Vector3(-.15*air,sign_x*.12*beat,sign_x*beat),
-				Vector3(sign_x*.08*beat,.055*beat,0))
+				Vector3.ZERO if species=="penguin" else Vector3(sign_x*.08*beat,.055*beat,0))
 		_limb("Front"+side,sign_x,false,move,run,chest,shift,lean,actor._swing)
 		if not bird:
 			_limb("Rear"+side,sign_x,true,move,run,chest,shift,lean,actor._swing)

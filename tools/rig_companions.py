@@ -67,6 +67,32 @@ def ramp(x,a,b):
     return u*u*(3-2*u)
 
 
+def penguin_wing(p, faces, lateral):
+    # The folded flipper overlaps the belly in side view. Measure along the
+    # surface from the tip, welding UV splits, so the belly stays on Spine.
+    import heapq
+    points, weld = np.unique(p, axis=0, return_inverse=True)
+    weld = weld.ravel()
+    edges = [set() for _ in points]
+    for a, b, c in weld[faces]:
+        edges[a].update((b, c))
+        edges[b].update((a, c))
+        edges[c].update((a, b))
+    dist = np.full(len(points), np.inf)
+    tip = weld[lateral.argmax()]
+    dist[tip] = 0.
+    queue = [(0., tip)]
+    while queue:
+        d, i = heapq.heappop(queue)
+        if d > dist[i]:
+            continue
+        for j in edges[i]:
+            cost = d + np.linalg.norm(points[i] - points[j])
+            if cost < dist[j]:
+                dist[j] = cost
+                heapq.heappush(queue, (cost, j))
+    return dist[weld]
+
 def build(file,source):
     name=file.stem
     j,buf,p,faces,R=unpack(file,source)
@@ -129,7 +155,12 @@ def build(file,source):
     if bird:head=np.maximum(head,ramp(y,neck-.03,neck+.18)*ramp(z,.21,-.10))
     for sign,side in [(-1,'L'),(1,'R')]:
         lateral=(x-cx)*sign
-        if bird:
+        if bird and name=='penguin':
+            joint('Wing'+side,'Spine',(cx+sign*.293,.50,-.10))
+            distance = penguin_wing(p, faces, lateral)
+            mask = ramp(distance,.365,.22)*ramp(lateral,.242,.345)
+            assign('Wing'+side,mask*(1-head))
+        elif bird:
             joint('Wing'+side,'Spine',(cx+sign*.16,.51,-.10))
             assign('Wing'+side,ramp(lateral,.14,.30)*ramp(y,.12,.29)*ramp(y,.70,.48)*(1-head))
         elif name not in ['capybara','elephant_shrew']:
