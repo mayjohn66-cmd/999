@@ -1284,6 +1284,21 @@ func _part_title() -> void:
 	m.bot = true
 	_check(GS.title_active and not m.can_act(),"처음에는 타이틀")
 	await _seconds(1.)
+	var menu: Control = m.hud._title
+	var art: TextureRect = menu.wordmark.get_node("Logo")
+	var spot := art.get_global_rect()
+	_check(art.texture.resource_path.get_file()=="ui_title_logo.png" and art.texture.get_image().has_mipmaps() \
+		and Rect2(0,0,1280,720).encloses(spot) and not spot.intersects(menu.get_node("Tickets").get_global_rect()),"로고 그림이 단추와 겹치지 않게 보인다")
+	_check(menu._save_label.text=="저장 기록 없음","저장한 판이 없으면 없다고 쓴다")
+	var broken := FileAccess.open(GS.SAVE_PATH,FileAccess.WRITE)
+	broken.store_string("{깨진 저장")
+	broken.close()
+	_check(menu._save_caption()=="저장 기록 없음","읽을 수 없는 저장도 없다고 쓴다")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SAVE_PATH))
+	menu.settings_requested.emit()
+	var tucked: bool = m.hud.menu_open() and not art.is_visible_in_tree()
+	m.hud.close_menu()
+	_check(tucked and art.is_visible_in_tree(),"설정 창이 열린 동안만 로고를 치운다")
 	GS.start_new_game_from_title()
 	await _seconds(2.)
 	_check(m.hud._sms.visible and m.hud._subtitle.text.contains("47번째 탈락"),"불합격 문자와 속마음")
@@ -1305,6 +1320,7 @@ func _part_title() -> void:
 	m = current_scene
 	m.bot = true
 	_check(GS.title_active,"메뉴에서 타이틀로 돌아간다")
+	_check(m.hud._title._save_label.text==IncData.fmt_birds(birds),"이어하기에 저장한 마릿수가 보인다 (%s)"%m.hud._title._save_label.text)
 	await _seconds(.6)
 	GS.continue_game_from_title()
 	took = await _until(func() -> bool: return not GS.title_active,3.)

@@ -396,6 +396,8 @@ func _build_menu() -> void:
 	settings_panel = SettingsPanel.new()
 	_root.add_child(settings_panel)
 	settings_panel.close_requested.connect(close_menu)
+	# 창이 타이틀 로고를 반쯤 가리지 않게, 열려 있는 동안 로고를 치운다.
+	settings_panel.visibility_changed.connect(func() -> void: _title.wordmark.visible = not settings_panel.visible)
 	settings_panel.title_requested.connect(func() -> void:
 		close_menu()
 		GameState.return_to_title())
