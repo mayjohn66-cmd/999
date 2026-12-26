@@ -2,8 +2,9 @@ extends RefCounted
 ## 동물 28종과 이웃 셋의 몸을 고른다 (v5.6).
 ## assets/models/companions/<이름>.glb 를 넣으면 그 동물은 그 모델이 된다. 코드는 고칠 것이 없다.
 ## 이름은 chick.glb처럼 id로 적어도, 병아리.glb처럼 한글로 적어도 된다.
-## 아직 파일이 없는 동물은 지금 있는 모델을 임시로 입는다. 키와 방향은 assets/data/companion_models.csv에 있고,
-## 모델 확인 창(check_models.bat → tools/companion_check.gd)에서 보면서 고친다.
+## 아직 파일이 없는 동물은 지금 있는 모델을 임시로 입는다.
+## 키는 기획 표(animal_companions.csv의 world_height_m)에서 온다. 모델마다 다른 방향과, 키를 살짝 늘이고 줄이는 배율은
+## assets/data/companion_models.csv에 있고, 모델 확인 창(check_models.bat → tools/companion_check.gd)에서 보면서 고친다.
 
 const Model = preload("res://scripts/model_actor.gd")
 const Fur = preload("res://scripts/critter_actor.gd")
@@ -24,7 +25,7 @@ const STAND_INS := {
 	"capybara": ["clay","capybara"],
 	"rat_chef": ["fur","rat_chef"], "cat_base": ["fur","cat_base"], "cat_calico": ["fur","cat_calico"],
 }
-const NEIGHBOR_TALL := {"rat_chef": .40, "cat_base": .84, "cat_calico": .92}
+const KIN := {"rat_chef": ["rat",1.1], "cat_base": ["cat",.95], "cat_calico": ["cat",1.05]}     # 표에 없는 이웃: [닮은 동료, 그 키의 몇 배]
 static var _sheet := {}
 static var strangers: Array[String] = []     # 이름을 알아볼 수 없는 파일. 모델 확인 창이 알려 준다
 static var _files := {}           # 이름 → 넣어 둔 모델의 길. 없으면 ""
@@ -93,8 +94,17 @@ static func warm() -> void:
 static func _row(id: String) -> Dictionary:
 	if _sheet.is_empty():
 		for row in IncData._read_csv(SHEET):
-			_sheet[row.id] = {"tall":clampf(float(row.height_m),.15,2.5),"turn":float(row.turn_deg),"tilt":float(row.tilt_deg)}
-	return _sheet.get(id,{"tall":NEIGHBOR_TALL.get(id,.6),"turn":0.,"tilt":0.})
+			_sheet[row.id] = {"turn":float(row.turn_deg),"tilt":float(row.tilt_deg)}
+			resize(row.id,float(row.get("size_mult",1.)))
+		for kin: String in KIN:
+			_sheet[kin] = {"tall":float(IncData.get_companion(KIN[kin][0]).tall)*float(KIN[kin][1]),"size":1.,"turn":0.,"tilt":0.}
+	return _sheet[id]
+
+## 기획 표의 키에 배율을 곱해 광장에서의 키를 정한다.
+static func resize(id: String, times: float) -> void:
+	var row: Dictionary = _sheet[id]
+	row.size = clampf(times,.5,2.)
+	row.tall = float(IncData.get_companion(id).tall)*float(row.size)
 
 ## 광장에서의 키(m)
 static func tall(id: String) -> float:

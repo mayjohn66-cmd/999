@@ -75,10 +75,12 @@ func whistle(eye: Vector3, forward: Vector3, feet: Vector3, reach: float, fever:
 	if fever:
 		ring(feet+Vector3.UP*.05,reach,seconds*.9,Color("#ffcf4a"),.12)
 
-func hearts(at: Vector3, count := 6) -> void:
+## tall: 하트를 피우는 동물의 키(m). 작은 동물에게서는 작은 하트가 난다.
+func hearts(at: Vector3, count := 6, tall := 1.) -> void:
+	var big := clampf(.4+tall,.6,1.)
 	for i in count:
-		spawn(HEART,at+Vector3(randf_range(-.22,.22),randf_range(0,.15),randf_range(-.22,.22)),
-			Vector3(randf_range(-.35,.35),randf_range(.7,1.25),randf_range(-.35,.35)),randf_range(.9,1.35),randf_range(.13,.21),
+		spawn(HEART,at+Vector3(randf_range(-.22,.22),randf_range(0,.15),randf_range(-.22,.22))*big,
+			Vector3(randf_range(-.35,.35),randf_range(.7,1.25),randf_range(-.35,.35))*big,randf_range(.9,1.35),randf_range(.13,.21)*big,
 			Color("#ff5a76") if i%3 else Color("#ffa0b4"),{"delay":i*.07,"drag":.8,"sway":.25})
 
 func leaves(at: Vector3, count := 9, color := Color("#7cc242")) -> void:

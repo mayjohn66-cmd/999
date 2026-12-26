@@ -192,7 +192,7 @@ func subtitle(words: String) -> void:
 func celebrate(title: String, text: String, seconds := 4.2) -> void:
 	_banner_queue.append([title,text,seconds])
 
-## 처음 온 동물이나 처음 온 색의 비둘기를 알린다.
+## 처음 온 동물이나 처음 온 종류의 비둘기를 알린다.
 func discover(id: String) -> void:
 	toast.add(id)
 

@@ -18,7 +18,7 @@ const PAPER := Color("#f6f2ea")
 const TABS := [
 	{"id": "mart", "label": "먹이 마트", "icon": "mart", "chips": [["food", "먹이"]]},
 	{"id": "home", "label": "장비 거래", "icon": "gear", "chips": [["hat", "모자"], ["top", "옷"], ["bag", "가방"], ["acc", "소지품"]]},
-	{"id": "dex", "label": "구구도감", "icon": "book", "chips": [["friend", "동물 친구"], ["color", "비둘기 색"], ["skin", "스킨"]]},
+	{"id": "dex", "label": "구구도감", "icon": "book", "chips": [["friend", "동물 친구"], ["color", "비둘기 종류"], ["skin", "스킨"]]},
 	{"id": "comm", "label": "동네생활", "icon": "comm", "chips": [["feed", "동네생활"]]},
 	{"id": "upgrade", "label": "내 스펙", "icon": "my", "chips": [["stat", "스텟"], ["bait", "먹이"], ["whistle", "휘파람"]]},
 ]
@@ -182,7 +182,7 @@ func _tab(id: String) -> Dictionary:
 			return t
 	return TABS[0]
 
-## 도감에서 이 동물이나 색을 바로 펼친다 (발견 알림이 떠 있을 때 Tab)
+## 도감에서 이 동물이나 비둘기를 바로 펼친다 (발견 알림이 떠 있을 때 Tab)
 func look_up(id: String) -> void:
 	var which := "friend" if IncData.get_companion(id).size()>0 else "color"
 	pick[which] = id
@@ -286,7 +286,7 @@ func news(id: String, which := "") -> bool:
 static func can_grow(id: String) -> bool:
 	return GameState.worker_level(id)>0 and not GameState.worker_maxed(id) and GameState.money>=GameState.worker_price(id)
 
-## 새로 온 친구나 색이 도감에서 기다리는지
+## 새로 온 친구나 비둘기가 도감에서 기다리는지
 func _unseen(which := "") -> bool:
 	return _fresh.keys().any(func(id: String) -> bool:
 		return which in ["",_fresh[id]] and (GameState.has_companion(id) or _fresh[id]=="color" and GameState.pigeons>=_tier(id).at))
@@ -322,7 +322,7 @@ func refresh() -> void:
 		cards[id].refresh.call(cards[id])
 	if tab=="dex":
 		chips.friend.text = "동물 친구 %d/%d"%[GameState.companions.size(),IncData.companions().size()]
-		chips.color.text = "비둘기 색 %d/%d"%[IncData.top_tier(GameState.pigeons)+1,IncData.tiers().size()]
+		chips.color.text = "비둘기 종류 %d/%d"%[IncData.top_tier(GameState.pigeons)+1,IncData.tiers().size()]
 		_show_about()
 
 ## 목록에 들어갈 카드가 바뀌었는지 (새 먹이가 열렸을 때)
@@ -513,7 +513,7 @@ func _fill_gear(slot: String) -> void:
 			func(_n: int) -> bool: return GameState.buy_equip(equip.id))
 
 ## ---------------------------------------------------------------------------
-## 3. 구구도감: 동물 친구 28 · 비둘기 색 8 · 스킨
+## 3. 구구도감: 동물 친구 28 · 비둘기 8종 · 스킨
 ## ---------------------------------------------------------------------------
 func _fill_skins() -> void:
 	for skin in IncData.SKINS:
@@ -530,7 +530,7 @@ func _fill_skins() -> void:
 				GameState.set_skin(skin.id,not GameState.skin_on(skin.id))
 				return true)
 
-## 친구든 색이든 한 칸은 같은 꼴이다: 왔는지, 얼마나 찼는지, 오면 무엇이 좋은지
+## 친구든 비둘기든 한 칸은 같은 꼴이다: 왔는지, 얼마나 찼는지, 오면 무엇이 좋은지
 func _entry(which: String, id: String) -> Dictionary:
 	if which=="friend":
 		var def := IncData.get_companion(id)
@@ -605,6 +605,13 @@ func _nearest(which: String, ids: Array) -> String:
 			best = id
 	return best
 
+## 도감 칸의 너비를 넘지 않는 가장 큰 글씨
+static func _fit(words: String, wide: float) -> int:
+	var px := 12
+	while px>9 and FontScope.PHONE_BOLD.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>wide:
+		px -= 1
+	return px
+
 func _draw_cell(b: Button, which: String, id: String, photo: Texture2D) -> void:
 	var row := _entry(which,id)
 	var box := UISkin.flat(PAPER if row.here else SOFT,12,0)
@@ -614,10 +621,8 @@ func _draw_cell(b: Button, which: String, id: String, photo: Texture2D) -> void:
 	b.draw_style_box(box,Rect2(Vector2.ZERO,b.size))
 	var side := minf(b.size.x-12.,b.size.y-28.)
 	b.draw_texture_rect(photo,Rect2((b.size.x-side)*.5,4,side,side),false,Color.WHITE if row.here else SHADOW)
-	var words: String = str(row.name).trim_suffix(" 비둘기") if row.here else "???"
-	var px := 12
-	while px>9 and FontScope.PHONE_BOLD.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>b.size.x-8.:
-		px -= 1
+	var words: String = row.name if row.here else "???"
+	var px := _fit(words,b.size.x-8.)
 	b.draw_string(FontScope.PHONE_BOLD,Vector2(4,b.size.y-(10. if row.here else 14.)),words,HORIZONTAL_ALIGNMENT_CENTER,b.size.x-8.,px,INK if row.here else SUB)
 	if not row.here:
 		_draw_bar(b,Rect2(12,b.size.y-9.,b.size.x-24.,4),_filled_part(row.have,row.need),Color("#dcdfe4"))

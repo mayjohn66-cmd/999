@@ -1,5 +1,5 @@
 extends SceneTree
-# 동료 28종, 비둘기 8색, 산타 스킨의 사진을 굽는다. 화면이 있어야 한다 (--headless 불가):
+# 동료 28종, 비둘기 8종, 산타 스킨의 사진을 굽는다. 화면이 있어야 한다 (--headless 불가):
 # godot --path . -s res://tools/bake_creature_photos.gd
 # 모델 파일을 바꿔 넣은 뒤 굽지 않아도 게임이 새로 찍어 쓴다. 구워 두면 첫 화면부터 바로 보인다.
 

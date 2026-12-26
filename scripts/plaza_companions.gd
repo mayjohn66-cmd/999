@@ -14,7 +14,7 @@ const DOOR := 1.3                 # 여럿이 한꺼번에 오면 이만큼씩 �
 const PEEK := 1.05                # 수풀에서 얼굴만 내밀고 두리번거리는 시간
 
 ## at 사는 자리 · roam 돌아다니는 둘레(없으면 그 자리) · pace 걷는 빠르기 · by 오는 길(fly 날아서, walk 걸어서, bush 수풀에서)
-## call 울음과 높이 · perch 높은 데 앉아 보는 쪽 · solid 길을 막는 반지름과 보는 쪽
+## call 울음과 높이 · perch 높은 데 앉아 보는 쪽 · solid 길을 막고 앉아 보는 쪽
 const LIVES := {
 	"sparrow": {"at":Vector3(1.9,0,3.2),"roam":2.0,"pace":2.2,"by":"fly","call":["chirp",1.1]},
 	"crow": {"at":Vector3(4.4,0,1.2),"roam":1.5,"pace":1.7,"by":"fly","call":["caw",1.]},
@@ -43,7 +43,7 @@ const LIVES := {
 	"otter": {"at":Vector3(2.2,0,-11.4),"roam":1.9,"pace":2.3,"by":"bush","call":["squeak",.9]},
 	"fox": {"at":Vector3(-2.2,0,-13.2),"roam":2.1,"pace":2.4,"by":"bush","call":["bark",1.5]},
 	"red_panda": {"at":Vector3(4.2,0,-12.6),"roam":1.4,"pace":1.6,"by":"bush","call":["squeak",.75]},
-	"capybara": {"at":Vector3(-1.5,0,-1.9),"pace":1.5,"by":"walk","call":[],"solid":[.58,2.5]},
+	"capybara": {"at":Vector3(-1.5,0,-1.9),"pace":1.5,"by":"walk","call":[],"solid":2.5},
 }
 
 var swarm: SwarmSim
@@ -83,7 +83,7 @@ func settle() -> void:
 func _put_home(id: String) -> void:
 	var life: Dictionary = LIVES[id]
 	var at := _home(id)
-	var yaw: float = life.perch if life.has("perch") else life.solid[1] if life.has("solid") else atan2(at.x,at.z-2.)
+	var yaw: float = life.perch if life.has("perch") else life.solid if life.has("solid") else atan2(at.x,at.z-2.)
 	_sit(_add(id,at,yaw))
 
 func _home(id: String) -> Vector3:
@@ -187,7 +187,7 @@ func _bush() -> Dictionary:
 		var to: Vector3 = place.at-player
 		var d := Vector2(to.x,to.z).length()
 		if place.bush and d>3.4 and d<18.:
-			var s := absf(d-7.)*.35+randf()+3.*(1.-facing.dot(Vector3(to.x,0,to.z).normalized()))
+			var s: float = absf(d-7.)*.35+randf()+3.*(1.-facing.dot(Vector3(to.x,0,to.z).normalized()))+strays.blind(player,place)
 			if s<score:
 				score = s
 				best = place
@@ -206,9 +206,9 @@ func _greet(row: Dictionary) -> void:
 		actor.rolling = false
 	actor.halt()
 	actor.perk = 1.
-	actor.hop(.24)
+	actor.hop(.34)
 	actor.perform()
-	fx.hearts(actor.top(),7)
+	fx.hearts(actor.top(),7,actor.tall)
 	fx.stars(actor.top(),8)
 	_call(row,true)
 
@@ -226,7 +226,7 @@ func cheer() -> void:
 	for id: String in rows:
 		var row: Dictionary = rows[id]
 		if row.state in ["stay","follow","home"]:
-			row.actor.hop(randf_range(.14,.26))
+			row.actor.hop(randf_range(.2,.36))
 			if row.job=="":
 				row.actor.perform()
 
@@ -275,7 +275,7 @@ func _line_up() -> void:
 		var wide := 0.
 		var deep := 0.
 		while i<list.size():
-			var g: float = list[i].actor.girth*2.+.18
+			var g: float = list[i].actor.girth*2.+.15
 			if i>first and wide+g>1.6*r:
 				break
 			wide += g
@@ -283,10 +283,10 @@ func _line_up() -> void:
 			i += 1
 		var at := -wide*.5
 		for k in range(first,i):
-			var g: float = list[k].actor.girth*2.+.18
+			var g: float = list[k].actor.girth*2.+.15
 			list[k].slot = Vector2(yaw+(at+g*.5)/r,r)
 			at += g
-		r += deep*2.+.32
+		r += deep*2.+.26
 
 func _slot(row: Dictionary) -> Vector3:
 	var s: Vector2 = row.slot
@@ -355,7 +355,7 @@ func _process(delta: float) -> void:
 		_swing(row,delta)
 		actor.advance(delta)
 		if row.state=="peek":             # 수풀에서 쏙 올라온다
-			actor.position = (row.bush.hide as Vector3).lerp(row.bush.at,smoothstep(0.,.35,row.t))
+			actor.position = (row.bush.hide as Vector3).lerp(strays.peep(row.bush,actor.tall),smoothstep(0.,.35,row.t))
 
 func _tag_along(row: Dictionary, delta: float) -> void:
 	var actor: Node3D = row.actor
@@ -398,7 +398,7 @@ func _part(row: Dictionary) -> void:
 func _sit(row: Dictionary) -> void:
 	row.state = "stay"
 	if LIVES[row.id].has("solid"):
-		var r: float = LIVES[row.id].solid[0]
+		var r: float = row.actor.girth*.94
 		Ground.block_box(row.actor.position,Vector2(r,r),0.,r)
 
 ## 일이 없는 동료의 하루: 어슬렁거리고, 재롱을 부리고, 사람이 다가오면 쳐다본다.
@@ -413,7 +413,7 @@ func _live(row: Dictionary, delta: float, gap: float) -> void:
 		actor.perform()
 		_call(row)
 	if life.has("perch") or life.has("solid"):
-		var home: float = life.perch if life.has("perch") else life.solid[1]
+		var home: float = life.perch if life.has("perch") else life.solid
 		actor.yaw = lerp_angle(actor.yaw,home,1.-exp(-delta*2.))
 	elif gap<3.2:
 		actor.face(player,delta,3.)
@@ -549,7 +549,7 @@ func _fetch(row: Dictionary, delta: float) -> void:
 				actor.halt()
 				return
 			var gap := Vector2(actor.position.x-c.end.x,actor.position.z-c.end.z).length()
-			if gap<.42 or not actor.moving():
+			if gap<actor.girth or not actor.moving():
 				if gap>1.2:            # 길이 막힌 동전은 놓아준다
 					c.claim = "길 없음"
 					row.coin = {}
@@ -610,8 +610,8 @@ func room() -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	for id: String in rows:
 		var p: Vector3 = rows[id].actor.position
-		if p.y<1.2:
-			out.append(Vector4(p.x,p.y,p.z,rows[id].actor.girth*1.12+.33))
+		if p.y<1.2:                   # 인사하는 동료 앞은 넓게 비운다. 작은 동물이 새들에 가리지 않는다
+			out.append(Vector4(p.x,p.y,p.z,rows[id].actor.girth*1.12+(.62 if rows[id].state=="greet" else .2)))
 	return out
 
 ## 다른 동물과 겹치지 않게 비켜설 때 쓰는 [모델, 몸 반지름, 움직일 수 있는지]
@@ -641,9 +641,9 @@ func find(from: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 func pet(id: String) -> void:
 	var row: Dictionary = rows[id]
 	row.actor.perform()
-	row.actor.hop(.12)
+	row.actor.hop(.2)
 	row.play = randf_range(9.,20.)
-	fx.hearts(row.actor.top(),5)
+	fx.hearts(row.actor.top(),5,row.actor.tall)
 	Sfx.play_heart()
 	if id=="cat":
 		Sfx.play_purr()

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3umx27642ydm"
-path="res://.godot/imported/pigeon_t4_purple.png-f71a6a62952d41786d5a435858dd4003.ctex"
+uid="uid://qrifandlekbq"
+path="res://.godot/imported/pigeon_t1_fantail.png-3ddcaed3761f6d2221fc72489549b231.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t4_purple.png"
-dest_files=["res://.godot/imported/pigeon_t4_purple.png-f71a6a62952d41786d5a435858dd4003.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t1_fantail.png"
+dest_files=["res://.godot/imported/pigeon_t1_fantail.png-3ddcaed3761f6d2221fc72489549b231.ctex"]
 
 [params]
 

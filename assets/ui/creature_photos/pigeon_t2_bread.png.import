@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsterx81428tj"
-path="res://.godot/imported/pigeon_t6_gold.png-4ec0d7337fa93664d4667a4b7e599cc2.ctex"
+uid="uid://cn8xbkswpxn0b"
+path="res://.godot/imported/pigeon_t2_bread.png-7f6c389afc17e20c8ce8222fa50dcdcd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t6_gold.png"
-dest_files=["res://.godot/imported/pigeon_t6_gold.png-4ec0d7337fa93664d4667a4b7e599cc2.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t2_bread.png"
+dest_files=["res://.godot/imported/pigeon_t2_bread.png-7f6c389afc17e20c8ce8222fa50dcdcd.ctex"]
 
 [params]
 

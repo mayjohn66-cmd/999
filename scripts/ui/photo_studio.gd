@@ -1,5 +1,5 @@
 extends Node
-## 동물 사진관 (v5.6). 동료와 비둘기 8색을 광장과 같은 햇빛 아래 세워 한 장씩 찍는다.
+## 동물 사진관 (v5.6). 동료와 비둘기 8종을 광장과 같은 햇빛 아래 세워 한 장씩 찍는다.
 ## 미리 구운 사진(tools/bake_creature_photos.gd)과, 모델 파일을 바꿔 넣었을 때 게임에서 바로 찍는 사진이 같은 코드를 쓴다.
 
 const Cast = preload("res://scripts/companion_cast.gd")

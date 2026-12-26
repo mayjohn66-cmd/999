@@ -4,7 +4,7 @@ class_name IncData
 ## ============================================================================
 ## 빌리전 v5.6 데이터 (ADR-042 · 043 · 044 · 046 · 047)
 ## 광장 한 곳에서 비둘기 10억 마리를 모은다. 숫자를 바꾸려면 이 파일과 assets/data의 CSV만 고치면 된다.
-## 8색 비둘기, 동물 동료 28종, 내 스펙 12종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
+## 비둘기 8종, 동물 동료 28종, 내 스펙 12종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
 ## 진행 속도 확인: godot --headless --path . -s res://tools/balance_sim.gd
 ## ============================================================================
 
@@ -158,23 +158,24 @@ const SKINS: Array[Dictionary] = [
 ]
 
 ## ----------------------------------------------------------------------------
-## 6. 8색 비둘기와 동물 동료 28종 (docs/data의 CSV 사본을 읽는다. 표의 숫자는 코드에 다시 적지 않는다)
+## 6. 비둘기 8종과 동물 동료 28종 (docs/data의 CSV 사본을 읽는다. 표의 숫자는 코드에 다시 적지 않는다)
 ## ----------------------------------------------------------------------------
 const TIERS_CSV := "res://assets/data/pigeon_tiers.csv"
 const COMPANIONS_CSV := "res://assets/data/animal_companions.csv"
 static var _tiers: Array[Dictionary] = []
 static var _companions: Array[Dictionary] = []
 
-## 색 순서대로 여덟 줄: worth 한 마리가 대표하는 수, at 처음 오는 때
+## 차례대로 여덟 줄: worth 한 마리가 대표하는 수, at 처음 오는 때, tall 광장에서의 키(m).
+## 전용 모델(표의 model_ref)이 들어오기 전까지는 같은 비둘기를 color로 칠해 구별한다.
 static func tiers() -> Array[Dictionary]:
 	if _tiers.is_empty():
 		for row in _read_csv(TIERS_CSV):
 			_tiers.append({"id": row.tier_id, "index": int(row.tier_index), "name": row.name_ko,
-				"worth": int(row.represents_count), "at": int(row.unlock_pigeons_total), "color": Color(row.albedo_hex),
-				"fx": row.shader_fx, "scale": float(row.scale_mult), "rare": row.rarity == "rare", "quip": row.toast_quip_ko})
+				"worth": int(row.represents_count), "at": int(row.unlock_pigeons_total), "tall": float(row.world_height_m),
+				"color": Color(row.albedo_hex), "fx": row.shader_fx, "rare": row.rarity == "rare", "quip": row.toast_quip_ko})
 	return _tiers
 
-## 비둘기가 이만큼일 때 나와 있는 가장 높은 색
+## 비둘기가 이만큼일 때 나와 있는 가장 높은 종류
 static func top_tier(pigeons: int) -> int:
 	var best := 0
 	for tier in tiers():
@@ -182,11 +183,11 @@ static func top_tier(pigeons: int) -> int:
 			best = tier.index
 	return best
 
-## 동료: by와 need가 오는 조건, kind와 value가 늘 받는 보너스, hint와 perk는 화면에 적는 글
+## 동료: tall 광장에서의 키(m), by와 need가 오는 조건, kind와 value가 늘 받는 보너스, hint와 perk는 화면에 적는 글
 static func companions() -> Array[Dictionary]:
 	if _companions.is_empty():
 		for row in _read_csv(COMPANIONS_CSV):
-			_companions.append({"id": row.id, "name": row.name_ko, "group": row.category, "rare": row.rarity == "rare",
+			_companions.append({"id": row.id, "name": row.name_ko, "group": row.category, "rare": row.rarity == "rare", "tall": float(row.world_height_m),
 				"by": row.unlock_condition_type, "need": int(row.unlock_condition_val), "hint": _commas(row.unlock_desc_ko),
 				"kind": row.passive_type, "value": float(row.passive_value), "perk": row.passive_desc_ko, "quip": row.toast_quip_ko})
 	return _companions

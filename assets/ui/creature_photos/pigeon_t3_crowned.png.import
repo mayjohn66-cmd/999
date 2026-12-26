@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://i03k8hubqxue"
-path="res://.godot/imported/pigeon_t7_prism.png-0a8e909ea8f2c9058911ed54d277a22b.ctex"
+uid="uid://74s4xa7tcnp2"
+path="res://.godot/imported/pigeon_t3_crowned.png-ec45f4923607932e93930120dae8779f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t7_prism.png"
-dest_files=["res://.godot/imported/pigeon_t7_prism.png-0a8e909ea8f2c9058911ed54d277a22b.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t3_crowned.png"
+dest_files=["res://.godot/imported/pigeon_t3_crowned.png-ec45f4923607932e93930120dae8779f.ctex"]
 
 [params]
 

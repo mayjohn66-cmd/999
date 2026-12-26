@@ -7,7 +7,8 @@ signal picked(value: int, by_friend: bool, at: Vector3)
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
 const MOST := 90              # 이보다 많으면 가까운 것끼리 합친다
-const HOVER := .21
+const HOVER := .17
+const GROWN := .85            # 돈의 크기. 비둘기(키 34cm) 곁에서 잘 보이되 비둘기보다 크지 않게
 const COMBO := .95
 
 var player := Vector3(0,-99,0)        # 사람이 선 자리
@@ -26,7 +27,7 @@ func _ready() -> void:
 		_batches[kind] = _batch(Money.mesh(kind),MOST+30)
 	_stars = _batch(Money.star(),MOST+30)
 	var disc := QuadMesh.new()
-	disc.size = Vector2(.34,.24)
+	disc.size = Vector2(.25,.18)
 	disc.orientation = PlaneMesh.FACE_Y
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -221,7 +222,7 @@ func _process(delta: float) -> void:
 		var batch: MultiMesh = _batches[c.kind]
 		var at: int = used[c.kind]
 		if at<batch.instance_count:
-			batch.set_instance_transform(at,Transform3D(Basis(Vector3.UP,spin).scaled(Vector3.ONE*size*1.25),p))
+			batch.set_instance_transform(at,Transform3D(Basis(Vector3.UP,spin).scaled(Vector3.ONE*size*GROWN),p))
 			used[c.kind] = at+1
 		if c.state in ["pull","gift"] or shades>=_shades.instance_count:
 			continue
@@ -230,8 +231,8 @@ func _process(delta: float) -> void:
 		var blink := fposmod(_time*.62+c.seed*7.,1.)
 		if blink<.24 and stars<_stars.instance_count:
 			var s := sin(PI*blink/.24)
-			_stars.set_instance_transform(stars,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*s*1.25),
-				p+Vector3(.1*cos(c.seed*30.),.14,.1*sin(c.seed*30.))))
+			_stars.set_instance_transform(stars,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*s*GROWN),
+				p+Vector3(.07*cos(c.seed*30.),.1,.07*sin(c.seed*30.))))
 			stars += 1
 	for kind: String in _batches:
 		_batches[kind].visible_instance_count = used[kind]

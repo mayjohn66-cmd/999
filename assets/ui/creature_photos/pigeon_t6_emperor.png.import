@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cm2c0kcept4ki"
-path="res://.godot/imported/pigeon_t2_choco.png-92dcf2286be6cccdb236972aaa237c57.ctex"
+uid="uid://cdsvg37nx712r"
+path="res://.godot/imported/pigeon_t6_emperor.png-2abc87e9b79e80fa3800e101f5bebaf3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t2_choco.png"
-dest_files=["res://.godot/imported/pigeon_t2_choco.png-92dcf2286be6cccdb236972aaa237c57.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t6_emperor.png"
+dest_files=["res://.godot/imported/pigeon_t6_emperor.png-2abc87e9b79e80fa3800e101f5bebaf3.ctex"]
 
 [params]
 

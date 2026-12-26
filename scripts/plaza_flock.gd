@@ -1,5 +1,5 @@
 extends Node3D
-## 광장의 비둘기 떼 (v5.6 · ADR-046). 비둘기 한 종류가 여덟 색으로 섞여 산다.
+## 광장의 비둘기 떼 (v5.6 · ADR-046). 비둘기 8종이 섞여 산다 (지금은 같은 모델을 여덟 색으로 칠한다).
 ## 10억 마리를 많아야 150마리로 보여 준다: 색이 하나 오를 때마다 열 배를 대표하고(flock_mix),
 ## 군단이 커지면 낮은 색이 날아가고 높은 색이 날아와 자리를 바꾼다.
 ##   바닥  제자리(_home) 둘레에서 놀다가 먹이(attract) · 휘파람(rally) · 사람(player)에 반응한다
@@ -18,15 +18,19 @@ const MAX_PERCH := 600
 const MAX_SKY := 800
 const FEAST := Vector3i(600,MAX_PERCH,MAX_SKY)    # 엔딩에서만 온 광장을 가득 채운다
 ## 바닥의 새가 모델 0 · 1 · 2를 쓰는 거리: [가장 멀리, 붐빌 때, 한 번에 그릴 새]. 그 너머는 3
-const REACH := [[7.0,2.4,40],[10.5,5.0,120],[14.0,10.0,300]]
-const SPECK_AT := 26.0            # 지붕의 새는 이 너머에서 모델 4를 쓴다
+const REACH := [[4.4,1.8,40],[6.6,3.2,120],[8.8,6.4,300]]
+const SPECK_AT := 16.0            # 지붕의 새는 이 너머에서 모델 4를 쓴다
 const HIDDEN := Lod.LEVELS        # 화면 밖에 있어 그리지 않는 새
 const ROW := 20                   # MultiMesh.buffer에서 새 한 마리가 차지하는 칸
 const GOLDEN := 2.39996323
 const MARCH_LENGTH := 3.6
 # ADR-032 개체별 행동. 상태는 CPU, 자세는 셰이더가 맡는다
 # (INSTANCE_CUSTOM.y 음수 = 웅크림, COLOR.a = 고개 좌우 0.5 정면).
-const GIRTH := .32                   # 몸 반지름 (비둘기 크기를 1로 볼 때)
+const GIRTH := .32                   # 몸 반지름 (키를 1로 볼 때)
+const ROOMY := Vector2(.80,.44)      # 서로 벌리는 거리(m): 몇 마리 없을 때와 붐빌 때
+const RING := Vector2(.5,1.7)        # 무리 가운데와 휘파람을 분 사람 둘레에 비워 두는 반지름(m)
+const PACE := {"stroll":.68,"catch_up":2.0,"flee":2.4,"feed":4.0,"follow":4.6}      # 걷고 뛰는 빠르기(m/초)
+const ROAM := 1.25                   # 제자리에서 멀어져도 되는 거리(m)
 enum B { WANDER, IDLE, PREEN, NAP, LOOK, SQUABBLE, FLEE, HOP, FEED, FLY, LEAVE }
 const B_WEIGHTS := [[B.WANDER,40.0],[B.IDLE,16.0],[B.PREEN,7.0],[B.NAP,3.5],[B.LOOK,11.0],[B.SQUABBLE,12.0],[B.HOP,9.0]]
 
@@ -51,7 +55,6 @@ var _center := Vector3(0,.16,1)
 var _wanted := Vector3(0,.16,1)
 var _time := 0.0
 var _tick := 0
-var _size := Layout.PIGEON_SCALE
 var _step := 0.0
 var _spread := 0.0                # 간격 벌리기는 프레임 속도와 상관없이 1초에 60번
 var _plan_due := true
@@ -244,16 +247,8 @@ func settle(center: Vector3) -> void:
 		positions[i] = _home[i]
 	_fill_layers(true)
 	_spacing.clear()
-	_size = _bird_size()
 	for i in count.x:
 		_write(i)
-
-## Current size of a ground pigeon. Visitors and residents are sized from it.
-func bird_scale() -> float:
-	return _size
-
-func _bird_size() -> float:
-	return lerpf(Layout.PIGEON_SCALE,.47,smoothstep(160,550,count.x))
 
 # ---------------------------------------------------------------------------
 # 새 넣기 · 빼기
@@ -278,7 +273,7 @@ func _add(tier: int, at: Vector3, yaw: float) -> int:
 	_look_sent[i] = 9.
 	_crouch[i] = 0.
 	_mate[i] = -1
-	_radius[i] = GIRTH*float(_tiers[tier].scale)
+	_radius[i] = girth(tier)
 	_pose[i] = Color(0,0,0,0)
 	_level[i] = HIDDEN
 	_home[i] = Ground.nearest(_center+_spiral(i),0.)
@@ -324,9 +319,12 @@ func _quit(i: int) -> void:
 	if last!=i:
 		_write(last)
 
-## 새 한 마리의 크기: 높은 색일수록 조금 크다
+## 새 한 마리의 키(m): 종류마다 기획 표의 키에서 조금씩만 다르다
 func _scale(i: int) -> float:
-	return _size*float(_tiers[_tier[i]].scale)*(.92+.08*_seed[i])
+	return height(_tier[i],_seed[i])
+
+static func height(tier: int, seed_value: float) -> float:
+	return float(IncData.tiers()[tier].tall)*(.96+.08*seed_value)
 
 func _write(i: int) -> void:
 	if _level[i]==HIDDEN:
@@ -403,7 +401,7 @@ func _fill_layers(instant := false) -> void:
 func _paint_sky(i: int) -> void:
 	var r := fposmod((i+1)*.61803399,1.)
 	_sky.set_instance_color(i,Lod.dress(_sky_tier[i],r))
-	_sky.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*(.36+r*.22)*float(_tiers[_sky_tier[i]].scale)),Vector3.ZERO))
+	_sky.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*height(_sky_tier[i],r)),Vector3.ZERO))
 
 ## 지붕과 하늘의 새는 멀리 있다. 색 구성이 바뀌면 보이지 않거나 먼 새부터 한 마리씩 옷을 갈아입힌다.
 func _recolor(delta: float) -> void:
@@ -454,7 +452,7 @@ func _seat(i: int, birth: float) -> void:
 func _perch_row(i: int) -> PackedFloat32Array:
 	var at := _seats[i]
 	var seed_value := fposmod((i+1)*.61803399,1.)
-	var turn := Basis(Vector3.UP,atan2(at.x,at.z-11.75)).scaled(Vector3.ONE*.52*float(_tiers[_seat_tier[i]].scale))
+	var turn := Basis(Vector3.UP,atan2(at.x,at.z-11.75)).scaled(Vector3.ONE*height(_seat_tier[i],seed_value))
 	var coat := Lod.dress(_seat_tier[i],seed_value)
 	return PackedFloat32Array([turn.x.x,turn.y.x,turn.z.x,at.x,turn.x.y,turn.y.y,turn.z.y,at.y,turn.x.z,turn.y.z,turn.z.z,at.z,
 		coat.r,coat.g,coat.b,coat.a,seed_value,0,0,0])
@@ -494,24 +492,24 @@ func elbow(p: Vector3) -> float:
 		return least
 	for i in count.x:
 		var at := _goal[i] if _st[i]==B.FEED or _st[i]==B.FLY else positions[i]
-		least = minf(least,Vector2(at.x-p.x,at.z-p.z).length()-_radius[i]*_size)
+		least = minf(least,Vector2(at.x-p.x,at.z-p.z).length()-_radius[i])
 	return least
 
 func girth(tier: int) -> float:
-	return GIRTH*_size*float(_tiers[tier].scale)
+	return GIRTH*float(_tiers[tier].tall)
 
 func _gap() -> float:
-	return lerpf(1.12,.47,smoothstep(8,480,count.x))
+	return lerpf(ROOMY.x,ROOMY.y,smoothstep(8,480,count.x))
 
 func _spiral(k: int) -> Vector3:
-	var r := (1.7 if _rally>0. else .5)+_gap()*.5642*sqrt(k+.5)
+	var r := (RING.y if _rally>0. else RING.x)+_gap()*.5642*sqrt(k+.5)
 	return Vector3(cos(k*GOLDEN)*r,0,sin(k*GOLDEN)*r)
 
 func _plan() -> void:
 	_plan_due = false
 	_planned = count.x
 	var gap := _gap()*.5642
-	var inner := 1.7 if _rally>0. else .5
+	var inner := RING.y if _rally>0. else RING.x
 	var i := 0
 	var k := 0
 	var most := count.x*4+260
@@ -605,7 +603,7 @@ func _feed(i: int, spots: Array, ranks: PackedInt32Array, fly_delay: float) -> v
 		return
 	_st[i] = B.FEED
 	_bdur[i] = 1.9+1.2*_seed[i]
-	_bt[i] = _bdur[i]+d/5.6+.05*d
+	_bt[i] = _bdur[i]+d*(1./PACE.feed+.05)
 	_look_to[i] = 0.
 
 ## 휘이이익~: 가까운 새는 달려오고, 먼 새와 지붕의 새는 날아온다. 몇 초 동안 사람을 따라다닌다.
@@ -802,13 +800,12 @@ func _send_off(tier: int) -> void:
 
 func _simulate(dt: float) -> void:
 	_tick += 1
-	_size = move_toward(_size,_bird_size(),dt*.48)
 	var n := count.x
 	_think(dt)
 	_spread = minf(_spread+dt*60.,3.)
 	while _spread>.99:
 		_spread -= 1.
-		_spacing.solve(positions,_radius,_air,n,_size*lerpf(1.,.78,smoothstep(200,900,n)))
+		_spacing.solve(positions,_radius,_air,n,lerpf(1.,.78,smoothstep(200,900,n)))
 		for guest in guests:
 			_spacing.part(positions,_air,Vector3(guest.x,0,guest.z),guest.w)
 	var crowded := smoothstep(40,360,n)
@@ -913,12 +910,12 @@ func _simulate(dt: float) -> void:
 				fly = sin(PI*k)
 		else:
 			var goal := _goal[i]
-			var speed := 5.8
+			var speed: float = PACE.feed
 			var pull := 3.8
 			if st!=B.FEED:
 				goal = _home[i]+_off[i]*roam
-				goal.x += .1*sin(_time*1.28+goal.z*.54)
-				goal.z += .1*cos(_time*1.61+goal.x*.61)
+				goal.x += .07*sin(_time*1.28+goal.z*.54)
+				goal.z += .07*cos(_time*1.61+goal.x*.61)
 				# 사람이 선 자리의 새들은 경계에 겹겹이 쌓이지 않고 둘레 3m 안에 고르게 비켜선다.
 				var ux := goal.x-player.x
 				var uz := goal.z-player.z
@@ -932,12 +929,12 @@ func _simulate(dt: float) -> void:
 				var gz := goal.z-p.z
 				var far := gx*gx+gz*gz
 				if following:
-					speed = 6.4
+					speed = PACE.follow
 					pull = 3.2 if far>.6 else 1.1
 				elif st==B.FLEE:
-					speed = 3.6
+					speed = PACE.flee
 				else:
-					speed = 1.25 if far<5. else 3.2
+					speed = PACE.stroll if far<5. else PACE.catch_up
 					pull = 1.1
 			var d := Vector3(goal.x-p.x,0.,goal.z-p.z)
 			v = v.lerp((d*pull).limit_length(speed),minf(1.,h*(8. if speed>3. else 4.)))
@@ -967,7 +964,7 @@ func _simulate(dt: float) -> void:
 			p.z += v.z*h
 			var floor_y := Ground.height(p.x,p.z)
 			if st==B.HOP:
-				p.y = floor_y+fly*.5*_size*roam
+				p.y = floor_y+fly*.5*_scale(i)*roam
 			else:
 				p.y = move_toward(p.y,floor_y,h*2.4)
 		var pace := Vector2(v.x,v.z).length()
@@ -1025,7 +1022,7 @@ func _think(dt: float) -> void:
 				var away := (positions[i]-positions[j]).slide(Vector3.UP).normalized()
 				if away.is_zero_approx():
 					away = Vector3.RIGHT
-				_set_state(i,B.FLEE,.55,_clamp_off(_off[i]+away*1.6))
+				_set_state(i,B.FLEE,.55,_clamp_off(_off[i]+away*1.1))
 				continue
 		_pick_state(i)
 
@@ -1042,12 +1039,12 @@ func _pick_state(i: int) -> void:
 	match st:
 		B.WANDER:
 			var ang := _rng.randf()*TAU
-			_set_state(i,B.WANDER,_rng.randf_range(2.,5.),_clamp_off(_off[i]+Vector3(cos(ang),0,sin(ang))*_rng.randf_range(.5,1.4)))
+			_set_state(i,B.WANDER,_rng.randf_range(2.,5.),_clamp_off(_off[i]+Vector3(cos(ang),0,sin(ang))*_rng.randf_range(.35,1.)))
 		B.PREEN:
 			_set_state(i,B.PREEN,_rng.randf_range(2.,4.),_off[i])
 			_look_to[i] = .85 if _rng.randf()<.5 else -.85
 		B.SQUABBLE:
-			var j := _nearest_free(i,_size*3.2)
+			var j := _nearest_free(i,1.3)
 			if j<0:
 				_set_state(i,B.IDLE,_rng.randf_range(.6,1.4),_off[i])
 				return
@@ -1058,14 +1055,14 @@ func _pick_state(i: int) -> void:
 			_mate[j] = i
 		B.HOP:
 			var ang := _rng.randf()*TAU
-			var shift := Vector3(cos(ang),0,sin(ang))*_rng.randf_range(1.,1.6)
+			var shift := Vector3(cos(ang),0,sin(ang))*_rng.randf_range(.7,1.1)
 			_start_hop(i,shift,0.)
 			# 근처 2~4마리가 0.1~0.2초 시차로 같이 옮겨 앉는다.
 			var followers := 0
 			var want := _rng.randi_range(2,4)
 			for k in 16:
 				var j := _rng.randi()%maxi(1,count.x)
-				if j==i or _st[j]>B.LOOK or positions[j].distance_squared_to(positions[i])>_size*_size*16.:
+				if j==i or _st[j]>B.LOOK or positions[j].distance_squared_to(positions[i])>3.2:
 					continue
 				followers += 1
 				_start_hop(j,shift+Vector3(_rng.randf_range(-.3,.3),0,_rng.randf_range(-.3,.3)),.1*followers+_rng.randf()*.1)
@@ -1096,7 +1093,7 @@ func _start_hop(i: int, shift: Vector3, delay: float) -> void:
 
 func _clamp_off(o: Vector3) -> Vector3:
 	o.y = 0
-	return o.limit_length(1.8)
+	return o.limit_length(ROAM)
 
 func _nearest_free(i: int, radius: float) -> int:
 	var best := -1

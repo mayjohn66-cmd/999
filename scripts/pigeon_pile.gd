@@ -7,12 +7,12 @@ signal landed(count: int)
 
 const Lod = preload("res://scripts/flock_lod.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
-const SIZE := .50                 # 10억 마리 때 바닥 새의 크기와 같다
 ## 층마다 바닥에서의 높이와 반지름
-const LAYERS := [[0.,1.66],[.26,1.60],[.52,1.48],[.78,1.31],[1.03,1.09],[1.27,.83],[1.49,.52],[1.68,.0]]
-const LID := 5                    # 이 층은 얼굴이 나올 때 둘레로 내려앉고, 더 위는 튀어 나간다
-const FILL := 96                  # 바깥 새 사이로 보이는 안쪽 새
-const CROWD := 150                # 둘레에 모여 선 새
+const LAYERS := [[0.,1.58],[.21,1.54],[.42,1.45],[.63,1.33],[.84,1.17],[1.04,.98],[1.23,.77],[1.41,.54],[1.57,.29],[1.70,.0]]
+const ELBOW := .27                # 한 층에서 옆 새와의 거리
+const LID := 6                    # 이 층은 얼굴이 나올 때 둘레로 내려앉고, 더 위는 튀어 나간다
+const FILL := 120                 # 바깥 새 사이로 보이는 안쪽 새
+const CROWD := 180                # 둘레에 모여 선 새
 const RAIN := 230                 # 더미 속으로 사라지는 새
 const POUR := 2.35                # 첫 새부터 마지막 새까지
 const FALL := 1.15
@@ -63,11 +63,11 @@ func setup(at: Vector3) -> void:
 	var hat := GameState.skin_on("santa")
 	var contact := Lod.contact_material(true)
 	for near in 2:
-		_batches.append(_batch(Lod.bird(2-near,hat,contact),640 if near==0 else 260))
+		_batches.append(_batch(Lod.bird(2-near,hat,contact),700 if near==0 else 280))
 	var order := 0
 	for k in LAYERS.size():
 		var r: float = LAYERS[k][1]
-		var n := maxi(1,int(TAU*r/.335))
+		var n := maxi(1,int(TAU*r/ELBOW))
 		for j in n:
 			var a := TAU*(j+.5*(k%2)+rng.randf_range(-.16,.16))/n
 			var out := Vector3(sin(a),0,cos(a))
@@ -76,7 +76,7 @@ func setup(at: Vector3) -> void:
 			b.layer = k
 			b.home = out*r*rng.randf_range(.95,1.05)+Vector3.UP*(float(LAYERS[k][0])+rng.randf_range(-.03,.03))
 			b.yaw = a+PI+rng.randf_range(-1.1,1.1) if r>0. else PI+.2
-			b.tilt = .16+.05*k if r>0. else 0.
+			b.tilt = .16+.04*k if r>0. else 0.
 			b.due = LULL+POUR*pow(float(k)/LAYERS.size(),.8)+rng.randf_range(0.,.42)
 			_deal(b,rng,out.z>-.45 or k>=LID)
 			_birds.append(b)
@@ -84,7 +84,7 @@ func setup(at: Vector3) -> void:
 	for j in FILL:
 		var u := (j+.5)/FILL
 		var a := GOLDEN*j
-		var r := 1.36*sqrt(1.-u*u*.92)
+		var r := 1.30*sqrt(1.-u*u*.92)
 		var b := Bird.new()
 		b.kind = K.PILE
 		b.home = Vector3(sin(a)*r,1.42*u,cos(a)*r)
@@ -99,7 +99,7 @@ func setup(at: Vector3) -> void:
 	_crown.due = .0                   # 첫 새는 머리 위에 톡
 	for j in CROWD:
 		var a := rng.randf()*TAU
-		var r := 1.95+pow(rng.randf(),1.5)*3.6
+		var r := 1.85+pow(rng.randf(),1.5)*3.5
 		var spot := Vector3(sin(a),0,cos(a))*r
 		var world := at+spot
 		if not Ground.open(world.x,world.z):
@@ -165,7 +165,7 @@ func _deal(b: Bird, rng: RandomNumberGenerator, near: bool) -> void:
 	b.batch.visible_instance_count = _used[row]
 	b.batch.set_instance_transform(b.slot,Transform3D(Basis().scaled(Vector3.ONE*.0001),Vector3.DOWN*50.))
 	b.seed = rng.randf()
-	b.size = SIZE*lerpf(1.,float(IncData.tiers()[b.tier].scale),.4)*rng.randf_range(.94,1.08)
+	b.size = float(IncData.tiers()[b.tier].tall)*rng.randf_range(.96,1.06)
 	var depth := lerpf(.72,1.04,clampf(b.home.y/1.5,0.,1.)) if b.kind==K.PILE else 1.
 	b.shade = depth*rng.randf_range(.94,1.05)
 	var a := rng.randf()*TAU
@@ -190,10 +190,10 @@ func open_top() -> void:
 			continue
 		if b.layer==LID:
 			var out := Vector3(b.home.x,0,b.home.z).normalized()
-			_hop(b,out*.60+Vector3.UP*.96,.35+.3*b.seed,.40+.15*b.seed)
+			_hop(b,out*.66+Vector3.UP*.98,.35+.3*b.seed,.40+.15*b.seed)
 			b.tilt = .25
 			continue
-		var a := TAU*k/27.+b.seed*.5
+		var a := TAU*k/18.+b.seed*.5
 		var r := 2.0+1.5*b.seed
 		_hop(b,Vector3(sin(a)*r,0.,cos(a)*r),1.1+b.seed*.9,.62+.3*b.seed)
 		b.yaw = a+(b.seed-.5)
@@ -281,7 +281,7 @@ func advance(delta: float) -> void:
 	_peak = move_toward(_peak,0. if _open else smoothstep(.45,.95,fill),delta*3.)
 	if _heart.visible:
 		var tall := lerpf(.10,1.56,fill) if not _open else .92
-		_heart.scale = Vector3(lerpf(.6,1.20,fill),tall,lerpf(.6,1.20,fill))
+		_heart.scale = Vector3(lerpf(.6,1.16,fill),tall,lerpf(.6,1.16,fill))
 
 func _put(b: Bird, at: Vector3, turn: Basis, size: Vector3, pose: Color, look := .5) -> void:
 	b.batch.set_instance_transform(b.slot,Transform3D(turn*Basis.from_scale(size*b.size),at))

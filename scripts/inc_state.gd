@@ -33,7 +33,7 @@ signal bait_throw_started(ctx: Dictionary)
 signal throw_resolved(ctx: Dictionary, result: Dictionary)
 signal milestone_reached(stage: int)                   # 1 ~ 9
 signal goal_reached                                    # 10억 마리 (한 번만)
-signal tier_unlocked(index: int)                       # 새 색 비둘기가 처음 온다 (1 ~ 7)
+signal tier_unlocked(index: int)                       # 새 종류의 비둘기가 처음 온다 (1 ~ 7)
 signal companion_unlocked(id: String)                  # 동물 동료가 처음 온다 (28종, 한 번씩)
 signal worker_grew(id: String, level: int)
 signal upgrade_changed(id: String, level: int)

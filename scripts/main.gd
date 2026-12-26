@@ -335,7 +335,7 @@ func call_out() -> void:
 	if strays.call_out():
 		hud.say("쭈쭈쭈~")
 
-## 처음 온 동물과 처음 온 색의 비둘기는 오른쪽 위 폴라로이드로 알린다.
+## 처음 온 동물과 처음 온 종류의 비둘기는 오른쪽 위 폴라로이드로 알린다.
 func _on_companion(id: String) -> void:
 	if not GameState.title_active:
 		hud.discover(id)

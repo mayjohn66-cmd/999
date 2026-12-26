@@ -1,19 +1,18 @@
 extends RefCounted
 ## 비둘기 떼의 모델. 가까운 새와 먼 새는 면 수만 다른 같은 새다: 원래 모델에서 면을 줄인 것이라 멀어져도
-## 윤곽, 색, 그림이 그대로다(tools/build_flock_lod.py). 8색은 셰이더가 칠한다(ToonFactory.PLUMAGE).
+## 윤곽, 색, 그림이 그대로다(tools/build_flock_lod.py). 종류마다 다른 색은 셰이더가 칠한다(ToonFactory.PLUMAGE).
 ## 발밑 그림자와 산타 모자도 여기서 만든다.
 
 const LEVELS := 5                 # 0 원래 모델, 1~4 멀수록 면이 적다
 const FAR := 3                    # 외곽선이 화소보다 가늘어지는 거리에서 쓴다. 여기부터는 외곽선도 없다
 const SPECK := 4                  # 키가 16화소도 안 되는 새 (먼 지붕, 하늘)
-const OUTLINE := .009
 
 ## 무리(MultiMesh) 하나에 넣을 비둘기. 새마다 COLOR에 dress()를 적어 색을 정한다.
 ## contact를 주면 발밑 그림자를 면 하나로 더해 같은 자리에 그린다.
 static func bird(level: int, hat := false, contact: Material = null) -> ArrayMesh:
 	var data := ToonFactory.flock_mesh("pigeon",hat,level)
 	var mesh := data.mesh.duplicate() as ArrayMesh
-	mesh.surface_set_material(0,ToonFactory.create_pigeon_flap_material(data.albedo_tex,OUTLINE if level<FAR else 0.,-1. if level>0 else 0.))
+	mesh.surface_set_material(0,ToonFactory.create_pigeon_flap_material(data.albedo_tex,ToonFactory.BIRD_LINE if level<FAR else 0.,-1. if level>0 else 0.))
 	if contact:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,footprint().get_mesh_arrays())
 		mesh.surface_set_material(1,contact)

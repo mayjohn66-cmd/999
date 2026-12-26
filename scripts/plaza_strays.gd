@@ -7,8 +7,12 @@ signal petted(id: String, gift: Dictionary)
 
 const Cast = preload("res://scripts/companion_cast.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
+const Layout = preload("res://scripts/plaza_layout.gd")
 const PEEK_EVERY := Vector2(13.,24.)
 const HEARING := 17.0
+const PEEP := .66                       # 키가 이보다 작으면 수풀에서 더 위로 올라와 얼굴을 내민다(m)
+const SCREENS := {"vending":.8,"trash_bin":.45,"lamppost":.35,"tree_round":.5,"bench":.8}      # 뒤에 있는 것을 가리는 소품의 반 너비(m)
+const BEFORE := 1.7                     # 사람 앞 이만큼(m) 떨어져 앉는다. 고개를 많이 숙이지 않아도 얼굴이 보인다
 const MIDDLE := Vector3(0,.16,5)
 
 var swarm: SwarmSim
@@ -23,6 +27,7 @@ var _t := 0.0
 var _next := 7.0
 var _place := {}
 var _replan := 0.0
+static var _screens: Array[Vector3] = []      # (x, z, 반 너비)
 
 func setup(sim: SwarmSim, effects: Node3D, crew: Node3D, spots: Array[Dictionary]) -> void:
 	crew.strays = self
@@ -44,8 +49,27 @@ func setup(sim: SwarmSim, effects: Node3D, crew: Node3D, spots: Array[Dictionary
 func room() -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	if actor and state in ["come","wait","love"]:
-		out.append(Vector4(actor.position.x,actor.position.y,actor.position.z,.6 if state=="come" else 1.05))
+		out.append(Vector4(actor.position.x,actor.position.y,actor.position.z,.42 if state=="come" else .85))
 	return out
+
+## 자판기나 가로등에 가려 보이지 않는 수풀은 뒤로 미룬다.
+static func blind(from: Vector3, place: Dictionary) -> float:
+	if _screens.is_empty():
+		var props := Layout.placements()
+		for kind: String in SCREENS:
+			for prop: Array in props.get(kind,[]):
+				_screens.append(Vector3(prop[0].x,prop[0].z,SCREENS[kind]))
+	var to := Vector2(place.at.x,place.at.z)
+	for screen in _screens:
+		var middle := Vector2(screen.x,screen.y)
+		var pass_by := Geometry2D.get_closest_point_to_segment(middle,Vector2(from.x,from.z),to)
+		if pass_by.distance_to(middle)<screen.z and pass_by.distance_to(to)>.5:
+			return 2.5
+	return 0.
+
+## 수풀에서 얼굴을 내민 자리. 키가 작으면 앞의 꽃 위로 보이게 더 올라온다.
+static func peep(place: Dictionary, tall: float) -> Vector3:
+	return place.at+Vector3.UP*(.6*maxf(0.,PEEP-tall) if place.bush else 0.)
 
 func reset() -> void:
 	_send_away()
@@ -78,11 +102,8 @@ func hand_over(id: String) -> Node3D:
 	_next = randf_range(20.,32.)
 	return friend
 
-## 사람이 볼 수 있는 가까운 수풀에서 나온다.
-func _peek(quick: bool) -> bool:
-	var id := GameState.next_stray()
-	if not Cast.ready(id):
-		return false
+## 얼굴을 내밀 자리: 사람이 볼 수 있는 가까운 수풀. 알맞은 곳이 없으면 {}
+func _hideout(id: String, quick: bool) -> Dictionary:
 	var best := {}
 	var score := INF
 	for p in places:
@@ -92,10 +113,17 @@ func _peek(quick: bool) -> bool:
 		var d := Vector2(to.x,to.z).length()
 		if d<3.4 or d>(HEARING if quick else 14.):
 			continue
-		var s := absf(d-7.)*.35+randf()*2.+2.6*(1.-facing.dot(Vector3(to.x,0,to.z).normalized()))
+		var s := absf(d-7.)*.35+randf()*2.+2.6*(1.-facing.dot(Vector3(to.x,0,to.z).normalized()))+blind(player,p)
 		if s<score:
 			score = s
 			best = p
+	return best
+
+func _peek(quick: bool) -> bool:
+	var id := GameState.next_stray()
+	if not Cast.ready(id):
+		return false
+	var best := _hideout(id,quick)
 	if best.is_empty():
 		return false
 	_place = best
@@ -128,8 +156,9 @@ func call_out() -> bool:
 		_t = -.45 if _t<.4 else -.15
 	return true
 
+## 사람 앞, 먹이 든 손에 가리지 않게 조금 왼쪽
 func _front(r: float) -> Vector3:
-	return Ground.nearest(player+facing*r,.2)
+	return Ground.nearest(player+facing*r+Vector3(facing.z,0,-facing.x)*.4,.2)
 
 func _process(delta: float) -> void:
 	if GameState.paused or GameState.title_active or friends==null:
@@ -149,7 +178,7 @@ func _process(delta: float) -> void:
 			var out := smoothstep(0.,.35,_t)*(1.-smoothstep(12.5,13.1,_t))
 			_pop(out)
 			if fmod(_t,3.1)<delta and _t>1.:
-				actor.hop(.05)
+				actor.hop(.06)
 			actor.perk = 1. if fmod(_t,3.1)<.7 else 0.
 			if _t>13.2:
 				_send_away()
@@ -160,7 +189,7 @@ func _process(delta: float) -> void:
 			actor.face(player,delta)
 			if _t-delta<0. and _t>=0.:
 				fx.bang(actor.top()+Vector3.UP*.12)
-				actor.hop(.14)
+				actor.hop(.17)
 				if _cat(actor.who):
 					Sfx.play_meow(1.12,minf(6.,gap*.5))
 				else:
@@ -173,20 +202,20 @@ func _process(delta: float) -> void:
 			_replan -= delta
 			if not actor.moving() or _replan<=0. and Ground.open(actor.position.x,actor.position.z):
 				_replan = .4
-				if gap>1.75:
-					actor.go(_front(1.35),clampf(gap*.9,3.4,6.2))
-			if gap<=1.8 or _t>9.:
+				if gap>BEFORE+.4:
+					actor.go(_front(BEFORE),clampf(gap*.9,3.4,6.2))
+			if gap<=BEFORE+.45 or _t>9.:
 				actor.halt()
 				state = "wait"
 				_t = 0.
-				actor.hop(.1)
+				actor.hop(.12)
 				_show_hearts()
 		"wait":
 			actor.perk = .8
 			actor.face(player,delta)
 			actor.rest(delta)
 			if gap>3.4 and not actor.moving() and _t<13.:
-				actor.go(_front(1.35),clampf(gap*.9,3.,5.5))
+				actor.go(_front(BEFORE),clampf(gap*.9,3.,5.5))
 			_place_hearts()
 			if _t>14.:
 				_leave()
@@ -211,7 +240,7 @@ func _process(delta: float) -> void:
 		_pop(1. if state=="hear" else smoothstep(0.,.35,_t)*(1.-smoothstep(12.5,13.1,_t)))
 
 func _pop(out: float) -> void:
-	actor.position = (_place.hide as Vector3).lerp(_place.at,out)
+	actor.position = (_place.hide as Vector3).lerp(peep(_place,actor.tall),out)
 
 func _leave() -> void:
 	fx.gauge = {}
@@ -241,13 +270,13 @@ func pet() -> void:
 	friends.adopting = true          # 동료가 되는 순간 새 아이를 또 부르지 않게
 	var gift := GameState.pet_stray(actor.who)
 	friends.adopting = false
-	fx.hearts(actor.top()+Vector3.DOWN*.15,9)
+	fx.hearts(actor.top()+Vector3.DOWN*.15,9,actor.tall)
 	Sfx.play_heart()
 	if _cat(actor.who):
 		Sfx.play_purr()
 	else:
 		Sfx.play_squeak(1.2)
-	actor.hop(.2)
+	actor.hop(.24)
 	for i in gift.coins.size():
 		swarm.coins.drop(gift.coins[i],actor.position+Vector3.UP*.1,.25+.1*i)
 	petted.emit(actor.who,gift)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cn7d8n4omk12j"
-path="res://.godot/imported/pigeon_t3_mint.png-80d9b5945b8526711b474117b4bdca80.ctex"
+uid="uid://dvha1ynciqr2x"
+path="res://.godot/imported/pigeon_t0_street.png-b456d5f3247d34d548e8b76cb0bff1ed.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t3_mint.png"
-dest_files=["res://.godot/imported/pigeon_t3_mint.png-80d9b5945b8526711b474117b4bdca80.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t0_street.png"
+dest_files=["res://.godot/imported/pigeon_t0_street.png-b456d5f3247d34d548e8b76cb0bff1ed.ctex"]
 
 [params]
 

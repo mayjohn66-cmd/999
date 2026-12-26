@@ -25,6 +25,7 @@ func _run() -> void:
 	_photos()
 	_companions()
 	_fitting()
+	await _statures()
 	_models()
 	_lean_models()
 	_flock_models()
@@ -48,7 +49,7 @@ func _photos() -> void:
 		var model := "res://assets/models/baits/%s.glb" % bait.id
 		_check(ResourceLoader.exists(photo.BAKED_DIR + bait.id + ".png"), bait.id + ": 사진 있음")
 		_check(baits.get(bait.id, "") == FileAccess.get_md5(model), bait.id + ": 사진이 낡았다")
-	# 동료 28종과 비둘기 8색. 직접 만든 모델을 넣은 동물은 게임이 스스로 다시 찍으므로 낡아도 된다.
+	# 동료 28종과 비둘기 8종. 직접 만든 모델을 넣은 동물은 게임이 스스로 다시 찍으므로 낡아도 된다.
 	var animals := _json(photo.CREATURE_DIR + "sources.json")
 	var ids := ["santa"]
 	for tier in IncData.tiers():
@@ -73,7 +74,8 @@ func _companions() -> void:
 	for def in IncData.companions():
 		_check(sheet.has(def.id) and Cast.STAND_INS.has(def.id) and lives.has(def.id), def.id + ": 표, 임시 모델, 사는 자리가 있다")
 		_check(sheet[def.id].name_ko == def.name, "%s: 이름이 같다 (%s)" % [def.id, sheet[def.id].name_ko])
-		_check(float(sheet[def.id].height_m) >= .3 and float(sheet[def.id].height_m) <= 1.2, "%s: 키 %s" % [def.id, sheet[def.id].height_m])
+		_check(def.tall >= .2 and def.tall <= 1., "%s: 기획 표의 키 %.2fm" % [def.id, def.tall])
+		_check(float(sheet[def.id].size_mult) >= .5 and float(sheet[def.id].size_mult) <= 2., "%s: 키에 곱하는 배율 %s" % [def.id, sheet[def.id].size_mult])
 	_check(sheet.size() == IncData.companions().size() and lives.size() == sheet.size(), "28종 (%d, %d)" % [sheet.size(), lives.size()])
 	_check(Cast.strangers.is_empty(), "이름을 알아볼 수 없는 모델 파일 %s (tools/companion_check.gd)" % [Cast.strangers])
 	var guide := FileAccess.get_file_as_string(Cast.FOLDER + "README.txt")
@@ -110,6 +112,59 @@ func _fitting() -> void:
 		var lying: Dictionary = actor.prepare("res://assets/models/" + file, .8, 0., 90.)
 		_check(absf(lying.box.size.y - .8) < .02 and absf(lying.box.size.z / .8 - box.size.y / box.size.z) < .04, "%s: 눕힌 모델을 세운다 %s" % [file, lying.box.size])
 	_check(actor.prepare("res://assets/models/rat_rig.glb", .8, 0.).has("scene") and actor.prepare("res://assets/models/pigeon.glb", .8, 0.).has("mesh"), "동작이 있는 모델과 없는 모델을 가른다")
+
+## 자세를 잡은 모델의 발끝에서 정수리까지. 뼈대가 있으면 꼭짓점을 뼈대대로 옮겨서 잰다.
+func _height(who: Node3D) -> float:
+	var low := INF
+	var high := -INF
+	for part: MeshInstance3D in who.find_children("*", "MeshInstance3D", true, false):
+		if part.mesh == null or part.mesh is PrimitiveMesh or not part.is_visible_in_tree():
+			continue                     # 바닥 그늘과 벗어 둔 산타 모자
+		var skeleton := part.get_node_or_null(part.skeleton) as Skeleton3D
+		if part.skin == null or skeleton == null:
+			var box := part.global_transform * part.get_aabb()
+			low = minf(low, box.position.y)
+			high = maxf(high, box.end.y)
+			continue
+		var bones: Array[Transform3D] = []
+		for i in part.skin.get_bind_count():
+			var bone := part.skin.get_bind_bone(i)
+			bone = skeleton.find_bone(part.skin.get_bind_name(i)) if bone < 0 else bone
+			bones.append(skeleton.global_transform * skeleton.get_bone_global_pose(bone) * part.skin.get_bind_pose(i))
+		for s in part.mesh.get_surface_count():
+			var a := part.mesh.surface_get_arrays(s)
+			var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+			for i in points.size():
+				var y := 0.
+				for k in weights.size() / points.size():
+					var at: int = i * (weights.size() / points.size()) + k
+					if weights[at] > 0.:
+						y += weights[at] * (bones[a[Mesh.ARRAY_BONES][at]] * points[i]).y
+				low = minf(low, y)
+				high = maxf(high, y)
+	return high - low
+
+## 광장의 동물은 기획 표에 적힌 키(m)대로 선다. 모델이 바뀌어도 게임이 아는 크기와 어긋나면 안 된다.
+func _statures() -> void:
+	var lod: GDScript = load("res://scripts/flock_lod.gd")
+	for level: int in lod.LEVELS:
+		var box: AABB = lod.bird(level).get_aabb()
+		_check(absf(box.end.y - 1.) < .02 and absf(box.position.y) < .02, "떼의 비둘기 모델 %d: 배율 1에서 키가 1m다 %s" % [level, box])
+	var bird: Node3D = ToonFactory.pigeon(0)
+	root.add_child(bird)
+	await process_frame
+	_check(absf(_height(bird) - ToonFactory.BIRD_TALL) < .02, "관절 비둘기의 키 %.3f (ToonFactory.BIRD_TALL %.2f)" % [_height(bird), ToonFactory.BIRD_TALL])
+	bird.free()
+	var wrong := []
+	for def in IncData.companions():
+		var actor: Node3D = Cast.add(root, def.id)
+		await process_frame
+		var want: float = def.tall * Cast._row(def.id).size
+		if absf(_height(actor) / want - 1.) > .03:
+			wrong.append("%s %.2f (표 %.2f)" % [def.id, _height(actor), want])
+		actor.free()
+	_check(wrong.is_empty(), "동료 28종이 표의 키대로 선다 %s" % [wrong])
 
 ## [가까이에서 본 삼각형, 가장 가벼운 단계의 삼각형]
 func _triangles(path: String) -> Array[int]:

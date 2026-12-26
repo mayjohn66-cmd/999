@@ -9,7 +9,7 @@ const CLIPS := {
 }
 const Santa = preload("res://scripts/santa.gd")
 const SKIP := ["takeoff","landing","t-pose","tpose","reset","flapfast"]
-const LINE := .0075               # 외곽선 굵기(m)
+const LINE := .0045               # 외곽선 굵기(m)
 const BACK := .035                # 외곽선을 뒤로 물리는 거리(키에 대한 비율). 눈알 둘레와 접힌 자리에는 선이 생기지 않는다
 const ART_MAX := 1024             # 그림 한 변. 이보다 크면 절반씩 줄여 쓴다
 
@@ -63,8 +63,8 @@ func setup(path: String, at := Vector3.ZERO, facing := 0.0, height := .6, turn_d
 		else:
 			_put_scene(kit)
 	_front = -box.position.z
-	girth = clampf(maxf(box.size.x,box.size.z)*.42,.16,.62)
-	Shadow.add(self,Vector2(clampf(box.size.x,.3,1.4),clampf(box.size.z,.3,1.6))*.95,Vector3(0,.012,box.get_center().z*.6),.44)
+	girth = clampf(maxf(box.size.x,box.size.z)*.42,.10,.62)
+	Shadow.add(self,Vector2(clampf(box.size.x,.14,1.4),clampf(box.size.z,.14,1.6))*.95,Vector3(0,.012,box.get_center().z*.6),.44)
 	_place(at,facing)
 	_last_at = at
 	_clock = randf()*9.
@@ -78,11 +78,10 @@ func setup(path: String, at := Vector3.ZERO, facing := 0.0, height := .6, turn_d
 func _put_rig(species: String) -> AABB:
 	id = species
 	var bird := ToonFactory.rigged_bird(species)
-	var scale_by := tall/1.30          # 새 모델의 키는 1.30
-	bird.scale = Vector3.ONE*scale_by
+	bird.scale = Vector3.ONE*(tall/ToonFactory.BIRD_TALL)
 	body.add_child(bird)
 	_player = bird.get_meta("rig_player")
-	_cycle = float(ToonFactory.GAITS[species].x)*1.30*scale_by
+	_cycle = float(ToonFactory.GAITS[species].x)*tall
 	_sort_clips()
 	return AABB(Vector3(-.27,0,-.62)*tall,Vector3(.54,1.,1.24)*tall)
 
@@ -193,7 +192,7 @@ func rest(delta: float) -> void:
 	elif randf()<.45:
 		munch()
 	elif randf()<.4:
-		hop(tall*.16)
+		hop(.16)
 
 func perform() -> void:
 	super()

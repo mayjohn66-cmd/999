@@ -304,12 +304,15 @@ static func pigeon(tier := 0) -> Node3D:
 	return rigged_bird("pigeon",tier)
 
 # Each visitor gets its own player, sampled on the gameplay clock.
+const BIRD_TALL := 1.30          # 관절이 있는 새는 배율이 1일 때 키가 1.30m다. 무리로 그리는 새(flock_mesh)는 1m
+const BIRD_LINE := .0125         # 새의 외곽선 굵기 (키를 1로 볼 때)
+
 static func rigged_bird(species: String, tier := 0) -> Node3D:
 	var root := Node3D.new()
 	var scene: PackedScene = RIGS[species]
 	var model := scene.instantiate() as Node3D
 	root.add_child(model)
-	model.scale = Vector3.ONE * 1.30
+	model.scale = Vector3.ONE * BIRD_TALL
 	var mesh := model.get_node("Skeleton3D/" + species.capitalize() + "2") as MeshInstance3D
 	mesh.extra_cull_margin = 1.0
 	var coats: Array[ShaderMaterial] = []
@@ -325,7 +328,7 @@ static func rigged_bird(species: String, tier := 0) -> Node3D:
 		mat.vertex_color_use_as_albedo = painted
 		mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		mat.next_pass = _get_outline_pass(0.009)
+		mat.next_pass = _get_outline_pass(BIRD_LINE)
 		mesh.set_surface_override_material(surface, mat)
 	Santa.attach(model.get_node("Skeleton3D"),species)
 	root.set_meta("rig_player", model.get_node("AnimationPlayer"))
@@ -368,7 +371,7 @@ void fragment() {
 	if picture:
 		mat.set_shader_parameter("albedo_tex",picture)
 	set_coats(mat)
-	mat.next_pass = _get_outline_pass(0.009)
+	mat.next_pass = _get_outline_pass(BIRD_LINE)
 	return mat
 
 static func sample_rigged_bird(bird: Node3D, clip: StringName, seconds: float) -> void:
@@ -387,7 +390,7 @@ static func feed_bird(node: Node3D, t: float) -> void:
 static func pose_bird(node: Node3D, distance: float, weight: float) -> void:
 	var gait: Vector4 = node.get_meta("gait")
 	var stride_scale: float = node.get_meta("stride_scale", node.scale.x)
-	var cycle := fposmod(distance / (gait.x * 1.30 * stride_scale), 1.0)
+	var cycle := fposmod(distance / (gait.x * BIRD_TALL * stride_scale), 1.0)
 	var player: AnimationPlayer = node.get_meta("rig_player")
 	sample_rigged_bird(node, &"Walk" if weight > 0.01 else &"Idle", cycle * player.get_animation(&"Walk").length)
 

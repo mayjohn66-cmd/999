@@ -3,9 +3,6 @@ class_name SwarmSim
 ## 먹이 투척 (v5.6): 손이나 쥐가 던진 먹이 → 착지 → 비둘기가 와서 먹는다 → 잠시 뒤 그 자리에 동전.
 ## 몇 마리가 모이고 얼마가 떨어지는지는 GameState.resolve_throw()가 정한다. 여기서는 보이는 것만 만든다.
 
-# Reference lengths in cm, divided by each idle rig's beak-to-tail span.
-# Uniform scaling keeps the walk, peck reach and flight silhouette together.
-const PIGEON_SCALE := preload("res://scripts/plaza_layout.gd").PIGEON_SCALE
 const Ground = preload("res://scripts/plaza_ground.gd")
 const PrepBait = preload("res://scripts/bait_prep_visual.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
@@ -277,7 +274,7 @@ func room() -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	for v in _visitors:
 		if v.t>0.:
-			out.append(Vector4(v.stand.x,v.stand.y,v.stand.z,flock.girth(v.tier)+.2))
+			out.append(Vector4(v.stand.x,v.stand.y,v.stand.z,flock.girth(v.tier)+.12))
 	return out
 
 ## 새로 온 비둘기를 대표하는 몇 마리는 관절 모델로 와서 먹고, 그 색의 자리가 있으면 그대로 무리에 낀다.
@@ -292,10 +289,11 @@ func _invite(birds: int, points: Array[Vector3], most: int) -> void:
 
 func _visit(tier: int, piece: Vector3, n: int) -> void:
 	var seed_value := randf()
-	var body := flock.bird_scale()*float(IncData.tiers()[tier].scale)*(.92+.08*seed_value)
+	var tall := flock.height(tier,seed_value)
+	var body := tall/ToonFactory.BIRD_TALL
 	var stand := Vector3.INF
 	var outward := Vector3.ZERO
-	var reach := float(ToonFactory.ACTIONS.pigeon[1])*1.30*body
+	var reach := float(ToonFactory.ACTIONS.pigeon[1])*tall
 	# 얼굴이 보이게 먹이 너머부터, 다른 새와 겹치지 않는 자리를 찾는다. 자리가 없으면 조금씩 물러난다.
 	var side := 1. if n%2 else -1.
 	var room_best := -INF
@@ -321,7 +319,7 @@ func _visit(tier: int, piece: Vector3, n: int) -> void:
 		run = false
 		for attempt in 5:
 			var dir := outward.rotated(Vector3.UP,randf_range(-1.3,1.3))
-			start = stand+dir*randf_range(6.5,9.)
+			start = stand+dir*randf_range(4.8,6.6)
 			if Ground.straight(stand,start,.1):
 				start.y = Ground.height(start.x,start.z)
 				run = true
@@ -333,21 +331,21 @@ func _visit(tier: int, piece: Vector3, n: int) -> void:
 	ToonFactory.set_tier(node,tier,.92+.08*seed_value,seed_value)
 	Lod.attach_contact(node,stand.y+.012)
 	node.scale = Vector3.ONE*body
-	node.set_meta("stride_scale",body)
+	node.set_meta("stride_scale",body*1.9)      # 달릴 때는 보폭이 길다
 	node.position = start
 	node.visible = false
 	_fx.add_child(node)
 	var morsel := MeshInstance3D.new()
 	var chunk := BoxMesh.new()
-	chunk.size = Vector3(.075,.042,.075)
+	chunk.size = Vector3(.052,.030,.052)
 	morsel.mesh = chunk
-	morsel.material_override = ToonFactory.make_toon_mat(Color("#ffc35a"),.012)
+	morsel.material_override = ToonFactory.make_toon_mat(Color("#ffc35a"),.006)
 	morsel.top_level = true
 	morsel.position = piece
 	morsel.visible = false
 	node.add_child(morsel)
 	_visitors.append({"node":node,"tier":tier,"start":start,"stand":stand,"t":-n*.13,"run":run,
-		"dur":clampf(start.distance_to(stand)/6.,1.1,1.7) if run else 1.10,"yaw":atan2(outward.x,outward.z),
+		"dur":clampf(start.distance_to(stand)/4.4,1.1,1.5) if run else 1.10,"yaw":atan2(outward.x,outward.z),
 		"morsel":morsel,"seed":seed_value,"popped":false,"stay":flock.reserve(tier)})
 
 func _advance_visitor(v: Dictionary, delta: float) -> bool:
@@ -395,12 +393,12 @@ func _burst(pos: Vector3, col: Color, count: int, trail := false) -> void:
 	for _i in count:
 		var dot := specks.add("알갱이"+col.to_html(false),func(node: MeshInstance3D) -> void:
 			var mesh := SphereMesh.new()
-			mesh.radius = .03
-			mesh.height = .06
+			mesh.radius = .022
+			mesh.height = .044
 			mesh.radial_segments = 6
 			mesh.rings = 3
 			node.mesh = mesh
-			node.material_override = ToonFactory.make_toon_mat(col,.006),pos)
+			node.material_override = ToonFactory.make_toon_mat(col,.004),pos)
 		dot.size = .87 if trail else 1.
 		_crumbs.append({"bit":dot,"size":dot.size,"life":.22 if trail else .5,
 			"vel":Vector3.ZERO if trail else Vector3(randf_range(-2.1,2.1),randf_range(1.8,3.7),randf_range(-2.1,2.1))})

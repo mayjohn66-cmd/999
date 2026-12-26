@@ -1,21 +1,22 @@
 extends Node3D
-## 모델 확인 창. 넣어 둔 동물 모델을 비둘기 옆에 세워 보고, 방향과 키를 맞춰 저장한다.
+## 모델 확인 창. 넣어 둔 동물 모델을 비둘기 옆에 세워 보고, 방향과 크기를 맞춰 저장한다.
+## 키는 기획 표(animal_companions.csv의 world_height_m)에서 오고, 여기서는 거기에 곱할 배율만 저장한다.
 ## check_models.bat을 두 번 누르면 새로 넣은 파일을 읽은 뒤 이 창이 뜬다.
 ## 저장하는 곳: assets/data/companion_models.csv (게임이 읽는 표)
 
 const Cast = preload("res://scripts/companion_cast.gd")
 const Model = preload("res://scripts/model_actor.gd")
 const Santa = preload("res://scripts/santa.gd")
-const Layout = preload("res://scripts/plaza_layout.gd")
 const JOBS := {"idle":"쉬기","walk":"걷기","run":"뛰기","fly":"날기","eat":"먹기","stand":"던지기"}
 const HEAVY := 30000              # 이보다 촘촘하면 줄이라고 알려 준다
+var PIGEON: float = IncData.tiers()[0].tall
 
 var actor: Node3D
 var now := ""                     # 보고 있는 동물
 var dirty := false
 var _row := {}
 var _view := Vector2(.42,.26)     # 보는 쪽 (좌우, 위아래)
-var _far := 3.4
+var _far := 2.4
 var _strolling := false
 var _cam := Camera3D.new()
 var _stage := Node3D.new()
@@ -68,19 +69,19 @@ func _world() -> void:
 	var arrow := MeshInstance3D.new()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for p: Vector2 in [Vector2(-.05,-.72),Vector2(.05,-.72),Vector2(.05,-.96),Vector2(-.05,-.72),Vector2(.05,-.96),Vector2(-.05,-.96),Vector2(-.14,-.96),Vector2(.14,-.96),Vector2(0,-1.18)]:
+	for p: Vector2 in [Vector2(-.04,-.56),Vector2(.04,-.56),Vector2(.04,-.72),Vector2(-.04,-.56),Vector2(.04,-.72),Vector2(-.04,-.72),Vector2(-.1,-.72),Vector2(.1,-.72),Vector2(0,-.87)]:
 		st.add_vertex(Vector3(p.x,.004,p.y))
 	arrow.mesh = st.commit()
 	var red := _flat(Color("#d2553f"))
 	red.cull_mode = BaseMaterial3D.CULL_DISABLED
 	arrow.material_override = red
 	add_child(arrow)
-	_sign("얼굴이 보는 쪽",Vector3(.62,.03,-1.02))
+	_sign("얼굴이 보는 쪽",Vector3(.45,.02,-.76))
 	var pigeon := ToonFactory.pigeon(0)
-	pigeon.scale = Vector3.ONE*Layout.PIGEON_SCALE
-	pigeon.position = Vector3(1.25,0,.1)
+	pigeon.scale = Vector3.ONE*(PIGEON/ToonFactory.BIRD_TALL)
+	pigeon.position = Vector3(.8,0,.05)
 	add_child(pigeon)
-	_sign("비둘기",Vector3(1.25,.03,-.52))
+	_sign("비둘기",Vector3(.8,.02,-.3))
 	add_child(_stage)
 	_cam.fov = 40
 	add_child(_cam)
@@ -96,7 +97,7 @@ func _sign(words: String, at: Vector3) -> void:
 	var sign := Label3D.new()
 	sign.text = words
 	sign.font_size = 40
-	sign.pixel_size = .0024
+	sign.pixel_size = .0017
 	sign.modulate = Color("#3c342b")
 	sign.outline_modulate = Color.WHITE
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -104,7 +105,7 @@ func _sign(words: String, at: Vector3) -> void:
 	add_child(sign)
 
 func _look() -> void:
-	var aim := Vector3(.25,.42,-.25)
+	var aim := Vector3(.2,.27,-.15)
 	_cam.look_at_from_position(aim+Vector3(-sin(_view.x)*cos(_view.y),sin(_view.y),-cos(_view.x)*cos(_view.y))*_far,aim,Vector3.UP)
 
 # ---------------------------------------------------------------------------
@@ -235,7 +236,7 @@ func _put() -> void:
 	if own!="":
 		var kit := Model.prepare(own,_row.tall,_row.turn,_row.tilt)
 		_about.text = "%s\n면 %s개%s"%[own.get_file(),IncData.comma(kit.triangles),"\n너무 촘촘해요. 3만 개 아래로 줄여 주세요." if kit.triangles>HEAVY else ""]
-	_size.text = "키 %d (비둘기 %d)"%[roundi(_row.tall*100.),roundi(Layout.PIGEON_SCALE*130.)]
+	_size.text = "키 %dcm (기획 %dcm)\n비둘기는 %dcm"%[roundi(_row.tall*100.),roundi(def.tall*100.),roundi(PIGEON*100.)]
 	for child in _moves.get_children():
 		child.free()
 	_moves.add_child(_button("산타 모자",func() -> void: Santa.set_enabled(get_tree(),not Santa.enabled),15))
@@ -265,7 +266,7 @@ func tilt(degrees: float) -> void:
 	_changed()
 
 func grow(times: float) -> void:
-	_row.tall = clampf(snappedf(_row.tall*times,.01),.15,2.5)
+	Cast.resize(now,snappedf(_row.size*times,.01))
 	_changed()
 
 func _changed() -> void:
@@ -278,10 +279,10 @@ func save() -> void:
 	if file==null:
 		_told.text = "저장하지 못했어요. 표 파일이 다른 프로그램에서 열려 있는지 확인해 주세요."
 		return
-	file.store_string("id,name_ko,height_m,turn_deg,tilt_deg\n")
+	file.store_string("id,name_ko,size_mult,turn_deg,tilt_deg\n")
 	for def in IncData.companions():
 		var row := Cast._row(def.id)
-		file.store_string("%s,%s,%.2f,%d,%d\n"%[def.id,def.name,row.tall,roundi(row.turn),roundi(row.tilt)])
+		file.store_string("%s,%s,%.2f,%d,%d\n"%[def.id,def.name,row.size,roundi(row.turn),roundi(row.tilt)])
 	file.close()
 	dirty = false
 	_save.disabled = true
@@ -308,5 +309,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		_view = Vector2(_view.x+event.relative.x*.008,clampf(_view.y+event.relative.y*.006,-.05,1.4))
 		_look()
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		_far = clampf(_far*(.92 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.08),1.4,8.)
+		_far = clampf(_far*(.92 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.08),1.,8.)
 		_look()

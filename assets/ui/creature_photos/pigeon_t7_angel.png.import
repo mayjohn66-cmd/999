@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c45ikb1rp2osy"
-path="res://.godot/imported/pigeon_t1_white.png-25488af6f9469f7f67bf8a5b8f42a99b.ctex"
+uid="uid://darl17g8k5gpa"
+path="res://.godot/imported/pigeon_t7_angel.png-10a30b96c952a65d240080ec298abafb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t1_white.png"
-dest_files=["res://.godot/imported/pigeon_t1_white.png-25488af6f9469f7f67bf8a5b8f42a99b.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t7_angel.png"
+dest_files=["res://.godot/imported/pigeon_t7_angel.png-10a30b96c952a65d240080ec298abafb.ctex"]
 
 [params]
 

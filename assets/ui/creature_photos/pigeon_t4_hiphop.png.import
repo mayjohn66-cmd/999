@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://baoptgb0utksq"
-path="res://.godot/imported/pigeon_t0_grey.png-b0e976374f51e139f47968a086ebe8db.ctex"
+uid="uid://den322e3sg03k"
+path="res://.godot/imported/pigeon_t4_hiphop.png-e858dc15575fbf520a1c384b4c15b7ce.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t0_grey.png"
-dest_files=["res://.godot/imported/pigeon_t0_grey.png-b0e976374f51e139f47968a086ebe8db.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t4_hiphop.png"
+dest_files=["res://.godot/imported/pigeon_t4_hiphop.png-e858dc15575fbf520a1c384b4c15b7ce.ctex"]
 
 [params]
 

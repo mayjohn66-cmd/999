@@ -25,7 +25,7 @@ const Cast = preload("res://scripts/companion_cast.gd")
 static var _baked: Dictionary = {}      # 이름 → 구울 때 쓴 모델 {from, md5, bytes}
 static var _studio: Node
 
-## 동료 28종, 비둘기 8색, 산타 스킨의 사진. 새로 찍어야 하면 빈 그림을 먼저 주고, 찍히는 대로 바뀐다.
+## 동료 28종, 비둘기 8종, 산타 스킨의 사진. 새로 찍어야 하면 빈 그림을 먼저 주고, 찍히는 대로 바뀐다.
 static func creature(id: String) -> Texture2D:
 	var path := CREATURE_DIR + id + ".png"
 	if _up_to_date(id) and ResourceLoader.exists(path):

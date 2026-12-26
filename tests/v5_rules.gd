@@ -83,9 +83,10 @@ func _test_tables() -> void:
 	for name in ["pigeon_tiers", "animal_companions", "player_upgrades", "community_posts", "loading_tips"]:
 		_check(FileAccess.get_file_as_string("res://assets/data/%s.csv" % name) == FileAccess.get_file_as_string("res://docs/data/%s.csv" % name), name + ".csv가 기획 원본과 같다")
 	var tiers := IncData.tiers()
-	_check(tiers.size() == 8 and tiers[0].at == 0 and tiers[7].worth == 10_000_000, "비둘기 8색")
+	_check(tiers.size() == 8 and tiers[0].at == 0 and tiers[7].worth == 10_000_000, "비둘기 8종")
 	for i in 8:
-		_check(tiers[i].index == i and tiers[i].worth == int(pow(10, i)), "%d번 색은 %d마리를 대표한다" % [i, pow(10, i)])
+		_check(tiers[i].index == i and tiers[i].worth == int(pow(10, i)), "%d번 비둘기는 %d마리를 대표한다" % [i, pow(10, i)])
+		_check(i == 0 or tiers[i].tall > tiers[i-1].tall, "%s: 앞의 비둘기보다 크다 (%.2fm)" % [tiers[i].name, tiers[i].tall])
 		_check(tiers[i].fx in ["matte", "matte_tint", "soft_gloss", "metallic_gold", "rainbow_cycle"], tiers[i].name + ": 아는 재질")
 	var groups := {}
 	for def in IncData.companions():

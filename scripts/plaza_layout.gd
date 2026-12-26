@@ -3,7 +3,6 @@ extends RefCounted
 # Shared coordinates in metres. The GLB builder exports the masonry, the game
 # attaches interchangeable props and the flock reads the same contact points.
 const FLOOR := .16
-const PIGEON_SCALE := .64
 const PARK := "res://assets/models/park/"
 const ITEMS := {
 	"bench": 1.16, "tree_round": 3.72, "lamppost": 3.6, "bush_cluster": .85,

@@ -115,7 +115,7 @@ func setup(kind: String, at := Vector3.ZERO, facing := 0.0, height := 1.0, wash 
 	if Santa.FIT.has(kind):
 		Santa.attach(_skeleton,kind,"Yuzu" if kind=="capybara" else "Head")
 	Shadow.add(self,Vector2(maxf(.5,box.size.x*.95),maxf(.55,box.size.z*.95))*size,Vector3(0,.012,box.get_center().z*size*.6),.46)
-	girth = clampf(maxf(box.size.x,box.size.z)*size*.42,.18,.62)
+	girth = clampf(maxf(box.size.x,box.size.z)*size*.42,.10,.62)
 	_place(at,facing)
 	_last_at = at
 	_clock = randf()*9.

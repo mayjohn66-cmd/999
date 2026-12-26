@@ -26,12 +26,12 @@ func _ready() -> void:
 	size = Vector2(WIDE,240.*K)
 	hide()
 
-## 처음 온 동료(companions)나 처음 온 색의 비둘기(tiers)를 줄에 세운다.
+## 처음 온 동료(companions)나 처음 온 종류의 비둘기(tiers)를 줄에 세운다.
 func add(id: String) -> void:
 	var tiers := IncData.tiers()
 	for tier in tiers:
 		if tier.id==id:
-			_queue.append({"id":id,"name":tier.name,"quip":tier.quip,"rare":tier.rare,"pill":"비둘기 색 %d / %d"%[int(tier.index)+1,tiers.size()]})
+			_queue.append({"id":id,"name":tier.name,"quip":tier.quip,"rare":tier.rare,"pill":"비둘기 종류 %d / %d"%[int(tier.index)+1,tiers.size()]})
 			return
 	var def := IncData.get_companion(id)
 	_queue.append({"id":id,"name":def.name,"quip":def.quip,"rare":def.rare,

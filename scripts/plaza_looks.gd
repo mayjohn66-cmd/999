@@ -654,7 +654,7 @@ func _pat() -> void:
 	flock.cheer(STATUE,5.)
 
 func _greet() -> void:
-	mayor.hop(.22)
+	mayor.hop(.14)
 	fx.hearts(mayor.position+Vector3.UP*1.7,5)
 	say(THANKS[_plea%THANKS.size()])
 	_plea += 1

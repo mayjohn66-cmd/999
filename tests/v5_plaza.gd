@@ -207,6 +207,18 @@ func _part_flock() -> void:
 	await _open(func() -> void: _flock(900_000_000))
 	var flock: Node3D = m.swarm.flock
 	_check(flock.count.x+flock.count.y+flock.count.z==_shown() and flock.count.x>=60 and flock.count.y>=20 and flock.count.z>=15,"9억 마리를 %d마리로 보여 준다 %s"%[_shown(),flock.count])
+	# 바닥에서도 지붕에서도 종류마다 표에 적힌 키로 선다 (한 마리씩 4%까지 다르다)
+	var tiers := IncData.tiers()
+	var misfits := []
+	for i in flock.count.x:
+		if absf(flock._scale(i)/tiers[flock._tier[i]].tall-1.)>.041:
+			misfits.append(["바닥",flock._tier[i],flock._scale(i)])
+	for i in flock.count.y:
+		var row: PackedFloat32Array = flock._rows[i]
+		var high := Vector3(row[1],row[5],row[9]).length()
+		if not flock._away.has(i) and absf(high/tiers[flock._seat_tier[i]].tall-1.)>.041:
+			misfits.append(["지붕",flock._seat_tier[i],high])
+	_check(misfits.is_empty(),"비둘기 8종이 저마다 표의 키로 선다 %s"%[misfits])
 	# 가까운 새와 먼 새는 셰이더가 같다. 다른 것은 면의 수와 외곽선뿐이다
 	var odd := []
 	var near: Shader = (flock._meshes[0].mesh.surface_get_material(0) as ShaderMaterial).shader
@@ -298,7 +310,7 @@ func _colors() -> Array[PackedInt32Array]:
 		out.append(n)
 	return out
 
-## 여덟 색: 군단이 커지면 낮은 색이 떠나고 높은 색이 날아온다. 화면의 새는 늘 150마리 안팎이다
+## 비둘기 8종: 군단이 커지면 낮은 종류가 떠나고 높은 종류가 날아온다. 화면의 새는 늘 150마리 안팎이다
 func _part_colors() -> void:
 	await _open(func() -> void: _flock(45_000))
 	var flock: Node3D = m.swarm.flock
@@ -306,7 +318,8 @@ func _part_colors() -> void:
 	_check(_colors()==flock._want,"불러온 광장의 색이 바로 맞는다 %s"%[_colors()])
 	var fresh := []
 	GS.tier_unlocked.connect(func(index: int) -> void: fresh.append(index))
-	var rare: Node = null
+	var guests := 0
+	var jump := 0.                    # 먹으러 온 새의 키와, 떼에 들어간 뒤의 키의 차이(m)
 	for total: int in [60_000,700_000,8_000_000]:
 		GS.add_pigeons(total-GS.pigeons)
 		_check(await _throw_once(),"먹이를 던진다")
@@ -318,6 +331,9 @@ func _part_colors() -> void:
 			m.player.yaw += .012          # 보고 있는 가까운 지붕 새는 색을 바꾸지 않으니 둘러본다
 			most = maxi(most,flock.count.x)
 			least = mini(least,flock.count.x)
+			for guest: Dictionary in m.swarm._visitors:
+				guests += 1
+				jump = maxf(jump,absf(guest.node.scale.y*ToonFactory.BIRD_TALL-flock.height(guest.tier,guest.seed)))
 			if came<0. and m.swarm._visitors.any(func(v: Dictionary) -> bool: return v.tier==IncData.top_tier(total)):
 				came = i/FPS
 			if i>240 and flock._have==flock._want[0] and _colors()==flock._want:
@@ -333,7 +349,8 @@ func _part_colors() -> void:
 				shown += layer[t]
 		_check(shown==_shown() and absf(sum/total-1.)<.05,"%s마리: %d마리의 몫을 더하면 %s"%[IncData.comma(total),shown,IncData.comma(int(sum))])
 		_check(most<=flock.Mix.count(flock._want[0])+24 and least>=60,"%s마리: 바뀌는 동안에도 바닥의 새가 %d~%d마리"%[IncData.comma(total),least,most])
-	_check(fresh==[4,5,6],"새 색을 한 번씩 알린다 %s"%[fresh])
+	_check(fresh==[4,5,6],"새 비둘기를 한 번씩 알린다 %s"%[fresh])
+	_check(guests>0 and jump<.004,"먹으러 온 새가 떼에 들어갈 때 키가 바뀌지 않는다 (%.3fm)"%jump)
 	# 엔딩에서는 온 광장을 채웠다가, 끝나면 도로 줄어든다
 	flock.summon()
 	_check(await _until(func() -> bool: return flock.count.x>=580 and flock.count.y>300 and flock.count.z>600,20.)>=0.,"모두 부르면 광장이 가득 찬다 %s"%flock.count)
@@ -769,6 +786,18 @@ func _part_strays() -> void:
 	for id: String in joined:
 		_check(GS.worker_level(id)==1 and m.friends.rows.has(id),id+": 광장에 눌러산다")
 	_check(GS.fever_mult()>1. or GS.count("pets")>0,"쓰다듬은 횟수를 센다")
+	# 자판기나 가로등에 가린 수풀은 피해서 나온다 (가려진 곳뿐인 구석이 있어 아예 없지는 않다)
+	var tries := 0
+	var covered := 0
+	m.strays.facing = Vector3.FORWARD
+	for x in range(-9,10,3):
+		for z in range(-4,9,3):
+			m.strays.player = Ground.nearest(Vector3(x,0,z),.32)
+			for k in 12:
+				var place: Dictionary = m.strays._hideout("cat",true)
+				tries += int(not place.is_empty())
+				covered += int(not place.is_empty() and m.strays.blind(m.strays.player,place)>0.)
+	_check(tries>400 and covered<tries*.25,"부른 동물이 가려진 수풀에서 나오지 않는다 (%d번 중 %d번)"%[tries,covered])
 	# 부르지 않으면 한참 뒤 고개를 내밀었다가 숨는다
 	await _until(func() -> bool: return m.strays.state=="away",10.)
 	m.strays._next = .1
@@ -828,6 +857,7 @@ func _part_friends() -> void:
 	_check(strayed.is_empty(),"제집 근처를 벗어나지 않는다 %s"%[strayed.keys()])
 	_check(through.values().all(func(n: int) -> bool: return n<20),"사람을 뚫고 다니지 않는다 %s"%through)
 	# 가까이 가서 쓰다듬기
+	var love := {}                    # 키에 견준 가장 큰 하트
 	for id in ["chicken","bushtit","white_duck","penguin","capybara","rabbit","sparrow","hedgehog"]:
 		var actor: Node3D = m.friends.rows[id].actor
 		var feet := Ground.nearest(actor.position+Vector3(0,0,1.5),.32)
@@ -836,8 +866,13 @@ func _part_friends() -> void:
 			await process_frame
 			await process_frame
 		_check(m._aim.get("label","")==IncData.get_companion(id).name+" 쓰다듬기","%s를 쓰다듬을 수 있다 (%s)"%[id,m._aim.get("label","")])
+		m.fx.clear()
 		_click()
+		for item: Dictionary in m.fx._items:
+			if item.cell==m.fx.HEART:
+				love[id] = maxf(love.get(id,0.),item.size/actor.tall)
 		await _seconds(.3)
+	_check(love.size()==8 and love.values().max()<.6,"하트가 피고, 작은 동물에게서는 작은 하트가 핀다 %s"%love)
 	# 높은 데 앉은 새에게는 손이 닿지 않는다. 올려다보며 인사한다
 	var owl: Node3D = m.friends.rows.horned_owl.actor
 	_stand(Ground.nearest(owl.position+Vector3(-1.2,0,.4),.32),owl.position+Vector3.UP*.3)
@@ -969,7 +1004,7 @@ func _part_toast() -> void:
 	GS.companion_unlocked.connect(func(id: String) -> void: came.append(id))
 	GS.tier_unlocked.connect(func(index: int) -> void: came.append(IncData.tiers()[index].id))
 	GS.add_pigeons(1300)
-	_check(came.size()>=6 and "crow" in came and "pigeon_t2_choco" in came,"한꺼번에 여럿이 온다 %s"%[came])
+	_check(came.size()>=6 and "crow" in came and IncData.tiers()[2].id in came,"한꺼번에 여럿이 온다 %s"%[came])
 	var shown: Array = await _watch_toasts(60.,func() -> bool: return toast.waiting()==0 and not toast.visible)
 	_check(shown==came,"한 장씩 차례대로 알린다 %s"%[shown])
 	# 알림이 떠 있을 때 Tab을 누르면 그 동물의 도감이 열린다
@@ -1103,6 +1138,9 @@ func _part_phone() -> void:
 				await _seconds(.1)
 				_check(market.cards.size()>0 or t.id in ["dex","comm"],"%s·%s에 카드가 있다"%[t.id,c[0]])
 				_check(market.cells.size()=={"friend":28,"color":8}.get(c[0],0),"%s·%s의 도감 %d칸"%[t.id,c[0],market.cells.size()])
+				for id: String in market.cells:
+					var title: String = market._entry(c[0],id).name
+					_check(market._fit(title,market.cells[id].size.x-8.)>=10,"도감 칸에 이름이 읽을 만한 크기로 들어간다: "+title)
 				for id: String in market.cards.keys():
 					if not market.cards.has(id):
 						continue
@@ -1335,6 +1373,21 @@ func _part_title() -> void:
 	var spot := art.get_global_rect()
 	_check(art.texture.resource_path.get_file()=="ui_title_logo.png" and art.texture.get_image().has_mipmaps() \
 		and Rect2(0,0,1280,720).encloses(spot) and not spot.intersects(menu.get_node("Tickets").get_global_rect()),"로고 그림이 단추와 겹치지 않게 보인다")
+	# 빈 광장을 누르면 던진 빵 조각마다 비둘기가 한 마리씩 온다
+	var show: Node3D = m._title
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = Vector2(420,560)
+		event.global_position = event.position
+		event.pressed = down
+		root.push_input(event,true)
+	await _until(func() -> bool: return show.elapsed>=show.peck_at+show.LATE*(show.CREW.size()-1)+.1,5.)
+	var eaters: Array = show.birds.filter(func(bird: Node3D) -> bool:
+		var at: Vector2 = m.camera.unproject_position(bird.global_position)
+		return bird.visible and at.x>330. and at.x<860. and at.y>420. and at.y<640.)      # 두 무릎 사이
+	_check(eaters.size()==5,"빵 조각에 비둘기 다섯 마리가 와서 먹는다 (%d마리)"%eaters.size())
+	_check(await _until(func() -> bool: return show.elapsed<0.,4.)>=0. and show.birds.all(func(bird: Node3D) -> bool: return not bird.visible),"다 먹으면 날아가고 다시 던질 수 있다")
 	_check(menu._save_label.text=="저장 기록 없음","저장한 판이 없으면 없다고 쓴다")
 	var broken := FileAccess.open(GS.SAVE_PATH,FileAccess.WRITE)
 	broken.store_string("{깨진 저장")

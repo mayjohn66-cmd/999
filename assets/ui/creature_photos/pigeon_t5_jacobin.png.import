@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3arvch3oogfa"
-path="res://.godot/imported/pigeon_t5_ruby.png-e7d219e82b0c1e9148a9a6cb40ad8b92.ctex"
+uid="uid://cfmjnyvqlamjt"
+path="res://.godot/imported/pigeon_t5_jacobin.png-656e735fa001b7dda73512b2efa0f74c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/creature_photos/pigeon_t5_ruby.png"
-dest_files=["res://.godot/imported/pigeon_t5_ruby.png-e7d219e82b0c1e9148a9a6cb40ad8b92.ctex"]
+source_file="res://assets/ui/creature_photos/pigeon_t5_jacobin.png"
+dest_files=["res://.godot/imported/pigeon_t5_jacobin.png-656e735fa001b7dda73512b2efa0f74c.ctex"]
 
 [params]
 

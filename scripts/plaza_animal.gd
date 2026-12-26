@@ -58,8 +58,9 @@ func fly(to: Vector3, seconds: float, arc := 1.6) -> void:
 	halt()
 	_flight = {"from":position,"to":to,"t":0.,"long":seconds,"arc":arc}
 
-func hop(high := .18) -> void:
-	_hop = maxf(_hop,high)
+## 폴짝. high는 제 키의 몇 배까지 뛰는지.
+func hop(high := .26) -> void:
+	_hop = maxf(_hop,high*tall)
 	_hop_t = 0.
 
 func face(p: Vector3, delta: float, speed := 7.) -> void:
