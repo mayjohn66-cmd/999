@@ -6,7 +6,6 @@ class_name PlazaHud
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
-const Display = preload("res://scripts/ui/display_settings.gd")
 const Money = preload("res://scripts/ui/plaza_money.gd")
 const Goal = preload("res://scripts/ui/goal_bar.gd")
 const BaitBar = preload("res://scripts/ui/bait_bar.gd")
@@ -60,7 +59,7 @@ func _ready() -> void:
 	GameState.title_pickup_started.connect(_on_title_pickup)
 	GameState.title_dismissed.connect(_on_title_dismissed)
 	_title.visible = GameState.title_active
-	Display.apply()
+	_play.visible = not GameState.title_active
 
 ## ---------------------------------------------------------------------------
 ## 늘 떠 있는 정보

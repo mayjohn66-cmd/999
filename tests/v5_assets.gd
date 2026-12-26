@@ -29,6 +29,7 @@ func _run() -> void:
 	_flock_models()
 	_ground()
 	_words()
+	_splash()
 	_scripts()
 	print("%d개 확인, %d개 실패" % [_checks, _fails])
 	print("V5_ASSETS_OK" if _fails == 0 else "V5_ASSETS_FAIL")
@@ -274,6 +275,32 @@ func _ground() -> void:
 	_check(not ground.open(0., -30.), "청사 안에는 들어가지 못한다")
 
 ## 모든 스크립트가 읽힌다.
+## 게임을 켤 때의 화면: 엔진이 먼저 그리고 첫 장면이 이어받으므로 그림이 같아야 하고, 가장자리는 바탕색이어야 한다.
+func _splash() -> void:
+	var path: String = ProjectSettings.get_setting("application/boot_splash/image")
+	var paper: Color = ProjectSettings.get_setting("application/boot_splash/bg_color")
+	var boot: Node = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	_check(boot.get_node("Page").texture.resource_path == path, "시작 화면과 첫 장면의 그림이 같다: " + path)
+	var picture: Image = (load(path) as Texture2D).get_image()
+	var size := picture.get_size()
+	_check(size.x * 9 == size.y * 16 and picture.detect_alpha() == Image.ALPHA_NONE, "시작 화면은 16:9이고 비치는 곳이 없다 %s" % size)
+	for at: Vector2i in [Vector2i.ZERO, Vector2i(size.x / 2, 0), Vector2i(0, size.y / 2), size - Vector2i.ONE]:
+		_check(picture.get_pixelv(at).to_html(false) == paper.to_html(false), "시작 화면의 가장자리 %s는 바탕색이다" % at)
+	for part: String in boot.PARTS + [boot.GAME]:
+		_check(ResourceLoader.exists(part), "시작할 때 불러올 파일이 있다: " + part)
+	var icon: Texture2D = load(ProjectSettings.get_setting("application/config/icon"))
+	_check(icon.get_size() == Vector2(512, 512) and icon.get_image().detect_alpha() == Image.ALPHA_BLEND, "앱 아이콘은 바탕이 비치는 512 그림이다")
+	var words := {"status": 0, "tip": 0}
+	for row: Dictionary in IncData._read_csv(boot.WORDS_CSV):
+		words[row.kind] += 1
+		var font: Font = boot.MEDIUM if row.kind == "tip" else boot.BOLD
+		var width := font.get_string_size(row.text_ko, HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if row.kind == "tip" else 20).x
+		_check(row.text_ko != "" and width < 900., "%s: 한 줄에 들어간다" % row.tip_id)
+		for c: String in row.text_ko:
+			_check(font.has_char(c.unicode_at(0)), "%s: 글꼴에 있는 글자 %s" % [row.tip_id, c])
+	_check(words.status >= 2 and words.tip >= 1, "불러오기 문구 %s" % words)
+	boot.free()
+
 func _scripts() -> void:
 	var folders := ["res://scripts", "res://scripts/ui", "res://tools"]
 	for folder: String in folders:

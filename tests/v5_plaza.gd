@@ -111,6 +111,16 @@ func _key(code: Key) -> void:
 		event.pressed = down
 		root.push_input(event)
 
+## 화면에 보이는 단추를 마우스로 누른다
+func _tap(button: Control) -> void:
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = button.get_global_rect().get_center()
+		event.global_position = event.position
+		event.pressed = down
+		root.push_input(event,true)
+
 ## 설정대로 화면에 보일 비둘기의 수
 func _shown() -> int:
 	return roundi(m.swarm.flock.Mix.MOST*GS.get_swarm_density_scale())
@@ -1276,11 +1286,47 @@ func _phone_dots(market: Control) -> void:
 # ---------------------------------------------------------------------------
 # 타이틀 → 문자 → 광장 → 타이틀 → 이어하기
 # ---------------------------------------------------------------------------
+## 게임을 켠 것처럼 첫 장면부터 시작해, 불러오기 화면이 걷히고 타이틀이 보일 때까지 지켜본다.
+func _switch_on() -> void:
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await process_frame
+	await process_frame
+	var boot: Node = current_scene
+	_check(boot._percent.text=="0%" and boot._status.text.ends_with("...") and boot._tip.text.begins_with("TIP"),"켜면 막대와 문구가 먼저 보인다")
+	var marks := {}                    # 막대에 쓰였던 숫자
+	var goals := {}                    # 본 게임이 뜨기 전에 막대가 향했던 값
+	var backward := false
+	var last := 0.
+	m = null
+	for i in 900:
+		if not is_instance_valid(boot):
+			break
+		if is_instance_valid(boot.page):
+			marks[boot._percent.text] = true
+		if current_scene==boot:
+			goals[boot._goal] = true
+		backward = backward or boot._shown<last
+		last = boot._shown
+		if m==null and current_scene!=boot:
+			m = current_scene
+		if m!=null and i%8==0:             # 가림막 뒤의 단추를 자꾸 눌러 본다
+			_tap(m.hud._title.get_node("Tickets").get_child(0))
+			_key(KEY_ESCAPE)
+		await process_frame
+	_check(not is_instance_valid(boot) and m!=null and m.scene_file_path=="res://scenes/main.tscn","다 불러오면 본 게임으로 넘어간다")
+	_check(marks.size()>=30 and marks.has("100%") and not backward,"막대는 조금씩 차오르고 뒤로 가지 않는다 (숫자 %d가지)"%marks.size())
+	_check(goals.size()>=20,"막대는 불러온 파일을 따라간다 (%d걸음)"%goals.size())
+	_check(GS.title_active and not GS.title_opening_sms and not m.hud.menu_open(),"불러오는 동안 누른 것은 듣지 않는다")
+	_check(m.find_children("*","GeometryInstance3D",true,false).all(func(n: GeometryInstance3D) -> bool: return n.layers!=0),"나눠 그리려고 감춘 물건을 모두 돌려놓는다")
+
 func _part_title() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SAVE_PATH))
-	change_scene_to_file("res://scenes/main.tscn")
-	await _seconds(.3)
-	m = current_scene
+	# 장면이 뜨면 첫 화면은 _process보다 먼저 그려진다
+	var fresh: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(fresh)
+	_check(not fresh.hud._play.visible and fresh.hands.prep.right.is_visible_in_tree(),"처음 그려지는 화면부터 손이 있고 게임 정보는 없다")
+	fresh.free()
+	await _switch_on()
 	m.bot = true
 	_check(GS.title_active and not m.can_act(),"처음에는 타이틀")
 	await _seconds(1.)
@@ -1299,7 +1345,7 @@ func _part_title() -> void:
 	var tucked: bool = m.hud.menu_open() and not art.is_visible_in_tree()
 	m.hud.close_menu()
 	_check(tucked and art.is_visible_in_tree(),"설정 창이 열린 동안만 로고를 치운다")
-	GS.start_new_game_from_title()
+	_tap(menu.get_node("Tickets").get_child(0))
 	await _seconds(2.)
 	_check(m.hud._sms.visible and m.hud._subtitle.text.contains("47번째 탈락"),"불합격 문자와 속마음")
 	var took: float = await _until(func() -> bool: return not GS.title_active,6.)

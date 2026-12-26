@@ -93,7 +93,9 @@ func _ready() -> void:
 	GameState.skin_unlocked.connect(_on_skin)
 	GameState.title_requested.connect(func() -> void: get_tree().reload_current_scene.call_deferred())
 	hands.hide_all()
-	if not GameState.title_active:
+	if GameState.title_active:
+		_process(0.)       # 첫 화면은 _process보다 먼저 그려진다. 식빵 든 손을 미리 제자리에 놓는다
+	else:
 		_on_title_dismissed()
 
 func _setup_environment() -> void:

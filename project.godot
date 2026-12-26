@@ -15,9 +15,11 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Billigeon"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/boot.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-config/icon="res://icon.svg"
+boot_splash/bg_color=Color(1, 0.972549, 0.917647, 1)
+boot_splash/image="res://assets/ui/ui_boot_splash.png"
+config/icon="res://assets/ui/ui_app_icon.png"
 
 [autoload]
 

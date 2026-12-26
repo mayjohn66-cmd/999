@@ -80,7 +80,7 @@ func _test_tables() -> void:
 		_check(not gone in GS, "없앤 규칙: " + gone)
 
 	# 게임이 읽는 표는 기획 원본의 사본이다
-	for name in ["pigeon_tiers", "animal_companions", "player_upgrades", "community_posts"]:
+	for name in ["pigeon_tiers", "animal_companions", "player_upgrades", "community_posts", "loading_tips"]:
 		_check(FileAccess.get_file_as_string("res://assets/data/%s.csv" % name) == FileAccess.get_file_as_string("res://docs/data/%s.csv" % name), name + ".csv가 기획 원본과 같다")
 	var tiers := IncData.tiers()
 	_check(tiers.size() == 8 and tiers[0].at == 0 and tiers[7].worth == 10_000_000, "비둘기 8색")
