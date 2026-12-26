@@ -230,7 +230,8 @@ func _put() -> void:
 	var own := Cast.file(now)
 	var def := IncData.get_companion(now)
 	_title.text = def.name
-	_about.text = "아직 임시 모델이에요.\n%s.glb 파일을 폴더에 넣어 주세요."%now
+	var stays: bool = now in ["sparrow","crow","seagull"]       # 떼와 함께 게임에 있던 새 모델
+	_about.text = ("게임에 원래 있던 모델이에요.\n바꾸려면 %s.glb 파일을 넣으세요." if stays else "아직 임시 모델이에요.\n%s.glb 파일을 폴더에 넣어 주세요.")%now
 	if own!="":
 		var kit := Model.prepare(own,_row.tall,_row.turn,_row.tilt)
 		_about.text = "%s\n면 %s개%s"%[own.get_file(),IncData.comma(kit.triangles),"\n너무 촘촘해요. 3만 개 아래로 줄여 주세요." if kit.triangles>HEAVY else ""]
