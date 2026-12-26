@@ -31,15 +31,40 @@ func _check() -> void:
 				ok = ok and moved.size()==pose.lag.size()
 				for i in rig.get_bone_count():
 					ok = ok and rig.get_bone_global_pose(i).is_finite()
+				var seen := {}
+				for cycle in 3:
+					actor.perform()
+					var action = pose.action
+					seen[action.name] = true
+					var active := false
+					for frame in 110:
+						actor.advance(1./30.)
+						if action.head.length()+action.chest.length()+action.wing>.08:
+							active = true
+					ok = ok and active and action.name=="" and action.head==Vector3.ZERO
+				ok = ok and seen.size()==3
+				actor._wait = 0.
+				actor.rest(.1)
+				actor.advance(.25)
+				ok = ok and pose.action.name!=""
 				actor.stand(true)
 				actor.munch()
 				for frame in 16:
 					actor.advance(1./60.)
-				ok = ok and actor.hand().is_finite()
+				ok = ok and actor.hand().is_finite() and pose.action.name==""
 		elif actor is Cast.Fur:
 			actor.yaw += .75
 			actor.advance(1./60.)
 			ok = ok and actor._tail.joints.size()==4 and actor._tail.lag[0]>0.
+		if Cast.file(id)=="":
+			ok = ok and actor._look_layer!=null
+			actor._look_wait = 0.
+			if actor is Cast.Fur:
+				actor._nap = 3.
+			for frame in 25:
+				actor.rest(1./60.)
+				actor.advance(1./60.)
+			ok = ok and actor._gesture.name!=""
 		if not ok:
 			push_error("Missing or invalid rig for "+id)
 			failures += 1

@@ -421,6 +421,8 @@ func _live(row: Dictionary, delta: float, gap: float) -> void:
 		actor.face(player,delta,3.)
 	actor.rest(delta)
 	row.wait -= delta
+	if actor is Cast.Model and actor._pose_rig and actor._pose_rig.action.name!="":
+		return
 	if row.wait<=0. and life.has("roam"):
 		row.wait = randf_range(3.,9.)
 		for k in 6:

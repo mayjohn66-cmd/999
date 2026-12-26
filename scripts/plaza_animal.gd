@@ -24,6 +24,30 @@ var _flight := {}
 var _hop := 0.0
 var _hop_t := 0.0
 
+# Add a small head reaction over the older animation clips without
+# writing over their tracks or accumulating rotations between frames.
+class LookAround extends SkeletonModifier3D:
+	var bone: int
+	var turn := Vector3.ZERO
+
+	func _process_modification() -> void:
+		if turn.is_zero_approx():
+			return
+		var rig := get_skeleton()
+		rig.set_bone_pose_rotation(bone,rig.get_bone_pose_rotation(bone)*Quaternion.from_euler(turn))
+
+var _look_layer: LookAround
+var _gesture := preload("res://scripts/companion_action.gd").new()
+var _look_wait := randf_range(1.6,3.3)
+var _resting := false
+
+func _add_look(rig: Skeleton3D) -> void:
+	var skull := rig.find_bone("Head")
+	if skull>=0:
+		_look_layer = LookAround.new()
+		_look_layer.bone = skull
+		rig.add_child(_look_layer)
+
 func _place(at: Vector3, facing: float) -> void:
 	position = at
 	yaw = facing
@@ -73,8 +97,14 @@ func perform() -> void:
 		act_t = 0.
 
 ## 할 일이 없을 때 한 프레임. 저마다 딴짓을 한다.
-func rest(_delta: float) -> void:
-	pass
+func rest(delta: float) -> void:
+	if not _look_layer or moving() or act_t>=0.:
+		return
+	_resting = true
+	_look_wait -= delta
+	if _look_wait<=0.:
+		_gesture.start(who)
+		_look_wait = randf_range(4.,7.)
 
 ## 바닥에 있는 것을 덥석 문다.
 func munch() -> void:
@@ -95,6 +125,10 @@ func hand() -> Vector3:
 func advance(delta: float) -> void:
 	_travel(delta)
 	rotation.y = yaw
+	if _look_layer:
+		_gesture.advance(delta,not _resting or moving() or act_t>=0. or _hop>0.,false)
+		_look_layer.turn = _gesture.head*.72
+		_resting = false
 
 func _travel(delta: float) -> void:
 	if act_t>=0.:

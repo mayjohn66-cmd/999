@@ -2,6 +2,7 @@ extends RefCounted
 ## Pose the packed companions in their shared, one-metre, -Z forward space.
 ## The GLB stores the skin and rest hierarchy. Each actor owns its pose and tail history.
 
+var action := preload("res://scripts/companion_action.gd").new()
 var skeleton: Skeleton3D
 var axes: Basis
 var bones := {}
@@ -65,31 +66,34 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	flap = fmod(flap+delta*TAU*(4.2 if actor.tall>.7 else 5.8),TAU)
 	var munch: float = actor._munch_t
 	var dip := smoothstep(0.,.32,munch)*(1.-smoothstep(.57,1.,munch))
-	var trick := sin(PI*maxf(0.,actor.act_t))
+	action.advance(delta,actor.moving() or speed>.12 or actor._standing or munch>=0. or actor._hop>0.,upright)
 	var breath := sin(time*2.65)*.008*(1.-move)
 	var bob := .022*move*pow(cos(step),2)+.022*air*sin(flap)+breath
 	var roll := .045*move*sin(step) - .014*spin*move
 	var pitch: float = -.14*dip+.21*lean+.055*air+actor._swing*.68
 	var shift := Vector3(.012*move*sin(step),bob-.032*dip+.024*lean, .04*lean)
-	var chest := Vector3(pitch,0,roll)
+	shift += action.shift
+	var chest := Vector3(pitch,0,roll)+action.chest
 	pose("Spine",chest,shift)
 	var glance := look.x*(.45 if not bird else .76)*(1.-.65*move)
-	var tilt := .26*trick*sin(2.*PI*actor.act_t)
+	var focus := clampf(action.head.length()*1.6,0.,1.)
 	pose("Head",Vector3(look.y*.73-.49*dip-.048*move*sin(2.*step)-pitch*.42,
-			glance,tilt-.65*roll),Vector3(0,-.036*dip-bob*.36,-.037*dip))
+			glance*(1.-focus),-.65*roll)+action.head,Vector3(0,-.036*dip-bob*.36,-.037*dip))
 	for side: String in ["L","R"]:
 		var sign_x := -1. if side=="L" else 1.
 		if bones.has("Ear"+side):
 			var twitch := pow(maxf(0.,cos(time*2.1+sign_x)),34.)
-			pose("Ear"+side,Vector3(.09*move*sin(step*2.-.35)-.13*alert,0,sign_x*(.17*twitch+.09*trick)))
+			pose("Ear"+side,Vector3(.09*move*sin(step*2.-.35)-.13*alert,0,sign_x*(.17*twitch+action.ear)))
 		if bird:
-			var beat := air*(.62+.48*sin(flap))+.28*trick
+			var beat := air*(.62+.48*sin(flap))
+			if action.name!="preen" or sign_x==action.side:
+				beat += action.wing
 			pose("Wing"+side,Vector3(-.15*air,sign_x*.12*beat,sign_x*beat),
 				Vector3(sign_x*.08*beat,.055*beat,0))
 		_limb("Front"+side,sign_x,false,move,run,chest,shift,lean,actor._swing)
 		if not bird:
 			_limb("Rear"+side,sign_x,true,move,run,chest,shift,lean,actor._swing)
-	_tail(delta,spin,move,trick,chest,shift)
+	_tail(delta,spin,move,action.tail,chest,shift)
 
 
 func _limb(key: String, side: float, rear: bool, move: float, run: float,
@@ -110,6 +114,9 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 	if grab>0.:
 		target = target.lerp(Vector3(-side*.048,.105 if arm else .245,-.11+.16*swing),grab)
 	var angle := .33*travel+.47*grab+.18*air
+	if not rear and (upright or action.name!="wash" or action.side==side):
+		target += Vector3(-side*action.reach.x,action.reach.y,action.reach.z)
+		angle += action.paw
 	var foot: Vector3 = rest[key+"Paw"]
 	var shoulder: Vector3 = rest[key]
 	var hinge := Basis(Vector3.RIGHT, angle)
@@ -118,13 +125,13 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 	pose(key,Vector3(angle,0,0),local)
 	pose(key+"Paw",Vector3(-angle+.21*raised-.34*grab,0,0))
 
-func _tail(delta: float, spin: float, move: float, trick: float, chest: Vector3, shift: Vector3) -> void:
+func _tail(delta: float, spin: float, move: float, extra_wag: float, chest: Vector3, shift: Vector3) -> void:
 	if lag.is_empty():
 		return
 	var dog := species=="dog"
 	var rate := (8.2 if dog else 2.8)+move*2.+alert*3.
 	wag = fmod(wag+delta*rate,TAU)
-	var strength := (.15 if dog else .087)+.028*move+.044*trick+.04*alert
+	var strength := (.15 if dog else .087)+.028*move+extra_wag+.04*alert
 	if low_tail:
 		strength *= .48
 	if bird:

@@ -85,6 +85,7 @@ func _put_rig(species: String) -> AABB:
 	bird.scale = Vector3.ONE*scale_by
 	body.add_child(bird)
 	_player = bird.get_meta("rig_player")
+	_add_look(bird.find_children("*","Skeleton3D",true,false)[0])
 	_cycle = float(ToonFactory.GAITS[species].x)*1.30*scale_by
 	_sort_clips()
 	return AABB(Vector3(-.27,0,-.62)*tall,Vector3(.54,1.,1.24)*tall)
@@ -193,11 +194,16 @@ func _act_out(speed: float) -> bool:
 ## 공통 행동
 ## ---------------------------------------------------------------------------
 func rest(delta: float) -> void:
+	if _look_layer and not _standing and _munch_t<0. and _now==_roles.get("idle"):
+		super(delta)
 	_wait -= delta
 	if _wait>0. or act_t>=0.:
 		return
 	_wait = randf_range(3.5,8.)
-	if not _tricks.is_empty() and randf()<.75:
+	if _pose_rig:
+		if not moving() and not _standing and _munch_t<0.:
+			_pose_rig.action.start(who)
+	elif not _tricks.is_empty() and randf()<.75:
 		_play_clip(_tricks.pick_random())
 	elif randf()<.45:
 		munch()
@@ -206,7 +212,9 @@ func rest(delta: float) -> void:
 
 func perform() -> void:
 	super()
-	if not moving() and not _tricks.is_empty():
+	if _pose_rig and not moving() and not _standing:
+		_pose_rig.action.start(who)
+	elif not moving() and not _tricks.is_empty():
 		_play_clip(_tricks.pick_random())
 
 func munch() -> void:

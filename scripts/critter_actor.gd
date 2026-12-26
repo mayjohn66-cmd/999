@@ -68,6 +68,7 @@ func setup(creature: String, at := Vector3.ZERO, facing := 0.0, height := .42) -
 	_last_yaw = facing
 	_tail = TailFollow.new()
 	_tail.track(_skeleton,kind=="cat")
+	_add_look(_skeleton)
 	_nap = randf_range(1.,4.)
 	_nap_at = randi()%4
 
@@ -81,6 +82,8 @@ func rest(delta: float) -> void:
 		play(&"Idle")
 	if _player.current_animation!=&"Idle":
 		return
+	if _nap>1.95 or _gesture.name!="":
+		super(delta)
 	_nap -= delta
 	if _nap<=0.:
 		_fidget()
