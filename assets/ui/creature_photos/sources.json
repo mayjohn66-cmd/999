@@ -60,9 +60,9 @@
 		"md5": "1dd9b2b713c7528226e4211eb192f146"
 	},
 	"hedgehog": {
-		"bytes": 6920936,
-		"from": "res://assets/models/rat_rig.glb",
-		"md5": "f1d40fb99fd87c2fd24b3322325981e8"
+		"bytes": 1342656,
+		"from": "res://assets/models/companions/hedgehog.glb",
+		"md5": "8e2c3c3fa0e64c04ed759d0ebbbb74e9"
 	},
 	"horned_owl": {
 		"bytes": 1294632,
@@ -85,14 +85,14 @@
 		"md5": "dc40b75e4448872dda72b89a8d85ea5e"
 	},
 	"otter": {
-		"bytes": 5818464,
-		"from": "res://assets/models/cat_rig.glb",
-		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+		"bytes": 1111624,
+		"from": "res://assets/models/companions/otter.glb",
+		"md5": "6aaeea505329dd92b32d8e4ec02ef8a9"
 	},
 	"parrot": {
-		"bytes": 649752,
-		"from": "res://assets/models/collectors/bushtit.glb",
-		"md5": "167990ee93205f6d12570feecb212d4e"
+		"bytes": 1372000,
+		"from": "res://assets/models/companions/parrot.glb",
+		"md5": "fc2574891d64439580ea9420fd25aee3"
 	},
 	"penguin": {
 		"bytes": 1056648,
@@ -110,9 +110,9 @@
 		"md5": "daf3fe8d6bd12a13c1c6333752086b8e"
 	},
 	"raccoon_dog": {
-		"bytes": 5818464,
-		"from": "res://assets/models/cat_rig.glb",
-		"md5": "a266817672a4a1ab00bf0d5cd7d76fe6"
+		"bytes": 1162636,
+		"from": "res://assets/models/companions/raccoon_dog.glb",
+		"md5": "2f709a5c2a538408a16fc8c245d12628"
 	},
 	"rat": {
 		"bytes": 1128024,

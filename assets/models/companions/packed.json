@@ -43,6 +43,10 @@
   "source": "a16bb268cd115a19127c504e2bc9cd64",
   "packed": "1dd9b2b713c7528226e4211eb192f146"
  },
+ "hedgehog": {
+  "source": "5b414408aafb3dc3f890c88fb70669f4",
+  "packed": "8e2c3c3fa0e64c04ed759d0ebbbb74e9"
+ },
  "horned_owl": {
   "source": "7592b2ebe5466adf3cd0df816f7158a3",
   "packed": "edbeb9809875342e1dde305e10168a4f"
@@ -59,6 +63,14 @@
   "source": "82d052d31bcb4ddeb9e28d52afbacbc7",
   "packed": "dc40b75e4448872dda72b89a8d85ea5e"
  },
+ "otter": {
+  "source": "7efb59907766f443fc64ce530b5e2b67",
+  "packed": "6aaeea505329dd92b32d8e4ec02ef8a9"
+ },
+ "parrot": {
+  "source": "2424731ac7359365ec507d824d6e5ac9",
+  "packed": "fc2574891d64439580ea9420fd25aee3"
+ },
  "penguin": {
   "source": "67bfa1608c5d5267374ae03d60a08e20",
   "packed": "8bd3a51ef478343e5629a85152c211e1"
@@ -70,6 +82,10 @@
  "raccoon": {
   "source": "bbea5fb7ebbd30aeb25e0e1baf1721cc",
   "packed": "daf3fe8d6bd12a13c1c6333752086b8e"
+ },
+ "raccoon_dog": {
+  "source": "ffb72a8a3c849d60d8ab629f48136c19",
+  "packed": "2f709a5c2a538408a16fc8c245d12628"
  },
  "rat": {
   "source": "2d641421573714f756a07f1edd156ae4",
