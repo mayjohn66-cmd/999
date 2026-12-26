@@ -2254,6 +2254,15 @@
      - 시험은 `bash tests/run_v5.sh`입니다. 27갈래이고 1분쯤 걸립니다.
   10. **효과음**: 사용자 쪽에서 만든 효과음 30개(`489d360`, `85053ca`, `5fef852`)를 합쳤습니다. 소리는 제가 바꾸지 않았고, 합친 뒤에도 시험이 모두 통과합니다.
   11. **성능**: 28종이 모두 있는 광장은 삼각형 68만 개, 그리기 234번, 계산은 프레임당 1.9ms입니다. 능력을 다 키우고 사료를 쉬지 않고 던지는 가장 바쁜 화면은 그리기 235번, 4.4ms입니다. 클라우드에서 잰 값이고 실제 PC에서는 아직 재지 못했습니다.
+- **[DESIGN | 2026-12-26 부트 스플래시 · 로딩 게이지 화면 · 앱 아이콘 납품 (`ui_boot_splash.png` · `ui_app_icon.png` · `loading_tips.csv`)]** `@JUICE`
+  - **납품 에셋 (v2 왕관 비둘기 마스코트 교체 완료!)**:
+    - `docs/ui_assets/ui_boot_splash.png` (`1920×1080` — 따뜻한 크림 종이 `#FFF8EA` + `BILLIGEON` 로고 + 중앙 **황금 왕관 비둘기** 포함 5종 라인업 · 하단 로딩 게이지 공간 확보!)
+    - `docs/ui_assets/ui_app_icon.png` (`512×512` RGBA — Pop-Ink 둥근 사각 **황금 왕관 비둘기** 게임 창/작업표시줄 아이콘)
+    - `docs/data/loading_tips.csv` (괄호 없이 짧고 깔끔한 로딩 문구 12종 + 인게임 팁 8종 = 총 20종 랜덤 출력용!)
+    - `docs/references/boot_loading_spec.png` (로딩 게이지 바 + 랜덤 문구 배치 레퍼런스 시안 v2)
+  - **`@JUICE` 연동 규격**:
+    - `project.godot`: `application/boot_splash/image` → `ui_boot_splash.png`, `boot_splash/bg_color` → `Color("#FFF8EA")`, `config/icon` → `ui_app_icon.png` 교체.
+    - **엔진 부트 직후 로딩 오버레이 → 스팅어 화면전환 진입**: 동일한 `ui_boot_splash.png` 위에 **하단 Pop-Ink 로딩 게이지 바 (`#F4B83E` 채움 + `#2E231D` 4px 테두리 + 우측 `%` 수치)**와 그 아래 **`loading_tips.csv`의 짧은 `status` 1줄(예: `"먹이를 준비하는 중..."`) + `tip` 1줄**을 랜덤 출력! 리소스/광장 준비가 `100%` 완료되면 단순 페이드아웃 대신 **기존 스팅어 화면전환(셔터 전환)**을 재생하며 메인화면으로 진입하도록 연결해 주세요!
 
 ---
 
