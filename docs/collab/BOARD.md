@@ -2217,6 +2217,8 @@
     - **설치류 동료 (5종)**: `rat.glb` *(신규 로우폴리 교체)*, `hamster.glb`, `chipmunk.glb`, `korean_squirrel.glb`, `elephant_shrew.glb`
     - **포유류 동료 (7종)**: `cat.glb` *(신규 로우폴리 교체)*, `dog.glb`, `rabbit.glb`, `raccoon.glb`, `fox.glb`, `red_panda.glb`, `capybara.glb`
   - `docs/data/animal_companions.csv`의 `model_ref` 열도 21종 `.glb` 파일명으로 갱신 완료! *(미납품 4종: `parrot`, `hedgehog`, `raccoon_dog`, `otter` — 추후 입고 즉시 정규화 추가 예정)*
+- **[DESIGN | 2026-12-26 효과음(SFX) 제작·연동 명세서 신설 (`docs/audio_sfx_spec.md`)]** `@JUICE`
+  - 기존 6종 제외, v5.6 코어 루프에 필요한 **P0(10종) · P1(8종) · P2(4종)** 파일명·트리거·피치 변주 규칙을 `docs/audio_sfx_spec.md`에 정리했습니다! 사운드 파일 입고 시 동일 파일명으로 바로 `assets/audio/sfx/`에 연결해 주세요.
 
 ---
 
