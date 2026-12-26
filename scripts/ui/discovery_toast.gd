@@ -107,6 +107,8 @@ func _write(font: Font, words: String, x: float, y: float, px: int, color: Color
 func _draw() -> void:
 	if row.is_empty():
 		return
+	# 그림의 점무늬는 반투명이라, 종이를 받쳐 두지 않으면 뒤의 광장이 점마다 비친다.
+	draw_rect(Rect2(Vector2(230,64)*K,Vector2(570,142)*K),Color("#fff3d8") if row.rare else Color("#fff7ea"))
 	draw_texture_rect(FRAME_RARE if row.rare else FRAME,Rect2(Vector2.ZERO,size),false)
 	# 폴라로이드 안의 사진: 들어오는 동안 서서히 떠오른다
 	var photo: Texture2D = row.photo
@@ -124,8 +126,8 @@ func _draw() -> void:
 	draw_style_box(pill,Rect2(254.*K,172.*K,pw,20))
 	_write(HEAD,row.pill,254.+10./K,190.5,12,Color("#fff6e8"))
 	_write(TEXT,"[Tab] 구구도감에서 보기",254.+(pw+10.)/K,190.5,13,Color("#8a7a6e"))
-	if row.rare:                  # 희귀한 손님은 별이 반짝인다
-		for star: Array in [[400.,150.,0.,7.],[640.,186.,.35,8.],[606.,60.,.7,6.],[790.,176.,1.05,7.]]:
+	if row.rare:                  # 희귀한 손님은 별이 반짝인다. 글씨가 오지 않는 자리에만 둔다.
+		for star: Array in [[240.,42.,0.,8.],[792.,196.,.35,8.],[704.,113.,.7,6.],[46.,196.,1.05,6.]]:
 			var blink := sin(clampf(fposmod(_t-star[2],1.4)/.6,0.,1.)*PI)
 			if blink>.02:
 				_star(Vector2(star[0],star[1])*K,float(star[3])*blink)

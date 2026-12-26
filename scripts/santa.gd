@@ -1,6 +1,6 @@
 extends RefCounted
 
-## 산타 모자는 스킨이다(v5.5). 모든 모델이 숨긴 채 갖고 있다가 스킨을 켜면 한꺼번에 쓴다.
+## 산타 모자는 스킨이다. 모든 모델이 숨긴 채 갖고 있다가 스킨을 켜면 한꺼번에 쓴다.
 ## 원래 있던 모델은 아래 표대로, 파일로 넣은 모델은 model_actor.gd가 찾아낸 정수리에 쓴다.
 const HAT := preload("res://assets/models/props/prop_santa_hat.glb")
 const GROUP := &"santa_hat"

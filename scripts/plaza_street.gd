@@ -1,5 +1,5 @@
 extends Node3D
-## 광장 둘레의 거리 (v5.5 지도 다듬기): 상점과 장터의 간판, 구청 둘레를 도는 자동차와 마을버스.
+## 광장 둘레의 거리: 상점과 장터의 간판, 구청 둘레를 도는 자동차와 마을버스.
 ## 건물과 가판은 tools/plaza_street.py가 광장 GLB에 굽고, 글자와 움직이는 것은 여기서 더한다.
 
 const Prints = preload("res://scripts/plaza_prints.gd")

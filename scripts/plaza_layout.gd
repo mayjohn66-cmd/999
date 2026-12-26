@@ -47,7 +47,7 @@ static func placements(include_street := true) -> Dictionary:
 		points.bench.append([Vector3(20.18,.31,9.62),-90])
 		points.bench.append([Vector3(17.04,.31,11.19),180])
 		points.lamppost.append([Vector3(15.48,.31,11.36),0])
-		# v5.5: 걸어 다니는 광장이라 길 양옆에 앉을 자리와 분리수거함, 자판기를 둔다.
+		# 걸어 다니는 광장이라 길 양옆에 앉을 자리와 분리수거함, 자판기를 둔다.
 		for p in [Vector3(-5.62,FLOOR,4.6),Vector3(-5.62,FLOOR,9.4),Vector3(-5.5,FLOOR,-10.1)]:
 			points.bench.append([p,90])
 		for p in [Vector3(5.62,FLOOR,8.9),Vector3(5.5,FLOOR,-5.6),Vector3(5.5,FLOOR,-14.6)]:

@@ -1,5 +1,5 @@
 extends RefCounted
-## 1인칭 걷기 (v5.5). WASD나 방향키로 걷고 Shift로 달리고, 마우스로 둘러본다.
+## 1인칭 걷기. WASD나 방향키로 걷고 Shift로 달리고, 마우스로 둘러본다.
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const START := Vector3(0,.16,7.4)

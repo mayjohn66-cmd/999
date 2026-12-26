@@ -941,6 +941,13 @@ func _part_toast() -> void:
 	_check(GS.has_companion("sparrow") and await _until(func() -> bool: return toast.visible,1.)>=0.,"스무 마리가 모이면 참새가 왔다고 알린다")
 	_check(toast.row.id=="sparrow" and toast.row.pill=="도감 1 / 28" and not toast.row.rare,"참새의 알림 %s"%toast.row)
 	_check(toast.mouse_filter==Control.MOUSE_FILTER_IGNORE and m.can_act() and await _throw_once(),"알림이 떠 있어도 먹이를 던진다")
+	var small := []
+	for def in IncData.companions()+IncData.tiers():
+		var name_px: int = toast._fit(toast.NAME,def.name,26,218.)
+		var quip_px: int = toast._fit(toast.TEXT,def.quip,15,300.)
+		if name_px<22 or quip_px<12:
+			small.append([def.name,name_px,quip_px])
+	_check(small.is_empty(),"알림의 이름과 한마디가 칸 안에 읽을 만한 크기로 들어간다 %s"%[small])
 	var wide := root.get_visible_rect().size
 	await _seconds(.6)
 	var box := Rect2(toast.position,toast.size)

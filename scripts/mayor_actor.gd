@@ -1,5 +1,5 @@
 extends "res://scripts/clay_actor.gd"
-## 구포구청장 (v5.5 엔딩). 도도하게 나와 확성기로 소리치다가, 비둘기에 파묻혀 백기를 흔든다.
+## 구포구청장 (엔딩). 도도하게 나와 확성기로 소리치다가, 비둘기에 파묻혀 백기를 흔든다.
 ## 점토 모델은 tools/build_mayor.py가 빚는다. 정식 npc_mayor.glb가 오면 바꿔 끼울 자리다.
 
 const SHOULDER := Vector3(.178,.790,0)

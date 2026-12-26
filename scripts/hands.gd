@@ -1,5 +1,5 @@
 extends Node
-## 1인칭 두 손 (v5.5). 먹이 뜯기 → 휘둘러 뿌리기 → 남은 조각 먹기.
+## 1인칭 두 손. 먹이 뜯기 → 휘둘러 뿌리기 → 남은 조각 먹기.
 ## 손동작과 시간은 JUICE-LOCAL의 것을 그대로 쓴다. 여기서는 언제 다음 먹이를 집는지만 정한다.
 
 const PrepBait = preload("res://scripts/bait_prep_visual.gd")
