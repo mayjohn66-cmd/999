@@ -93,6 +93,17 @@ func _stand(p: Vector3, q: Vector3) -> void:
 	m.player.yaw = atan2(-d.x,-d.z)
 	m.player.pitch = clampf(atan2(d.y,Vector2(d.x,d.z).length()),-1.25,1.1)
 
+## at에서 from만큼 떨어져 섰다가 곧장 걸어 들어간다. 가장 가까이 다가간 거리를 돌려준다.
+func _charge(at: Vector3, from: Vector3) -> float:
+	_stand(Ground.nearest(at+from,.32),at+Vector3.UP*1.5)
+	m.bot_way = Vector2.UP
+	var least := [INF]
+	await _until(func() -> bool:
+		least[0] = minf(least[0],Vector2(m.player.at.x-at.x,m.player.at.z-at.z).length())
+		return false,1.3)
+	m.bot_way = Vector2.ZERO
+	return least[0]
+
 func _click() -> void:
 	m.click()
 	m._holding = false
@@ -1075,6 +1086,11 @@ func _part_looks() -> void:
 	_check(m._aim.get("label","")=="동상 쓰다듬기","동상을 쓰다듬을 수 있다 (%s)"%m._aim.get("label",""))
 	_click()
 	await _seconds(1.5)
+	# 눈높이에 있는 것: 황금 동상의 꼬리 (받침보다 뒤로 나온다)
+	var gold: MeshInstance3D = m.looks.made.statue.find_children("Statue","MeshInstance3D",true,false)[0]
+	var tail: float = statue.z-(gold.global_transform*gold.get_aabb()).position.z
+	var stop: float = await _charge(statue,Vector3(-.2,0,-3.4))
+	_check(tail>1.5 and stop>tail+.1 and stop<tail+.8,"동상 꼬리 밑으로 눈이 들어가지 않는다 (꼬리 %.2fm, 멈춘 곳 %.2fm)"%[tail,stop])
 	# 단계마다 저장을 불러와도 같은 모습
 	for stage in range(0,9):
 		_flock(0 if stage==0 else IncData.MILESTONES[stage-1].at)
@@ -1492,6 +1508,8 @@ func _part_ending() -> void:
 	_check(m._aim.get("label","")=="구청장과 인사하기","구청장과 인사할 수 있다 (%s)"%m._aim.get("label",""))
 	_click()
 	await _seconds(1.)
+	var stop: float = await _charge(mayor.position,Vector3(.8,0,2.2))
+	_check(stop>.75 and stop<1.2,"구청장 얼굴 앞에서 멈춘다 (%.2fm)"%stop)
 
 ## 폰을 열어 둔 채로 닿고, 중간에 건너뛴다
 func _part_skip() -> void:
@@ -1537,4 +1555,6 @@ func _part_load() -> void:
 	_check(m.ending==null and m.can_act(),"엔딩을 본 저장은 바로 광장이다")
 	_check(m.looks.stage==9 and m.looks.made.has("king") and m.looks.made.has("banner"),"구구구청의 모습 그대로다")
 	_check(m.looks.mayor!=null and m.looks.mayor.surrender>.9,"구청장은 백기를 들고 서 있다")
+	var stop: float = await _charge(m.looks.mayor.position,Vector3(-2.2,0,.9))
+	_check(stop>.75 and stop<1.2,"불러온 광장에서도 구청장 얼굴 앞에서 멈춘다 (%.2fm)"%stop)
 	_check(await _throw_once(),"무한 모드에서 던진다")

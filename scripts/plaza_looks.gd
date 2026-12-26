@@ -16,10 +16,12 @@ const FONT = preload("res://assets/fonts/Jua-Regular.ttf")
 
 const SIGN := Vector3(-4.4,.16,-.7)
 const STATUE := Vector3(-3.3,.16,-12.4)
+const TAIL := Vector3(-.1,0,-.95) # 커진 황금 동상은 꼬리가 받침 뒤로 나온다. 그 밑도 막아 눈에 닿지 않게 한다
 const BANNER := Vector3(2.58,14.05,-28.02)
 const BANNER_SIZE := Vector2(3.5,4.75)
 const TERRACE := Vector3(5.0,4.6,-22.40)
 const STEPS := Vector3(-2.7,.16,-17.6)
+const BODY := .5                  # 항복한 구청장 둘레를 막는 반지름. 얼굴이 사람 눈높이라 더 다가서면 머릿속이 보인다
 const ROOF := Vector3(0,15.95,-31.3)
 const NAME_AT := Vector3(0,4.6,-22.2)
 const LANTERN := 3.62
@@ -50,6 +52,7 @@ var fx: Node3D
 var flock: Node3D                 # 동상을 두드리면 둘레의 새가 폴짝 뛴다
 var mayor: Node3D
 var staged := false               # 엔딩이 구청장을 직접 움직이는 중
+var _planted := false             # 구청장이 제자리에 서서 그 둘레를 지도에 막아 두었다
 var doors: Array[Node3D] = []     # 구청 현관문 두 짝
 var _mesh := {}
 var _paint: ShaderMaterial
@@ -85,6 +88,7 @@ func settle() -> void:
 	_statue_mats.clear()
 	_flags = null
 	mayor = null
+	_planted = false
 	_bubble = null
 	_plea_wait = 6.
 	Ground.reset()
@@ -394,6 +398,7 @@ func _gild(fresh: bool) -> void:
 	var root: Node3D = made.statue
 	var body: Node3D = root.get_node("Body")
 	_engrave(root.get_node("Plaque"),"5,000만 마리\n기념")
+	Ground.block_box(STATUE+TAIL,Vector2(.55,.55),0.,.55)
 	if not fresh:
 		body.scale = Vector3.ONE*2.85
 		for mat in _statue_mats:
@@ -636,7 +641,7 @@ func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 			return {"label":"동상 쓰다듬기","act":_pat,"miss":miss}
 	if stage<9 or mayor==null:
 		return {}
-	var to := mayor.position+Vector3.UP*.95-(feet+Vector3.UP*1.6)
+	var to := mayor.position+Vector3.UP*.95-eye
 	if to.length()>3.4 or look.dot(to.normalized())<.90:
 		return {}
 	return {"label":"구청장과 인사하기","act":_greet,"miss":look.angle_to(to)}
@@ -684,6 +689,9 @@ func _process(delta: float) -> void:
 			_plead(delta)
 		elif not mayor.moving():
 			mayor.yaw = lerp_angle(mayor.yaw,PI-.35,1.-exp(-delta*5.))
+			if not _planted and Vector2(player.x-mayor.position.x,player.z-mayor.position.z).length()>BODY*2.:
+				_planted = true
+				Ground.block_box(mayor.position,Vector2(BODY,BODY),0.,BODY)
 		mayor.advance(delta)
 
 ## 발코니에서 이리저리 서성이다 확성기로 애원한다.

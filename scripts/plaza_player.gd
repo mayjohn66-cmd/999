@@ -3,12 +3,12 @@ extends RefCounted
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const START := Vector3(0,.16,7.4)
-const EYE := 1.95
+const EYE := 1.55                  # 키 165cm인 사람의 눈
 const RADIUS := .32
 const FOV := 62.0
 const PITCH := Vector2(-1.25,1.1)
 const WALL := -20.45               # 구청 앞벽에서 손이 닿지 않을 만큼 떨어진다
-const PORCH := 1.1                 # 현관은 차양이 눈높이라 그만큼 더 앞에서 멈춘다
+const PORCH := 1.1                 # 현관은 차양이 머리 바로 위라 그만큼 더 앞에서 멈춘다
 
 signal stepped(running: bool)
 
