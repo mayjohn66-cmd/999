@@ -1,0 +1,9 @@
+upgrade_id,name_ko,stat_key,max_level,base_cost,cost_mult,per_level_val,unit_desc_ko,flavor_ko
+upg_coin_magnet,동전 자석 반경,coin_pickup_radius,10,500,1.8,0.6,동전 획득 반경 +0.6m,지나가기만 해도 바닥 동전이 챠링! 빨려 들어온다.
+upg_move_speed,광장 러닝화,player_move_speed,8,600,1.9,0.5,이동 속도 +0.5 m/s,동전 줍고 쓰레기통 뒤지러 뛰어다니는 발걸음이 가벼워진다.
+upg_throw_pieces,한 손에 와르르,extra_throw_pieces,6,1200,2.4,1,투척 1회당 먹이 조각 +1개,손아귀 힘이 세져 한 번에 더 많은 조각을 뿌린다.
+upg_throw_rate,빠른 손목 스냅,throw_cooldown_mult,8,900,2.0,-0.08,투척 쿨타임 -8%,빵 던지는 리듬이 경쾌하게 빨라진다.
+upg_whistle_range,폐활량 휘파람,whistle_radius,8,1000,2.1,3.0,우클릭 휘파람 소집 반경 +3m,광장 끝 옥상의 비둘기까지 단번에 불러 모은다.
+upg_whistle_fever,피리 부는 사나이,whistle_fever_mult,6,2500,2.6,0.25,휘파람 소집 시 유입 보너스 +25%,휘파람 한 번에 비둘기 군단이 광분하며 몰려든다.
+upg_rummage_luck,보물찾기 눈썰미,rummage_coin_mult,8,700,1.9,0.40,광장 오브젝트 동전 뒤지기 보상 +40%,벤치 밑과 자판기 반환구에서 유독 500원짜리가 잘 나온다.
+upg_bag_capacity,대용량 에코백,bait_stack_bonus,8,800,1.8,5,먹이 구매 시 보너스 수량 +5개,구구마켓에서 한 번 주문할 때 덤으로 더 챙겨준다.
