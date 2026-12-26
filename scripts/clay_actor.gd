@@ -117,6 +117,8 @@ func setup(kind: String, at := Vector3.ZERO, facing := 0.0, height := 1.0, wash 
 	Shadow.add(self,Vector2(maxf(.5,box.size.x*.95),maxf(.55,box.size.z*.95))*size,Vector3(0,.012,box.get_center().z*size*.6),.46)
 	girth = clampf(maxf(box.size.x,box.size.z)*size*.42,.10,.62)
 	_place(at,facing)
+	if who=="parrot":
+		_add_look(_skeleton)
 	_last_at = at
 	_clock = randf()*9.
 	_blink = randf_range(1.,4.)

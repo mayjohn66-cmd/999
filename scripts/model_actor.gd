@@ -19,6 +19,9 @@ static var _shaders := {}
 var _model: MeshInstance3D        # 동작이 없는 모델
 var _cap: Node3D                  # 동작이 없는 모델의 산타 모자 자리. 고개를 따라 돈다
 var _crown := Vector4.ZERO
+const Pose = preload("res://scripts/companion_pose.gd")
+var _pose_rig: Pose
+var _rig_fit: Transform3D
 var _player: AnimationPlayer
 var _roles := {}                  # 하는 일 → 동작 이름
 var _tricks: Array[String] = []
@@ -61,7 +64,7 @@ func setup(path: String, at := Vector3.ZERO, facing := 0.0, height := .6, turn_d
 			_cap.position = kit.pivot
 			Santa.put(_cap,Vector3(_crown.x,_crown.y,_crown.z)-kit.pivot,_crown.w)
 		else:
-			_put_scene(kit)
+			_put_scene(kit,facing)
 	_front = -box.position.z
 	girth = clampf(maxf(box.size.x,box.size.z)*.42,.10,.62)
 	Shadow.add(self,Vector2(clampf(box.size.x,.14,1.4),clampf(box.size.z,.14,1.6))*.95,Vector3(0,.012,box.get_center().z*.6),.44)
@@ -81,11 +84,12 @@ func _put_rig(species: String) -> AABB:
 	bird.scale = Vector3.ONE*(tall/ToonFactory.BIRD_TALL)
 	body.add_child(bird)
 	_player = bird.get_meta("rig_player")
+	_add_look(bird.find_children("*","Skeleton3D",true,false)[0])
 	_cycle = float(ToonFactory.GAITS[species].x)*tall
 	_sort_clips()
 	return AABB(Vector3(-.27,0,-.62)*tall,Vector3(.54,1.,1.24)*tall)
 
-func _put_scene(kit: Dictionary) -> void:
+func _put_scene(kit: Dictionary, facing: float) -> void:
 	var holder := Node3D.new()
 	holder.transform = kit.fit
 	body.add_child(holder)
@@ -93,10 +97,16 @@ func _put_scene(kit: Dictionary) -> void:
 	holder.add_child(scene)
 	for part: MeshInstance3D in scene.find_children("*","MeshInstance3D",true,false):
 		part.extra_cull_margin = tall
-	_player = scene.find_children("*","AnimationPlayer",true,false)[0]
-	_sort_clips()
+	var players := scene.find_children("*","AnimationPlayer",true,false)
+	if not players.is_empty():
+		_player = players[0]
+		_sort_clips()
 	# 산타 모자는 머리뼈(또는 머리 조각)에 붙어 함께 움직인다.
 	var grip: Node = scene.get_node(kit.head.node)
+	if grip is Skeleton3D and grip.find_bone("PlazaRoot")>=0:
+		_pose_rig = Pose.new()
+		_rig_fit = holder.transform
+		_pose_rig.setup(grip,holder.basis,id,facing)
 	if kit.head.bone!="":
 		var on_bone := BoneAttachment3D.new()
 		grip.add_child(on_bone)
@@ -183,11 +193,16 @@ func _act_out(speed: float) -> bool:
 ## 공통 행동
 ## ---------------------------------------------------------------------------
 func rest(delta: float) -> void:
+	if _look_layer and not _standing and _munch_t<0. and _now==_roles.get("idle"):
+		super(delta)
 	_wait -= delta
 	if _wait>0. or act_t>=0.:
 		return
 	_wait = randf_range(3.5,8.)
-	if not _tricks.is_empty() and randf()<.75:
+	if _pose_rig:
+		if not moving() and not _standing and _munch_t<0.:
+			_pose_rig.action.idle(who)
+	elif not _tricks.is_empty() and randf()<.75:
 		_play_clip(_tricks.pick_random())
 	elif randf()<.45:
 		munch()
@@ -196,7 +211,9 @@ func rest(delta: float) -> void:
 
 func perform() -> void:
 	super()
-	if not moving() and not _tricks.is_empty():
+	if _pose_rig and not moving() and not _standing:
+		_pose_rig.action.start(who)
+	elif not moving() and not _tricks.is_empty():
 		_play_clip(_tricks.pick_random())
 
 func munch() -> void:
@@ -207,6 +224,11 @@ func stand(on: bool) -> void:
 	_standing = on
 
 func hand() -> Vector3:
+	if _pose_rig and not _pose_rig.bird:
+		var rig := _pose_rig.skeleton
+		var left := rig.get_bone_global_pose(_pose_rig.bones.FrontLPaw).origin
+		var right := rig.get_bone_global_pose(_pose_rig.bones.FrontRPaw).origin
+		return body.transform * (_rig_fit * left.lerp(right,.5) + Vector3(0,.045,-.13)*tall)
 	return Vector3(0,tall*.58,-_front-.03)
 
 func advance(delta: float) -> void:
@@ -224,6 +246,9 @@ func advance(delta: float) -> void:
 			_munch_t = -1.
 	_lean = move_toward(_lean,1. if _standing else 0.,delta*6.)
 	_glance(delta)
+	if _pose_rig:
+		_pose_rig.advance(self,delta,speed)
+		return
 	var toy := true
 	if _player:
 		toy = _act_out(speed)
@@ -306,6 +331,10 @@ static func _make_kit(path: String, height: float, turned: Basis) -> Dictionary:
 	var scene: Node = packed.instantiate()
 	(Engine.get_main_loop() as SceneTree).root.add_child(scene)
 	var moves := false
+	for rig: Skeleton3D in scene.find_children("*","Skeleton3D",true,false):
+		if rig.find_bone("PlazaRoot")>=0:
+			moves = true
+			break
 	for player: AnimationPlayer in scene.find_children("*","AnimationPlayer",true,false):
 		var clips := player.get_animation_list()
 		if clips.is_empty():
@@ -677,6 +706,9 @@ static func _slim(art: Texture2D) -> Texture2D:
 	if image==null or image.is_empty():
 		return art
 	if not image.has_mipmaps():
+		# Keep GPU-compressed textures resident in their imported format.
+		if image.is_compressed():
+			return art
 		image.generate_mipmaps()
 		if maxi(art.get_width(),art.get_height())<=ART_MAX:
 			return ImageTexture.create_from_image(image)

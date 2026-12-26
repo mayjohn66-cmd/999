@@ -354,6 +354,8 @@ func _process(delta: float) -> void:
 					_: _live(row,delta,gap)
 		_swing(row,delta)
 		actor.advance(delta)
+		if row.held != null and row.held.visible:
+			row.held.position = actor.hand()
 		if row.state=="peek":             # 수풀에서 쏙 올라온다
 			actor.position = (row.bush.hide as Vector3).lerp(strays.peep(row.bush,actor.tall),smoothstep(0.,.35,row.t))
 
@@ -419,6 +421,8 @@ func _live(row: Dictionary, delta: float, gap: float) -> void:
 		actor.face(player,delta,3.)
 	actor.rest(delta)
 	row.wait -= delta
+	if actor is Cast.Model and actor._pose_rig and actor._pose_rig.action.name!="":
+		return
 	if row.wait<=0. and life.has("roam"):
 		row.wait = randf_range(3.,9.)
 		for k in 6:

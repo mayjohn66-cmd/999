@@ -1,102 +1,127 @@
 {
  "bushtit": {
   "source": "d891b30034f990e39de0447e5eb1912f",
-  "packed": "258749784685f678a2ba9cf390c172a6"
+  "packed": "bc505f16adab17e68ef3eab68077789d",
+  "rigged": true
  },
  "capybara": {
   "source": "e9698a01e39fae3b81cec87eb3525572",
-  "packed": "d89311173afe0f178b4469b182c40287"
+  "packed": "0c414f4f30cd7480e242e118487edf2a",
+  "rigged": true
  },
  "cat": {
   "source": "7584d9c4b4e98e89abc66f3f4aef5685",
-  "packed": "835926b4ca6ae25c3395d3c1423aad52"
+  "packed": "c12a39aeadf5cffd90ed2795c6292084",
+  "rigged": true
  },
  "chick": {
   "source": "1db4fec274d89f78353d2880bf903aca",
-  "packed": "d3be0d42e0d83a7145af86f7cc32ab0c"
+  "packed": "a49a354d69b250b1b4ff222ffed73d66",
+  "rigged": true
  },
  "chicken": {
   "source": "1e787625d9671500915a3089a40ad8dd",
-  "packed": "6349620c15e262ce6e9a1c03777c9918"
+  "packed": "959dcb212c48359fd5b96975948a73b8",
+  "rigged": true
  },
  "chipmunk": {
   "source": "86602c392c419a80e6422d99629d7b06",
-  "packed": "01bffdd910a2443947828865ca0e760e"
+  "packed": "19c3b37831ea3ef9fe1914c952eb9ef2",
+  "rigged": true
  },
  "dog": {
   "source": "41355b6312ab7547da8476feb015bdd6",
-  "packed": "26520949bedd08562d285933598b5690"
+  "packed": "c4e468d8e8f798abc5247903eb4cee43",
+  "rigged": true
  },
  "earless_owl": {
   "source": "39214e674bca30e7b6f30c93161ddff2",
-  "packed": "16e59ecc461e4d9021667451cd367862"
+  "packed": "99a86fe645250c58d47fdcbfb932acb9",
+  "rigged": true
  },
  "elephant_shrew": {
   "source": "9e1870e7e2c8f514f7a71e13ddf2cfd7",
-  "packed": "ba9fa675d9eeced93472a034060097a8"
+  "packed": "aeca59f906a1d32086c287aebae7e8e0",
+  "rigged": true
  },
  "fox": {
   "source": "a96fc5615ef6e55a9e749ef9ae0f8891",
-  "packed": "d96cd28844d8c3e60b307487c7571337"
+  "packed": "fd92808de3c5f87190db47eb5d09c306",
+  "rigged": true
  },
  "hamster": {
   "source": "a16bb268cd115a19127c504e2bc9cd64",
-  "packed": "1dd9b2b713c7528226e4211eb192f146"
+  "packed": "746eda1dcd01429c4563954ff87c9e35",
+  "rigged": true
  },
  "hedgehog": {
   "source": "5b414408aafb3dc3f890c88fb70669f4",
-  "packed": "8e2c3c3fa0e64c04ed759d0ebbbb74e9"
+  "packed": "4a077ecf938922ab9a773494cc6c102a",
+  "rigged": true
  },
  "horned_owl": {
   "source": "7592b2ebe5466adf3cd0df816f7158a3",
-  "packed": "edbeb9809875342e1dde305e10168a4f"
+  "packed": "ee56e540bcab4fa66b59ed6e3dc9eca8",
+  "rigged": true
  },
  "korean_squirrel": {
   "source": "794a27ed1b4675f02c49aad83a9aa265",
-  "packed": "56f31875a975ba268fe6f9c8793c9ed0"
+  "packed": "516ec7882642ab51ddd6b9b548731d87",
+  "rigged": true
  },
  "magpie": {
   "source": "95df04d7f5bd1cbd0d612d40c3a89a31",
-  "packed": "246855ac3f2c8d25ed114aeab102622a"
+  "packed": "d79ed37662df24a444023e9da83d83bb",
+  "rigged": true
  },
  "mallard_duck": {
   "source": "82d052d31bcb4ddeb9e28d52afbacbc7",
-  "packed": "dc40b75e4448872dda72b89a8d85ea5e"
+  "packed": "eff3552d72e474ec9584226872bfd128",
+  "rigged": true
  },
  "otter": {
   "source": "7efb59907766f443fc64ce530b5e2b67",
-  "packed": "6aaeea505329dd92b32d8e4ec02ef8a9"
+  "packed": "828915297701a6d0a1c1e37c324d303f",
+  "rigged": true
  },
  "parrot": {
   "source": "2424731ac7359365ec507d824d6e5ac9",
-  "packed": "fc2574891d64439580ea9420fd25aee3"
+  "packed": "ecf0157978ac62d11d5c40ef1184ff7f",
+  "rigged": true
  },
  "penguin": {
   "source": "67bfa1608c5d5267374ae03d60a08e20",
-  "packed": "8bd3a51ef478343e5629a85152c211e1"
+  "packed": "ea7532c9de8fcf69646d5d3c301f128e",
+  "rigged": true
  },
  "rabbit": {
   "source": "8b928a71eede8ff0d4d922e58d3cf320",
-  "packed": "c7f2f07d681c0e342137021f0127fe8f"
+  "packed": "de24a7b52c14715f79695d1a63577524",
+  "rigged": true
  },
  "raccoon": {
   "source": "bbea5fb7ebbd30aeb25e0e1baf1721cc",
-  "packed": "daf3fe8d6bd12a13c1c6333752086b8e"
+  "packed": "e205e08037d45e7d97a077d347eeeab8",
+  "rigged": true
  },
  "raccoon_dog": {
   "source": "ffb72a8a3c849d60d8ab629f48136c19",
-  "packed": "2f709a5c2a538408a16fc8c245d12628"
+  "packed": "977d717810ab702242e72accd148767d",
+  "rigged": true
  },
  "rat": {
   "source": "2d641421573714f756a07f1edd156ae4",
-  "packed": "0365b939b3b29027db5e26d289f3b3b7"
+  "packed": "d4215b3c4ee6d63bb4886867cedc2aed",
+  "rigged": true
  },
  "red_panda": {
   "source": "78be9afc918c7079329ef58c265e204e",
-  "packed": "1f584ed50eb023c0b65890c3e3360f82"
+  "packed": "be058c42155d8b733228378cd9d6a7b9",
+  "rigged": true
  },
  "white_duck": {
   "source": "ce6e64bed4a9114753ec9dc427b3ca10",
-  "packed": "6d9f5104e27c42cf09f25a24b2d92374"
+  "packed": "193b0d5b0c6c1262b30ec5e75df9d501",
+  "rigged": true
  }
 }
