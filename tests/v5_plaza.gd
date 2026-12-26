@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v5.6). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 부르고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk flock colors first throw bread snack coins workers strays friends call toast looks street phone title ending skip load
+## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins workers strays friends call toast looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -425,6 +425,142 @@ func _throw_all(family: String, half := -1) -> void:
 	_check(GS._pending.is_empty(),"정산을 기다리는 것이 없다")
 
 # ---------------------------------------------------------------------------
+# 내 스펙: 능력을 하나도 안 키웠을 때와 다 키웠을 때, 광장에서 정말 달라지는지
+# ---------------------------------------------------------------------------
+func _spec(full: bool) -> void:
+	GS.upgrades.clear()
+	if full:
+		for up in IncData.upgrades():
+			GS.upgrades[up.id] = up.max
+
+func _part_spec_walk() -> void:
+	await _open(func() -> void: _flock(40_000))
+	# 걷기와 달리기
+	for full: bool in [false,true]:
+		_spec(full)
+		for fast: bool in [false,true]:
+			_stand(Vector3(4.6,0,11.),Vector3(4.6,1.5,-40.))
+			m.bot_run = fast
+			m.bot_way = Vector2.UP
+			await _seconds(.7)
+			var from: Vector3 = m.player.at
+			await _seconds(1.)
+			var gone: float = from.distance_to(m.player.at)
+			var want := (8.2 if full else 4.2)+(2.8 if fast else 0.)
+			_check(absf(gone-want)<.3,"%s %s 1초에 %.1fm를 간다 (%.2fm)"%["다 키우면" if full else "처음에는","달려서" if fast else "걸어서",want,gone])
+	var off := 0
+	var far := Rect2(0,0,0,0)
+	for k in 24:
+		m.player.yaw = TAU*k/24.
+		for i in 130:
+			await process_frame
+			off += int(not Ground.open(m.player.at.x,m.player.at.z))
+			far = far.expand(Vector2(m.player.at.x,m.player.at.z))
+	_check(off==0 and far.position.x>-22.4 and far.end.x<22.4 and far.end.y<15.1 and far.position.y>-20.5,"가장 빨리 달려도 벽을 뚫지 않는다 (%d번, %s)"%[off,far])
+	m.bot_way = Vector2.ZERO
+	await _seconds(1.)
+	# 휘파람: 멀리 들릴수록 지붕에서 많이 내려온다
+	GS.stock = {}
+	var called := []
+	for full: bool in [false,true]:
+		_spec(full)
+		GS._fevers.clear()
+		GS.whistle_wait = 0.
+		await _until(func() -> bool: return m.swarm.flock._away.is_empty() and not m.swarm.flock.rallying(),40.)
+		var up: int = m.swarm.flock.count.y
+		m.whistle()
+		await _seconds(1.)
+		called.append([m.swarm.flock._away.size(),up])
+	_check(called[1][0]>called[0][0]+3,"휘파람이 멀리 들리면 지붕에서도 더 내려온다 %s"%[called])
+	# 동전 자석: 멀리 있는 동전이 날아온다
+	for full: bool in [false,true]:
+		_spec(full)
+		m.swarm.coins.clear()
+		GS.money = 0
+		GS.ground_value = 700
+		_stand(Vector3(0,0,7.4),Vector3(0,.2,-1.))
+		for i in 7:
+			m.swarm.coins.drop(100,Vector3(-2.4+.8*i,.2,2.8),0.,false,Vector3(-2.4+.8*i,.16,2.8))
+		await _seconds(2.2)
+		_check(GS.money==(700 if full else 0) and GS.money+GS.ground_value==700,"5m 앞의 동전이 %s (₩%d)"%["모두 날아온다" if full else "그대로 있다",GS.money])
+	# 뒤지기: 다시 차는 시간
+	for full: bool in [false,true]:
+		_spec(full)
+		m.spots.reset()
+		var waits := []
+		for spot: Dictionary in m.spots.spots:
+			if not spot.kind in m.spots.NO_COINS:
+				m.spots._touch(spot)
+				waits.append(spot.wait)
+		_check(waits.size()>=8 and waits.min()>(6. if full else 15.) and waits.max()<(8.7 if full else 21.7),"뒤진 곳이 %.1f~%.1f초 뒤에 다시 찬다"%[waits.min(),waits.max()])
+	# 다 키우고 동료도 모두 있을 때, 달리면서 쉬지 않고 던지고 불어도 돈이 새지 않는다
+	for def in IncData.companions():
+		GS._join(def.id)
+	m._on_title_dismissed()
+	m.swarm.coins.clear()
+	GS.ground_value = 0
+	GS.stock = {"bread_white":400}
+	GS.selected_bait = "bread_white"
+	GS.stock_changed.emit()
+	await _seconds(1.)
+	var thrown: int = GS.count("throws")
+	m.press()
+	m.bot_way = Vector2.UP
+	for i in int(14*FPS):
+		m.player.yaw += .021
+		m.player.pitch = -.3
+		if i%90==0:
+			m.whistle()
+		await process_frame
+	m._holding = false
+	m.bot_way = Vector2.ZERO
+	_check(GS.count("throws")-thrown>=14,"누르고 있으면 달리면서도 쉬지 않고 던진다 (14초에 %d번)"%(GS.count("throws")-thrown))
+	await _seconds(6.)
+	GS.levels.clear()
+	await _until(func() -> bool: return m.swarm._flying.is_empty() and GS._pending.is_empty(),8.)
+	_check(m.swarm._flying.is_empty() and GS._pending.is_empty(),"던진 것이 모두 정산된다 (%d, %d)"%[m.swarm._flying.size(),GS._pending.size()])
+	_check(GS.ground_value==_on_ground_value(),"바닥의 동전과 셈이 맞다 (₩%d / ₩%d)"%[GS.ground_value,_on_ground_value()])
+
+## 모든 먹이가 조각 수만큼 더 날아가고, 훨씬 빨리 다음을 던질 수 있다.
+func _part_spec_throw() -> void:
+	await _open(func() -> void:
+		_flock(600)
+		GS.stage = 8)
+	var plain := {}
+	for full: bool in [false,true]:
+		_spec(full)
+		for bait: Dictionary in IncData.BAITS:
+			GS.levels.clear()                    # 쥐와 햄스터는 던지지 않는다
+			GS.stock = {bait.id:2}
+			GS.selected_bait = bait.id
+			GS.stock_changed.emit()
+			await _until(func() -> bool: return m.hands.can_click() and not GS.throw_locked,3.)
+			var had: int = GS.pigeons
+			var ok: bool = await _throw_once()
+			var bits := {}
+			var pieces := 0
+			var ready := -1.
+			for i in int(5.*FPS):
+				var left := 0
+				for fly: Dictionary in m.swarm._flying:
+					if fly.ctx.helper=="" and fly.ctx.bait_def.id==bait.id:
+						bits[fly.node.get_instance_id()] = true
+						pieces = fly.ctx.pieces
+						left += 1
+				if ready<0. and m.hands.can_click() and not GS.throw_locked:
+					ready = i/FPS
+				if ready>=0. and pieces>0 and left==0:
+					break
+				await process_frame
+			_check(ok and GS.pigeons>had and ready>=0. and GS._pending.is_empty(),"%s: 던지고 정산한다"%bait.id)
+			if not full:
+				plain[bait.id] = [bits.size(),pieces,ready]
+				continue
+			var was: Array = plain[bait.id]
+			_check(pieces-int(was[1])>=6 and bits.size()-int(was[0])==pieces-int(was[1]),"%s: 는 조각만큼 더 날아간다 (%d조각에 %d개 → %d조각에 %d개)"%[bait.id,was[1],was[0],pieces,bits.size()])
+			_check(ready<was[2]*.62,"%s: 훨씬 빨리 다음을 던진다 (%.2f → %.2f초)"%[bait.id,was[2],ready])
+
+# ---------------------------------------------------------------------------
 # 동전과 뒤지기
 # ---------------------------------------------------------------------------
 func _part_coins() -> void:
@@ -811,7 +947,7 @@ func _part_toast() -> void:
 	_check(toast.visible and toast.row.rare,"여우는 희귀한 손님이다")
 	_key(KEY_TAB)
 	await process_frame
-	_check(m.hud.phone_open and m.hud.market.tab=="book" and m.hud.market.pick.friend=="fox" and not toast.visible,"Tab을 누르면 여우의 도감이 바로 열린다")
+	_check(m.hud.phone_open and m.hud.market.tab=="dex" and m.hud.market.pick.friend=="fox" and not toast.visible,"Tab을 누르면 여우의 도감이 바로 열린다")
 	await _seconds(.5)
 	_check(m.hud.market._about_card.name.text=="여우","펼친 칸은 여우다 (%s)"%m.hud.market._about_card.name.text)
 	# 폰을 보는 동안 온 동물은 폰을 닫은 뒤에 알린다
@@ -922,6 +1058,8 @@ func _part_phone() -> void:
 	await _seconds(.6)
 	_check(m.hud.phone_open and not m.can_act(),"Tab으로 폰을 열면 광장 조작이 멈춘다")
 	var market: Control = m.hud.market
+	_check(market.TABS.map(func(t: Dictionary) -> String: return t.label)==["먹이 마트","장비 거래","구구도감","동네생활","내 스펙"],"탭이 다섯이다")
+	_check(market.tab=="mart","처음 꺼내면 먹이 마트가 보인다")
 	var bought := 0
 	for stage in [3,8]:
 		GS.stage = stage
@@ -929,50 +1067,57 @@ func _part_phone() -> void:
 		market._mark()
 		for t: Dictionary in market.TABS:
 			for c: Array in t.chips:
-				if c[0]=="skin":
-					continue
 				market.show_tab(t.id,c[0])
 				await _seconds(.1)
-				_check(market.cards.size()>0 or t.id=="book","%s·%s에 카드가 있다"%[t.id,c[0]])
+				_check(market.cards.size()>0 or t.id in ["dex","comm"],"%s·%s에 카드가 있다"%[t.id,c[0]])
 				_check(market.cells.size()=={"friend":28,"color":8}.get(c[0],0),"%s·%s의 도감 %d칸"%[t.id,c[0],market.cells.size()])
 				for id: String in market.cards.keys():
 					if not market.cards.has(id):
 						continue
 					var button: Button = market.cards[id].button
 					var words: String = market.cards[id].text.text
-					_check(not words.contains("%") or words.contains("% ") or words.contains("%↑") or not words.contains("%d"),id+": 글에 빈칸이 없다 "+words)
+					_check(words!="" and not words.contains("%d") and not words.contains("%s"),id+": 글에 빈칸이 없다 "+words)
 					if button.disabled or not button.visible:
 						continue
 					var purse: int = GS.money
-					button.button_down.emit()
-					button.button_up.emit()
+					_press(button)
 					await process_frame
 					if GS.money<purse:
 						bought += 1
 	_check(bought>=40,"살 수 있는 것을 모두 샀다 (%d가지)"%bought)
-	for id in ["rat","hamster","cat"]:
-		_check(GS.worker_level(id)>=2,id+": 폰에서 키웠다")
-	market.show_tab("helper","team")
-	_check(market.cards.size()==4 and market.cards.dog.button.disabled and market.cards.dog.text.text.replace("\u2060","").contains("휘파람"),"아직 오지 않은 동료는 오는 조건을 보여 준다 (%s)"%market.cards.dog.text.text)
+	await _phone_spec(market)
+	await _phone_workers(market)
+	await _phone_dots(market)
 	# 도감: 온 친구는 이름과 좋은 점, 아직이면 ???와 조건
 	for which: String in ["friend","color"]:
-		market.show_tab("book",which)
+		market.show_tab("dex",which)
 		await process_frame
 		var odd := []
 		for id: String in market.cells.keys():
-			market.cells[id].button_down.emit()
-			market.cells[id].pressed.emit()
+			_press(market.cells[id])
 			await process_frame
 			await process_frame
 			var here: bool = GS.has_companion(id) if which=="friend" else GS.pigeons>=market._tier(id).at
 			var about: Dictionary = market._about_card
-			if market.pick[which]!=id or (about.name.text=="???")==here or about.line.text=="" or about.bar.visible==here:
+			if market.pick[which]!=id or (about.name.text=="???")==here or about.line.text=="" or about.bar.visible==here \
+					or about.button.visible!=(which=="friend" and GS.worker_level(id)>0):
 				odd.append(id)
 		_check(odd.is_empty(),"도감의 %s 칸을 누르면 설명이 바뀐다 %s"%[which,odd])
+	# 산타 스킨: 십만 마리 전에는 조건만, 모이면 폰에서 씌우고 벗긴다
+	market.show_tab("dex","skin")
+	await process_frame
+	_check(market.cards.santa.button.disabled and market.cards.santa.text.text.replace("\u2060","").contains("10만"),"스킨은 십만 마리가 모이면 열린다고 알려 준다 (%s)"%market.cards.santa.text.text)
+	GS.pigeons = 100_000
+	market._mark()
+	await _seconds(.1)
+	for on: bool in [true,false]:
+		_press(market.cards.santa.button)
+		await _seconds(.1)
+		_check(GS.skin_on("santa")==on and market.cards.santa.button.text==("벗기기" if on else "씌우기"),"스킨을 %s"%("씌운다" if on else "벗긴다"))
 	_check(GS.equips.size()==IncData.EQUIPMENTS.size(),"장비 %d종을 모두 샀다 (%d)"%[IncData.EQUIPMENTS.size(),GS.equips.size()])
 	_check(GS.stock_list().size()>=15,"먹이를 골고루 샀다 (%d종)"%GS.stock_list().size())
 	# 누르고 있으면 이어서 산다
-	market.show_tab("mart","bait")
+	market.show_tab("mart","food")
 	await process_frame
 	var white: Button = market.cards.bread_white.button
 	var had: int = GS.stock_of("bread_white")
@@ -997,6 +1142,103 @@ func _part_phone() -> void:
 	await process_frame
 	_check(GS.selected_bait==GS.stock_list()[1],"숫자 글쇠로 먹이를 고른다")
 	_check(await _throw_once(),"고른 먹이를 던진다")
+
+func _press(button: Button) -> void:
+	button.button_down.emit()
+	button.button_up.emit()
+	button.pressed.emit()
+
+## 내 스펙: 열두 능력을 끝까지 산다. 카드에 적힌 다음 값이 산 뒤의 값이고, 적힌 값만큼 돈이 나간다.
+func _phone_spec(market: Control) -> void:
+	var seen := []
+	for group: String in ["stat","bait","whistle"]:
+		market.show_tab("upgrade",group)
+		await process_frame
+		_check(market.cards.size()==4,"내 스펙·%s에 능력이 넷이다"%group)
+		for id: String in market.cards.keys():
+			var card: Dictionary = market.cards[id]
+			var up := IncData.get_upgrade(id)
+			seen.append(id)
+			_check(card.photo.texture!=null and card.photo.texture.get_width()==128,"%s의 그림이 있다"%up.name)
+			_check(not card.now.text.contains("%") and card.next.text.begins_with("→ "),"%s: %s %s"%[up.name,card.now.text,card.next.text])
+			var lies := []
+			while GS.upgrade_level(id)<up.max:
+				var promise: String = card.next.text.trim_prefix("→ ")
+				var price: int = GS.upgrade_price(id)
+				var purse: int = GS.money
+				_press(card.button)
+				market.refresh()
+				if purse-GS.money!=price or card.now.text.trim_prefix("초속 ")!=promise:
+					lies.append([GS.upgrade_level(id),promise,card.now.text,purse-GS.money,price])
+					if purse==GS.money:
+						break
+			_check(lies.is_empty(),"%s: 적힌 대로 오르고 적힌 만큼 낸다 %s"%[up.name,lies])
+			_check(card.button.disabled and card.button.text=="완성" and not card.next.visible,"%s: 끝까지 올리면 완성이다"%up.name)
+	_check(seen.size()==12 and seen==IncData.upgrades().map(func(u: Dictionary) -> String: return u.id),"능력 열둘이 모두 폰에 있다")
+
+## 일하는 동료: 도감의 자기 칸을 누르고 단추를 누르면 큰다. 아직 안 온 동료는 오는 조건만 보인다.
+func _phone_workers(market: Control) -> void:
+	market.show_tab("dex","friend")
+	await process_frame
+	var about: Dictionary = market._about_card
+	for id: String in ["rat","hamster","cat"]:
+		_press(market.cells[id])
+		await _seconds(.05)
+		var was: int = GS.worker_level(id)
+		var price: int = GS.worker_price(id)
+		var purse: int = GS.money
+		_check(about.button.visible and not about.button.disabled and about.button.text.contains(IncData.fmt_won_short(price)),"%s: 키우기 단추에 값이 적혀 있다 (%s)"%[id,about.button.text])
+		_press(about.button)
+		await _seconds(.05)
+		_check(GS.worker_level(id)==was+1 and purse-GS.money==price and about.badge.text=="%d단계"%(was+1),"%s: 도감에서 키웠다 (%s)"%[id,about.badge.text])
+	_press(market.cells.dog)
+	await _seconds(.05)
+	_check(not about.button.visible and about.line.text.replace("\u2060","").contains("휘파람"),"아직 오지 않은 동료는 오는 조건을 보여 준다 (%s)"%about.line.text)
+	_press(market.cells.sparrow)
+	await _seconds(.05)
+	_check(not about.button.visible and about.name.text=="참새","일하지 않는 친구에게는 키우기 단추가 없다")
+
+## 빨간 점: 지금 살 수 있거나 새로 온 것이 있는 탭과 칩에만 켜진다. 눌러 들어가면 그것이 바로 보인다.
+func _phone_dots(market: Control) -> void:
+	var purse: int = GS.money
+	var dots := func(on: Dictionary) -> Array:
+		return on.keys().filter(func(id: String) -> bool: return on[id].get_node("Dot").visible)
+	market._fresh.clear()
+	market.show_tab("mart","food")
+	GS.money = 0
+	market.refresh()
+	_check(dots.call(market.nav)==[],"살 돈이 없으면 점이 없다 %s"%[dots.call(market.nav)])
+	GS.upgrades.erase("upg_whistle_range")
+	GS.money = GS.upgrade_price("upg_whistle_range")
+	market.refresh()
+	_check(dots.call(market.nav)==["upgrade"],"휘파람 능력을 살 수 있으면 내 스펙에 점이 켜진다 %s"%[dots.call(market.nav)])
+	market.chip.upgrade = "stat"
+	market.nav.upgrade.pressed.emit()
+	await process_frame
+	_check(market.tab=="upgrade" and market.chip.upgrade=="whistle" and market.cards.has("upg_whistle_range"),"점을 보고 누르면 살 수 있는 칸이 펼쳐진다 (%s)"%market.chip.upgrade)
+	market.show_tab("upgrade","stat")
+	_check(dots.call(market.chips)==["whistle"],"다른 칸에 있으면 그 칩에 점이 켜진다 %s"%[dots.call(market.chips)])
+	market.show_tab("dex","color")
+	market.show_tab("mart","food")
+	GS.levels.cat = 1
+	GS.upgrades.upg_whistle_range = 8
+	GS.money = GS.worker_price("cat")
+	market.refresh()
+	_check(dots.call(market.nav)==["dex"],"고양이를 키울 수 있으면 구구도감에 점이 켜진다 %s"%[dots.call(market.nav)])
+	market.nav.dex.pressed.emit()
+	await process_frame
+	_check(market.chip.dex=="friend" and market.pick.friend=="cat" and market._about_card.button.visible and not market._about_card.button.disabled,"들어가면 고양이의 키우기 단추가 바로 보인다 (%s)"%market.pick.friend)
+	market.show_tab("mart","food")
+	GS.money = 0
+	GS._welcome("fox")
+	market.refresh()
+	_check(dots.call(market.nav)==["dex"],"새 친구가 오면 구구도감에 점이 켜진다")
+	market.nav.dex.pressed.emit()
+	await process_frame
+	_check(market.pick.friend=="fox","들어가면 새 친구가 바로 보인다 (%s)"%market.pick.friend)
+	market.show_tab("mart","food")
+	_check(dots.call(market.nav)==[],"보고 나면 점이 꺼진다 %s"%[dots.call(market.nav)])
+	GS.money = purse
 
 # ---------------------------------------------------------------------------
 # 타이틀 → 문자 → 광장 → 타이틀 → 이어하기

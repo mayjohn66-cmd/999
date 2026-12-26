@@ -200,7 +200,7 @@ func _process(delta: float) -> void:
 					_ring(false)
 					continue
 			"pull":
-				var u := clampf(t/.24,0.,1.)
+				var u := clampf(t/c.pull,0.,1.)
 				p = (c.from as Vector3).lerp(pocket,u*u)
 				p.y += .5*u*(1.-u)
 				size = 1.-.45*u*u
@@ -216,6 +216,7 @@ func _process(delta: float) -> void:
 				c.state = "pull"
 				c.from = p
 				c.t = 0.
+				c.pull = .2+.034*near        # 멀리서 오는 동전은 날아오는 것이 보이게
 		if c.state in ["pull","gift"]:
 			size *= slim(p)
 		var batch: MultiMesh = _batches[c.kind]

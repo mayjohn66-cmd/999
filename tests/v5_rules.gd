@@ -46,6 +46,7 @@ func _run() -> void:
 	_test_tiers()
 	_test_companions()
 	_test_perks()
+	_test_spec()
 	_test_workers()
 	_test_bonuses()
 	_test_whistle()
@@ -71,7 +72,7 @@ func _test_tables() -> void:
 		_check(int(bait.clicks) % int(bait.size) == 0, bait.id + ": 남는 조각 없음")
 		_check(ResourceLoader.exists("res://assets/models/baits/%s.glb" % bait.id) or not _bait_file(bait.id).is_empty(), bait.id + ": 모델 있음")
 	var ids := {}
-	for row: Dictionary in IncData.BAITS + IncData.UPGRADES + IncData.EQUIPMENTS + IncData.companions():
+	for row: Dictionary in IncData.BAITS + IncData.upgrades() + IncData.EQUIPMENTS + IncData.companions():
 		_check(not ids.has(row.id), "id 겹침 없음: " + row.id)
 		ids[row.id] = true
 	# 옛 규칙은 상태에 남아 있지 않다
@@ -79,7 +80,7 @@ func _test_tables() -> void:
 		_check(not gone in GS, "없앤 규칙: " + gone)
 
 	# 게임이 읽는 표는 기획 원본의 사본이다
-	for name in ["pigeon_tiers", "animal_companions", "community_posts"]:
+	for name in ["pigeon_tiers", "animal_companions", "player_upgrades", "community_posts"]:
 		_check(FileAccess.get_file_as_string("res://assets/data/%s.csv" % name) == FileAccess.get_file_as_string("res://docs/data/%s.csv" % name), name + ".csv가 기획 원본과 같다")
 	var tiers := IncData.tiers()
 	_check(tiers.size() == 8 and tiers[0].at == 0 and tiers[7].worth == 10_000_000, "비둘기 8색")
@@ -326,8 +327,85 @@ func _test_perks() -> void:
 		GS._perks = {}
 	_check(absf(lucky / 4000.0 - .15) < .025 and absf(birds / 20000.0 - 1.15) < .03, "부엉이: 15%% 확률로 두 배 (%.3f, ×%.3f)" % [lucky / 4000.0, birds / 20000.0])
 
+## 내 스펙 열둘을 하나씩 키우며, 적힌 능력만 적힌 만큼 오르는지 본다 (ADR-047).
+func _test_spec() -> void:
+	var groups := {}
+	for def in IncData.upgrades():
+		groups[def.group_name] = int(groups.get(def.group_name, 0)) + 1
+		_check(def.max > 0 and def.price > 0 and def.grow > 1.0 and def.step != 0.0 and def.text != "" and def.quip != "", def.id + ": 빈칸 없음")
+	_check(groups == {"스텟": 4, "먹이": 4, "휘파람": 4}, "내 스펙 12종 (세 갈래에 넷씩)")
+	# 능력 → [달라지는 값, 처음 값, 한 단계에 오르는 값]. 표의 숫자가 바뀌면 여기서 알려 준다.
+	var changes := {
+		"player_move_speed": ["walk", 4.2, .5], "coin_pickup_radius": ["reach", 1.35, .6],
+		"rummage_coin_mult": ["rummage", 1.0, .4], "rummage_cooldown_mult": ["wait", 18.0, -1.8],
+		"extra_throw_pieces": ["hand_pieces", 1.0, 1.0], "throw_cooldown_mult": ["pace", 1.0, -.08],
+		"pigeons_per_piece_bonus": ["meal", 5.0, 1.0], "bait_stack_bonus": ["clicks", 10.0, 5.0],
+		"whistle_radius": ["radius", 13.0, 3.5], "whistle_fever_mult": ["fever", 1.5, .25],
+		"whistle_fever_duration": ["fever_time", 8.0, 1.5], "whistle_coin_mult": ["party", 1.0, .25],
+	}
+	for def in IncData.upgrades():
+		_check(changes.has(def.stat), def.id + ": 아는 능력 " + def.stat)
+		_fresh()
+		GS.levels = {"rat": 1}
+		var plain := _worth()
+		var row: Array = changes[def.stat]
+		_check(is_equal_approx(plain[row[0]], row[1]), "%s: 처음에는 %s (%s)" % [def.name, row[1], plain[row[0]]])
+		GS.money = 1_000_000_000
+		var spent := 0
+		for level in range(1, def.max + 1):
+			var price: int = GS.upgrade_price(def.id)
+			_check(absf(price / (def.price * pow(def.grow, level - 1)) - 1.0) < .051, "%s %d단계 값 %d" % [def.name, level, price])
+			var next: float = GS.ability(def.stat, level)
+			_check(GS.buy_upgrade(def.id) and GS.upgrade_level(def.id) == level and is_equal_approx(GS.ability(def.stat), next), "%s: 미리 본 값 그대로 %d단계" % [def.name, level])
+			spent += price
+			var now := _worth()
+			for key: String in now:
+				var expect: float = plain[key]
+				if key == row[0]:
+					expect = row[1] + row[2] * level if def.stat != "throw_cooldown_mult" else 1.0 / (1.0 + row[2] * level)
+				elif key == "hand" and def.stat == "extra_throw_pieces":
+					expect = 1.0 + IncData.PIECE * level
+				_check(is_equal_approx(now[key], expect), "%s %d단계: %s는 %.3f (나온 값 %.3f)" % [def.name, level, key, expect, now[key]])
+		_check(GS.upgrade_maxed(def.id) and not GS.buy_upgrade(def.id) and GS.money == 1_000_000_000 - spent, def.name + ": 끝까지 키우면 더 사지 않는다")
+	# 뒤지기: 다 키우면 평균 4.2배
+	_fresh()
+	GS.upgrades = {"upg_stat_rummage_luck": 8}
+	var found := 0
+	for i in 2000:
+		found += GS.rummage()
+		GS.counts = {}
+		GS.companions = {}
+		GS._perks = {}
+	_check(absf(found / 2000.0 / 300.0 - 4.2) < .15, "눈썰미: 뒤져 나온 돈이 4.2배 (×%.2f)" % [found / 2000.0 / 300.0])
+	# 황금 음표: 휘파람 피버일 때 떨어진 동전만 비싸진다
+	_fresh()
+	GS.upgrades = {"upg_whistle_coin_drop": 8}
+	_check(_sum(_throw().coins) == 100, "피버가 아니면 그대로")
+	GS.start_fever("stray", 2.0, 8.0)
+	_check(_sum(_throw().coins) == 100, "길고양이 피버도 그대로")
+	GS.do_whistle()
+	_check(_sum(_throw().coins) == 300, "휘파람 피버면 3배")
+	# 대용량 에코백: 큰 빵도 남는 조각이 없다
+	for level in 9:
+		GS.upgrades = {"upg_bait_bag_bonus": level}
+		for bait in IncData.BAITS:
+			var clicks: int = GS.bait_clicks(bait.id)
+			_check(clicks % int(bait.size) == 0 and clicks >= int(bait.clicks) + 5 * level and clicks < int(bait.clicks) + 5 * level + int(bait.size), "%s 덤 %d단계: %d번" % [bait.name, level, clicks])
+	# 다 키워도 휘파람 피버 사이에는 쉬는 때가 있다
+	_fresh()
+	for def in IncData.upgrades():
+		GS.upgrades[def.id] = def.max
+	GS._join("parrot")
+	GS.equips["hat_shades"] = true
+	_check(GS.do_whistle() and is_equal_approx(GS.fever_mult(), 5.6) and is_equal_approx(GS.fever_seconds(), 21.0), "다 키운 휘파람: 5.6배로 21초")
+	GS.advance(21.1)
+	_check(is_equal_approx(GS.fever_mult(), 1.0) and not GS.do_whistle(), "끝나면 잠시 쉰다")
+	GS.advance(IncData.WHISTLE_REST)
+	_check(GS.do_whistle(), "쉬고 나면 다시 터진다")
+
 ## 보너스가 걸리는 자리마다 지금 값을 잰다.
 func _worth() -> Dictionary:
+	GS.counts = {}                    # 잴 때마다 던지고 불므로, 그 횟수로 동료가 오지 않게 한다
 	GS.stock["bread_white"] = 9
 	GS.throw_locked = false
 	var hand: Dictionary = GS.begin_throw()
@@ -339,7 +417,10 @@ func _worth() -> Dictionary:
 	GS.do_whistle()
 	var fever: float = GS.fever_mult()
 	GS._fevers = {}
-	return {"birds": GS.bird_mult(), "coins": GS.coin_mult(), "rummage": GS.coin_mult() * GS.perk("rummage_bonus_mult"),
+	return {"birds": GS.bird_mult(), "coins": GS.coin_mult(), "rummage": GS.coin_mult() * GS.perk("rummage_bonus_mult") * GS.ability("rummage_coin_mult"),
+		"meal": GS.birds_for(IncData.get_bait("bread_white"), 1.0) / GS.bird_mult(), "walk": GS.ability("player_move_speed"), "reach": GS.pick_radius(),
+		"wait": GS.ability("rummage_cooldown_mult"), "pace": GS.throw_speed(), "clicks": float(GS.bait_clicks("bread_white")),
+		"fever_time": GS.ability("whistle_fever_duration"), "party": GS.ability("whistle_coin_mult"),
 		"drop": GS.perk("coin_drop_speed"), "fever": fever, "radius": GS.whistle_radius(), "fetch": GS.fetch_speed("cat"),
 		"every": GS.worker_interval("rat"), "auto_power": float(auto.power), "price": float(GS.bait_price("bread_baguette")),
 		"lucky": GS.perk_sum("tier_boost_chance"), "hand": float(hand.share), "hand_pieces": float(hand.pieces),
@@ -379,16 +460,11 @@ func _test_workers() -> void:
 
 func _test_bonuses() -> void:
 	_fresh()
-	GS.money = 100_000_000
-	var one: int = 0
+	GS.money = 1_000_000_000
 	for i in 5:
-		_check(GS.buy_upgrade("handful"), "한 움큼 크게 %d단계" % (i + 1))
-	_check(not GS.buy_upgrade("handful"), "강화는 끝이 있다")
-	one = _throw().birds
-	_check(one >= 10, "5단계면 2배 (%d)" % one)
-	_check(is_equal_approx(GS.pick_radius(), 1.35), "처음 줍는 거리")
-	GS.buy_upgrade("magnet")
-	_check(is_equal_approx(GS.pick_radius(), 2.15), "동전 자석")
+		GS.buy_upgrade("upg_bait_pieces")
+	var one: int = _throw().birds
+	_check(one >= 10, "다섯 조각이 더 날아가면 2배 (%d)" % one)
 	for def in IncData.EQUIPMENTS:
 		_check(GS.buy_equip(def.id) and not GS.buy_equip(def.id), def.id + ": 한 번만 산다")
 		for key: String in def.fx:
@@ -398,10 +474,10 @@ func _test_bonuses() -> void:
 	GS.stock = {"bread_white": 1, "bread_baguette": 3}
 	GS.selected_bait = "bread_white"
 	GS.upgrades = {}
-	var plain: float = 5.0 * GS.bird_mult()
+	var plain: float = float(IncData.get_bait("bread_white").birds) * GS.bird_mult()
 	GS._carry = 0.0
 	_check(_throw().birds == int(plain * (1.0 + .13 + .15)), "식빵은 작은 먹이: 병아리 비니와 빵 보너스")
-	var big: float = 24.0 * GS.bird_mult()
+	var big: float = float(IncData.get_bait("bread_baguette").birds) * GS.bird_mult()
 	GS._carry = 0.0
 	_check(_throw().birds == int(big * (1.0 + .13 + .25)), "바게트는 큰 먹이: 민소매와 빵 보너스")
 	_check(is_equal_approx(GS.fx("extra"), .3), "보너스는 쌓인다")
@@ -460,7 +536,7 @@ func _test_save() -> void:
 	GS.stock = {"bread_white": 3, "bread_loaf": 5}
 	GS.selected_bait = "bread_loaf"
 	GS.levels = {"rat": 4}
-	GS.upgrades = {"coin": 2}
+	GS.upgrades = {"upg_bait_power": 2}
 	GS.equips = {"hat_baker": true}
 	GS.ground_value = 700
 	GS.liked = {"a": true}
@@ -473,7 +549,7 @@ func _test_save() -> void:
 	_check(GS.load_game(), "불러오기")
 	_check(GS.pigeons == 9_007_199_254_740_993 and GS.money == 9_007_199_254_740_995, "큰 수도 어긋나지 않는다")
 	_check(GS.stock_of("bread_loaf") == 5 and GS.portion_of("bread_loaf") == 1 and GS.selected_bait == "bread_loaf", "먹이와 고른 먹이")
-	_check(GS.worker_level("rat") == 4 and GS.worker_level("cat") == 1 and GS.upgrade_level("coin") == 2 and GS.has_equip("hat_baker") and GS.skin_on("santa"), "키운 단계 · 강화 · 장비 · 스킨")
+	_check(GS.worker_level("rat") == 4 and GS.worker_level("cat") == 1 and GS.upgrade_level("upg_bait_power") == 2 and GS.has_equip("hat_baker") and GS.skin_on("santa"), "키운 단계 · 강화 · 장비 · 스킨")
 	_check(GS.companions.size() == 22, "이미 조건을 채운 동료는 알리지 않고 와 있다 (%d)" % GS.companions.size())
 	_check(GS.ground_value == 700 and GS.liked.has("a") and GS.stage == 9, "바닥 동전과 단계")
 	_check(not GS.ending_seen, "엔딩을 못 보고 껐으면 다시 켰을 때 볼 수 있다")
@@ -493,7 +569,7 @@ func _test_save() -> void:
 func _test_old_save() -> void:
 	var old := {"version": 5, "birds": {"pigeon": "70000", "sparrow": "20000", "crow": "9000", "seagull": "1000"}, "money": "500", "earned": "900000",
 		"stage": 4, "stock": {"bread_garlic": 7}, "selected": "bread_garlic", "helpers": {"rat_base": 5, "cat_base": 3, "rat_shrew": 1, "cat_raccoon": 2},
-		"hearts": {"cat_calico": 1}, "upgrades": {"coin": 3}, "equips": ["hat_baker"], "collectors": {"hen": 1, "santa": 2}, "skins": {"santa": true},
+		"hearts": {"cat_calico": 1}, "upgrades": {"coin": 3, "magnet": 4, "handful": 5, "speed": 2}, "equips": ["hat_baker"], "collectors": {"hen": 1, "santa": 2}, "skins": {"santa": true},
 		"counts": {"throws": "200", "bread": "180", "coins": "950", "whistles": "4", "rummages": "11"}, "liked": [], "ground": "0"}
 	var f := FileAccess.open(GS.SAVE_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify(old))
@@ -505,7 +581,8 @@ func _test_old_save() -> void:
 	_check(GS.load_game(), "예전 저장을 불러온다")
 	_check(GS.pigeons == 100_000 and GS.stage == 4, "새 네 종은 모두 비둘기가 된다")
 	_check(GS.worker_level("rat") == 5 and GS.worker_level("cat") == 3, "키우던 쥐와 고양이는 그대로")
-	_check(GS.money == 500 + 50_000 + 120_000 + 210_000, "없어진 도우미에 쓴 돈은 돌려준다 (%d)" % GS.money)
+	_check(GS.money == 500 + 50_000 + 120_000 + 210_000 + 17_460, "없어진 도우미와 강화에 쓴 돈은 돌려준다 (%d)" % GS.money)
+	_check(GS.upgrades == {"upg_stat_coin_magnet": 4, "upg_bait_pieces": 5, "upg_bait_rate": 2}, "키우던 자석 · 한 움큼 · 빠른 손은 같은 능력으로 이어진다")
 	_check(GS.has_companion("cat") and GS.has_companion("chipmunk") and GS.has_companion("raccoon") and GS.has_companion("earless_owl") and not GS.has_companion("dog"), "조건을 채운 동료가 와 있다")
 	_check(GS.skin_on("santa") and GS.has_equip("hat_baker") and GS.stock_of("bread_garlic") == 7, "스킨 · 장비 · 먹이")
 	_check(noisy[0] == 0, "불러오면서 알림이 쏟아지지 않는다")

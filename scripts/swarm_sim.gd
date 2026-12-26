@@ -24,9 +24,11 @@ const REACH := Vector2(2.7,6.2)   # 발밑을 볼 때와 앞을 볼 때 먹이�
 const MAX_VISITORS := 14
 const COIN_AFTER := 1.05          # 착지하고 동전이 튀기까지 (흰 오리가 오면 빨라진다)
 
-# Lane 4 always settles the throw. Other lanes carry the extra pieces of the 한 움큼 upgrade,
-# the chipmunk and the hedgehog.
+# Lane 4 always settles the throw. The birds gather at the first lanes of this list, one more for
+# each extra piece (내 스펙, the chipmunk and the hedgehog).
 const REWARD_LANES := [PrepBait.SLICE_MIDDLE,2,6,7,1,5]
+# 조각이 늘 때마다 부스러기 하나가 더 날아간다. 이 차례의 부스러기에 짝이 붙어 조금 더 멀리 떨어진다.
+const TWIN_LANES := [4,2,6,3,5,1,7,0,8]
 
 var flock := preload("res://scripts/plaza_flock.gd").new()
 var coins := preload("res://scripts/coin_field.gd").new()
@@ -79,7 +81,7 @@ func _spot(center: Vector3, offset: Vector3) -> Vector3:
 func slice_targets(ctx: Dictionary) -> Array[Vector3]:
 	var center := landing()+Vector3(randf_range(-.3,.3),0,randf_range(-.3,.3))
 	var targets: Array[Vector3] = []
-	for slot in int(ctx.pieces):
+	for slot in mini(int(ctx.pieces),REWARD_LANES.size()):
 		targets.append(_spot(center,SLICE_FAN[REWARD_LANES[slot]]*FAN))
 	return targets
 
@@ -92,6 +94,16 @@ func launch_slice_crumb(ctx: Dictionary, index: int, origin: Vector3, targets: A
 	_fx.add_child(bit)
 	bit.position = origin
 	var k := int(ctx.bait_def.size)-1
+	var twin := TWIN_LANES.find(index)
+	if twin>=0 and twin<int(ctx.pieces)-1:
+		var extra := bit.duplicate() as MeshInstance3D
+		_fx.add_child(extra)
+		extra.position = origin
+		_flying.append({
+			"node":extra,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
+			"dur":.49+.03*k,"arc":.78+.09*k,"index":-1,"points":targets,"trail":0.0,"gold":false,"cosmetic":true,"crumb":true,
+			"end":_spot(targets[0],(SLICE_FAN[index]+Vector3(randf_range(-.6,.6),0,randf_range(-2.4,-1.5)))*FAN),
+		})
 	var flight := {
 		"node":bit,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
 		"dur":.42+.03*k,"arc":.62+.09*k,"index":slot,"points":targets,"trail":0.0,"gold":false,
@@ -118,9 +130,11 @@ func launch_bait_throw(ctx: Dictionary, start: Vector3) -> void:
 	var spread: float = Bait.SPREAD[k]*(.62 if feed else 1.0)
 	var points: Array[Vector3] = []
 	var count: int = ctx.pieces
+	# 조각이 많아질수록 옆으로 넓게, 앞뒤로 엇갈려 떨어진다.
+	var wide := spread*(1.+.07*(count-1))
 	for i in count:
 		var fan := (float(i)/(count-1)-.5)*2 if count>1 else 0.0
-		points.append(_spot(center,Vector3(fan*spread,0,absf(fan)*.35+randf_range(-.1,.1))))
+		points.append(_spot(center,Vector3(fan*wide,0,absf(fan)*.35+randf_range(-.1,.1)-(.34 if count>4 and i%2 else 0.))))
 	for i in count:
 		_piece(ctx,start,points,i,i*.05,{"gold":i==0 and bool(ctx.tank)})
 	for j in 5+2*k:

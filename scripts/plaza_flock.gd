@@ -609,8 +609,9 @@ func _feed(i: int, spots: Array, ranks: PackedInt32Array, fly_delay: float) -> v
 	_look_to[i] = 0.
 
 ## 휘이이익~: 가까운 새는 달려오고, 먼 새와 지붕의 새는 날아온다. 몇 초 동안 사람을 따라다닌다.
-## reach보다 멀리 있는 무리는 그만큼만 다가온다.
-func rally(seconds := 6.0, reach := 13.0, from_roof := 22) -> void:
+## reach보다 멀리 있는 무리는 그만큼만 다가온다. 멀리 들릴수록 지붕에서도 많이 내려온다.
+func rally(seconds := 6.0, reach := IncData.WHISTLE_RADIUS) -> void:
+	var from_roof := roundi(22.*clampf(reach/IncData.WHISTLE_RADIUS,1.,2.5))
 	_rally = maxf(_rally,seconds)
 	_rally_plan = 0.
 	_rally_gap = maxf(0.,Vector2(_center.x-player.x,_center.z-player.z).length()-reach)

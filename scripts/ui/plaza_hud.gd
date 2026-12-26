@@ -79,6 +79,7 @@ func _build_play() -> void:
 	baits = BaitBar.new()
 	_play.add_child(baits)
 	hints = KeyHints.new()
+	hints.market = market
 	_play.add_child(hints)
 
 	_dot = Control.new()

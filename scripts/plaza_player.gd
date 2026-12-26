@@ -5,8 +5,6 @@ const Ground = preload("res://scripts/plaza_ground.gd")
 const START := Vector3(0,.16,7.4)
 const EYE := 1.95
 const RADIUS := .32
-const WALK := 4.2
-const RUN := 7.0
 const FOV := 62.0
 const PITCH := Vector2(-1.25,1.1)
 const WALL := -20.45               # 구청 앞벽에서 손이 닿지 않을 만큼 떨어진다
@@ -54,7 +52,7 @@ static func wish() -> Vector2:
 func advance(delta: float, way: Vector2, fast: bool) -> void:
 	var pace := speed()
 	running = fast and way.length()>.1
-	var goal := Vector3(way.x,0,way.y).rotated(Vector3.UP,yaw)*(RUN if running else WALK)
+	var goal := Vector3(way.x,0,way.y).rotated(Vector3.UP,yaw)*pace_of(running)
 	velocity = velocity.lerp(goal,1.-exp(-delta*(11. if way.length()>.1 else 14.)))
 	if velocity.length()<.02:
 		velocity = Vector3.ZERO
@@ -71,7 +69,9 @@ func advance(delta: float, way: Vector2, fast: bool) -> void:
 	at.y = Ground.height(at.x,at.z)
 	floor_y = lerpf(floor_y,at.y,1.-exp(-delta*13.))
 	var before := stride
-	stride += pace*delta*(1.55 if running else 1.75)
+	# 빨라질수록 발이 바빠지기보다 보폭이 넓어진다.
+	var usual := IncData.RUN if running else IncData.WALK
+	stride += pace*delta*(1.55 if running else 1.75)*pow(minf(1.,usual/maxf(pace,.01)),.55)
 	if pace>.6 and floorf(before/PI)!=floorf(stride/PI):
 		stepped.emit(running)
 	var rate := _turned/maxf(delta,.001)
@@ -79,22 +79,26 @@ func advance(delta: float, way: Vector2, fast: bool) -> void:
 	turning = turning.lerp((rate/3.2).clamp(-Vector2.ONE,Vector2.ONE),1.-exp(-delta*10.))
 	_lean = lerpf(_lean,way.x*.012,1.-exp(-delta*6.))
 
+## 지금 낼 수 있는 속도 (내 스펙 "광장 러닝화"가 올려 준다)
+static func pace_of(fast: bool) -> float:
+	return GameState.ability("player_move_speed")+(IncData.RUN-IncData.WALK if fast else 0.)
+
 func speed() -> float:
 	return Vector2(velocity.x,velocity.z).length()
 
 ## 손과 화면이 걸음에 맞춰 흔들리는 양
 func sway() -> Vector3:
-	var k := clampf(speed()/WALK,0.,1.4)
+	var k := clampf(speed()/IncData.WALK,0.,1.4)
 	return Vector3(sin(stride)*.013,-absf(sin(stride))*.018+.009*k,0.)*k
 
 func eye() -> Vector3:
-	var k := clampf(speed()/WALK,0.,1.3)
+	var k := clampf(speed()/IncData.WALK,0.,1.3)
 	return Vector3(at.x,floor_y+EYE-absf(sin(stride))*.034*k,at.z)
 
 func pose(camera: Camera3D, delta: float) -> void:
 	camera.position = eye()
-	camera.basis = Basis.from_euler(Vector3(pitch,yaw,-_lean+sin(stride)*.0025*clampf(speed()/WALK,0.,1.)))
-	camera.fov = lerpf(camera.fov,FOV+(4. if running and speed()>WALK else 0.),1.-exp(-delta*7.))
+	camera.basis = Basis.from_euler(Vector3(pitch,yaw,-_lean+sin(stride)*.0025*clampf(speed()/IncData.WALK,0.,1.)))
+	camera.fov = lerpf(camera.fov,FOV+(4. if running and speed()>IncData.WALK else 0.),1.-exp(-delta*7.))
 
 func look() -> Vector3:
 	return -Basis.from_euler(Vector3(pitch,yaw,0)).z

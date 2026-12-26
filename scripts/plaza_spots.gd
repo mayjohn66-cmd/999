@@ -106,7 +106,7 @@ func _touch(spot: Dictionary) -> void:
 		fx.puffs(spot.aim,4)
 	if spot.wait>0.:
 		return
-	spot.wait = IncData.RUMMAGE_COOLDOWN*randf_range(.85,1.2)
+	spot.wait = GameState.ability("rummage_cooldown_mult")*randf_range(.85,1.2)
 	var value := GameState.rummage()
 	swarm.coins.gift(value,spot.aim+(spot.stand-spot.at).normalized()*.25)
 

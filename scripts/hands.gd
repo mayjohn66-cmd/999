@@ -31,7 +31,7 @@ var eating := preload("res://tests/bread_eating.gd").new()
 
 var _throw: Dictionary = {}
 var _elapsed := 0.0
-var _quick := 1.0                 # 던지는 속도 배율 (강화 "빠른 손")
+var _quick := 1.0                 # 던지는 속도 배율 (내 스펙 "빠른 손목 스냅")
 var _released := false
 var _unlocked := false
 var _reloaded := false
@@ -123,7 +123,7 @@ func hide_all() -> void:
 func advance(delta: float) -> void:
 	_time += delta
 	_update_tear_crumbs(delta)
-	# "빠른 손": 뜯고 던지는 동작만 빨라지고, 남은 빵을 먹는 동작은 그대로다.
+	# 빠른 손목 스냅: 뜯고 던지는 동작만 빨라지고, 남은 빵을 먹는 동작은 그대로다.
 	_quick = 1. if eating_now() else GameState.throw_speed()
 	_animate_throw(delta*_quick)
 

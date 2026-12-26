@@ -58,8 +58,9 @@ func ring(at: Vector3, reach: float, seconds: float, color: Color, delay := 0.) 
 	if _rings.size()<RINGS:
 		_rings.append({"at":at,"reach":reach,"life":seconds,"color":color,"t":-delay})
 
-## 휘이이익~ ♪ : 입 앞에서 음표가 흩어지고, 발밑에서 소리 고리가 퍼진다
-func whistle(eye: Vector3, forward: Vector3, feet: Vector3) -> void:
+## 휘이이익~ ♪ : 입 앞에서 음표가 흩어지고, 발밑에서 소리 고리가 들리는 데까지(reach) 퍼진다.
+## 피버가 터지면 금빛 고리가 하나 더 따라간다.
+func whistle(eye: Vector3, forward: Vector3, feet: Vector3, reach: float, fever: bool) -> void:
 	var flat := Vector3(forward.x,0,forward.z).normalized()
 	var right := flat.cross(Vector3.UP)
 	for i in 8:
@@ -67,8 +68,12 @@ func whistle(eye: Vector3, forward: Vector3, feet: Vector3) -> void:
 		var dir := flat.rotated(Vector3.UP,-a)
 		spawn(NOTE if i%2 else NOTES,eye+flat*.95+right*a*.38+Vector3.DOWN*.30,dir*randf_range(1.9,3.4)+Vector3.UP*randf_range(.5,1.3),
 			randf_range(1.1,1.6),randf_range(.17,.25),Color(NOTE_COLORS[i%NOTE_COLORS.size()]),{"delay":i*.055,"drag":.9,"sway":.35})
+	reach = minf(reach,46.)
+	var seconds := 1.2*pow(reach/13.,.45)
 	for i in 3:
-		ring(feet+Vector3.UP*.05,15.,1.25,Color("#2fa8e6"),i*.17)
+		ring(feet+Vector3.UP*.05,reach*1.15,seconds,Color("#2fa8e6"),i*.17)
+	if fever:
+		ring(feet+Vector3.UP*.05,reach,seconds*.9,Color("#ffcf4a"),.12)
 
 func hearts(at: Vector3, count := 6) -> void:
 	for i in count:

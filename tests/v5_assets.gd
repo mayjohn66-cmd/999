@@ -252,7 +252,7 @@ func _flock_models() -> void:
 func _words() -> void:
 	var font: Font = load("res://scripts/ui_skin.gd").BODY      # 기호는 이 스크립트가 다른 글꼴로 이어 준다
 	var bad := {}
-	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.UPGRADES + IncData.EQUIPMENTS + IncData.SKINS + IncData.MILESTONES:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.upgrades() + IncData.EQUIPMENTS + IncData.SKINS + IncData.MILESTONES:
 		for key: String in row:
 			if row[key] is String:
 				for c: String in row[key]:

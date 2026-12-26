@@ -323,9 +323,7 @@ func whistle() -> void:
 	var fever := GameState.do_whistle()
 	Sfx.play_whistle(randf_range(.97,1.05))
 	hud.say("휘이이익~")
-	fx.whistle(camera.global_position,player.look(),player.at)
-	if fever:
-		fx.ring(player.at+Vector3.UP*.05,13.,1.1,Color("#ffcf4a"),.12)
+	fx.whistle(camera.global_position,player.look(),player.at,GameState.whistle_radius(),fever)
 	swarm.flock.rally(6.,GameState.whistle_radius())
 	friends.facing = player.facing()
 	friends.rally(6.)
@@ -346,7 +344,7 @@ func _on_tier(index: int) -> void:
 func _on_skin(id: String) -> void:
 	if not GameState.title_active:
 		var skin := IncData.get_skin(id)
-		hud.celebrate("새 스킨: "+skin.name,"폰의 장비 화면에서 켜 보세요")
+		hud.celebrate("새 스킨: "+skin.name,"구구도감에서 씌워 보세요")
 
 ## 마릿수가 새 단계에 닿았다: 광장에 새것이 생기고 모두 신이 난다.
 ## 폰을 보고 있었다면 닫을 때까지 기다린다. 마지막 단계는 엔딩 장면이 맡는다.

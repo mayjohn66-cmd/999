@@ -1,7 +1,7 @@
 extends Node
 
 ## ============================================================================
-## 빌리전 v5.6 게임 상태 (Autoload: GameState) — ADR-042 · 043 · 044 · 046
+## 빌리전 v5.6 게임 상태 (Autoload: GameState) — ADR-042 · 043 · 044 · 046 · 047
 ## 날짜 · 페이즈 · 마감 · 게임오버 · 동물 판매가 없다. 광장 한 곳에서 실시간으로 돌아간다.
 ##
 ##   begin_throw() → bait_throw_started → (손과 먹이가 날아감) → resolve_throw(ctx)
@@ -266,31 +266,44 @@ func perk_sum(kind: String) -> float:
 		sum += value
 	return sum
 
-## 이번 식사로 늘어나는 비둘기 = 먹이 기본 마릿수(× 입소문) × 조류 동료 × 포유류 동료 × 피버
+## 내 스펙 열두 가지의 값. level을 주면 그 단계일 때를 미리 셈한다 (폰의 "지금 → 다음").
+func ability(stat: String, level := -1) -> float:
+	var def := IncData.upgrade_for(stat)
+	var more: float = def.step * (upgrade_level(def.id) if level < 0 else level)
+	match stat:
+		"player_move_speed": return IncData.WALK + more                                # 걷는 속도(m/s). 달릴 때도 같은 만큼 는다
+		"coin_pickup_radius": return IncData.PICK_RADIUS + more                        # 동전을 줍는 거리(m)
+		"rummage_cooldown_mult": return IncData.RUMMAGE_COOLDOWN * (1.0 + more)        # 뒤진 곳이 다시 차는 시간(초)
+		"whistle_radius": return (IncData.WHISTLE_RADIUS + more) * perk("whistle_radius_mult")
+		"whistle_fever_mult": return (IncData.WHISTLE_FEVER + more) * perk("whistle_fever_mult")
+		"whistle_fever_duration": return IncData.WHISTLE_FEVER_SECONDS + more + fx("fever_time")
+		"extra_throw_pieces", "pigeons_per_piece_bonus", "bait_stack_bonus": return more
+	return 1.0 + more                                                                  # 나머지는 곱하는 값이다
+
+## 이번 식사로 늘어나는 비둘기 = (먹이 기본 마릿수 + 빵 향기) × 입소문 × 동료들 × 피버
 func bird_mult() -> float:
 	return hype() * fever_mult() * (1.0 + fx("pigeon")) * perk("pigeon_gain_mult") * perk("pigeons_per_piece_mult") \
 			* perk("all_gain_mult") * perk("all_global_mult")
 
 func coin_mult() -> float:
-	return (1.0 + .15 * upgrade_level("coin")) * (1.0 + fx("coin")) * perk("coin_value_mult") \
-			* perk("all_coin_mult") * perk("all_global_mult")
+	return (1.0 + fx("coin")) * perk("coin_value_mult") * perk("all_coin_mult") * perk("all_global_mult")
 
-## 한 번에 더 날아가는 먹이 조각. 줄무늬 다람쥐는 사람이 던질 때만, 고슴도치는 누가 던지든 보탠다.
+## 한 번에 더 날아가는 먹이 조각. 내 스펙과 줄무늬 다람쥐는 사람이 던질 때만, 고슴도치는 누가 던지든 보탠다.
 func extra_pieces(by_hand: bool) -> int:
-	var n := 0
+	var n := int(ability("extra_throw_pieces")) if by_hand else 0
 	for def in IncData.companions():
 		if def.kind == "extra_bait_piece" and companions.has(def.id) and (by_hand or def.id != "chipmunk"):
 			n += int(def.value)
 	return n
 
 func throw_speed() -> float:
-	return 1.0 + .12 * upgrade_level("speed")
+	return 1.0 / ability("throw_cooldown_mult")
 
 func pick_radius() -> float:
-	return IncData.PICK_RADIUS + IncData.PICK_STEP * upgrade_level("magnet")
+	return ability("coin_pickup_radius")
 
 func whistle_radius() -> float:
-	return IncData.WHISTLE_RADIUS * perk("whistle_radius_mult")
+	return ability("whistle_radius")
 
 func start_fever(why: String, mult: float, seconds: float) -> void:
 	_fevers[why] = [mult, maxf(seconds, float(_fevers.get(why, [0.0, 0.0])[1]))]
@@ -323,7 +336,7 @@ func bait_price(id: String) -> int:
 func bait_clicks(id: String) -> int:
 	var bait := IncData.get_bait(id)
 	var size := int(bait.size)
-	return ceili(float(bait.clicks) * (1.0 + fx("extra")) / size) * size
+	return ceili((float(bait.clicks) * (1.0 + fx("extra")) + ability("bait_stack_bonus")) / size) * size
 
 func buy_bait(id: String, bundles := 1) -> bool:
 	var price := bait_price(id) * bundles
@@ -398,7 +411,7 @@ func begin_throw() -> Dictionary:
 		stock.erase(id)
 	var ctx := {
 		"throw_id": _throw_serial, "bait_def": bait, "helper": "", "power": 1.0, "share": hand_share(),
-		"pieces": 1 + mini(2, upgrade_level("handful")) + extra_pieces(true), "portion": portion, "portions": int(bait.size),
+		"pieces": 1 + extra_pieces(true), "portion": portion, "portions": int(bait.size),
 		"is_last": last, "tank": int(bait.size) == 3 and has_equip("top_tank"), "clip": free,
 	}
 	_pending[_throw_serial] = ctx
@@ -433,13 +446,14 @@ func worker_throw(id: String) -> Dictionary:
 		"share": IncData.THROW_SHARE * (1.0 + IncData.THROW_LEVEL * (level - 1)) * (1.0 + IncData.PIECE * more),
 		"pieces": 1 + more, "tank": false, "clip": false}
 
-## 사람이 한 번 던지는 양 (강화와 다람쥐, 고슴도치가 늘려 준다)
+## 사람이 한 번 던지는 양 (조각이 늘면 함께 는다)
 func hand_share() -> float:
-	return 1.0 + IncData.PIECE * (upgrade_level("handful") + extra_pieces(true))
+	return 1.0 + IncData.PIECE * extra_pieces(true)
 
 ## 이 먹이를 이만큼 던지면 오는 비둘기. 소수점 아래까지 센다.
 func birds_for(bait: Dictionary, share: float, power := 1.0) -> float:
-	return float(bait.birds) * share * power * bird_mult() * (1.0 + fx(bait.family) + fx(["small", "", "big"][int(bait.size) - 1]))
+	return (float(bait.birds) + ability("pigeons_per_piece_bonus")) * share * power * bird_mult() \
+			* (1.0 + fx(bait.family) + fx(["small", "", "big"][int(bait.size) - 1]))
 
 ## 그 계열에서 지금 살 수 있는 가장 좋은 먹이
 func best_bait(family: String) -> Dictionary:
@@ -478,6 +492,8 @@ func resolve_throw(ctx: Dictionary) -> Dictionary:
 	var value := float(bait.coin) * float(ctx.share) * coin_mult()
 	if bait.family == "snack":
 		value *= 1.0 + fx("snack_coin")
+	if _fevers.has("whistle"):
+		value *= ability("whistle_coin_mult")
 	var won := maxi(1, roundi(value / 10.0)) * 10
 	ground_value += won
 	var result := {"birds": gain, "coins": split_coins(won, 3 if by_hand else 1), "lucky": lucky}
@@ -542,7 +558,7 @@ func collect(value: int, by_hand := true) -> void:
 
 ## 벤치 밑 · 쓰레기통 · 화단 · 자판기 반환구: ₩100~500. 돈과 먹이가 0이어도 여기서 다시 시작한다.
 func rummage() -> int:
-	var value := roundi(_rng.randi_range(1, 5) * 10 * (1.0 + fx("rummage")) * perk("rummage_bonus_mult") * coin_mult()) * 10
+	var value := roundi(_rng.randi_range(1, 5) * 10 * (1.0 + fx("rummage")) * ability("rummage_coin_mult") * perk("rummage_bonus_mult") * coin_mult()) * 10
 	_tally("rummages")
 	_earn(value, "rummage")
 	return value
@@ -567,8 +583,8 @@ func do_whistle() -> bool:
 	_touch()
 	if whistle_wait > 0.0:
 		return false
-	whistle_wait = IncData.WHISTLE_FEVER_EVERY
-	start_fever("whistle", IncData.WHISTLE_FEVER * perk("whistle_fever_mult"), IncData.WHISTLE_FEVER_SECONDS + fx("fever_time"))
+	whistle_wait = ability("whistle_fever_duration") + IncData.WHISTLE_REST
+	start_fever("whistle", ability("whistle_fever_mult"), ability("whistle_fever_duration"))
 	return true
 
 ## 다음에 얼굴을 내밀 아이: 아직 동료가 아닌 쥐나 고양이. 둘 다 동료면 이웃이 놀러 온다.
@@ -598,7 +614,7 @@ func pet_stray(id: String) -> Dictionary:
 	return {"coins": split_coins(gift, 5), "joined": joined}
 
 ## ============================================================================
-## 일하는 동료 키우기 · 투척 강화 · 장비 · 스킨
+## 일하는 동료 키우기 · 내 스펙 · 장비 · 스킨
 ## ============================================================================
 func worker_price(id: String) -> int:
 	return _round_price(float(IncData.get_worker(id).price) * pow(IncData.WORKER_GROW, maxi(0, worker_level(id) - 1)))
@@ -800,7 +816,8 @@ func from_save(data: Dictionary) -> void:
 	companions = _levels(data.get("companions", {}), IncData.companions())
 	levels = _levels(data.get("levels", {}), IncData.WORKERS)
 	hearts = _levels(data.get("hearts", {}), IncData.WORKERS)
-	upgrades = _levels(data.get("upgrades", {}), IncData.UPGRADES)
+	upgrades = _levels(data.get("upgrades", {}), IncData.upgrades())
+	_carry_upgrades(data.get("upgrades", {}))
 	for id: String in upgrades:
 		upgrades[id] = mini(upgrades[id], int(IncData.get_upgrade(id).max))
 	for id: String in data.get("equips", []):
@@ -824,6 +841,14 @@ func from_save(data: Dictionary) -> void:
 		var left := stock_list()
 		selected_bait = left[0] if not left.is_empty() else IncData.START_BAIT
 	_touch()
+
+## ADR-047 전에 키우던 강화 넷을 잇는다: 하는 일이 같은 능력에 단계를 물려주고, 없어진 "반짝 동전"에 쓴 돈은 돌려준다.
+const OLD_UPGRADES := {"magnet": "upg_stat_coin_magnet", "handful": "upg_bait_pieces", "speed": "upg_bait_rate"}
+func _carry_upgrades(old: Dictionary) -> void:
+	for id: String in OLD_UPGRADES:
+		if int(old.get(id, 0)) > 0:
+			upgrades[OLD_UPGRADES[id]] = maxi(int(old[id]), upgrade_level(OLD_UPGRADES[id]))
+	money += roundi(1500.0 * (pow(2.8, maxi(0, int(old.get("coin", 0)))) - 1.0) / 1.8)
 
 func _levels(from: Dictionary, rows: Array) -> Dictionary:
 	var out := {}

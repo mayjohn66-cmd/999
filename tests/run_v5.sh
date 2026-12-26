@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.." || exit 1
 GODOT=${GODOT:-godot}
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-ALL="flock colors toast call workers friends first throw bread ending strays snack coins looks skip load title phone walk street rules assets fingers sim-busy sim-calm"
+ALL="flock colors toast call workers friends spec_walk spec_throw first throw bread ending strays snack coins looks skip load title phone walk street rules assets fingers sim-busy sim-calm"
 
 one() {
 	local home; home=$(mktemp -d -p "$OUT")
@@ -22,7 +22,7 @@ one() {
 	local state=통과
 	grep -q "^$ok" "$log" || state=실패
 	grep -q "SCRIPT ERROR\|Parse Error\|Assertion failed" "$log" && state=실패
-	printf '%s  %-9s %3d초  %s\n' "$state" "$1" $((SECONDS-began)) "$(grep -m1 "개 확인" "$log")"
+	printf '%s  %-10s %3d초  %s\n' "$state" "$1" $((SECONDS-began)) "$(grep -m1 "개 확인" "$log")"
 	if [ $state = 실패 ]; then
 		grep "FAIL: \|SCRIPT ERROR\|Parse Error\|Assertion\|   at: " "$log" | awk '!seen[$0]++' | head -14 | cut -c1-230 | sed 's/^/        /'
 		touch "$OUT/failed"

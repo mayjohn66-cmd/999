@@ -44,6 +44,14 @@ func _play(who: String, hand: float, rng_seed: int) -> Array[float]:
 	var turns := {}
 	var on_visit := func(id: String) -> void: visits.append("%s %.1f" % [IncData.get_companion(id).name, _clock / 60.0])
 	GS.companion_unlocked.connect(on_visit)
+	var bought: Array[String] = []
+	var on_equip := func(id: String) -> void: bought.append("%s %.1f" % [IncData.get_equip(id).name, _clock / 60.0])
+	GS.equip_bought.connect(on_equip)
+	var done: Array[String] = []
+	var on_upgrade := func(id: String, _level: int) -> void:
+		if GS.upgrade_maxed(id):
+			done.append("%s %.1f" % [IncData.get_upgrade(id).name, _clock / 60.0])
+	GS.upgrade_changed.connect(on_upgrade)
 	var last_mark := 0.0
 	while GS.stage < 9 and t < 4.0 * 3600.0:
 		t += .25
@@ -54,8 +62,7 @@ func _play(who: String, hand: float, rng_seed: int) -> Array[float]:
 				_gather(GS.resolve_throw(GS.begin_throw()))
 			else:
 				GS.rummage()
-			var walk: float = .25 if _fetched() else 1.3
-			next_throw = t + (2.7 / GS.throw_speed() + walk) / hand
+			next_throw = t + (2.7 / GS.throw_speed() + _stroll()) / hand
 		for id: String in ["rat", "hamster"]:
 			if GS.worker_level(id) > 0:
 				turns[id] = float(turns.get(id, 0.0)) + .25
@@ -67,7 +74,7 @@ func _play(who: String, hand: float, rng_seed: int) -> Array[float]:
 			next_whistle = t + 22.0 / hand
 			GS.do_whistle()
 		if t >= next_search:
-			next_search = t + 40.0 / hand
+			next_search = t + 40.0 / hand * GS.ability("rummage_cooldown_mult") / IncData.RUMMAGE_COOLDOWN
 			GS.rummage()
 		if t >= next_call:
 			next_call = t + 60.0 / hand
@@ -82,15 +89,29 @@ func _play(who: String, hand: float, rng_seed: int) -> Array[float]:
 				t / 60.0, t / 60.0 - last_mark, GS.bird_mult() / GS.fever_mult(), GS.coin_mult(), IncData.fmt_won_short(GS.money_earned)])
 			last_mark = t / 60.0
 	GS.companion_unlocked.disconnect(on_visit)
+	GS.equip_bought.disconnect(on_equip)
+	GS.upgrade_changed.disconnect(on_upgrade)
 	print("  동료 %d: " % visits.size(), ", ".join(visits))
-	print("  키운 단계: ", GS.levels, "  강화: ", GS.upgrades, "  장비 ", GS.equips.size(), "  남은 돈 ", IncData.fmt_won_short(GS.money))
+	print("  장비 %d/%d: " % [bought.size(), IncData.EQUIPMENTS.size()], ", ".join(bought))
+	print("  다 키운 스펙 %d/%d: " % [done.size(), IncData.upgrades().size()], ", ".join(done))
+	print("  일하는 동료: ", GS.levels, "  남은 돈 ", IncData.fmt_won_short(GS.money))
 	return marks
 
 func _fetched() -> bool:
 	return GS.has_companion("cat") or GS.has_companion("dog")
 
+## 동전이 떨어진 곳까지 얼마나 손이 닿는지 (0 = 처음, 1 = 던진 자리에서 다 주움)
+func _reach() -> float:
+	return clampf((GS.pick_radius() - IncData.PICK_RADIUS) / 4.0, 0.0, 1.0)
+
+## 던지고 나서 동전을 주우러 걷는 시간. 주워 오는 동료, 자석, 러닝화가 줄여 준다.
+func _stroll() -> float:
+	if _fetched():
+		return .25
+	return .25 + 1.05 * (1.0 - _reach()) * IncData.WALK / GS.ability("player_move_speed")
+
 func _gather(result: Dictionary) -> void:
-	var share: float = 1.0 if _fetched() else .8 + .02 * GS.upgrade_level("magnet")
+	var share: float = 1.0 if _fetched() else .8 + .2 * _reach()
 	for c: int in result.coins:
 		if GS._rng.randf() < share:
 			GS.collect(c, not _fetched())
@@ -112,16 +133,18 @@ func _shop(_t: float) -> void:
 	for def in IncData.WORKERS:
 		if GS.worker_level(def.id) > 0 and not GS.worker_maxed(def.id):
 			picks.append([GS.worker_price(def.id), "worker", def.id])
-	for def in IncData.UPGRADES:
+	for def in IncData.upgrades():
 		if not GS.upgrade_maxed(def.id):
 			picks.append([GS.upgrade_price(def.id), "upgrade", def.id])
 	for def in IncData.EQUIPMENTS:
 		if GS.stage >= 1 and not GS.has_equip(def.id):
 			picks.append([def.price, "equip", def.id])
 	picks.sort()
-	if picks.is_empty() or GS.money < picks[0][0] + keep:
-		return
-	match picks[0][1]:
-		"worker": GS.grow_worker(picks[0][2])
-		"upgrade": GS.buy_upgrade(picks[0][2])
-		"equip": GS.buy_equip(picks[0][2])
+	# 폰을 한 번 열면 싼 것부터 세 가지까지 산다.
+	for pick: Array in picks.slice(0, 3):
+		if GS.money < pick[0] + keep:
+			return
+		match pick[1]:
+			"worker": GS.grow_worker(pick[2])
+			"upgrade": GS.buy_upgrade(pick[2])
+			"equip": GS.buy_equip(pick[2])
