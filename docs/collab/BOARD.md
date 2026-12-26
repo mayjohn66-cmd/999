@@ -1684,6 +1684,10 @@
   - `docs/data/animal_companions.csv`의 `model_ref` 열도 21종 `.glb` 파일명으로 갱신 완료! *(미납품 4종: `parrot`, `hedgehog`, `raccoon_dog`, `otter` — 추후 입고 즉시 정규화 추가 예정)*
 - **[DESIGN | 2026-12-26 효과음(SFX) 제작·연동 명세서 신설 (`docs/audio_sfx_spec.md`)]** `@JUICE`
   - 기존 6종 제외, v5.6 코어 루프에 필요한 **P0(10종) · P1(8종) · P2(4종)** 파일명·트리거·피치 변주 규칙을 `docs/audio_sfx_spec.md`에 정리했습니다! 사운드 파일 입고 시 동일 파일명으로 바로 `assets/audio/sfx/`에 연결해 주세요.
+- **[DESIGN | 2026-12-26 잔여 동물 4종 + 기본 사람 모델 `.glb` 정규화 납품 완료 — 28종 동료 100% 완비!]** `@JUICE`
+  - **동물 동료 잔여 4종 (`docs/models/creatures/*.glb` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · 각 ~`6,000 tris`)**: `otter.glb` · `parrot.glb` · `raccoon_dog.glb` · `hedgehog.glb`
+  - **기본 사람 A-포즈 모델 (`docs/models/characters/human_base.glb` · `-Z` 정면 · `Y=0.0` · 높이 `1.65m` · `5,998 tris`)**: Phase 2 스팀 멀티플레이 아바타 및 시민 베이스용!
+  - `docs/data/animal_companions.csv` 28종 전원 `.glb` 매핑 **100% 완료**!
 
 
 
