@@ -103,8 +103,8 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	var munch: float = actor._munch_t
 	var dip := smoothstep(0.,.32,munch)*(1.-smoothstep(.57,1.,munch))
 	action.advance(delta,actor.moving() or speed>.12 or actor._standing or munch>=0. or actor._hop>0.,upright)
+	pose("PlazaRoot",action.root_turn,action.root_lift)
 	if species=="cat":
-		pose("PlazaRoot",action.root_turn,action.root_lift)
 		mouth.visible = action.jaw>.04
 		if mouth.visible:
 			mouth.scale = Vector3(.53+.47*action.jaw,action.jaw,.6+.4*action.jaw)
@@ -118,8 +118,12 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	pose("Spine",chest,shift)
 	var glance := look.x*(.45 if not bird else .76)*(1.-.65*move)
 	var focus := maxf(action.focus,clampf(action.head.length()*1.6,0.,1.))
+	var neck_offset := action.neck
+	if action.name=="lock_on":
+		var pivot: Vector3 = rest.Head
+		neck_offset += Basis.from_euler(action.chest).inverse()*(pivot-action.shift)-pivot
 	pose("Head",Vector3(look.y*.73*(1.-action.focus)-.49*dip-.048*move*sin(2.*step)-pitch*.42,
-			glance*(1.-focus),-.65*roll)+action.head,Vector3(0,-.036*dip-bob*.36,-.037*dip)+action.neck)
+			glance*(1.-focus),-.65*roll)+action.head,Vector3(0,-.036*dip-bob*.36,-.037*dip)+neck_offset)
 	for side: String in ["L","R"]:
 		var sign_x := -1. if side=="L" else 1.
 		if bones.has("Ear"+side):
@@ -127,8 +131,8 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 			pose("Ear"+side,Vector3(.09*move*sin(step*2.-.35)-.13*alert,0,sign_x*(.17*twitch+action.ear)))
 		if bird:
 			var beat := air*(.62+.48*sin(flap))
-			if action.name!="preen" or sign_x==action.side:
-				beat += action.wing
+			if action.name not in ["preen","flipper_wave"] or sign_x==action.side:
+				beat += action.wing*(.34 if species=="chick" and action.name=="double_hop" else 1.)
 			pose("Wing"+side,Vector3(-.15*air,sign_x*.12*beat,sign_x*beat),
 				Vector3.ZERO if species=="penguin" else Vector3(sign_x*.08*beat,.055*beat,0))
 		_limb("Front"+side,sign_x,false,move,run,chest,shift,lean,actor._swing)
@@ -155,7 +159,7 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 	if grab>0.:
 		target = target.lerp(Vector3(-side*.048,.105 if arm else .245,-.11+.16*swing),grab)
 	var angle := .33*travel+.47*grab+.18*air
-	if not rear and (upright or action.name!="wash" or action.side==side):
+	if not rear and (upright or action.name not in ["wash","offer_paw","stalk"] or action.side==side):
 		target += Vector3(-side*action.reach.x,action.reach.y,action.reach.z)
 		angle += action.paw
 		var lift := action.left_lift if side<0. else action.right_lift

@@ -32,7 +32,8 @@ func _check() -> void:
 				for i in rig.get_bone_count():
 					ok = ok and rig.get_bone_global_pose(i).is_finite()
 				var seen := {}
-				for cycle in 3:
+				var count: int = pose.action.SETS[id].size()
+				for cycle in count:
 					actor.perform()
 					var action = pose.action
 					seen[action.name] = true
@@ -42,7 +43,7 @@ func _check() -> void:
 						if action.head.length()+action.chest.length()+action.wing>.08:
 							active = true
 					ok = ok and active and action.name=="" and action.head==Vector3.ZERO
-				ok = ok and seen.size()==3
+				ok = ok and seen.size()==count and not seen.has("")
 				pose.action.idle_left = 0
 				actor._wait = 0.
 				actor.rest(.1)

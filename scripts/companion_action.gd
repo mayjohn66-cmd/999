@@ -2,27 +2,27 @@ extends RefCounted
 ## A gesture is sampled in the same forward-facing space as CompanionPose.
 ## Keep its local clock separate from the gameplay reaction timer.
 const SETS := {
-	"dog":["bow","shake","sniff"],
-	"fox":["sniff","bow","listen"],
-	"cat":["stretch","wash","listen"],
-	"red_panda":["wash","stretch","sniff"],
-	"raccoon":["wash","sniff","shake"],
-	"rabbit":["listen","wash","sniff"],
-	"rat":["wash","sniff","listen"],
-	"elephant_shrew":["sniff","listen","wash"],
-	"hamster":["nibble","wash","listen"],
-	"chipmunk":["wash","listen","nibble"],
-	"korean_squirrel":["nibble","listen","wash"],
-	"capybara":["doze","sniff","shake"],
-	"horned_owl":["watch","preen","ruffle"],
-	"earless_owl":["watch","ruffle","preen"],
-	"penguin":["waddle","ruffle","preen"],
-	"chick":["peck","ruffle","listen"],
-	"chicken":["ruffle","peck","preen"],
-	"white_duck":["preen","ruffle","peck"],
-	"mallard_duck":["ruffle","preen","peck"],
-	"bushtit":["peck","preen","ruffle"],
-	"magpie":["preen","peck","listen"],
+	"dog":["offer_paw","bow","shake","sniff"],
+	"fox":["offer_paw","sniff","bow","listen"],
+	"cat":["stalk","stretch","wash","listen"],
+	"red_panda":["stalk","wash","stretch","sniff"],
+	"raccoon":["stalk","wash","sniff","shake"],
+	"rabbit":["double_hop","listen","wash","sniff"],
+	"rat":["stalk","wash","sniff","listen"],
+	"elephant_shrew":["sneeze","sniff","listen","wash"],
+	"hamster":["peek","nibble","wash","listen"],
+	"chipmunk":["peek","wash","listen","nibble"],
+	"korean_squirrel":["peek","nibble","listen","wash"],
+	"capybara":["sneeze","doze","sniff","shake"],
+	"horned_owl":["lock_on","watch","preen","ruffle"],
+	"earless_owl":["lock_on","watch","ruffle","preen"],
+	"penguin":["flipper_wave","courtesy","double_hop","waddle","ruffle","preen"],
+	"chick":["double_hop","peck","ruffle","listen"],
+	"chicken":["lock_on","ruffle","peck","preen"],
+	"white_duck":["lock_on","preen","ruffle","peck"],
+	"mallard_duck":["lock_on","ruffle","preen","peck"],
+	"bushtit":["lock_on","peck","preen","ruffle"],
+	"magpie":["lock_on","preen","peck","listen"],
 }
 # Only free idle slots count towards a gag. Greetings and work never queue one.
 const GAGS := {
@@ -52,7 +52,10 @@ var left_lift := 0.
 var right_lift := 0.
 var neck := Vector3.ZERO
 var focus := 0.
-const SECONDS := {"oiia":2.55,"maxwell":2.55,"pop_cat":2.55,"groove":2.4,"double_take":1.95,"drum":2.15,"stare":2.25,
+const SECONDS := {
+	"flipper_wave":2.1,"courtesy":2.15,"double_hop":1.65,"offer_paw":2.2,
+	"stalk":2.05,"peek":2.35,"lock_on":1.9,"sneeze":1.75,
+	"oiia":2.55,"maxwell":2.55,"pop_cat":2.55,"groove":2.4,"double_take":1.95,"drum":2.15,"stare":2.25,
 	"shuffle":2.4,"strut":2.05,"bow":1.65,"shake":1.15,"stretch":2.5,"wash":2.1,"sniff":1.75,
 	"listen":1.9,"nibble":1.8,"doze":3.4,"watch":2.45,"preen":2.2,"ruffle":1.35,
 	"waddle":1.75,"peck":1.45}
@@ -98,6 +101,9 @@ func _begin(clip: String) -> void:
 	time = 0.
 	blend = 1.
 
+static func pulse(t: float, center: float, radius: float) -> float:
+	return 1.-smoothstep(0.,radius,absf(t-center))
+
 func advance(delta: float, interrupt: bool, upright: bool) -> void:
 	if name=="":
 		return
@@ -114,6 +120,80 @@ func advance(delta: float, interrupt: bool, upright: bool) -> void:
 	# Faster accents than the ordinary gestures, with a clean ease out.
 	var hit := smoothstep(0.,.1,t)*(1.-smoothstep(.86,1.,t))*blend
 	match name:
+		"flipper_wave":
+			# Raise just one flipper, wave twice and let it settle.
+			var lift := smoothstep(.09,.3,t)*(1.-smoothstep(.71,.91,t))*blend
+			wing = lift*(.99+.22*sin(3.*wave))
+			chest.z = -.10*side*k
+			head.z = .31*side*k
+			head.x = .11*k
+			focus = k
+		"courtesy":
+			var bow := smoothstep(.13,.38,t)*(1.-smoothstep(.60,.88,t))*blend
+			chest.x = -.31*bow
+			shift = Vector3(0,-.028,.045)*bow
+			head.x = -.47*bow+.12*k
+			wing = .35*k
+			focus = k
+		"double_hop":
+			# Two ballistic arcs with a short compression between them.
+			var first := clampf((t-.17)/.22,0.,1.)
+			var second := clampf((t-.48)/.30,0.,1.)
+			var rise := (first*(1.-first)*.39+second*(1.-second)*.72)*blend
+			var crouch := (pulse(t,.13,.075)+pulse(t,.435,.065)+pulse(t,.81,.08))*blend
+			root_lift.y = rise
+			shift.y = -.033*crouch
+			head.x = rise*1.25-.21*crouch
+			wing = rise*4.1+.13*k
+			ear = .24*crouch-.8*rise
+			tail = .055*k
+		"offer_paw":
+			var up := smoothstep(.2,.39,t)*(1.-smoothstep(.68,.85,t))*blend
+			var lift := (.172+.019*sin(3.*wave))*up
+			left_lift = lift if side<0. else 0.
+			right_lift = lift if side>0. else 0.
+			reach.z = -.12*up
+			shift = Vector3(-.036*side,.008,.033)*k
+			head = Vector3(.18,0,.28*side)*k
+			tail = .097*k
+		"stalk":
+			# Follow a small target, freeze and make one quick paw strike.
+			var tap := pulse(t,.7,.103)*blend
+			var watch := smoothstep(.18,.52,t)
+			chest.x = -.17*k
+			shift = Vector3(-.018*side,-.045,-.042*tap)*k
+			head = Vector3(-.23,side*(.46-.78*watch),.09*side)*k
+			reach.z = -.176*tap
+			paw = .32*tap
+			left_lift = .081*tap if side<0. else 0.
+			right_lift = .081*tap if side>0. else 0.
+			focus = k
+			tail = .069*k
+		"peek":
+			var peek := smoothstep(.14,.35,t)*(1.-smoothstep(.69,.89,t))*blend
+			var turn := side*(1.-2.*smoothstep(.43,.57,t))
+			head = Vector3(.24,.45*turn,-.19*turn)*peek
+			chest.x = .11*peek
+			shift.x = -.04*turn*peek
+			reach = Vector3(.047,.052,-.017)*peek
+			paw = .42*peek
+			ear = -.17*peek
+			focus = peek
+		"lock_on":
+			# The body sways while the head stays trained on one point.
+			var lean := sin(2.*wave)*k
+			chest.z = .13*lean
+			shift.x = -.033*lean
+			head.z = -chest.z
+			head.x = -.18*pulse(t,.74,.09)*blend
+			focus = k
+		"sneeze":
+			var inhale := smoothstep(.02,.42,t)*(1.-smoothstep(.44,.54,t))*blend
+			var sneeze := (pulse(t,.55,.104)+.39*pulse(t,.72,.075))*blend
+			chest.x = .1*inhale-.16*sneeze
+			head = Vector3(.29*inhale-.51*sneeze,0,.12*side*inhale)
+			shift.y = .018*inhale-.041*sneeze
+			ear = .24*sneeze
 		"oiia":
 			# Whole revolutions separated by dead stops. On interruption
 			# return through the nearest facing, never unwind all the turns.
