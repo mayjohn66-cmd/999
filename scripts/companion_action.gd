@@ -26,7 +26,7 @@ const SETS := {
 }
 # Only free idle slots count towards a gag. Greetings and work never queue one.
 const GAGS := {
-	"dog":"groove", "fox":"double_take", "cat":"drum", "red_panda":"drum",
+	"dog":"groove", "fox":"double_take", "cat":"oiia", "red_panda":"drum",
 	"raccoon":"drum", "rabbit":"double_take", "rat":"double_take",
 	"elephant_shrew":"double_take", "hamster":"drum", "chipmunk":"drum",
 	"korean_squirrel":"double_take", "capybara":"groove",
@@ -35,15 +35,24 @@ const GAGS := {
 	"mallard_duck":"shuffle", "bushtit":"strut", "magpie":"stare",
 	"sparrow":"double_take", "parrot":"groove", "crow":"double_take",
 	"seagull":"groove", "otter":"groove", "raccoon_dog":"double_take",
-	"hedgehog":"double_take", "cat_base":"groove", "cat_calico":"double_take",
+	"hedgehog":"double_take", "cat_base":"oiia", "cat_calico":"maxwell",
 	"rat_chef":"groove",
 }
+const CAT_LOOPS := {
+	"cat":["oiia","maxwell","pop_cat","drum"],
+	"cat_base":["oiia","maxwell","groove"],
+	"cat_calico":["maxwell","oiia","double_take"],
+}
+var cat_index := 0
+var root_turn := Vector3.ZERO
+var root_lift := Vector3.ZERO
+var jaw := 0.
 var idle_left := randi_range(1,3)
 var left_lift := 0.
 var right_lift := 0.
 var neck := Vector3.ZERO
 var focus := 0.
-const SECONDS := {"groove":2.4,"double_take":1.95,"drum":2.15,"stare":2.25,
+const SECONDS := {"oiia":2.55,"maxwell":2.55,"pop_cat":2.55,"groove":2.4,"double_take":1.95,"drum":2.15,"stare":2.25,
 	"shuffle":2.4,"strut":2.05,"bow":1.65,"shake":1.15,"stretch":2.5,"wash":2.1,"sniff":1.75,
 	"listen":1.9,"nibble":1.8,"doze":3.4,"watch":2.45,"preen":2.2,"ruffle":1.35,
 	"waddle":1.75,"peck":1.45}
@@ -69,7 +78,12 @@ func idle(animal: String) -> void:
 		start(animal)
 		return
 	idle_left = randi_range(3,5)
-	_begin(GAGS[animal])
+	if CAT_LOOPS.has(animal):
+		var clips: Array = CAT_LOOPS[animal]
+		_begin(clips[cat_index%clips.size()])
+		cat_index += 1
+	else:
+		_begin(GAGS[animal])
 
 func start(animal: String) -> void:
 	if name!="":
@@ -100,6 +114,38 @@ func advance(delta: float, interrupt: bool, upright: bool) -> void:
 	# Faster accents than the ordinary gestures, with a clean ease out.
 	var hit := smoothstep(0.,.1,t)*(1.-smoothstep(.86,1.,t))*blend
 	match name:
+		"oiia":
+			# Whole revolutions separated by dead stops. On interruption
+			# return through the nearest facing, never unwind all the turns.
+			var turns := smoothstep(.065,.235,t)+2.*smoothstep(.32,.59,t)+smoothstep(.69,.855,t)
+			if blend==1.:
+				root_turn.y = wrapf(TAU*turns,-PI,PI)
+			else:
+				root_turn.y = move_toward(root_turn.y,0.,delta*24.)
+			var wind := sin(PI*turns)
+			root_lift.y = .062*wind*wind*hit
+			chest.x = -.12*hit
+			head.x = .22*hit
+			focus = hit
+		"maxwell":
+			# Rock about the belly, lifting the lower paws clear of the floor.
+			var rock := sin(4.*wave)*hit
+			root_turn = Vector3(0,.46*rock,.24*rock)
+			root_lift = Vector3(.155*rock,.112*absf(rock),0)
+			head = Vector3(.17*cos(8.*wave)*hit,-.16*rock,-.08*rock)
+			focus = hit
+		"pop_cat":
+			for beat: float in [.08,.25,.49,.60,.76]:
+				var age := t-beat
+				var hold := .115 if beat>.7 else .061
+				if age>=0. and age<hold+.032:
+					jaw = smoothstep(0.,.021,age)*(1.-smoothstep(hold,hold+.032,age))*blend
+					break
+				jaw = 0.
+			head.x = .29*jaw
+			neck.y = .043*jaw
+			chest.x = .065*jaw
+			focus = hit
 		"groove": # Nod on the beat, shoulders following half a beat behind.
 			var sway := sin(3.*wave)
 			head = Vector3(.32*cos(6.*wave),.22*sway,.35*sway)*hit
@@ -195,6 +241,9 @@ func advance(delta: float, interrupt: bool, upright: bool) -> void:
 			head.z = -.29*sin(wave*2.-.55)*k
 			wing = .56*k
 		_:
+			root_turn = Vector3.ZERO
+			root_lift = Vector3.ZERO
+			jaw = 0.
 			left_lift = 0.
 			right_lift = 0.
 			neck = Vector3.ZERO

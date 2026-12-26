@@ -78,6 +78,26 @@ func _check() -> void:
 		ok = ok and peak>.15 and clip.name=="" and clip.neck==Vector3.ZERO
 		ok = ok and clip.left_lift==0. and clip.right_lift==0. and clip.focus==0.
 		ok = ok and clip.idle_left>=3 and clip.idle_left<=5
+		if id=="cat":
+			var pose = actor._pose_rig
+			actor.stand(false)
+			for frame in 30:
+				actor.advance(1./60.)
+			pose.action.cat_index = 0
+			for clip_name in ["oiia","maxwell","pop_cat","drum"]:
+				pose.action.idle_left = 0
+				pose.action.idle(id)
+				ok = ok and pose.action.name==clip_name
+				var largest := 0.
+				for frame in 170:
+					actor.advance(1./60.)
+					match clip_name:
+						"oiia": largest = maxf(largest,absf(pose.action.root_turn.y))
+						"maxwell": largest = maxf(largest,pose.action.root_lift.y)
+						"pop_cat": largest = maxf(largest,pose.action.jaw if pose.mouth.visible else 0.)
+						"drum": largest = maxf(largest,pose.action.left_lift)
+				ok = ok and largest>.09 and not pose.mouth.visible
+				ok = ok and pose.action.root_turn==Vector3.ZERO and pose.action.root_lift==Vector3.ZERO
 		if not ok:
 			push_error("Missing or invalid rig for "+id)
 			failures += 1

@@ -3,6 +3,7 @@ extends RefCounted
 ## The GLB stores the skin and rest hierarchy. Each actor owns its pose and tail history.
 
 var action := preload("res://scripts/companion_action.gd").new()
+var mouth: Node3D
 var skeleton: Skeleton3D
 var axes: Basis
 var bones := {}
@@ -25,6 +26,8 @@ func setup(rig: Skeleton3D, fit: Basis, animal: String, facing: float) -> void:
 	skeleton = rig
 	axes = fit.orthonormalized()
 	species = animal
+	if species=="cat":
+		_build_mouth()
 	wag = randf()*TAU
 	flap = randf()*TAU
 	last_yaw = facing
@@ -42,6 +45,39 @@ func setup(rig: Skeleton3D, fit: Basis, animal: String, facing: float) -> void:
 		var axis := Vector3.UP if low_tail else segment.cross(Vector3.RIGHT).normalized()
 		tail_axes.append(axis if axis.length_squared()>.5 else Vector3.UP)
 		lag.append(0.)
+
+# Pop Cat face fitted to the cheese cat's muzzle, in the rig's metre space.
+func _build_mouth() -> void:
+	var socket := BoneAttachment3D.new()
+	skeleton.add_child(socket)
+	socket.bone_name = "Head"
+	var muzzle := Node3D.new()
+	socket.add_child(muzzle)
+	muzzle.basis = axes.inverse()
+	mouth = Node3D.new()
+	muzzle.add_child(mouth)
+	mouth.position = Vector3(-.061,-.017,-.337)
+	mouth.rotation.x = -.38
+	mouth.visible = false
+	_lip(Vector3(0,-.085,.078),Vector3(.128,.108,.115),"ffdfad")
+	_lip(Vector3(0,-.079,.012),Vector3(.115,.095,.052),"652e26")
+	_lip(Vector3(0,-.077,.005),Vector3(.104,.083,.05),"281621")
+	_lip(Vector3(0,-.129,-.031),Vector3(.065,.026,.014),"f17b86")
+
+func _lip(at: Vector3, radii: Vector3, tint: String) -> void:
+	var part := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radial_segments = 16
+	shape.rings = 8
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(tint)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shape.material = mat
+	part.mesh = shape
+	part.scale = radii*2.
+	part.position = at
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mouth.add_child(part)
 
 func pose(key: String, angles: Vector3, offset := Vector3.ZERO) -> void:
 	var i: int = bones[key]
@@ -67,6 +103,11 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	var munch: float = actor._munch_t
 	var dip := smoothstep(0.,.32,munch)*(1.-smoothstep(.57,1.,munch))
 	action.advance(delta,actor.moving() or speed>.12 or actor._standing or munch>=0. or actor._hop>0.,upright)
+	if species=="cat":
+		pose("PlazaRoot",action.root_turn,action.root_lift)
+		mouth.visible = action.jaw>.04
+		if mouth.visible:
+			mouth.scale = Vector3(.53+.47*action.jaw,action.jaw,.6+.4*action.jaw)
 	var breath := sin(time*2.65)*.008*(1.-move)
 	var bob := .022*move*pow(cos(step),2)+.022*air*sin(flap)+breath
 	var roll := .045*move*sin(step) - .014*spin*move

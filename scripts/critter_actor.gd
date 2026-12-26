@@ -13,6 +13,7 @@ var _player: AnimationPlayer
 var _nap := 0.0
 var _nap_at := 0
 var _standing := false
+var _dance: Node3D
 var _tail: TailFollow
 var _last_yaw: float
 
@@ -56,7 +57,13 @@ func setup(creature: String, at := Vector3.ZERO, facing := 0.0, height := .42) -
 	_turning = 13.
 	body = ToonFactory.build_variant_creature_visual(creature)
 	body.scale = Vector3.ONE*size
-	add_child(body)
+	if who in ["cat_base","cat_calico"]:
+		_dance = Node3D.new()
+		add_child(_dance)
+		_dance.add_child(body)
+		_gesture.idle_left = 0
+	else:
+		add_child(body)
 	_player = body.get_meta("mammal")
 	_skeleton = body.find_children("*","Skeleton3D",true,false)[0]
 	for bone in ["EarL","EarR"]:
@@ -82,8 +89,10 @@ func rest(delta: float) -> void:
 		play(&"Idle")
 	if _player.current_animation!=&"Idle":
 		return
-	if _nap>1.95 or _gesture.name!="":
+	if _dance or _nap>1.95 or _gesture.name!="":
 		super(delta)
+	if _dance and _gesture.name!="":
+		return
 	_nap -= delta
 	if _nap<=0.:
 		_fidget()
@@ -116,6 +125,9 @@ func advance(delta: float) -> void:
 		_skeleton.set_bone_pose_scale(i,_ears[i]*Vector3(1.+.10*k,1.+.62*k,1.))
 	var walked := not _path.is_empty()
 	super(delta)
+	if _dance:
+		_dance.rotation = _gesture.root_turn
+		_dance.position = _gesture.root_lift*tall
 	_tail.turn(clampf(angle_difference(_last_yaw,yaw)/maxf(delta,.001),-6.,6.),delta)
 	_last_yaw = yaw
 	if not _path.is_empty():
