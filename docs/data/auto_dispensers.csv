@@ -1,0 +1,5 @@
+dispenser_id,tier,name_ko,base_cost,cost_mult,max_level,interval_sec,pieces_per_cycle,pigeon_mult,pattern,world_height_m,desc_ko,model_ref
+auto_01_sprinkler,1,빵가루 스프링클러,3000,1.9,10,2.0,4,1.2,spin_4way,0.55,빙글빙글 돌며 사방 4방향으로 빵 부스러기를 자동 분사한다.,prop_auto_sprinkler.glb
+auto_02_catapult,2,미니 식빵 투석기,20000,2.1,10,2.5,3,3.5,arc_lob,0.85,나무 팔이 철컥- 튕기며 광장 중앙으로 큼직한 빵 3조각을 포물선 발사!,prop_auto_catapult.glb
+auto_03_feeder_booth,3,24시 무인 식빵 배급기,150000,2.3,10,1.5,5,12.0,chute_pour,1.45,무인 배급기 투입구에서 1.5초마다 빵이 줄줄이 쏟아져 비둘기가 몰려든다!,prop_auto_kiosk.glb
+auto_04_bread_turret,4,구포 360° 빵 회전 포탑,1200000,2.6,10,0.8,2,45.0,turret_360,1.30,2연장 에어캐논 포탑이 360도 회전하며 광장 전역에 대왕빵을 자동 포격!!,prop_auto_turret.glb
