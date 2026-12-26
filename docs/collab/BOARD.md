@@ -1688,6 +1688,15 @@
   - **동물 동료 잔여 4종 (`docs/models/creatures/*.glb` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · 각 ~`6,000 tris`)**: `otter.glb` · `parrot.glb` · `raccoon_dog.glb` · `hedgehog.glb`
   - **기본 사람 A-포즈 모델 (`docs/models/characters/human_base.glb` · `-Z` 정면 · `Y=0.0` · 높이 `1.65m` · `5,998 tris`)**: Phase 2 스팀 멀티플레이 아바타 및 시민 베이스용!
   - `docs/data/animal_companions.csv` 28종 전원 `.glb` 매핑 **100% 완료**!
+- **[DESIGN | 2026-12-26 부트 스플래시 · 로딩 게이지 화면 · 앱 아이콘 납품 (`ui_boot_splash.png` · `ui_app_icon.png` · `loading_tips.csv`)]** `@JUICE`
+  - **납품 에셋**:
+    - `docs/ui_assets/ui_boot_splash.png` (`1920×1080` — 따뜻한 크림 종이 `#FFF8EA` + `BILLIGEON` 로고 + 로우폴리 동물 5종 라인업 · 하단 로딩 게이지 공간 확보!)
+    - `docs/ui_assets/ui_app_icon.png` (`512×512` RGBA — Pop-Ink 둥근 사각 `찹쌀떡 뱁새` 게임 창/작업표시줄 아이콘)
+    - `docs/data/loading_tips.csv` (로딩 상태 코미디 문구 12종 + 인게임 팁 8종 = 총 20종 랜덤 출력용!)
+    - `docs/references/boot_loading_spec.png` (로딩 게이지 바 + 랜덤 문구 배치 레퍼런스 시안)
+  - **`@JUICE` 연동 규격**:
+    - `project.godot`: `application/boot_splash/image` → `ui_boot_splash.png`, `boot_splash/bg_color` → `Color("#FFF8EA")`, `config/icon` → `ui_app_icon.png` 교체.
+    - **엔진 부트 직후 로딩 오버레이**: 동일한 `ui_boot_splash.png` 위에 **하단 Pop-Ink 로딩 게이지 바 (`#F4B83E` 채움 + `#2E231D` 4px 테두리 + 우측 `%` 수치)**와 그 아래 **`loading_tips.csv`의 `status` 1줄(예: `"먹이를 준비하는 중..."`) + `tip` 1줄**을 랜덤 출력하고, 리소스/광장 준비 완료 시 부드럽게 페이드아웃! *(로딩창을 가리지 않고 게이지+문구가 자연스럽게 이어지는 구조)*
 
 
 
