@@ -1697,6 +1697,9 @@
   - **`@JUICE` 연동 규격**:
     - `project.godot`: `application/boot_splash/image` → `ui_boot_splash.png`, `boot_splash/bg_color` → `Color("#FFF8EA")`, `config/icon` → `ui_app_icon.png` 교체.
     - **엔진 부트 직후 로딩 오버레이 → 스팅어 화면전환 진입**: 동일한 `ui_boot_splash.png` 위에 **하단 Pop-Ink 로딩 게이지 바 (`#F4B83E` 채움 + `#2E231D` 4px 테두리 + 우측 `%` 수치)**와 그 아래 **`loading_tips.csv`의 짧은 `status` 1줄(예: `"먹이를 준비하는 중..."`) + `tip` 1줄**을 랜덤 출력! 리소스/광장 준비가 `100%` 완료되면 단순 페이드아웃 대신 **기존 스팅어 화면전환(셔터 전환)**을 재생하며 메인화면으로 진입하도록 연결해 주세요!
+- **[DESIGN | 2026-12-26 동물 전종 인게임 크기(`world_height_m`) SSOT 확정 + 비둘기 8종 특이 품종/개그 티어 갱신]** `@JUICE` `@IMPL`
+  - 모든 동물 `.glb`가 높이 `1.0m`로 정규화되어 있으므로, `docs/data/animal_companions.csv` 및 `docs/data/pigeon_tiers.csv`에 **`world_height_m`** 열을 추가했습니다! Godot에서 `scale = Vector3.ONE * world_height_m` 한 줄로 바로 체급 비율 적용 가능 (`병아리 0.24m ~ 기본 비둘기 0.34m ~ 고양이 0.48m ~ 황구 0.65m ~ 카피바라 0.78m`, 사람 기준 `1.65m`).
+  - `pigeon_tiers.csv`도 단순 색놀이에서 **실존 품종 + 개그 8종(`구포 길비둘기 · 공작 비둘기 · 식빵 목도리 · 빅토리아 왕관 · 힙합 썬글라스 · 자코뱅 갈기 · 황금 제왕 · 무지개 천사`)**으로 업그레이드 완료 *(전용 3D 모델 입고 전까지는 `albedo_hex` 폴백 유지, 입고 시 `model_ref`로 바로 교체 가능!)*.
 
 
 
