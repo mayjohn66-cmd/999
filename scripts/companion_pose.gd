@@ -76,9 +76,9 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	var chest := Vector3(pitch,0,roll)+action.chest
 	pose("Spine",chest,shift)
 	var glance := look.x*(.45 if not bird else .76)*(1.-.65*move)
-	var focus := clampf(action.head.length()*1.6,0.,1.)
-	pose("Head",Vector3(look.y*.73-.49*dip-.048*move*sin(2.*step)-pitch*.42,
-			glance*(1.-focus),-.65*roll)+action.head,Vector3(0,-.036*dip-bob*.36,-.037*dip))
+	var focus := maxf(action.focus,clampf(action.head.length()*1.6,0.,1.))
+	pose("Head",Vector3(look.y*.73*(1.-action.focus)-.49*dip-.048*move*sin(2.*step)-pitch*.42,
+			glance*(1.-focus),-.65*roll)+action.head,Vector3(0,-.036*dip-bob*.36,-.037*dip)+action.neck)
 	for side: String in ["L","R"]:
 		var sign_x := -1. if side=="L" else 1.
 		if bones.has("Ear"+side):
@@ -117,6 +117,9 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 	if not rear and (upright or action.name!="wash" or action.side==side):
 		target += Vector3(-side*action.reach.x,action.reach.y,action.reach.z)
 		angle += action.paw
+		var lift := action.left_lift if side<0. else action.right_lift
+		target.y += lift
+		angle += 2.2*lift
 	var foot: Vector3 = rest[key+"Paw"]
 	var shoulder: Vector3 = rest[key]
 	var hinge := Basis(Vector3.RIGHT, angle)

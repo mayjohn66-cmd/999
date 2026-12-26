@@ -202,7 +202,7 @@ func rest(delta: float) -> void:
 	_wait = randf_range(3.5,8.)
 	if _pose_rig:
 		if not moving() and not _standing and _munch_t<0.:
-			_pose_rig.action.start(who)
+			_pose_rig.action.idle(who)
 	elif not _tricks.is_empty() and randf()<.75:
 		_play_clip(_tricks.pick_random())
 	elif randf()<.45:

@@ -103,7 +103,7 @@ func rest(delta: float) -> void:
 	_resting = true
 	_look_wait -= delta
 	if _look_wait<=0.:
-		_gesture.start(who)
+		_gesture.idle(who)
 		_look_wait = randf_range(4.,7.)
 
 ## 바닥에 있는 것을 덥석 문다.

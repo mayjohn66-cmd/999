@@ -2,8 +2,6 @@ extends RefCounted
 ## A gesture is sampled in the same forward-facing space as CompanionPose.
 ## Keep its local clock separate from the gameplay reaction timer.
 const SETS := {
-	"sparrow":["listen","peck"], "crow":["listen","watch"],
-	"seagull":["watch","listen"], "parrot":["listen","preen"],
 	"dog":["bow","shake","sniff"],
 	"fox":["sniff","bow","listen"],
 	"cat":["stretch","wash","listen"],
@@ -26,7 +24,27 @@ const SETS := {
 	"bushtit":["peck","preen","ruffle"],
 	"magpie":["preen","peck","listen"],
 }
-const SECONDS := {"bow":1.65,"shake":1.15,"stretch":2.5,"wash":2.1,"sniff":1.75,
+# Only free idle slots count towards a gag. Greetings and work never queue one.
+const GAGS := {
+	"dog":"groove", "fox":"double_take", "cat":"drum", "red_panda":"drum",
+	"raccoon":"drum", "rabbit":"double_take", "rat":"double_take",
+	"elephant_shrew":"double_take", "hamster":"drum", "chipmunk":"drum",
+	"korean_squirrel":"double_take", "capybara":"groove",
+	"horned_owl":"stare", "earless_owl":"stare", "penguin":"shuffle",
+	"chick":"strut", "chicken":"strut", "white_duck":"shuffle",
+	"mallard_duck":"shuffle", "bushtit":"strut", "magpie":"stare",
+	"sparrow":"double_take", "parrot":"groove", "crow":"double_take",
+	"seagull":"groove", "otter":"groove", "raccoon_dog":"double_take",
+	"hedgehog":"double_take", "cat_base":"groove", "cat_calico":"double_take",
+	"rat_chef":"groove",
+}
+var idle_left := randi_range(1,3)
+var left_lift := 0.
+var right_lift := 0.
+var neck := Vector3.ZERO
+var focus := 0.
+const SECONDS := {"groove":2.4,"double_take":1.95,"drum":2.15,"stare":2.25,
+	"shuffle":2.4,"strut":2.05,"bow":1.65,"shake":1.15,"stretch":2.5,"wash":2.1,"sniff":1.75,
 	"listen":1.9,"nibble":1.8,"doze":3.4,"watch":2.45,"preen":2.2,"ruffle":1.35,
 	"waddle":1.75,"peck":1.45}
 var name := ""
@@ -43,12 +61,25 @@ var wing := 0.
 var ear := 0.
 var tail := 0.
 
+func idle(animal: String) -> void:
+	if name!="":
+		return
+	if idle_left>0 or not GAGS.has(animal):
+		idle_left -= 1
+		start(animal)
+		return
+	idle_left = randi_range(3,5)
+	_begin(GAGS[animal])
+
 func start(animal: String) -> void:
 	if name!="":
 		return
 	var cycle: Array = SETS.get(animal,["listen","sniff"])
-	name = cycle[index%cycle.size()]
+	_begin(cycle[index%cycle.size()])
 	index += 1
+
+func _begin(clip: String) -> void:
+	name = clip
 	side = -side
 	time = 0.
 	blend = 1.
@@ -66,7 +97,55 @@ func advance(delta: float, interrupt: bool, upright: bool) -> void:
 	if t>=1. or blend<=0.:
 		name = ""
 		k = 0.
+	# Faster accents than the ordinary gestures, with a clean ease out.
+	var hit := smoothstep(0.,.1,t)*(1.-smoothstep(.86,1.,t))*blend
 	match name:
+		"groove": # Nod on the beat, shoulders following half a beat behind.
+			var sway := sin(3.*wave)
+			head = Vector3(.32*cos(6.*wave),.22*sway,.35*sway)*hit
+			chest.z = -.12*sin(3.*wave-.55)*hit
+			shift = Vector3(.055*sway,.025*cos(6.*wave-.6),0)*hit
+			ear = .18*sin(6.*wave-.6)*hit
+			tail = .10*hit
+		"double_take": # Look away, snap back, hold, then lean closer.
+			var snap := smoothstep(.26,.34,t)
+			var zoom := smoothstep(.52,.61,t)
+			head = Vector3(.18*snap-.26*zoom,side*(.8-1.13*snap),side*(.16-.49*snap+.23*zoom))*hit
+			neck = Vector3(0,.032*snap,-.074*zoom)*hit
+			shift = Vector3(0,.052*snap,-.053*zoom)*hit
+			ear = -.33*snap*hit
+			focus = hit
+		"drum": # Alternating taps, a rest, then both paws together.
+			var tap := sin(4.*wave)
+			var combo := 1.-smoothstep(.57,.65,t)
+			var finish := smoothstep(.66,.73,t)*(1.-smoothstep(.75,.81,t))
+			var height := .113 if upright else .157
+			left_lift = height*hit*(maxf(tap,0.)*combo+finish)
+			right_lift = height*hit*(maxf(-tap,0.)*combo+finish)
+			reach.z = -.067*hit
+			head.x = (-.24+.14*absf(tap)*combo+.26*finish)*hit
+			chest.z = -.085*tap*combo*hit
+			shift.y = -.033*hit
+		"stare":
+			var snap := smoothstep(.2,.29,t)
+			var tilt := smoothstep(.54,.61,t)
+			head = Vector3(-.08,side*1.07*(1.-snap),side*.56*tilt)*hit
+			neck = Vector3(0,.035,-.068)*snap*hit
+			focus = hit
+		"strut":
+			var thrust := tanh(3.*sin(4.*wave))
+			neck = Vector3(0,.027*cos(4.*wave),-.077*thrust)*hit
+			head = Vector3(.21*thrust,.35*sin(2.*wave),0)*hit
+			chest.x = .13*thrust*hit
+			wing = (.28+.19*thrust)*hit
+		"shuffle":
+			var rock := sin(3.*wave)
+			shift = Vector3(.072*rock,.033*absf(rock),0)*hit
+			chest.z = -.22*rock*hit
+			head.z = .39*sin(3.*wave-.47)*hit
+			wing = (.63+.29*cos(6.*wave))*hit
+			left_lift = .084*maxf(rock,0.)*hit
+			right_lift = .084*maxf(-rock,0.)*hit
 		"stretch","bow":
 			var bow := name=="bow"
 			var press := k*(.82+.18*sin(wave*2.)) if bow else k
@@ -116,6 +195,10 @@ func advance(delta: float, interrupt: bool, upright: bool) -> void:
 			head.z = -.29*sin(wave*2.-.55)*k
 			wing = .56*k
 		_:
+			left_lift = 0.
+			right_lift = 0.
+			neck = Vector3.ZERO
+			focus = 0.
 			head = Vector3.ZERO
 			chest = Vector3.ZERO
 			shift = Vector3.ZERO

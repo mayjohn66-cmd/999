@@ -43,10 +43,11 @@ func _check() -> void:
 							active = true
 					ok = ok and active and action.name=="" and action.head==Vector3.ZERO
 				ok = ok and seen.size()==3
+				pose.action.idle_left = 0
 				actor._wait = 0.
 				actor.rest(.1)
 				actor.advance(.25)
-				ok = ok and pose.action.name!=""
+				ok = ok and pose.action.name==pose.action.GAGS[id]
 				actor.stand(true)
 				actor.munch()
 				for frame in 16:
@@ -58,13 +59,25 @@ func _check() -> void:
 			ok = ok and actor._tail.joints.size()==4 and actor._tail.lag[0]>0.
 		if Cast.file(id)=="":
 			ok = ok and actor._look_layer!=null
+			actor._gesture.idle_left = 0
 			actor._look_wait = 0.
 			if actor is Cast.Fur:
 				actor._nap = 3.
 			for frame in 25:
 				actor.rest(1./60.)
 				actor.advance(1./60.)
-			ok = ok and actor._gesture.name!=""
+			ok = ok and actor._gesture.name==actor._gesture.GAGS[id]
+		var clip = actor._gesture
+		clip.advance(4.,false,false)
+		clip.idle_left = 0
+		clip.idle(id)
+		var peak := 0.
+		for frame in 90:
+			clip.advance(1./30.,false,false)
+			peak = maxf(peak,clip.head.length())
+		ok = ok and peak>.15 and clip.name=="" and clip.neck==Vector3.ZERO
+		ok = ok and clip.left_lift==0. and clip.right_lift==0. and clip.focus==0.
+		ok = ok and clip.idle_left>=3 and clip.idle_left<=5
 		if not ok:
 			push_error("Missing or invalid rig for "+id)
 			failures += 1
