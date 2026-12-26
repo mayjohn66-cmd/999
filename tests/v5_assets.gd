@@ -26,6 +26,7 @@ func _run() -> void:
 	_companions()
 	_fitting()
 	_models()
+	_lean_models()
 	_flock_models()
 	_ground()
 	_words()
@@ -141,6 +142,25 @@ func _models() -> void:
 		var path := "res://assets/models/park/%s.glb" % piece
 		_check(ResourceLoader.exists(path), piece + ": 모델 있음")
 	print("광장 삼각형 ", _triangles("res://assets/models/park/gupo_plaza.glb")[0])
+
+## 게임을 켤 때 불러오는 모델은 그림이 가벼워야 한다. 큰 그림이 든 모델은 assets/models/lean_import.gd로 들인다
+## (.import의 import_script/path). 2048 그림을 그대로 들이면 모델 하나가 48~64MB를 쓴다.
+func _lean_models() -> void:
+	for path: String in load("res://scripts/boot.gd").PARTS:
+		if path.get_extension() != "glb":
+			continue
+		var pictures := {}
+		var one: Node = (load(path) as PackedScene).instantiate()
+		for part: MeshInstance3D in one.find_children("*", "MeshInstance3D", true, false):
+			for i in part.mesh.get_surface_count():
+				var mat := part.mesh.surface_get_material(i) as BaseMaterial3D
+				for slot in BaseMaterial3D.TEXTURE_MAX if mat else 0:
+					var art := mat.get_texture(slot)
+					if art:
+						pictures[art] = art.get_image().get_data_size() / 1048576.
+		one.free()
+		var weight: float = pictures.values().reduce(func(a: float, b: float) -> float: return a + b, 0.)
+		_check(weight > 1. and weight < 4., "%s: 그림이 1~4MB여야 하는데 %.1fMB다" % [path.get_file(), weight])
 
 ## 새를 한쪽에서 본 작은 그림(36 x 36). 새가 없는 칸은 알파가 0이다. pose 0은 선 자세, 1~3은 나는 자세.
 const TINY := 36
