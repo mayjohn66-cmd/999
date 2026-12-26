@@ -11,6 +11,7 @@ const PrepBait = preload("res://scripts/bait_prep_visual.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
 const Lod = preload("res://scripts/flock_lod.gd")
 const Mix = preload("res://scripts/flock_mix.gd")
+const Specks = preload("res://scripts/speck_field.gd")
 
 # Offsets in the thrower's view: x to the right, z back toward the eye. Vary depth
 # so the crumbs do not land in a row. The flock uses the same points as the crumbs.
@@ -32,18 +33,22 @@ const TWIN_LANES := [4,2,6,3,5,1,7,0,8]
 
 var flock := preload("res://scripts/plaza_flock.gd").new()
 var coins := preload("res://scripts/coin_field.gd").new()
+var specks := Specks.new()        # 던진 먹이와 부스러기는 모두 여기서 한꺼번에 그린다
 var _fx: Node3D
 var _flying: Array[Dictionary] = []
 var _crumbs: Array[Dictionary] = []
 var _visitors: Array[Dictionary] = []
 var _points: Array[Vector3] = []
 var _turn := Basis.IDENTITY
+var _crumb_size := {}             # 부스러기 모양 → 그 그물을 제 크기로 만드는 배율
 var _debut := -1                  # 방금 처음 나온 색. 이번에 먹으러 오는 첫 새가 입고 온다
 
 func _ready() -> void:
 	_fx = Node3D.new()
 	_fx.name = "BaitAndVisitorFX"
 	add_child(_fx)
+	specks.name = "Specks"
+	add_child(specks)
 	flock.name = "PlazaFlock"
 	add_child(flock)
 	coins.name = "Coins"
@@ -89,23 +94,25 @@ func launch_slice_crumb(ctx: Dictionary, index: int, origin: Vector3, targets: A
 	var slot := REWARD_LANES.find(index)
 	if slot>=targets.size():
 		slot = -1
-	var bit := MeshInstance3D.new()
-	var size := PrepBait.apply_crumb(bit,ctx.bait_def.id,PrepBait.DROP_ORDER[index])
-	_fx.add_child(bit)
-	bit.position = origin
+	var id: String = ctx.bait_def.id
+	var kind: int = PrepBait.DROP_ORDER[index]%3
+	var look := "%s부스러기%d"%[id,kind]
+	var dress := func(node: MeshInstance3D) -> void: _crumb_size[look] = PrepBait.apply_crumb(node,id,kind)
+	var bit := specks.add(look,dress,origin)
+	var size: float = _crumb_size[look]
+	bit.size = size
 	var k := int(ctx.bait_def.size)-1
 	var twin := TWIN_LANES.find(index)
 	if twin>=0 and twin<int(ctx.pieces)-1:
-		var extra := bit.duplicate() as MeshInstance3D
-		_fx.add_child(extra)
-		extra.position = origin
+		var extra := specks.add(look,dress,origin)
+		extra.size = size
 		_flying.append({
-			"node":extra,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
+			"bit":extra,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
 			"dur":.49+.03*k,"arc":.78+.09*k,"index":-1,"points":targets,"trail":0.0,"gold":false,"cosmetic":true,"crumb":true,
 			"end":_spot(targets[0],(SLICE_FAN[index]+Vector3(randf_range(-.6,.6),0,randf_range(-2.4,-1.5)))*FAN),
 		})
 	var flight := {
-		"node":bit,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
+		"bit":bit,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
 		"dur":.42+.03*k,"arc":.62+.09*k,"index":slot,"points":targets,"trail":0.0,"gold":false,
 	}
 	if slot>=0:
@@ -154,16 +161,14 @@ func launch_helper(ctx: Dictionary, start: Vector3, at: Vector3) -> void:
 func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int, delay: float, extra: Dictionary) -> void:
 	var food: Dictionary = ctx.bait_def
 	var k := int(food.size)-1
-	var node := MeshInstance3D.new()
-	if food.id=="snack_shrimp" or PrepBait.BREADS.has(food.id):
-		PrepBait.apply(node,food.id,true)
-	else:
-		Bait.apply(node,food.id,true)
-	node.position = start
-	node.visible = false
-	_fx.add_child(node)
+	var bit := specks.add(food.id,func(node: MeshInstance3D) -> void:
+		if food.id=="snack_shrimp" or PrepBait.BREADS.has(food.id):
+			PrepBait.apply(node,food.id,true)
+		else:
+			Bait.apply(node,food.id,true),start)
+	bit.visible = false
 	var fb := {
-		"node":node,"start":start,"end":points[maxi(0,index)],"t":-delay,"dur":Bait.FLIGHT[k],
+		"bit":bit,"start":start,"end":points[maxi(0,index)],"t":-delay,"dur":Bait.FLIGHT[k],
 		"arc":Bait.ARC[k]*(.3 if food.family=="feed" else .62),"index":index,"ctx":ctx,"points":points,
 		"landed":false,"trail":0.0,"gold":false,
 	}
@@ -171,30 +176,30 @@ func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int,
 	_flying.append(fb)
 
 func _advance_bait(fb: Dictionary, delta: float) -> bool:
-	var node: MeshInstance3D = fb.node
+	fb.t += delta
+	var age: float = fb.t
+	if age<float(fb.get("lies",0.)):      # 아직 손을 떠나지 않았거나, 바닥에 가만히 놓여 있다
+		return false
+	var bit: Specks.Speck = fb.bit
 	var ctx: Dictionary = fb.ctx
 	var food: Dictionary = ctx.bait_def
 	var k := int(food.size)-1
 	var feed: bool = food.family=="feed"
 	var quiet: bool = fb.get("crumb",false) or fb.get("small",false)
-	fb.t += delta
-	var age: float = fb.t
-	if age<0:
-		return false
-	node.visible = true
+	bit.visible = true
 	var u := minf(1,age/fb.dur)
 	var dst: Vector3 = fb.end
 	var start: Vector3 = fb.start
 	var scale_end := 1.35 if feed else (1.45 if fb.get("crumb",false) else 1.9)
 	if fb.has("crumb_scale"):
 		scale_end = 3.3 if fb.get("crumb",false) else 3.9
-	node.scale = Vector3.ONE*float(fb.get("crumb_scale",1.0))*lerpf(1.0,scale_end,smoothstep(0,.7,u))
-	node.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
+	bit.size = float(fb.get("crumb_scale",1.0))*lerpf(1.0,scale_end,smoothstep(0,.7,u))
+	bit.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
 	if u<1:
-		node.position = start.lerp(dst,u)+Vector3.UP*(4*u*(1-u)*fb.arc)
+		bit.position = start.lerp(dst,u)+Vector3.UP*(4*u*(1-u)*fb.arc)
 		if (fb.gold or food.family=="bread") and age>=fb.trail and not quiet:
 			fb.trail = age+.035
-			_burst(node.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)
+			_burst(bit.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)
 		return false
 	if not fb.landed:
 		fb.landed = true
@@ -211,14 +216,16 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	var ground: float = age-fb.dur
 	var bounces := 2 if food.family=="snack" or k==1 else 1
 	var beat := ground/.112
-	node.position = dst
+	bit.position = dst
 	if beat<bounces:
-		node.position.y += absf(sin(beat*PI))*(.06 if feed else .12)/(1+floorf(beat))
+		bit.position.y += absf(sin(beat*PI))*(.06 if feed else .12)/(1+floorf(beat))
 	# 새가 와서 쪼아 먹을 때까지 바닥에 남는다.
 	var left := 1.5 if fb.get("cosmetic",false) else 1.9
-	node.scale *= 1-smoothstep(left-.35,left,ground)
+	if beat>=bounces:
+		fb.lies = fb.dur+left-.35
+	bit.size *= 1-smoothstep(left-.35,left,ground)
 	if ground>=left:
-		node.queue_free()
+		specks.drop(bit)
 		return true
 	return false
 
@@ -237,7 +244,7 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 	var after := COIN_AFTER/GameState.perk("coin_drop_speed")
 	for i in result.coins.size():
 		var from := points[i%points.size()]
-		coins.drop(result.coins[i],from,after+.13*i,false,_open_side(from) if by_hand else Vector3.INF)
+		coins.drop(result.coins[i],from,after+.13*i,_open_side(from) if by_hand else Vector3.INF)
 
 ## 동전이 떨어질 곳: 모여 선 새에 가리지 않게, 먹이에서 사람 쪽으로 조금 나온 가장 빈 자리
 func _open_side(from: Vector3) -> Vector3:
@@ -383,33 +390,34 @@ func _advance_visitor(v: Dictionary, delta: float) -> bool:
 	return false
 
 func _burst(pos: Vector3, col: Color, count: int, trail := false) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = .026 if trail else .03
-	mesh.height = mesh.radius*2
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := ToonFactory.make_toon_mat(col,.006)
 	for _i in count:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = mat
-		mi.position = pos
-		_fx.add_child(mi)
-		_crumbs.append({"node":mi,"life":.22 if trail else .5,
+		var dot := specks.add("알갱이"+col.to_html(false),func(node: MeshInstance3D) -> void:
+			var mesh := SphereMesh.new()
+			mesh.radius = .03
+			mesh.height = .06
+			mesh.radial_segments = 6
+			mesh.rings = 3
+			node.mesh = mesh
+			node.material_override = ToonFactory.make_toon_mat(col,.006),pos)
+		dot.size = .87 if trail else 1.
+		_crumbs.append({"bit":dot,"size":dot.size,"life":.22 if trail else .5,
 			"vel":Vector3.ZERO if trail else Vector3(randf_range(-2.1,2.1),randf_range(1.8,3.7),randf_range(-2.1,2.1))})
 
 ## 엔딩: 먹던 새와 부스러기만 치운다. 던진 먹이는 셈이 끝날 때까지, 동전은 그대로 둔다.
 func tidy() -> void:
-	for list: Array in [_crumbs,_visitors]:
-		for fx: Dictionary in list:
-			fx.node.queue_free()
-		list.clear()
+	for guest in _visitors:
+		guest.node.queue_free()
+	_visitors.clear()
+	for crumb in _crumbs:
+		specks.drop(crumb.bit)
+	_crumbs.clear()
 
 func clear() -> void:
-	for list: Array in [_flying,_crumbs,_visitors]:
-		for fx: Dictionary in list:
-			fx.node.queue_free()
-		list.clear()
+	tidy()
+	for food in _flying:
+		specks.drop(food.bit)
+	_flying.clear()
+	specks.flush()
 	coins.clear()
 
 func _process(delta: float) -> void:
@@ -422,12 +430,13 @@ func _process(delta: float) -> void:
 		var c: Dictionary = _crumbs[i]
 		c.life -= delta
 		if c.life<=0.:
-			c.node.queue_free()
+			specks.drop(c.bit)
 			_crumbs.remove_at(i)
 			continue
 		c.vel.y -= 11.*delta
-		c.node.position += c.vel*delta
-		c.node.scale = Vector3.ONE*clampf(c.life*2.5,.05,1.)
+		c.bit.position += c.vel*delta
+		c.bit.size = c.size*clampf(c.life*2.5,.05,1.)
+	specks.flush()
 	for i in range(_visitors.size()-1,-1,-1):
 		if _advance_visitor(_visitors[i],delta):
 			_visitors.remove_at(i)

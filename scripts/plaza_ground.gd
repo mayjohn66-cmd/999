@@ -1,5 +1,5 @@
 extends RefCounted
-## 걸어 다닐 수 있는 바닥 (v5.5). 사람 · 동전 · 먹이 · 도우미 · 새가 같은 지도를 쓴다.
+## 걸어 다닐 수 있는 바닥 (v5.5). 사람 · 동전 · 먹이 · 동물 · 새가 같은 지도를 쓴다.
 ## 지도는 tools/build_walkmap.py가 광장 GLB에서 굽고, 소품은 여기서 더한다.
 
 const Data := preload("res://scripts/plaza_ground_data.gd")

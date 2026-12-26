@@ -422,6 +422,8 @@ func _throw_all(family: String, half := -1) -> void:
 	GS.levels.clear()                 # 그사이 온 쥐도 던지기를 멈춘다
 	await _seconds(5.)
 	_check(m.swarm._flying.is_empty() and m.swarm._visitors.is_empty(),"날아가던 것과 손님이 모두 정리된다")
+	_specks_match("다 먹은 뒤")
+	_check(m.swarm.specks.count()==0,"바닥에 먹이 그림이 하나도 남지 않는다 (%d)"%m.swarm.specks.count())
 	_check(GS._pending.is_empty(),"정산을 기다리는 것이 없다")
 
 # ---------------------------------------------------------------------------
@@ -480,7 +482,7 @@ func _part_spec_walk() -> void:
 		GS.ground_value = 700
 		_stand(Vector3(0,0,7.4),Vector3(0,.2,-1.))
 		for i in 7:
-			m.swarm.coins.drop(100,Vector3(-2.4+.8*i,.2,2.8),0.,false,Vector3(-2.4+.8*i,.16,2.8))
+			m.swarm.coins.drop(100,Vector3(-2.4+.8*i,.2,2.8),0.,Vector3(-2.4+.8*i,.16,2.8))
 		await _seconds(2.2)
 		_check(GS.money==(700 if full else 0) and GS.money+GS.ground_value==700,"5m 앞의 동전이 %s (₩%d)"%["모두 날아온다" if full else "그대로 있다",GS.money])
 	# 뒤지기: 다시 차는 시간
@@ -515,11 +517,24 @@ func _part_spec_walk() -> void:
 	m._holding = false
 	m.bot_way = Vector2.ZERO
 	_check(GS.count("throws")-thrown>=14,"누르고 있으면 달리면서도 쉬지 않고 던진다 (14초에 %d번)"%(GS.count("throws")-thrown))
+	_specks_match("쉬지 않고 던지는 중")
 	await _seconds(6.)
 	GS.levels.clear()
 	await _until(func() -> bool: return m.swarm._flying.is_empty() and GS._pending.is_empty(),8.)
 	_check(m.swarm._flying.is_empty() and GS._pending.is_empty(),"던진 것이 모두 정산된다 (%d, %d)"%[m.swarm._flying.size(),GS._pending.size()])
 	_check(GS.ground_value==_on_ground_value(),"바닥의 동전과 셈이 맞다 (₩%d / ₩%d)"%[GS.ground_value,_on_ground_value()])
+
+## 날아가는 조각과 부스러기는 묶어서 그린다. 셈하는 쪽과 그리는 쪽의 개수가 늘 같아야 한다.
+func _specks_match(when: String) -> void:
+	var specks: Node3D = m.swarm.specks
+	var drawn := 0
+	for batch: MultiMeshInstance3D in specks.get_children():
+		drawn += batch.multimesh.visible_instance_count
+	var seen := 0
+	for fx: Dictionary in m.swarm._flying+m.swarm._crumbs:
+		seen += int(fx.bit.visible)
+	_check(specks.count()==m.swarm._flying.size()+m.swarm._crumbs.size(),"%s: 조각마다 그림이 하나씩이다 (%d)"%[when,specks.count()])
+	_check(drawn==seen,"%s: 보이는 조각만 그린다 (%d / %d)"%[when,drawn,seen])
 
 ## 모든 먹이가 조각 수만큼 더 날아가고, 훨씬 빨리 다음을 던질 수 있다.
 func _part_spec_throw() -> void:
@@ -544,7 +559,7 @@ func _part_spec_throw() -> void:
 				var left := 0
 				for fly: Dictionary in m.swarm._flying:
 					if fly.ctx.helper=="" and fly.ctx.bait_def.id==bait.id:
-						bits[fly.node.get_instance_id()] = true
+						bits[fly.bit.get_instance_id()] = true
 						pieces = fly.ctx.pieces
 						left += 1
 				if ready<0. and m.hands.can_click() and not GS.throw_locked:
@@ -1128,9 +1143,20 @@ func _part_phone() -> void:
 	var held: int = GS.stock_of("bread_white")
 	await _seconds(.6)
 	_check(GS.stock_of("bread_white")==held,"손을 떼면 멈춘다")
+	market.show_tab("dex","friend")
+	market._fresh["cat"] = "friend"
 	_key(KEY_TAB)
 	await _seconds(.5)
 	_check(not m.hud.phone_open and m.can_act() and not m.hud.phone.visible,"닫으면 바로 광장이다")
+	_check(market._fresh.is_empty(),"도감을 펼친 채 닫아도 본 것으로 친다")
+	market._mark()
+	await _seconds(.2)
+	_check(market._dirty,"닫아 둔 폰은 뒤에서 다시 그리지 않는다")
+	_key(KEY_TAB)
+	await _seconds(.2)
+	_check(m.hud.phone_open and not market._dirty and market.tab=="dex","다시 꺼내면 보던 화면이 새로 그려진다")
+	_key(KEY_TAB)
+	await _seconds(.5)
 	_key(KEY_ESCAPE)
 	await process_frame
 	_check(m.hud.menu_open() and GS.paused,"Esc로 메뉴를 열면 멈춘다")

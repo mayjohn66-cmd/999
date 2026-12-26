@@ -31,7 +31,6 @@ var _root: Control
 var _play: Control
 var _title: TitleMenu
 var _dim: ColorRect
-var _shade: ColorRect
 var _sms: Control
 var _close: Button
 var _subtitle: Label
@@ -123,13 +122,6 @@ func _build_play() -> void:
 	toast = Toast.new()
 	_play.add_child(toast)
 
-	_shade = ColorRect.new()
-	_shade.name = "Curtain"
-	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_shade.color = Color(.04,.04,.06,0)
-	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shade.hide()
-	_root.add_child(_shade)
 	_subtitle = _chip(20,UISkin.INK,UISkin.BUTTER)
 	_subtitle.name = "Subtitle"
 	_root.add_child(_subtitle)
@@ -196,10 +188,6 @@ func subtitle(words: String) -> void:
 	_subtitle.visible = words!=""
 	if words!="":
 		_put(_subtitle,-24.)
-
-func curtain(alpha: float) -> void:
-	_shade.color.a = clampf(alpha,0.,1.)
-	_shade.visible = alpha>.004
 
 ## 축하: 큰 글씨 한 줄과 설명 한 줄
 func celebrate(title: String, text: String, seconds := 4.2) -> void:
@@ -316,6 +304,7 @@ func close_phone() -> void:
 	if not phone_open:
 		return
 	phone_open = false
+	market.put_away()
 	_close.hide()
 	phone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_raise(false)

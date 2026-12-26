@@ -131,9 +131,6 @@ static func upgrade_for(stat: String) -> Dictionary:
 ## ----------------------------------------------------------------------------
 ## 5. 장비 20종: 사면 버리지 않고 계속 쌓이는 보너스. 값은 다음 것마다 1.5배라 끝까지 하나씩 노릴 것이 남는다
 ## ----------------------------------------------------------------------------
-const SLOTS: Array[Dictionary] = [
-	{"id": "hat", "name": "모자"}, {"id": "top", "name": "상의"}, {"id": "bag", "name": "가방"}, {"id": "acc", "name": "소지품"},
-]
 const EQUIPMENTS: Array[Dictionary] = [
 	{"id": "hat_chick", "slot": "hat", "price": 11_000, "name": "노란 병아리 비니", "text": "작은 먹이 비둘기 +15%", "fx": {"small": .15}},
 	{"id": "hat_captain", "slot": "hat", "price": 49_000, "name": "은빛강 선장 모자", "text": "과자 던지면 비둘기 +20%", "fx": {"snack": .2}},

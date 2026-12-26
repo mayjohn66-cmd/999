@@ -429,7 +429,7 @@ func leave() -> void:
 func _day(_delta: float) -> void:
 	_m.golden(1.-smoothstep(.1,2.4,_after))
 
-## 도우미와 도감 동물, 떨어진 동전은 장면 뒤로 물러난다.
+## 동물 동료와 이웃, 떨어진 동전은 장면 뒤로 물러난다.
 func _hide_others(gone: bool) -> void:
 	for crowd: Node3D in [_m.friends,_m.strays,_m.swarm.coins]:
 		crowd.visible = not gone

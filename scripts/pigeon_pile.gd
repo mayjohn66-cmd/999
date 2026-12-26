@@ -52,7 +52,6 @@ var _batches: Array[MultiMesh] = []   # [뒤쪽 새, 앞쪽 새]
 var _used := [0,0]
 var _heart: MeshInstance3D        # 새 사이로 뒤가 비치지 않게 속을 채운다
 var _clock := -1.0
-var _sent := 0
 var _crown: Bird
 var _open := false
 var _peak := 0.0                  # 머리 위의 첫 새가 더미 꼭대기로 떠밀려 올라간 정도

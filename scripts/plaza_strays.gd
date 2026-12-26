@@ -23,7 +23,6 @@ var _t := 0.0
 var _next := 7.0
 var _place := {}
 var _replan := 0.0
-var _call_wait := 0.0
 
 func setup(sim: SwarmSim, effects: Node3D, crew: Node3D, spots: Array[Dictionary]) -> void:
 	crew.strays = self

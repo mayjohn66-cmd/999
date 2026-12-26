@@ -134,11 +134,6 @@ func _ready() -> void:
 	GameState.money_changed.connect(_on_money)
 	GameState.companion_unlocked.connect(func(id: String) -> void: _fresh[id] = "friend")
 	GameState.tier_unlocked.connect(func(index: int) -> void: _fresh[IncData.tiers()[index].id] = "color")
-	visibility_changed.connect(func() -> void:
-		_held = Callable()
-		_dirty = true
-		if not is_visible_in_tree():
-			_looked())
 
 func _mark() -> void:
 	_dirty = true
@@ -149,8 +144,13 @@ func opened() -> void:
 	_note.text = ""
 	show_tab(tab,chip[tab],false)
 
+## 주머니에 넣을 때 부른다. 펼쳐 놓았던 도감은 본 것으로 친다.
+func put_away() -> void:
+	_held = Callable()
+	_looked()
+
 func _process(delta: float) -> void:
-	if not is_visible_in_tree():
+	if not visible:
 		return
 	if _note_left>0.:
 		_note_left -= delta

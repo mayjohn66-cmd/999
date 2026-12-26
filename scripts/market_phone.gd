@@ -65,6 +65,8 @@ func _power() -> void:
 	set_process(enabled)
 	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
 	app.render_target_update_mode = stage.render_target_update_mode
+	# 안쪽 화면은 뷰포트가 따로라 폰이 숨은 것을 모른다. 넣어 둔 동안은 아무 일도 하지 않게 재운다.
+	app.process_mode = Node.PROCESS_MODE_INHERIT if enabled else Node.PROCESS_MODE_DISABLED
 	if enabled:
 		clock = 0
 		touch = 0

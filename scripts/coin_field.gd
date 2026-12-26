@@ -57,13 +57,13 @@ func _batch(mesh: Mesh, capacity: int) -> MultiMesh:
 	add_child(node)
 	return node.multimesh
 
-func drop(value: int, at: Vector3, delay := 0.0, gold := false, end := Vector3.INF) -> void:
+func drop(value: int, at: Vector3, delay := 0.0, end := Vector3.INF) -> void:
 	if value<=0:
 		return
 	if end==Vector3.INF:
 		var a := randf()*TAU
 		end = Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.12,.42),.22)
-	items.append({"value":value,"kind":"gold_bill" if gold else Money.kind_of(value),"from":Vector3(at.x,end.y+.06,at.z),
+	items.append({"value":value,"kind":Money.kind_of(value),"from":Vector3(at.x,end.y+.06,at.z),
 		"end":end,"p":at,"t":-delay,"seed":randf(),"state":"pop","claim":"","count":1})
 
 ## 그 자리에서 가장 가까운 동전까지의 거리
@@ -100,7 +100,7 @@ func _merge() -> void:
 		var best := -1
 		var most := INF
 		for j in items.size():
-			if j!=i and items[j].state=="rest" and items[j].kind!="gold_bill":
+			if j!=i and items[j].state=="rest":
 				var d: float = c.end.distance_squared_to(items[j].end)
 				if d<most:
 					most = d
@@ -231,7 +231,7 @@ func _process(delta: float) -> void:
 		var blink := fposmod(_time*.62+c.seed*7.,1.)
 		if blink<.24 and stars<_stars.instance_count:
 			var s := sin(PI*blink/.24)
-			_stars.set_instance_transform(stars,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*s*(1.25 if c.kind!="gold_bill" else 2.)),
+			_stars.set_instance_transform(stars,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*s*1.25),
 				p+Vector3(.1*cos(c.seed*30.),.14,.1*sin(c.seed*30.))))
 			stars += 1
 	for kind: String in _batches:

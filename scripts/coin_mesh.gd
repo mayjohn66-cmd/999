@@ -12,7 +12,6 @@ const LOOK := {
 	"bill50000": {"body": "#f0c247", "panel": "#fdf0bf", "mark": "#946309"},
 	"bundle": {"body": "#5fae73", "panel": "#cdebd2", "mark": "#23653a"},
 	"gold_bar": {},
-	"gold_bill": {"body": "#ffc928", "panel": "#fff3a8", "mark": "#b26d00"},
 }
 static var _made := {}
 static var _mat: ShaderMaterial
