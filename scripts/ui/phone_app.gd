@@ -191,7 +191,7 @@ func look_up(id: String) -> void:
 
 func show_tab(id: String, which := "", click := true) -> void:
 	if click:
-		Sfx.play_ui_click()
+		Sfx.cue("phone_tab_tap", -13.)
 	if id!=tab or which!="" and which!=chip[id]:
 		_looked()
 	if which!="":
@@ -426,7 +426,7 @@ func _wire(card: Dictionary, act: Callable, repeat: bool) -> void:
 	button.button_up.connect(func() -> void: _held = Callable())
 
 func _pop(card: Dictionary) -> void:
-	Sfx.play_bank_ding()
+	Sfx.cue("ui_buy_chime", -16., 1., 95)
 	var picture: TextureRect = card.photo
 	picture.pivot_offset = picture.size*.5
 	var tween := picture.create_tween()

@@ -24,7 +24,9 @@ func _ready():
 	add_child(shapes)
 	shapes.hide()
 	add_child(snd)
-	snd.stream=crunch()
+	snd.bus = "SFX"
+	snd.volume_db = -5.5
+	snd.stream = load("res://assets/audio/sfx/bread_bite.wav")
 
 func reset(p):
 	snd.stop()
@@ -113,24 +115,3 @@ func sample(p,camera,u):
 	piece.transform=p.left.transform*wrist*grip
 	BreadGrip.fingers(p.off_grip,bread_id,1.,0.,flex*curl,1-smoothstep(2.51,2.74,u))
 	camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(-4*look-2.3*near-1.65*recoil))
-
-func crunch():
-	var rng=RandomNumberGenerator.new()
-	rng.seed=802
-	var wav=AudioStreamWAV.new()
-	wav.format=AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate=44100
-	var samples=PackedByteArray()
-	samples.resize(36000)
-	var low=0.
-	for i in 18000:
-		var t=i/44100.
-		var env=0.
-		for hit in [0.,.021,.06,.099,.123,.182,.221,.28]:
-			if t>=hit:
-				env+=exp(-85.*(t-hit))*.52*exp(-6.*hit)
-		var x=rng.randf_range(-1,1)
-		low=lerpf(low,x,.26)
-		samples.encode_s16(2*i,int(28000*(low*.85+.15*x)*env))
-	wav.data=samples
-	return wav

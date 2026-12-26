@@ -108,6 +108,8 @@ func _touch(spot: Dictionary) -> void:
 		return
 	spot.wait = GameState.ability("rummage_cooldown_mult")*randf_range(.85,1.2)
 	var value := GameState.rummage()
+	if value > 0:
+		Sfx.cue("rummage_coin_find", -9.)
 	swarm.coins.gift(value,spot.aim+(spot.stand-spot.at).normalized()*.25)
 
 func _process(delta: float) -> void:

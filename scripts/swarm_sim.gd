@@ -241,6 +241,8 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 		points = [landing()+Vector3.UP*.045]
 	flock.attract(points[0],points,46 if by_hand else 12,.42 if by_hand else 0.)
 	_invite(result.birds,points,5 if by_hand else 1)
+	if by_hand and not result.coins.is_empty():
+		Sfx.play_coo()
 	var after := COIN_AFTER/GameState.perk("coin_drop_speed")
 	for i in result.coins.size():
 		var from := points[i%points.size()]

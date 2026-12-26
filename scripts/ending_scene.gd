@@ -82,7 +82,8 @@ func start(main: Node3D) -> void:
 func skip() -> void:
 	if phase=="final" or _t<1.:
 		return
-	Sfx.play_ui_click()
+	Sfx.stop_finale_cues()
+	Sfx.cue("stinger_whoosh", -9.)
 	for motion in _motions:           # 건너뛰기 전의 움직임이 마무리 장면을 흔들지 않게
 		motion.kill()
 	card.count_clear()
@@ -279,6 +280,7 @@ func _first_bird() -> void:
 # 파묻힘
 # ---------------------------------------------------------------------------
 func _avalanche() -> void:
+	Sfx.cue("pigeon_swarm_roar", -9.)
 	card.line("","")
 	_want.tremble = 1.
 	Sfx.play_shockwave()
@@ -310,6 +312,7 @@ func _stir() -> void:
 	_m.fx.feathers(SPOT+Vector3(randf_range(-.6,.6),1.8,.9),2)
 
 func _white_flag() -> void:
+	Sfx.cue("ending_surrender_fanfare", -11.)
 	card.line("","")
 	_mayor.show()
 	_mayor.gaze_at = Vector3(0,-99,0)

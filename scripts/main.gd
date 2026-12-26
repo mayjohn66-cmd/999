@@ -83,7 +83,7 @@ func _ready() -> void:
 	_title.setup(camera,hands.prep)
 	hud.name = "PlazaHud"
 	add_child(hud)
-	player.stepped.connect(func(run: bool) -> void: Sfx.play_step(1.12 if run else 1.))
+	player.stepped.connect(func(run: bool) -> void: Sfx.play_plaza_step(run))
 	hud.phone_toggled.connect(func(_open: bool) -> void: _sync_mouse())
 	GameState.title_pickup_started.connect(_on_title_pickup)
 	GameState.title_dismissed.connect(_on_title_dismissed)
@@ -147,6 +147,7 @@ func _on_title_pickup() -> void:
 		GameState.finish_title_transition.call_deferred()
 
 func _on_title_dismissed() -> void:
+	Sfx.cue("stinger_whoosh", -9.)
 	golden(0.)
 	Sfx.set_sms_focus(false)
 	_title.cancel()
@@ -361,6 +362,7 @@ func _celebrate(stage: int) -> void:
 
 ## 10억 마리: 폰을 보고 있었어도 접고 바로 시작한다.
 func _finale() -> void:
+	Sfx.cue("stinger_whoosh", -9.)
 	hud.close_phone()
 	_party = {}
 	_holding = false
@@ -431,7 +433,11 @@ func _next_hint() -> String:
 ## ============================================================================
 ## 매 프레임
 ## ============================================================================
+func _exit_tree() -> void:
+	Sfx.plaza_ambience(false)
+
 func _process(delta: float) -> void:
+	Sfx.plaza_ambience(GameState.in_play() and not GameState.paused and ending == null)
 	if GameState.title_active:
 		camera.position = TITLE_EYE
 		camera.fov = 46.

@@ -50,7 +50,7 @@ func start() -> bool:
 	show()
 	_slide()
 	if row.rare:
-		Sfx.play_fanfare(1.06)
+		Sfx.cue("toast_rare_fanfare", -9.)
 	return true
 
 ## 더 큰 축하(단계 카드)에 자리를 내준다. 막 나온 참이면 나중에 다시 보여 준다.
@@ -74,7 +74,7 @@ func advance(delta: float) -> bool:
 	var before := _t
 	_t += delta
 	if before<SLIDE_IN and _t>=SLIDE_IN:
-		Sfx.play_stinger_stamp(true)
+		Sfx.cue("toast_stamp_pop", -7.)
 	if _t>=SLIDE_IN+STAY+SLIDE_OUT+GAP:
 		_t = -1.
 		hide()
