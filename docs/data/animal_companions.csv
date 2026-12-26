@@ -1,9 +1,9 @@
 id,name_ko,category,rarity,unlock_condition_type,unlock_condition_val,unlock_desc_ko,passive_type,passive_value,passive_desc_ko,toast_quip_ko,model_ref
 sparrow,참새,bird_synergy,normal,pigeons_total,20,비둘기 20마리 달성,pigeon_gain_mult,1.15,비둘기 유입량 ×1.15,멍청한 눈으로 빵 부스러기를 노린다.,sparrow.glb
 crow,까마귀,bird_synergy,normal,pigeons_total,150,비둘기 150마리 달성,coin_value_mult,1.25,바닥 동전 가치 ×1.25,반짝이는 500원짜리만 귀신같이 찾아낸다.,crow.glb
-seagull,갈매기,bird_synergy,normal,pigeons_total,600,비둘기 600마리 달성,bait_power_mult,1.30,먹이 유인력 ×1.30,새우깡 냄새를 맡고 해안에서 날아왔다.,seagull.glb
-chick,병아리,bird_synergy,normal,throws_total,30,먹이 30회 투척,pigeon_gain_mult,1.20,비둘기 유입량 ×1.20,삐약 한 번에 비둘기들이 길을 비켜준다.,ref_chick.png
-chicken,토종닭,bird_synergy,normal,pigeons_total,1200,비둘기 1200마리 달성,bait_power_mult,1.35,먹이 유인력 ×1.35,구포광장의 숨은 실세. 꼬끼오로 군단을 깨운다.,ref_chicken.png
+seagull,갈매기,bird_synergy,normal,pigeons_total,600,비둘기 600마리 달성,pigeons_per_piece_mult,1.30,먹이당 추가 비둘기 ×1.30,새우깡 냄새를 맡고 해안에서 날아왔다.,seagull.glb
+chick,병아리,bird_synergy,normal,throws_total,30,먹이 30회 투척,pigeon_gain_mult,1.20,비둘기 추가 마릿수 ×1.20,삐약 한 번에 비둘기들이 길을 비켜준다.,ref_chick.png
+chicken,토종닭,bird_synergy,normal,pigeons_total,1200,비둘기 1200마리 달성,pigeons_per_piece_mult,1.35,먹이당 추가 비둘기 ×1.35,구포광장의 숨은 실세. 꼬끼오로 군단을 깨운다.,ref_chicken.png
 bushtit,찹쌀떡 뱁새,bird_synergy,normal,pigeons_total,2500,비둘기 2500마리 달성,pigeon_gain_mult,1.35,비둘기 유입량 ×1.35,빵보다 더 하얗고 둥글다.,ref_bushtit.png
 white_duck,흰 오리,bird_synergy,normal,pigeons_total,4000,비둘기 4000마리 달성,coin_drop_speed,1.25,식사 후 동전 드랍 속도 +25%,뒤뚱뒤뚱 걷지만 식사 속도는 1등이다.,ref_white_duck.png
 mallard_duck,청둥오리,bird_synergy,normal,pigeons_total,8000,비둘기 8000마리 달성,coin_value_mult,1.40,바닥 동전 가치 ×1.40,초록 머리가 의외로 광장 패션 피플이다.,ref_duck.png
@@ -17,7 +17,7 @@ hamster,골든 햄스터,rodent_auto,normal,pigeons_total,800,비둘기 800마�
 chipmunk,줄무늬 다람쥐,rodent_auto,normal,throws_total,120,먹이 120회 투척,extra_bait_piece,1,플레이어 투척 시 먹이 조각 +1개 추가,등 줄무늬가 빠를수록 먹이를 더 잘게 쪼갠다.,ref_chipmunk.png
 korean_squirrel,청솔모,rodent_auto,normal,pigeons_total,10000,비둘기 1만 마리 달성,auto_throw_speed_mult,1.35,모든 설치류 자동 투척 속도 +35%,한국 공원 생태계 최강자. 꼬리가 풍성하다.,ref_korean_squirrel.png
 hedgehog,고슴도치,rodent_auto,rare,pigeons_total,35000,비둘기 35000마리 달성,extra_bait_piece,2,모든 투척 먹이 조각 +2개 추가,가시에 빵 조각을 꽂아 다니며 뿌린다.,ref_hedgehog.png
-elephant_shrew,코끼리 땃쥐,rodent_auto,rare,pigeons_total,120000,비둘기 12만 마리 달성,auto_throw_power_mult,2.00,설치류 자동 투척 유인력 ×2,코는 길지만 찹쌀떡이다.,ref_elephant_shrew.png
+elephant_shrew,코끼리 땃쥐,rodent_auto,rare,pigeons_total,120000,비둘기 12만 마리 달성,auto_throw_pigeon_mult,2.00,설치류 자동 투척 추가 마릿수 ×2,코는 길지만 찹쌀떡이다.,ref_elephant_shrew.png
 cat,치즈 고양이,mammal_harvest,normal,coins_picked,30,동전 30개 직접 줍기,auto_harvest_coin,1,바닥에 떨어진 동전을 달려가 자동 수확!,쭈쭈쭈 소리에 넘어와 동전 배달원이 되었다.,cat.glb
 dog,동네 황구,mammal_harvest,normal,whistle_count,10,우클릭 휘파람 10회 사용,whistle_radius_mult,1.50,휘파람 소집 범위 +50% & 동전 자동 수확 합류,휘파람만 불면 꼬리를 흔들며 제일 먼저 달려온다.,ref_dog.png
 rabbit,흰 토끼,mammal_harvest,normal,pigeons_total,3000,비둘기 3000마리 달성,harvest_speed_mult,1.40,동전 수확 도우미 이동속도 +40%,깡총깡총 뛰어다니며 광장 동전을 쓸어 담는다.,ref_rabbit.png
