@@ -354,6 +354,8 @@ func _process(delta: float) -> void:
 					_: _live(row,delta,gap)
 		_swing(row,delta)
 		actor.advance(delta)
+		if row.held != null and row.held.visible:
+			row.held.position = actor.hand()
 		if row.state=="peek":             # 수풀에서 쏙 올라온다
 			actor.position = (row.bush.hide as Vector3).lerp(row.bush.at,smoothstep(0.,.35,row.t))
 

@@ -13,6 +13,38 @@ var _player: AnimationPlayer
 var _nap := 0.0
 var _nap_at := 0
 var _standing := false
+var _tail: TailFollow
+var _last_yaw: float
+
+# Apply inertia after the authored tracks. SkeletonModifier3D restores the
+# sampled pose after skinning, so no extra bend builds up during a pause.
+class TailFollow extends SkeletonModifier3D:
+	var axis := Vector3.UP
+	var joints := PackedInt32Array()
+	var lag := PackedFloat32Array()
+
+	func track(rig: Skeleton3D, cat: bool) -> void:
+		axis = Vector3.BACK if cat else Vector3.UP
+		for i in 4:
+			var bone := rig.find_bone("Tail%d" % i)
+			if bone>=0:
+				joints.append(bone)
+				lag.append(0.)
+		rig.add_child(self)
+
+	func turn(speed: float, delta: float) -> void:
+		var k := 1.-exp(-delta*12.)
+		for i in joints.size():
+			lag[i] = lerpf(lag[i],speed,k)
+			speed = lag[i]
+
+	func _process_modification() -> void:
+		var rig := get_skeleton()
+		for i in joints.size():
+			var bone := joints[i]
+			var bend := Quaternion(axis,-lag[i]*.018)
+			rig.set_bone_pose_rotation(bone,rig.get_bone_pose_rotation(bone)*bend)
+
 
 func setup(creature: String, at := Vector3.ZERO, facing := 0.0, height := .42) -> void:
 	id = creature
@@ -33,6 +65,9 @@ func setup(creature: String, at := Vector3.ZERO, facing := 0.0, height := .42) -
 	var length: float = ToonFactory.MODEL_LENGTH[kind]*size
 	Shadow.add(self,Vector2(length*.72,length*1.02),Vector3(0,.012,0),.42)
 	_place(at,facing)
+	_last_yaw = facing
+	_tail = TailFollow.new()
+	_tail.track(_skeleton,kind=="cat")
 	_nap = randf_range(1.,4.)
 	_nap_at = randi()%4
 
@@ -78,6 +113,8 @@ func advance(delta: float) -> void:
 		_skeleton.set_bone_pose_scale(i,_ears[i]*Vector3(1.+.10*k,1.+.62*k,1.))
 	var walked := not _path.is_empty()
 	super(delta)
+	_tail.turn(clampf(angle_difference(_last_yaw,yaw)/maxf(delta,.001),-6.,6.),delta)
+	_last_yaw = yaw
 	if not _path.is_empty():
 		play(&"Run",clampf(_pace/(float(MODEL[kind].stride)*size/_player.get_animation(&"Run").length)*.8,.8,1.9))
 	elif walked:
