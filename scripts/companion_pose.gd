@@ -145,6 +145,9 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 		chest: Vector3, shift: Vector3, lean: float, swing: float) -> void:
 	# Opposite fore and hind feet carry the weight together. The wrist
 	# counter-rotates so the sole stays level through the planted half-cycle.
+	if species=="otter" and not rear and action.name=="polish":
+		_rub_paw(key,side)
+		return
 	var cycle := step+(PI if side>0. else 0.)+(PI if rear else 0.)
 	var raised := maxf(0.,cos(cycle))*move
 	var travel := sin(cycle)*move
@@ -172,6 +175,21 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 	var local := counter*(shoulder+foot+target-shift)-hinge*foot-shoulder
 	pose(key,Vector3(angle,0,0),local)
 	pose(key+"Paw",Vector3(-angle+.21*raised-.34*grab,0,0))
+
+# Anchor at the shoulders. Both paws meet on the chest centreline before
+# sliding in opposite directions; the wrists stay aligned with the palms.
+func _rub_paw(key: String, side: float) -> void:
+	var t := action.time/float(action.SECONDS.polish)
+	var hold := smoothstep(0.,.22,t)*(1.-smoothstep(.78,1.,t))*action.blend
+	var slide := sin(TAU*4.*t)*smoothstep(.21,.31,t)*(1.-smoothstep(.69,.78,t))
+	var shoulder: Vector3 = rest[key]
+	var wrist: Vector3 = rest[key+"Paw"]
+	var goal := Vector3(.15+side*.044,.377+side*.022*slide,-.319)
+	var target := wrist.lerp(goal-rest.Spine-shoulder,hold)
+	var arm := Basis(Quaternion(wrist.normalized(),target.normalized()))
+	var palm := Basis.from_euler(Vector3(.28,0,-side*.17)*hold)
+	pose(key,arm.get_euler(),target-arm*wrist)
+	pose(key+"Paw",(arm.inverse()*palm).get_euler())
 
 func _tail(delta: float, spin: float, move: float, extra_wag: float, chest: Vector3, shift: Vector3) -> void:
 	if lag.is_empty():
