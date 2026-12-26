@@ -620,6 +620,9 @@ func rally(seconds := 6.0, reach := IncData.WHISTLE_RADIUS) -> void:
 		if not _away.has(i) and _seats[i].distance_to(player)<reach+8.:
 			near.append(Vector2(_seats[i].distance_squared_to(player),i))
 	near.sort()
+	if not near.is_empty() and count.x < MAX_GROUND + 48:
+		Sfx.cue("wing_flap_flock", -7.)
+	Sfx.play_coo()
 	for n in mini(from_roof,near.size()):
 		if count.x>=MAX_GROUND+48:
 			break

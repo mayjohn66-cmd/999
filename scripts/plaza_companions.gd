@@ -486,7 +486,7 @@ func _swing(row: Dictionary, delta: float) -> void:
 		row.t = .62
 		var far := actor.position.distance_to(player)
 		if far<9.:
-			Sfx.play_squeak(LIVES[row.id].call[1],4.+far)
+			Sfx.cue("rat_toss", -15. - far, Sfx.vary(), 85)
 	if u>=1.:
 		row.swing = -1.
 
@@ -572,7 +572,8 @@ func _fetch(row: Dictionary, delta: float) -> void:
 						swarm.coins.take(other,true)
 				fx.stars(at+Vector3.UP*.35,4,Color("#ffe16a"),.9)
 				if actor.position.distance_to(player)<9.:
-					Sfx.play_coin(1)
+					if row.id == "cat":
+						Sfx.cue("animal_cat_meow", -16., 1., 3200)
 			if row.t>=.42:
 				row.state = "stay"
 				row.t = .5

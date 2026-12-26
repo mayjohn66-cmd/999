@@ -313,7 +313,10 @@ func close_phone() -> void:
 func _raise(up: bool) -> void:
 	if _phone_tween:
 		_phone_tween.kill()
-	Sfx.play_pocket()
+	if up:
+		Sfx.cue("phone_open", -15.)
+	else:
+		Sfx.play_pocket()
 	get_viewport().gui_release_focus()
 	phone.show()
 	_dim.material = phone.focus

@@ -1,7 +1,7 @@
 extends Node
 
 ## ============================================================================
-## 프로시저럴 카툰 효과음 & 경쾌한 구포 마림바 BGM 매니저 (Autoload: Sfx)
+## - 빵 동작에는 WAV 샘플을 쓰고 나머지 효과음은 실시간 합성합니다.
 ## - 외부 음원 파일 없이 16-bit PCM WAV를 실시간 합성해 즉시 찰진 청각 피드백 제공!
 ## - 연쇄 콤보 시 펜타토닉 음계로 피치가 상승하는 클로버핏/발라트로식 띠링! 쾌감!
 ## ============================================================================
@@ -34,8 +34,77 @@ var _wav_break: AudioStreamWAV
 var _wav_click: AudioStreamWAV
 var _wav_bgm: AudioStreamWAV
 
+const CUES := [
+	"coin_drop",
+	"coin_pickup",
+	"whistle_call",
+	"pigeon_coo",
+	"wing_flap_flock",
+	"rummage_bush",
+	"rummage_coin_find",
+	"catcall_psps",
+	"toast_stamp_pop",
+	"ui_buy_chime",
+	"toast_rare_fanfare",
+	"phone_open",
+	"phone_tab_tap",
+	"rat_toss",
+	"animal_cat_meow",
+	"animal_dog_bark",
+	"animal_bird_chirp",
+	"animal_duck",
+	"animal_owl",
+	"step_plaza",
+	"pigeon_swarm_roar",
+	"ending_surrender_fanfare",
+	"stinger_whoosh",
+]
+const CALLS := {"chirp":"animal_bird_chirp", "quack":"animal_duck", "hoot":"animal_owl",
+	"bark":"animal_dog_bark", "meow":"animal_cat_meow"}
+var _clips := {}
+var _last_cue := {}
+var _coin_base := 1.
+var _fx_rng := RandomNumberGenerator.new()
+var _outdoors := AudioStreamPlayer.new()
+
+func _load_cues() -> void:
+	for id in CUES:
+		_clips[id] = load("res://assets/audio/sfx/%s.wav" % id)
+	_outdoors.stream = _load_bgm_ogg("res://assets/audio/sfx/amb_plaza_day.ogg", 0.)
+	_outdoors.bus = "SFX"
+	_outdoors.volume_db = -22.
+	add_child(_outdoors)
+
+func plaza_ambience(active: bool) -> void:
+	var wanted := active and not muted and DisplayServer.get_name() != "headless"
+	if wanted != _outdoors.playing:
+		_outdoors.playing = wanted
+
+func vary() -> float:
+	return _fx_rng.randf_range(.92, 1.08)
+
+# Cap simultaneous pickups and distant companion chatter independently of simulation RNG.
+func cue(id: String, db: float, pitch := 1., gap_ms := 0) -> void:
+	if muted or DisplayServer.get_name() == "headless":
+		return
+	if gap_ms > 0:
+		var now := Time.get_ticks_msec()
+		if now - int(_last_cue.get(id, -gap_ms)) < gap_ms:
+			return
+		_last_cue[id] = now
+	_play(_clips[id], db, pitch)
+
+func stop_finale_cues() -> void:
+	for player in _sfx_pool:
+		if player.stream in [_clips["pigeon_swarm_roar"], _clips["ending_surrender_fanfare"]]:
+			player.stop()
+
+func play_plaza_step(run: bool) -> void:
+	cue("step_plaza", -18. if run else -21., vary())
+
 func _ready() -> void:
 	_ensure_buses()
+	_load_cues()
 	for _i in range(12):
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
@@ -175,7 +244,7 @@ func _play(wav: AudioStreamWAV, vol_db: float = -4.0, pitch: float = 1.0) -> voi
 	p.play()
 
 func play_coo() -> void:
-	_play(_wav_coo, -8.0, randf_range(0.92, 1.15))
+	cue("pigeon_coo", -13., vary(), 530)
 
 func play_bread_pop() -> void:
 	_play(_wav_bread, -7.0, randf_range(0.95, 1.18))
@@ -328,7 +397,11 @@ func _generate_all_sounds() -> void:
 var _rustle: AudioStreamWAV
 var _foot: AudioStreamWAV
 var _swipe: AudioStreamWAV
-var _slice_swish: AudioStreamWAV
+@onready var _bag_open: AudioStreamWAV = load("res://assets/audio/sfx/bag_open.wav")
+@onready var _bag_reach: AudioStreamWAV = load("res://assets/audio/sfx/bag_reach.wav")
+@onready var _snack_crunch: AudioStreamWAV = load("res://assets/audio/sfx/snack_crunch.wav")
+@onready var _bread_rip: AudioStreamWAV = load("res://assets/audio/sfx/bread_tear.wav")
+@onready var _crumb_sweep: AudioStreamWAV = load("res://assets/audio/sfx/bread_scatter.wav")
 
 func play_pocket() -> void:
 	if not _rustle:
@@ -374,26 +447,13 @@ func _cloth_or_step(cloth: bool) -> AudioStreamWAV:
 			samples[i] = (noise + 0.48 * sin(TAU * t * (112 - 185 * t))) * exp(-32 * t)
 	return _make_wav(samples)
 
-# One soft stereo sweep, starting with the first crumb. Use a local RNG so
-# synthesising it cannot affect gameplay rolls.
+func play_bread_rip(piece := false) -> void:
+	# Smaller pinches follow each other more quickly than the initial split.
+	_play(_bread_rip, -10.0 if piece else -5.5, randf_range(1.24,1.39) if piece else randf_range(.95,1.04))
+
 func play_slice_sweep(duration: float) -> void:
-	if not _slice_swish:
-		var frames := int(SAMPLE_RATE * duration)
-		var samples := PackedFloat32Array()
-		samples.resize(frames * 2)
-		var rng := RandomNumberGenerator.new()
-		var air := 0.0
-		for i in frames:
-			var u := float(i) / frames
-			var speed := sin(PI * u)
-			air = lerpf(air, rng.randf_range(-1, 1), .22 + .23 * speed)
-			var v := air * speed * .58
-			var pan := lerpf(.14, .86, smoothstep(.1, .9, u))
-			samples[2*i] = v * sqrt(1 - pan)
-			samples[2*i+1] = v * sqrt(pan)
-		_slice_swish = _make_wav(samples)
-		_slice_swish.stereo = true
-	_play(_slice_swish, -7.0)
+	# The stereo sweep spans 208 ms, followed by a short crumb tail.
+	_play(_crumb_sweep, -5.0, clampf(.208 / maxf(duration,.01), .85, 1.2))
 
 func play_scatter(family: String, size_index: int) -> void:
 	if not _rustle:
@@ -480,7 +540,16 @@ func _paper_wav(kind: String) -> AudioStreamWAV:
 	return wav
 
 ## SB-01/02 빵 찢기 · 과자 봉지 절취선 (juice): 종이 찢김을 높게 · 작게
-func play_bread_tear() -> void:
+func play_bag_open(quick := false) -> void:
+	_play(_bag_open, -7.5, 1.48 if quick else 1.24)
+
+func play_bag_reach(pitch := 1.0) -> void:
+	_play(_bag_reach, -9.0, pitch)
+
+func play_snack_crunch(second: bool) -> void:
+	_play(_snack_crunch, -8.0, .96 if second else 1.05)
+
+func play_chip_lid() -> void:
 	_play(_paper_wav("tear"), -13.0, randf_range(1.45, 1.7))
 
 func play_paper_tear() -> void:
@@ -722,21 +791,23 @@ func _brew(kind: String) -> AudioStreamWAV:
 	return _make_wav(samples)
 
 func play_whistle(pitch := 1.0) -> void:
-	_play(_plaza_wav("whistle"), -5.0, pitch)
+	cue("whistle_call", -11., pitch)
 
 ## 이어서 주울수록 음이 올라간다
-func play_coin(combo := 1) -> void:
+func play_coin(combo := 1, friend := false) -> void:
+	if combo <= 1:
+		_coin_base = vary()
 	var semi: Array[float] = [0.0, 2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 12.0]
-	_play(_plaza_wav("coin"), -8.0, pow(2.0, semi[clampi(combo - 1, 0, 7)] / 12.0))
+	cue("coin_pickup", -13. if friend else -8., _coin_base * pow(2., semi[clampi(combo - 1, 0, 7)] / 12.), 48)
 
 func play_coin_drop() -> void:
-	_play(_plaza_wav("drop"), -14.0, randf_range(.92, 1.15))
+	cue("coin_drop", -10., vary(), 78)
 
 func play_kiss_call() -> void:
-	_play(_plaza_wav("kiss"), -4.0, randf_range(.97, 1.05))
+	cue("catcall_psps", -9., vary())
 
 func play_meow(pitch := 1.0, far := 0.0) -> void:
-	_play(_plaza_wav("meow"), -9.0 - far, pitch * randf_range(.95, 1.06))
+	cue("animal_cat_meow", -10. - far, pitch * vary(), 400)
 
 func play_squeak(pitch := 1.0, far := 0.0) -> void:
 	_play(_plaza_wav("squeak"), -10.0 - far, pitch * randf_range(.94, 1.08))
@@ -745,7 +816,7 @@ func play_purr() -> void:
 	_play(_plaza_wav("purr"), -4.0)
 
 func play_rummage() -> void:
-	_play(_plaza_wav("rummage"), -5.0, randf_range(.92, 1.1))
+	cue("rummage_bush", -8., vary(), 160)
 
 func play_heart() -> void:
 	_play(_plaza_wav("heart"), -8.0)
@@ -756,7 +827,11 @@ func play_horn() -> void:
 ## 동료의 울음소리: chirp 참새 · caw 까마귀 · gull 갈매기 · cluck 닭 · quack 오리 · hoot 부엉이 · honk 펭귄
 ## · squeak 쥐 · meow 고양이 · bark 개 · whistle 앵무새의 휘파람 흉내
 func play_call(kind: String, far := 0.0, pitch := 1.0) -> void:
-	_play(_plaza_wav(kind), -7.0 - far, pitch * randf_range(.96, 1.05))
+	if CALLS.has(kind):
+		var db := -15. if kind in ["hoot","chirp"] else -10.
+		cue(CALLS[kind], db - far, pitch * vary(), 250)
+	else:
+		_play(_plaza_wav(kind), -7.0 - far, pitch * vary())
 
 ## 엔딩의 소리: howl 확성기 울음 · rant 다다다 · gasp 헉 · pop 뿅 · roll 두구두구 · thud 쿵
 ## 소품의 소리: rustle 나뭇잎 · clang 가로등 · bell 동상

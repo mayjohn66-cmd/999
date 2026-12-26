@@ -273,10 +273,13 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 	var opening := _click == 0
 	var final := not active or _click >= _clicks - 1
 	var e := 0.0
+	var previous := _elapsed
 	if running:
 		_elapsed += delta
 		# 이미 열린 용기: 개봉 구간을 건너뛰고 입구로 바로 손을 뻗는다
-		e = _elapsed + (0.0 if opening else PACK_T.tear - .07)
+		var skip: float = 0.0 if opening else PACK_T.tear - .07
+		previous += skip
+		e = _elapsed + skip
 	_hand_lag = _hand_lag.lerp(look,1.0-exp(-9.0*delta))
 	var offset := look - _hand_lag
 	var sway := Vector3(-offset.x*.06, sin(_time*2.0)*.008 + offset.y*.05, 0) + step
@@ -401,7 +404,10 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 		if strip != null:
 			_hand_over(id, open_part, strip)
 			strip.transform = rig.global_transform.affine_inverse() * _left_bait.global_transform
-		Sfx.play_bread_tear()
+		if bag:
+			Sfx.play_bag_open(true)
+		else:
+			Sfx.play_chip_lid()
 		_spawn_tear_crumbs(id, corner, food.color)
 	if running and opening and _splits == 1 and e >= T.tear + .02 and strip != null and strip.visible:
 		# 다 뜯은 띠 / 딴 뚜껑: 손에서 놓여 우측 밖으로 포물선을 그리며 사라짐
@@ -414,6 +420,8 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 		var lid := open_part == "Lid"
 		_tear_crumbs.append({"node":fly,"vel":Vector3(1.1,.75 if lid else .45,.05),"life":.3 if lid else .24,"spin":11.0 if lid else 7.0})
 	# 한 움큼: 손끝에 과자 1개가 보이다가 방출 순간 사라진다
+	if running and bag and previous < T.dip and e >= T.dip:
+		Sfx.play_bag_reach(1.32)
 	var grab_node: MeshInstance3D = _right_extra[1] if _right_extra.size() > 1 else null
 	if grab_node != null:
 		var showing: bool = running and e >= T.dip and not _released
@@ -522,7 +530,9 @@ func _animate_throw(delta: float) -> void:
 			rig.visible = not hidden
 			prep.snack(base,rot,_elapsed)
 			if previous < -.91 and _elapsed >= -.91:
-				Sfx.play_paper_tear()
+				Sfx.play_bag_open()
+			if previous < -.49 and _elapsed >= -.49:
+				Sfx.play_bag_reach(1.16)
 			if not _released and _elapsed >= prep.SNACK_RELEASE:
 				_released = true
 				Sfx.play_scatter(family,k)
@@ -530,10 +540,10 @@ func _animate_throw(delta: float) -> void:
 			_unlock_swing(k)
 			for at in [.84,1.75]:
 				if previous < at and _elapsed >= at:
-					Sfx.play_pocket()
+					Sfx.play_bag_reach(1.08 if at < 1.0 else .98)
 			for at in [1.21,2.13]:
 				if previous < at and _elapsed >= at:
-					Sfx.play_bread_pop()
+					Sfx.play_snack_crunch(at > 2.0)
 			if _elapsed >= prep.SNACK_END:
 				prep.clear()
 				_throw = {}

@@ -142,8 +142,7 @@ func slim(p: Vector3) -> float:
 func _ring(by_friend: bool) -> void:
 	_combo = _combo+1 if _combo_left>0. else 1
 	_combo_left = COMBO
-	if not by_friend:
-		Sfx.play_coin(_combo)
+	Sfx.play_coin(_combo, by_friend)
 
 func _process(delta: float) -> void:
 	if GameState.paused or GameState.title_active:
