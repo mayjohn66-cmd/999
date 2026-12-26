@@ -281,7 +281,7 @@ func _test_perks() -> void:
 		var after := _worth()
 		var want := {}
 		match def.kind:
-			"pigeon_gain_mult", "bait_power_mult", "all_gain_mult": want = {"birds": def.value}
+			"pigeon_gain_mult", "pigeons_per_piece_mult", "all_gain_mult": want = {"birds": def.value}
 			"coin_value_mult", "all_coin_mult": want = {"coins": def.value, "rummage": def.value}
 			"all_global_mult": want = {"birds": def.value, "coins": def.value, "rummage": def.value}
 			"rummage_bonus_mult": want = {"rummage": def.value}
@@ -290,7 +290,7 @@ func _test_perks() -> void:
 			"whistle_radius_mult": want = {"radius": def.value}
 			"harvest_speed_mult": want = {"fetch": def.value}
 			"auto_throw_speed_mult": want = {"every": 1.0 / def.value}
-			"auto_throw_power_mult": want = {"auto_power": def.value}
+			"auto_throw_pigeon_mult": want = {"auto_power": def.value}
 			"bait_cost_discount": want = {"price": 1.0 - def.value}
 			"tier_boost_chance": want = {"lucky": 1.0}
 			"extra_bait_piece":

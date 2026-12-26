@@ -34,6 +34,12 @@ window/stretch/mode="canvas_items"
 
 theme/custom_font="res://assets/fonts/Jua-Regular.ttf"
 
+[importer_defaults]
+
+scene={
+"gltf/embedded_image_handling": 3
+}
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

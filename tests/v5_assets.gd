@@ -83,6 +83,16 @@ func _companions() -> void:
 			var row: Dictionary = Cast._row(def.id)
 			var kit: Dictionary = load("res://scripts/model_actor.gd").prepare(Cast.file(def.id), row.tall, row.turn, row.tilt)
 			_check(kit.triangles > 50 and kit.triangles < MOST, "%s: 넣은 모델의 면 %d" % [def.id, kit.triangles])
+			_check(absf(kit.crown.x) < row.tall * .14 and kit.crown.z < kit.box.get_center().z, "%s: 얼굴이 앞을 본다 (정수리 %s)" % [def.id, kit.crown])
+	# 기획 폴더에 온 모델은 모두 게임에 들어와 있어야 한다
+	var packed := _json(Cast.FOLDER + "packed.json")
+	const DELIVERED := "res://docs/models/creatures/"
+	for file in DirAccess.get_files_at(DELIVERED):
+		if file.get_extension() == "glb":
+			var id := file.get_basename()
+			_check(sheet.has(id), "기획 폴더의 모델 이름을 알아본다: " + file)
+			var own: bool = Cast.file(id) != "" and FileAccess.get_md5(Cast.file(id)) != packed.get(id, {}).get("packed", "")
+			_check(own or packed.get(id, {}).get("source", "") == FileAccess.get_md5(DELIVERED + file), file + ": 새 모델이 왔다. python3 tools/pack_companions.py 를 돌린다")
 
 ## 넣은 파일의 방향, 세우기, 키, 정수리: 있던 모델을 넣은 것처럼 손질해 본다.
 func _fitting() -> void:

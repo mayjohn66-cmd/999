@@ -29,7 +29,7 @@ static var _sheet := {}
 static var strangers: Array[String] = []     # 이름을 알아볼 수 없는 파일. 모델 확인 창이 알려 준다
 static var _files := {}           # 이름 → 넣어 둔 모델의 길. 없으면 ""
 static var _scanned := false
-static var _reading := ""         # 뒤에서 읽고 있는 파일
+static var _reading := ""         # 뒤에서 파일을 읽고 있는 동물
 
 ## 넣어 둔 모델의 길. 없으면 ""
 static func file(id: String) -> String:
@@ -58,23 +58,31 @@ static func _plain(words: String) -> String:
 
 ## 바로 세울 수 있는지. 아직이면 뒤에서 읽기 시작한다. 큰 파일을 그 자리에서 읽으면 화면이 멈칫한다.
 static func ready(id: String) -> bool:
-	var path := file(id)
-	var row := _row(id)
-	if path=="" or Model.prepared(path,row.tall,row.turn,row.tilt):
+	if _prepared(id):
 		return true
-	if _reading=="":
-		_reading = path
-		ResourceLoader.load_threaded_request(path)
-	if _reading!=path or ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		return false
-	_reading = ""
+	if _reading!="":
+		_take()                       # 다른 동물이 부탁해 둔 것이라도 다 읽었으면 받아 두고 자리를 비운다
+	if _reading=="" and not _prepared(id):
+		_reading = id
+		ResourceLoader.load_threaded_request(file(id))
+	return _prepared(id)
+
+static func _prepared(id: String) -> bool:
+	var row := _row(id)
+	return file(id)=="" or Model.prepared(file(id),row.tall,row.turn,row.tilt)
+
+static func _take() -> void:
+	var path := file(_reading)
+	if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	var row := _row(_reading)
 	var scene := ResourceLoader.load_threaded_get(path) as PackedScene
-	if scene==null:                   # 읽지 못한 파일은 없는 셈 친다
-		push_warning("동물 모델을 읽지 못했습니다: "+path)
-		_files[id] = ""
-	else:
+	if scene:                         # scene을 쥐고 있는 동안 손질해야 파일을 다시 읽지 않는다
 		Model.prepare(path,row.tall,row.turn,row.tilt)
-	return true
+	else:                             # 읽지 못한 파일은 없는 셈 친다
+		push_warning("동물 모델을 읽지 못했습니다: "+path)
+		_files[_reading] = ""
+	_reading = ""
 
 ## 타이틀 화면이 떠 있는 동안 넣어 둔 모델을 하나씩 준비한다.
 static func warm() -> void:

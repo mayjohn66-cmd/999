@@ -1,7 +1,8 @@
 모델 폴더 안내
 =============
 
-companions/      직접 만든 동물 모델을 넣는 곳. 이름과 방법은 그 안의 README.txt에 있다.
+companions/      직접 만든 동물 모델이 사는 곳. 이름과 넣는 방법은 그 안의 README.txt에 있다.
+                 packed.json은 tools/pack_companions.py가 어떤 원본을 넣었는지 적어 둔 표다.
 
 게임이 쓰는 모델과, 고쳤을 때 할 일
 pigeon2_rig.glb  광장 비둘기. 고치면 python3 tools/build_flock_lod.py 로 먼 비둘기를 다시 굽는다.

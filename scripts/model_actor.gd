@@ -10,6 +10,7 @@ const CLIPS := {
 const Santa = preload("res://scripts/santa.gd")
 const SKIP := ["takeoff","landing","t-pose","tpose","reset","flapfast"]
 const LINE := .0075               # 외곽선 굵기(m)
+const BACK := .035                # 외곽선을 뒤로 물리는 거리(키에 대한 비율). 눈알 둘레와 접힌 자리에는 선이 생기지 않는다
 const ART_MAX := 1024             # 그림 한 변. 이보다 크면 절반씩 줄여 쓴다
 
 static var _kits := {}
@@ -337,7 +338,7 @@ static func _make_kit(path: String, height: float, turned: Basis) -> Dictionary:
 		kit.head = _find_head(scene,fit,kit.crown)
 		for piece in pieces:
 			var node: MeshInstance3D = piece.node
-			node.mesh = _smooth_mesh(piece,Transform3D.IDENTITY,true,LINE/maxf(.0001,(fit.basis*(piece.at as Transform3D).basis).get_scale().y))
+			node.mesh = _smooth_mesh(piece,Transform3D.IDENTITY,true,Vector2(LINE,height*BACK)/maxf(.0001,(fit.basis*(piece.at as Transform3D).basis).get_scale().y))
 			node.material_override = null
 			for s in node.get_surface_override_material_count():
 				node.set_surface_override_material(s,null)
@@ -348,8 +349,8 @@ static func _make_kit(path: String, height: float, turned: Basis) -> Dictionary:
 	else:
 		var mesh := ArrayMesh.new()
 		for piece in pieces:
-			_smooth_mesh(piece,fit,false,LINE,mesh)
-		kit.pivot = _set_neck(mesh,kit.box)
+			_smooth_mesh(piece,fit,false,Vector2(LINE,height*BACK),mesh)
+		kit.pivot = _set_neck(mesh,kit.box,kit.crown)
 		kit.mesh = mesh
 	scene.free()
 	return kit
@@ -435,7 +436,7 @@ static func _smooth(arrays: Array) -> PackedFloat32Array:
 		out[i+3] = 1.
 	return out
 
-static func _smooth_mesh(piece: Dictionary, fit: Transform3D, skinned: bool, line: float, into: ArrayMesh = null) -> ArrayMesh:
+static func _smooth_mesh(piece: Dictionary, fit: Transform3D, skinned: bool, line: Vector2, into: ArrayMesh = null) -> ArrayMesh:
 	var mesh := into if into else ArrayMesh.new()
 	var source: Mesh = piece.mesh
 	for s in source.get_surface_count():
@@ -484,13 +485,20 @@ static func _levels(source: Mesh, s: int, grown: float) -> Dictionary:
 		out[float(level.edge_length)*grown] = index
 	return out
 
-## 고개를 돌릴 자리: 서 있는 동물은 윗몸, 네 발로 선 긴 동물은 앞쪽 위
-static func _set_neck(mesh: ArrayMesh, box: AABB) -> Vector3:
+## 고개를 돌릴 자리. 얼굴이 찌그러지지 않게 머리는 통째로 돌고, 휘는 곳은 턱 아래와 머리 뒤다.
+static func _set_neck(mesh: ArrayMesh, box: AABB, crown: Vector4) -> Vector3:
 	var tall_box := box.size.y
 	var long_box := box.size.z
-	var upright := long_box<tall_box*1.25
-	var pivot := Vector3(0,tall_box*.5,0. if upright else box.position.z+long_box*.36)
-	var band := Vector4(.42*tall_box,.74*tall_box,-99.,-98.) if upright else Vector4(.22*tall_box,.52*tall_box,-pivot.z-.06*long_box,-pivot.z+.16*long_box)
+	var pivot: Vector3
+	var band: Vector4                 # 높이 두 곳, 앞쪽 거리 두 곳 사이에서 휜다
+	if long_box>=tall_box*1.25:       # 네 발로 선 긴 동물
+		pivot = Vector3(0,tall_box*.5,box.position.z+long_box*.36)
+		band = Vector4(.22*tall_box,.52*tall_box,-pivot.z-.06*long_box,-pivot.z+.16*long_box)
+	else:                             # 앉거나 선 동물, 꼬리를 세워 키가 커진 동물
+		var chin := crown.y-clampf(crown.w*1.05,tall_box*.40,tall_box*.52)
+		var low_head := crown.y<tall_box*.85          # 꼬리나 귀가 머리보다 높다. 몸은 머리 뒤에 있다
+		pivot = Vector3(0,chin,crown.z+crown.w*.15)
+		band = Vector4(chin-.10*tall_box,chin+.06*tall_box,-crown.z-crown.w*(.75 if low_head else 1.2),-crown.z-crown.w*(.2 if low_head else .55))
 	for s in mesh.get_surface_count():
 		var mat: ShaderMaterial = mesh.surface_get_material(s)
 		for pass_now: ShaderMaterial in [mat,mat.next_pass]:
@@ -499,11 +507,11 @@ static func _set_neck(mesh: ArrayMesh, box: AABB) -> Vector3:
 	return pivot
 
 ## 정수리(xyz)와 모자 너비(w). 몸을 가운데에서 세로로 자른 옆선을 앞에서 뒤로 훑어 처음 만나는 봉우리다.
-## 귀는 가운데에 없고, 꼬리는 그 뒤에 있으니 걸리지 않는다.
+## 귀는 가운데에 없고, 꼬리와 등은 뒤에 있으니 걸리지 않는다.
 static func _find_crown(pieces: Array[Dictionary], fit: Transform3D, box: AABB) -> Vector4:
 	const BINS := 48
 	var tall_box := box.size.y
-	var part_long := minf(box.size.z,maxf(tall_box*.8,box.size.z*.45))     # 긴 동물은 앞쪽 몸만 본다
+	var part_long := minf(box.size.z,maxf(tall_box*.52,box.size.z*.36))     # 머리가 있는 앞쪽만 본다
 	var ridge := PackedFloat32Array()
 	ridge.resize(BINS)
 	ridge.fill(-1.)
@@ -616,6 +624,7 @@ void bend(inout vec3 at, inout vec3 normal, inout vec3 smooth_normal) {
 """
 
 ## 파일의 그림과 색을 그대로 쓴다. 광장의 화면 보정을 거꾸로 셈해, 파일에서 보던 색이 게임에서도 그 색으로 보인다.
+## (이 렌더러는 그림 색을 0~1 그대로 읽고 쓴다. 점에 칠한 색만 glTF 규격대로 선형이라 바꿔 준다)
 static func _shader(both_sides: bool, cut: bool) -> Shader:
 	var key := "%s%s"%[both_sides,cut]
 	if not _shaders.has(key):
@@ -633,10 +642,10 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(art, UV)*tint;
 	if (painted) {
-		c *= COLOR;
+		c *= vec4(pow(COLOR.rgb, vec3(1./2.2)), COLOR.a);
 	}
-	vec3 v = pow(clamp(c.rgb, 0., 1.), vec3(1./2.2));
-	ALBEDO = .56*v+.12*v*v*v*v;%s
+	vec3 v = clamp(c.rgb, 0., 1.);
+	ALBEDO = 1.08*(.56*v+.12*v*v*v*v);%s
 }
 """%("\n	ALPHA = c.a;\n	ALPHA_SCISSOR_THRESHOLD = .5;" if cut else "")
 		_shaders[key] = shader
@@ -647,9 +656,11 @@ static func _line_shader() -> Shader:
 		var shader := Shader.new()
 		shader.code = "shader_type spatial;\nrender_mode unshaded, cull_front, shadows_disabled;"+BEND+"""
 uniform float width = .0075;
+uniform float back = .02;
 void vertex() {
 	bend(VERTEX, NORMAL, TANGENT);
 	VERTEX += normalize(TANGENT)*width;
+	VERTEX += normalize(VERTEX-(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD, 1.)).xyz)*back;
 }
 void fragment() {
 	ALBEDO = vec3(.013, .013, .018);
@@ -659,14 +670,17 @@ void fragment() {
 	return _shaders.line
 
 ## 그림이 크면 작게 줄인 단계(밉맵)부터 쓴다. 광장의 작은 동물이라 차이는 보이지 않고 그래픽 메모리는 1/4만 쓴다.
+## 줄인 단계가 없는 그림에는 만들어 준다. 없으면 멀리서 자글거린다.
 static func _slim(art: Texture2D) -> Texture2D:
-	if art==null or maxi(art.get_width(),art.get_height())<=ART_MAX:
+	if art==null:
 		return art
 	var image := art.get_image()
 	if image==null or image.is_empty():
 		return art
 	if not image.has_mipmaps():
 		image.generate_mipmaps()
+		if maxi(art.get_width(),art.get_height())<=ART_MAX:
+			return ImageTexture.create_from_image(image)
 	var size := image.get_size()
 	var level := 0
 	while maxi(size.x,size.y)>ART_MAX and level<image.get_mipmap_count():
@@ -677,7 +691,7 @@ static func _slim(art: Texture2D) -> Texture2D:
 	var rest := image.get_data().slice(image.get_mipmap_offset(level))
 	return ImageTexture.create_from_image(Image.create_from_data(size.x,size.y,true,image.get_format(),rest))
 
-static func _material(from: Material, line: float, colored: bool) -> ShaderMaterial:
+static func _material(from: Material, line: Vector2, colored: bool) -> ShaderMaterial:
 	var base := from as BaseMaterial3D
 	var mat := ShaderMaterial.new()
 	mat.shader = _shader(base!=null and base.cull_mode==BaseMaterial3D.CULL_DISABLED,base!=null and base.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED)
@@ -689,6 +703,7 @@ static func _material(from: Material, line: float, colored: bool) -> ShaderMater
 		mat.set_shader_parameter("uv_offset",base.uv1_offset)
 	var edge := ShaderMaterial.new()
 	edge.shader = _line_shader()
-	edge.set_shader_parameter("width",line)
+	edge.set_shader_parameter("width",line.x)
+	edge.set_shader_parameter("back",line.y)
 	mat.next_pass = edge
 	return mat

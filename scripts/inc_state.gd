@@ -266,9 +266,9 @@ func perk_sum(kind: String) -> float:
 		sum += value
 	return sum
 
-## 이번 식사 유입량 = 먹이 기본 유인력(× 입소문) × 조류 동료 × 포유류 글로벌 × 피버
+## 이번 식사로 늘어나는 비둘기 = 먹이 기본 마릿수(× 입소문) × 조류 동료 × 포유류 동료 × 피버
 func bird_mult() -> float:
-	return hype() * fever_mult() * (1.0 + fx("pigeon")) * perk("pigeon_gain_mult") * perk("bait_power_mult") \
+	return hype() * fever_mult() * (1.0 + fx("pigeon")) * perk("pigeon_gain_mult") * perk("pigeons_per_piece_mult") \
 			* perk("all_gain_mult") * perk("all_global_mult")
 
 func coin_mult() -> float:
@@ -429,7 +429,7 @@ func worker_throw(id: String) -> Dictionary:
 	if level < 1 or food == "":
 		return {}
 	var more := extra_pieces(false)
-	return {"throw_id": -1, "bait_def": best_bait(food), "helper": id, "power": perk("auto_throw_power_mult") * (1.0 + fx("rat")),
+	return {"throw_id": -1, "bait_def": best_bait(food), "helper": id, "power": perk("auto_throw_pigeon_mult") * (1.0 + fx("rat")),
 		"share": IncData.THROW_SHARE * (1.0 + IncData.THROW_LEVEL * (level - 1)) * (1.0 + IncData.PIECE * more),
 		"pieces": 1 + more, "tank": false, "clip": false}
 

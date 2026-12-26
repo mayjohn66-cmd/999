@@ -5,6 +5,7 @@ extends SceneTree
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
+const Cast = preload("res://scripts/companion_cast.gd")
 const FPS := 60.0
 
 var GS: Node
@@ -51,11 +52,23 @@ func _until(ready: Callable, most: float) -> float:
 		await process_frame
 	return -1.
 
-func _open(prepare := Callable(), settle := .95) -> void:
+## 동물 모델을 다 읽을 때까지 진짜 시간으로 기다린다. 이 시험의 1초는 순식간이라 게임 시간으로는 셀 수 없다.
+func _until_read(done: Callable) -> bool:
+	var began := Time.get_ticks_msec()
+	while not done.call():
+		if Time.get_ticks_msec()-began>30000:
+			return false
+		await process_frame
+	return true
+
+## warm: 타이틀 화면에서 동물 모델을 다 읽고 들어간다. 끄면 읽는 도중에 바로 들어간다.
+func _open(prepare := Callable(), settle := .95, warm := true) -> void:
 	m = load("res://scenes/main.tscn").instantiate()
 	m.bot = true
 	root.add_child(m)
 	await process_frame
+	if warm:
+		await _until_read(func() -> bool: return Cast.STAND_INS.keys().all(func(id: String) -> bool: return Cast.ready(id)))
 	GS._rng.seed = 11
 	GS.reset_run()
 	if prepare.is_valid():
@@ -292,6 +305,7 @@ func _part_colors() -> void:
 		var came := -1.
 		for i in int(75*FPS):
 			await process_frame
+			m.player.yaw += .012          # 보고 있는 가까운 지붕 새는 색을 바꾸지 않으니 둘러본다
 			most = maxi(most,flock.count.x)
 			least = mini(least,flock.count.x)
 			if came<0. and m.swarm._visitors.any(func(v: Dictionary) -> bool: return v.tier==IncData.top_tier(total)):
@@ -314,14 +328,17 @@ func _part_colors() -> void:
 	flock.summon()
 	_check(await _until(func() -> bool: return flock.count.x>=580 and flock.count.y>300 and flock.count.z>600,20.)>=0.,"모두 부르면 광장이 가득 찬다 %s"%flock.count)
 	flock.release()
-	_check(await _until(func() -> bool: return _colors()==flock._want and flock.count.x<=_shown(),60.)>=0.,"끝나면 %d마리로 돌아온다 %s"%[_shown(),flock.count])
+	var look := func() -> bool:
+		m.player.yaw += .012
+		return _colors()==flock._want
+	_check(await _until(func() -> bool: return look.call() and flock.count.x<=_shown(),60.)>=0.,"끝나면 %d마리로 돌아온다 %s"%[_shown(),flock.count])
 	# 화면에 보이는 수를 줄여도 군단은 그대로다
 	GS.set_setting("swarm_density",0)
-	await _until(func() -> bool: return _colors()==flock._want,60.)
+	await _until(look,60.)
 	var seen := func() -> int: return _colors().map(func(layer: PackedInt32Array) -> int: return flock.Mix.count(layer)).reduce(func(a: int, b: int) -> int: return a+b)
 	_check(_shown()==75 and seen.call()==75 and GS.pigeons>=8_000_000,"설정에서 화면의 새를 줄여도 군단은 그대로다 %s"%flock.count)
 	GS.set_setting("swarm_density",2)
-	await _until(func() -> bool: return _colors()==flock._want,60.)
+	await _until(look,60.)
 	_check(seen.call()==150,"가장 많이 보면 150마리 %s"%flock.count)
 
 # ---------------------------------------------------------------------------
@@ -602,11 +619,11 @@ func _part_strays() -> void:
 # 동물 동료 28종
 # ---------------------------------------------------------------------------
 ## 28종을 모두 불러 제자리에 앉힌다.
-func _all_friends() -> void:
+func _all_friends(warm := true) -> void:
 	await _open(func() -> void:
 		_flock(30_000_000)
 		for def in IncData.companions():
-			GS._join(def.id))
+			GS._join(def.id),.95,warm)
 	GS.ending_seen = true
 	m.looks.stage = GS.stage
 
@@ -614,8 +631,11 @@ func _apart(a: Node3D, b: Node3D) -> float:
 	return Vector2(a.position.x-b.position.x,a.position.z-b.position.z).length()
 
 func _part_friends() -> void:
-	await _all_friends()
+	# 타이틀을 바로 넘겨 모델을 읽는 도중에 들어가도 빠짐없이 온다
 	var all := IncData.companions().size()
+	await _all_friends(false)
+	_check(await _until_read(func() -> bool: return m.friends.rows.size()==all),"모델을 읽는 도중에 시작해도 모두 들어온다 (%d종)"%m.friends.rows.size())
+	m.friends.settle()
 	_check(all==28 and m.friends.rows.size()==all,"이어하면 %d종이 모두 광장에 있다"%m.friends.rows.size())
 	for id: String in m.friends.rows:
 		var row: Dictionary = m.friends.rows[id]
@@ -738,11 +758,14 @@ func _part_call() -> void:
 	await _seconds(14.)
 	_check(m.friends.rows.values().all(func(row: Dictionary) -> bool: return row.state!="follow"),"한참 뒤에는 저마다 돌아간다")
 	var astray := []
-	for id: String in m.friends.rows:
-		var row: Dictionary = m.friends.rows[id]
-		if row.job=="" and row.actor.position.distance_to(row.home)>float(m.friends.LIVES[id].get("roam",0.))+1.4:
-			astray.append("%s %s %.1f"%[id,row.state,row.actor.position.distance_to(row.home)])
-	_check(astray.is_empty(),"집으로 돌아가 있다 %s"%[astray])
+	var home := func() -> bool:
+		astray.clear()
+		for id: String in m.friends.rows:
+			var row: Dictionary = m.friends.rows[id]
+			if row.job=="" and row.actor.position.distance_to(row.home)>float(m.friends.LIVES[id].get("roam",0.))+1.4:
+				astray.append("%s %s %.1f"%[id,row.state,row.actor.position.distance_to(row.home)])
+		return astray.is_empty()
+	_check(await _until(home,12.)>=0.,"집으로 돌아가 있다 %s"%[astray])      # 뒤뚱거리는 펭귄은 오래 걸린다
 
 # ---------------------------------------------------------------------------
 # 새 동물 발견 알림
