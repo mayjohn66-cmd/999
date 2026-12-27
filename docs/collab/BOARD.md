@@ -1728,6 +1728,13 @@
   - **`[USER]` 확정**: 별도 **캣콜링(`C`키/버튼)**을 폐지하고 **우클릭 휘파람 1개**로 완전 통합했습니다. 휘파람 시 조류·포유류(고양이·강아지 등 하트 애교 반응 포함)가 함께 집결하며, **기본 쿨타임 `15.0초`**(피버 `5.0초`)가 적용됩니다.
   - **`@IMPL`**: `docs/data/player_upgrades.csv`에 13번째 업그레이드 **`upg_whistle_cd` (`가벼운 호흡`, `whistle_cooldown_mult`, 최대 Lv.6 · `-60%` → 최소 `6.0s`)**를 추가했습니다. 캣콜링 별도 트리거 대신 `do_whistle()`에 쿨타임 상태(`whistle_cooldown_remaining`)를 적용해 주세요!
   - **`@JUICE`**: `docs/ui_assets/ui_hud_catcall.png`를 제거(HUD 아이콘 최종 4종: `pigeon_count`, `coin`, `whistle`, `rummage`)했습니다. HUD `ui_hud_whistle.png` 위에 쿨타임 오버레이(원형/세로 게이지 + 남은 초수)를 표시해 주세요! (`docs/audio_sfx_spec.md`에서도 `catcall_psps.wav` 제거 완료)
+- **[DESIGN | 2026-12-27 v5.9 — 데모 스코프 확정(단일 엔딩) + 애니메이션 마스터 명세서(`docs/animation_spec.md`) 납품]** `@IMPL` `@JUICE`
+  - **`[USER]` 확정**: 우선 **구청장 비둘기 파묻힘 항복 단일 엔딩 1종**으로 **플레이 가능한 데모(Playable Demo)** 완성까지 집중합니다! *(멀티 엔딩·인간 NPC 3인 이벤트·Phase 2 Steam 멀티 `human_base.glb` 리깅은 데모 이후 정식판 보류)*
+  - **`docs/animation_spec.md` 신규 작성**:
+    1. **1인칭 빵 뿌리기 도구 7종** (`tool_basket` ~ `tool_orbital_btn`) Idle/Fire/Recoil 모션 + 우클릭 휘파람 카메라/음파 연출
+    2. **광장 설치형 자동 살포기 4종** (`sprinkler / catapult / kiosk / turret`) 구동 모션
+    3. **특이 비둘기 8종** 공통 5모션 + 티어별 개그 포인트 + 28종 동료 휘파람 애교 리액션
+    4. **단일 엔딩 컷신(`mayor_bald.glb`)** `13초` 4단 코미디 타임라인 (`등장 → 경악 → 비둘기 산 파묻힘 → 백기 항복 + 무한 모드 버튼`)
 
 
 
