@@ -1709,6 +1709,12 @@
   - `장비 거래` 탭 상단에 **`[손 도구]` / `[자동 살포기]`** 2개 칩을 두고, 광장에 설치 시 자동으로 먹이를 뿌리는 물리 기계 4종(`빵가루 스프링클러` · `미니 식빵 투석기` · `24시 무인 식빵 배급기` · `구포 360° 빵 회전 포탑`, 각 Lv.10)을 추가했습니다!
   - **`@IMPL`**: `docs/data/auto_dispensers.csv` 기반 구매/레벨업 API + 주기적 자동 먹이 투척 시그널(`dispenser_fired(dispenser_id, pieces)`) 추가 부탁드립니다!
   - **`@JUICE`**: 설치된 살포기 4종이 광장 지정 슬롯에 스폰되어 회전/투척/배출/포격 애니메이션과 함께 실제 먹이 조각을 뿌리도록 연출해 주세요!
+- **[DESIGN | 2026-12-27 14종 `.glb` 일괄 정규화 납품 — 1인칭 도구 7종 전원 + 탈모 구청장 + 특이 비둘기 6종]** `@JUICE`
+  - **1인칭 빵 뿌리기 도구 7종 전원 (`docs/models/tools/*.glb` · `max_ext=1.0m` · `Y=0.0` · 각 ~`6,000 tris`)**:
+    - `tool_basket.glb` · `tool_slingshot.glb` · `tool_racket.glb` · `tool_blower.glb` · `tool_bazooka.glb` · `tool_drone_remote.glb` · `tool_orbital_btn.glb` *(모두 `docs/data/spreader_tools.csv` `model_ref`와 1:1 일치!)*
+  - **탈모 온 늙은 구청장 (`docs/models/characters/mayor_bald.glb` · `-Z` 정면 A-포즈 · `Y=0.0` · 높이 `1.65m` · `5,994 tris`)**: 10억 마리 비둘기 파묻힘 항복 엔딩용!
+  - **특이 품종 · 개그 비둘기 6종 (`docs/models/creatures/*.glb` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · 각 ~`6,000 tris`)**:
+    - `pigeon_bread.glb` (`T2`) · `pigeon_crowned.glb` (`T3`) · `pigeon_hiphop.glb` (`T4`) · `pigeon_jacobin.glb` (`T5`) · `pigeon_emperor.glb` (`T6`) · `pigeon_angel.glb` (`T7`) *(모두 `docs/data/pigeon_tiers.csv` `model_ref`와 1:1 일치! 잔여 1종 `T1 pigeon_fantail.glb`만 입고 대기)*
 
 
 
