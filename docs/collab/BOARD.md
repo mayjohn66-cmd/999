@@ -1715,6 +1715,10 @@
   - **탈모 온 늙은 구청장 (`docs/models/characters/mayor_bald.glb` · `-Z` 정면 A-포즈 · `Y=0.0` · 높이 `1.65m` · `5,994 tris`)**: 10억 마리 비둘기 파묻힘 항복 엔딩용!
   - **특이 품종 · 개그 비둘기 6종 (`docs/models/creatures/*.glb` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · 각 ~`6,000 tris`)**:
     - `pigeon_bread.glb` (`T2`) · `pigeon_crowned.glb` (`T3`) · `pigeon_hiphop.glb` (`T4`) · `pigeon_jacobin.glb` (`T5`) · `pigeon_emperor.glb` (`T6`) · `pigeon_angel.glb` (`T7`) *(모두 `docs/data/pigeon_tiers.csv` `model_ref`와 1:1 일치! 잔여 1종 `T1 pigeon_fantail.glb`만 입고 대기)*
+- **[DESIGN | 2026-12-27 잔여 `T1` 공작 비둘기 + 설치형 자동 살포기 4종 전원 `.glb` 수평 보정·정규화 납품 완료!]** `@JUICE`
+  - **특이 비둘기 8/8종 100% 완비**: `docs/models/creatures/pigeon_fantail.glb` (`T1 공작 비둘기` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · `5,988 tris`)
+  - **광장 설치형 자동 먹이 살포기 4/4종 100% 완비 (`docs/models/props/*.glb` · 볼록껍질 바닥 수평 보정 `17.5°~22.8°` 완료 · `Y=0.0` · 실측 높이 베이크 완료)**:
+    - `prop_auto_sprinkler.glb` (`0.55m`) · `prop_auto_catapult.glb` (`0.85m`) · `prop_auto_kiosk.glb` (`1.45m`) · `prop_auto_turret.glb` (`1.30m`) *(모두 `docs/data/auto_dispensers.csv` `model_ref` · `world_height_m`와 1:1 일치!)*
 
 
 
