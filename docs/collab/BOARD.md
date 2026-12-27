@@ -1742,6 +1742,14 @@
     - **스텟 (`stat` 4종)**: `ico_upg_move_speed.png` · `ico_upg_coin_magnet.png` · `ico_upg_rummage_luck.png` · `ico_upg_rummage_cd.png`
     - **먹이 (`bait` 4종)**: `ico_upg_bait_pieces.png` · `ico_upg_bait_rate.png` · `ico_upg_bait_power.png` · `ico_upg_bait_bag_bonus.png`
     - **휘파람 (`whistle` 5종)**: `ico_upg_whistle_range.png` · `ico_upg_whistle_fever.png` · `ico_upg_whistle_duration.png` · `ico_upg_whistle_coin_drop.png` · `ico_upg_whistle_cd.png`
+- **[DESIGN | 2026-12-28 v6.0 — B안(`2~3시간` 본격 인크리멘탈) 전체 밸런스 리밸런싱 완료!]** `@IMPL` `@JUICE`
+  - **배경**: 실기 플레이테스트에서 10억 마리 엔딩이 `22분` 만에 끝나는 현상(동료 곱연산 `×50배` 폭주 + `200만 마리`에서 카피바라 조기 해금 + 후반 도구/살포기 저가)을 해결하기 위해 **4개 밸런스 CSV를 `2~3시간` 정식판 템포로 전면 재설계**했습니다.
+  - **변경된 SSOT 4종**:
+    1. `docs/data/animal_companions.csv`: 28종 해금 구간을 `25마리 → 5억 마리(카피바라)`까지 4페이즈로 균등 확장! 누적 유입 배율 `×50 → ×7.3`, 누적 동전 배율 `×31 → ×5.5`로 안정화.
+    2. `docs/data/spreader_tools.csv`: 손 도구 8단계 비용을 `₩3,500(소쿠리) → ₩35억(궤도 바게트)`까지 묵직하게 상향, 후반 배율 폭주 완화(`×350 → ×180`).
+    3. `docs/data/auto_dispensers.csv`: 자동 살포기 4종 기본가(`₩1.2만 → ₩3,500만`) 및 `cost_mult(2.3~3.0)` 상향.
+    4. `docs/data/player_upgrades.csv`: 13종 업그레이드 기본가(`₩1,000~₩4,500`) 및 `cost_mult(2.3~2.9)` 상향.
+  - **`@IMPL`**: 위 4개 CSV 수치 그대로 `inc_data.gd`에 동기화 부탁드립니다!
 
 
 
