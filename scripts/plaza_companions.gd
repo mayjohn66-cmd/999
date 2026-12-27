@@ -97,7 +97,7 @@ func _enlist(actor: Node3D) -> Dictionary:
 	var worker := IncData.get_worker(id)
 	var row := {"actor":actor,"id":id,"state":"stay","t":0.,"wait":randf_range(.8,3.),"play":randf_range(4.,12.),"home":_home(id),
 		"job":"" if worker.is_empty() else "fetch" if worker.food=="" else "throw","base":actor.position,"replan":0.,"slot":Vector2(0,2.),
-		"reply":-1.,"left":randi_range(3,6),"target":Vector3.ZERO,"again":0.,"coin":{},"swing":-1.,"held":null,"ctx":{},"bush":{}}
+		"reply":-1.,"left":randi_range(3,6),"target":Vector3.ZERO,"coin":{},"swing":-1.,"held":null,"ctx":{},"bush":{}}
 	if LIVES[id].has("perch"):
 		swarm.flock.vacate(LIVES[id].at,.5)
 	if row.job=="throw":
@@ -461,11 +461,6 @@ func _throw(row: Dictionary, delta: float) -> void:
 	if not row.ctx.is_empty():
 		if row.wait<=.16 and row.t>=.46:
 			row.swing = 0.
-	elif row.again>0.:                    # 주머니 속 치즈: 이어서 하나 더
-		row.again -= delta
-		if row.again<=0.:
-			_take_food(row)
-			row.wait = 0.
 	elif GameState.worker_interval(row.id)<1.75 and row.left>0:
 		_take_food(row)
 	elif row.t>1.35:
@@ -486,7 +481,6 @@ func _swing(row: Dictionary, delta: float) -> void:
 		row.ctx = {}
 		row.left -= 1
 		row.wait = GameState.worker_interval(row.id)
-		row.again = .12 if GameState.worker_throws_twice() else 0.
 		row.t = .62
 		var far := actor.position.distance_to(player)
 		if far<9.:

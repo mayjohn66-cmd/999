@@ -2,9 +2,9 @@ extends RefCounted
 class_name IncData
 
 ## ============================================================================
-## 빌리전 v5.6 데이터 (ADR-042 · 043 · 044 · 046 · 047)
+## 빌리전 v5.8 데이터 (ADR-042 · 043 · 044 · 046 · 047 · 048 · 049)
 ## 광장 한 곳에서 비둘기 10억 마리를 모은다. 숫자를 바꾸려면 이 파일과 assets/data의 CSV만 고치면 된다.
-## 비둘기 8종, 동물 동료 28종, 내 스펙 12종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
+## 비둘기 8종, 동물 동료 28종, 내 스펙 12종, 손 도구 8종, 자동 살포기 4종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
 ## 진행 속도 확인: godot --headless --path . -s res://tools/balance_sim.gd
 ## ============================================================================
 
@@ -19,68 +19,65 @@ const GOAL := 1_000_000_000
 const BAITS: Array[Dictionary] = [
 	{"id": "bread_white", "family": "bread", "size": 1, "stage": 0, "price": 400, "clicks": 10, "birds": 5, "coin": 100,
 		"name": "식빵", "unit": "봉지", "color": Color("#f3dfb5")},
-	{"id": "bread_morning", "family": "bread", "size": 1, "stage": 1, "price": 600, "clicks": 10, "birds": 6, "coin": 150,
+	{"id": "bread_morning", "family": "bread", "size": 1, "stage": 1, "price": 500, "clicks": 10, "birds": 6, "coin": 100,
 		"name": "모닝빵", "unit": "봉지", "color": Color("#ffe7a8")},
-	{"id": "bread_salt", "family": "bread", "size": 2, "stage": 1, "price": 1500, "clicks": 10, "birds": 7, "coin": 300,
+	{"id": "bread_salt", "family": "bread", "size": 2, "stage": 1, "price": 600, "clicks": 10, "birds": 6, "coin": 100,
 		"name": "소금빵", "unit": "봉지", "color": Color("#f4b942")},
-	{"id": "bread_soboro", "family": "bread", "size": 2, "stage": 2, "price": 1500, "clicks": 10, "birds": 8, "coin": 310,
+	{"id": "bread_soboro", "family": "bread", "size": 2, "stage": 2, "price": 700, "clicks": 10, "birds": 6, "coin": 100,
 		"name": "소보로빵", "unit": "봉지", "color": Color("#c7813a")},
-	{"id": "snack_shrimp", "family": "snack", "size": 1, "stage": 2, "price": 900, "clicks": 10, "birds": 8, "coin": 220,
+	{"id": "snack_shrimp", "family": "snack", "size": 1, "stage": 2, "price": 600, "clicks": 10, "birds": 6, "coin": 100,
 		"name": "새우깡", "unit": "상자", "color": Color("#f7a072")},
-	{"id": "bread_croissant", "family": "bread", "size": 1, "stage": 3, "price": 900, "clicks": 10, "birds": 9, "coin": 200,
+	{"id": "bread_croissant", "family": "bread", "size": 1, "stage": 3, "price": 700, "clicks": 10, "birds": 7, "coin": 100,
 		"name": "크루아상", "unit": "봉지", "color": Color("#e0a04c")},
-	{"id": "bread_garlic", "family": "bread", "size": 1, "stage": 3, "price": 1000, "clicks": 10, "birds": 10, "coin": 210,
+	{"id": "bread_garlic", "family": "bread", "size": 1, "stage": 3, "price": 800, "clicks": 10, "birds": 7, "coin": 100,
 		"name": "마늘빵", "unit": "봉지", "color": Color("#d9b04a")},
-	{"id": "snack_chips", "family": "snack", "size": 2, "stage": 3, "price": 2800, "clicks": 10, "birds": 11, "coin": 420,
+	{"id": "snack_chips", "family": "snack", "size": 2, "stage": 3, "price": 900, "clicks": 10, "birds": 7, "coin": 100,
 		"name": "감자칩", "unit": "상자", "color": Color("#ffe066")},
-	{"id": "bread_redbean", "family": "bread", "size": 2, "stage": 4, "price": 1700, "clicks": 10, "birds": 11, "coin": 300,
+	{"id": "bread_redbean", "family": "bread", "size": 2, "stage": 4, "price": 900, "clicks": 10, "birds": 7, "coin": 110,
 		"name": "단팥빵", "unit": "봉지", "color": Color("#8a4b32")},
-	{"id": "bread_twist", "family": "bread", "size": 2, "stage": 4, "price": 1800, "clicks": 10, "birds": 12, "coin": 320,
+	{"id": "bread_twist", "family": "bread", "size": 2, "stage": 4, "price": 1000, "clicks": 10, "birds": 8, "coin": 110,
 		"name": "꽈배기", "unit": "봉지", "color": Color("#dfa865")},
-	{"id": "feed_cheese", "family": "feed", "size": 2, "stage": 4, "price": 2800, "clicks": 10, "birds": 12, "coin": 450,
+	{"id": "feed_cheese", "family": "feed", "size": 2, "stage": 4, "price": 1100, "clicks": 10, "birds": 8, "coin": 110,
 		"name": "치즈", "unit": "상자", "color": Color("#ffd166")},
-	{"id": "feed_kibble", "family": "feed", "size": 1, "stage": 5, "price": 900, "clicks": 10, "birds": 10, "coin": 220,
+	{"id": "feed_kibble", "family": "feed", "size": 1, "stage": 5, "price": 900, "clicks": 10, "birds": 7, "coin": 110,
 		"name": "길냥이 사료", "unit": "봉지", "color": Color("#b07d62")},
-	{"id": "bread_baguette", "family": "bread", "size": 3, "stage": 5, "price": 4200, "clicks": 12, "birds": 13, "coin": 480,
+	{"id": "bread_baguette", "family": "bread", "size": 3, "stage": 5, "price": 1200, "clicks": 12, "birds": 8, "coin": 110,
 		"name": "바게트", "unit": "묶음", "color": Color("#d9822b")},
-	{"id": "bread_castella", "family": "bread", "size": 3, "stage": 5, "price": 4400, "clicks": 12, "birds": 14, "coin": 510,
+	{"id": "bread_castella", "family": "bread", "size": 3, "stage": 5, "price": 1300, "clicks": 12, "birds": 8, "coin": 120,
 		"name": "카스테라", "unit": "상자", "color": Color("#f6d365")},
-	{"id": "snack_popcorn", "family": "snack", "size": 3, "stage": 5, "price": 6200, "clicks": 12, "birds": 15, "coin": 640,
+	{"id": "snack_popcorn", "family": "snack", "size": 3, "stage": 5, "price": 1400, "clicks": 12, "birds": 8, "coin": 120,
 		"name": "강냉이", "unit": "자루", "color": Color("#fff3b0")},
-	{"id": "bread_pizza", "family": "bread", "size": 3, "stage": 6, "price": 4600, "clicks": 12, "birds": 16, "coin": 560,
+	{"id": "bread_pizza", "family": "bread", "size": 3, "stage": 6, "price": 1500, "clicks": 12, "birds": 9, "coin": 130,
 		"name": "피자빵", "unit": "상자", "color": Color("#e76f51")},
-	{"id": "feed_tuna", "family": "feed", "size": 3, "stage": 6, "price": 6500, "clicks": 12, "birds": 17, "coin": 700,
+	{"id": "feed_tuna", "family": "feed", "size": 3, "stage": 6, "price": 1600, "clicks": 12, "birds": 9, "coin": 130,
 		"name": "참치캔", "unit": "상자", "color": Color("#4ea8de")},
-	{"id": "bread_loaf", "family": "bread", "size": 3, "stage": 7, "price": 4800, "clicks": 12, "birds": 21, "coin": 800,
+	{"id": "bread_loaf", "family": "bread", "size": 3, "stage": 7, "price": 1800, "clicks": 12, "birds": 10, "coin": 150,
 		"name": "대왕 통식빵", "unit": "상자", "color": Color("#f0c987")},
 ]
 const START_BAIT := "bread_white"
 const START_STOCK := 10
 
 ## ----------------------------------------------------------------------------
-## 2. 마일스톤 9단계: 입소문 배율 · 광장 변화 · 새 먹이
-##    입소문은 먹이의 마릿수에 곱한다. 동료와 강화가 다 갖춰진 뒤로는 더 빨라질 것이 없어서, 입소문이 없으면
-##    500만 마리까지 23분인데 2억 5천만 마리까지는 두 시간이 걸린다. 그래서 뒤로 갈수록 입소문을 크게 두어
-##    부지런하면 약 50분, 느긋하면 약 80분에 10억 마리가 되게 맞췄다.
+## 2. 마일스톤 9단계: 광장 변화 · 새 먹이
 ## ----------------------------------------------------------------------------
 const MILESTONES: Array[Dictionary] = [
-	{"at": 50, "hype": 1.1, "look": "sign", "title": "비둘기 맛집 간판이 섰어요",
+	{"at": 50, "look": "sign", "title": "비둘기 맛집 간판이 섰어요",
 		"news": "비둘기들 사이에 빵 맛집 소문이 났습니다."},
-	{"at": 500, "hype": 1.2, "look": "banner", "title": "구청에 축하 현수막이 걸렸어요",
+	{"at": 500, "look": "banner", "title": "구청에 축하 현수막이 걸렸어요",
 		"news": "구청 직원: \"저기... 비둘기 500마리랑 뭐 하시는 거예요?\""},
-	{"at": 5_000, "hype": 1.3, "look": "statue", "title": "비둘기 동상이 섰어요",
+	{"at": 5_000, "look": "statue", "title": "비둘기 동상이 섰어요",
 		"news": "경비실: \"정문 앞이 안 보입니다!\""},
-	{"at": 50_000, "hype": 1.35, "look": "bunting", "title": "광장에 축제 깃발이 걸렸어요",
+	{"at": 50_000, "look": "bunting", "title": "광장에 축제 깃발이 걸렸어요",
 		"news": "구포 뉴스: \"광장 바닥이 새로 덮였습니다.\""},
-	{"at": 500_000, "hype": 1.4, "look": "sky", "title": "하늘에 커다란 풍선이 떴어요",
+	{"at": 500_000, "look": "sky", "title": "하늘에 커다란 풍선이 떴어요",
 		"news": "재난문자: \"[한울시] 구포구 상공 비둘기 떼 주의\""},
-	{"at": 5_000_000, "hype": 2.8, "look": "crest", "title": "구청 휘장이 비둘기로 바뀌었어요",
+	{"at": 5_000_000, "look": "crest", "title": "구청 휘장이 비둘기로 바뀌었어요",
 		"news": "민원실장: \"민원 창구가 구구 소리로 안 들립니다!\""},
-	{"at": 50_000_000, "hype": 10.0, "look": "gold", "title": "비둘기 동상이 황금이 됐어요",
+	{"at": 50_000_000, "look": "gold", "title": "비둘기 동상이 황금이 됐어요",
 		"news": "한울시청: \"시 전체가 날갯짓 소리로 울립니다!\""},
-	{"at": 250_000_000, "hype": 33.0, "look": "mayor", "title": "구청장이 발코니로 뛰어나왔어요",
+	{"at": 250_000_000, "look": "mayor", "title": "구청장이 발코니로 뛰어나왔어요",
 		"news": "구청장: \"제발 말로 합시다, 말로!\""},
-	{"at": GOAL, "hype": 5_000.0, "look": "surrender", "title": "구청장이 항복했어요",
+	{"at": GOAL, "look": "surrender", "title": "구청장이 항복했어요",
 		"news": "구포구청이 비둘기들의 것이 됐습니다."},
 ]
 
@@ -98,6 +95,7 @@ const WORKERS: Array[Dictionary] = [
 const WORKER_GROW := 2.2         # 한 단계 오를 때마다 다음 값이 오르는 배율
 const THROW_SHARE := .25         # 갓 온 동료가 한 번 던지면 사람이 던진 것의 1/4만큼 온다
 const THROW_LEVEL := .10         # 단계마다 비둘기와 동전 +10%
+const THROW_COINS := .35         # 동전은 비둘기만큼 떨어지지 않는다
 const FETCH_LEVEL := .12         # 단계마다 동전 심부름 +12% 빠르게
 const FETCH_MAX := 6             # 동전 줍는 동료는 여기까지 (더 빠르면 눈에 안 보인다)
 
@@ -109,7 +107,7 @@ const UPGRADES_CSV := "res://assets/data/player_upgrades.csv"
 const WALK := 4.2                # 걷는 속도와 달리는 속도(m/s)
 const RUN := 7.0
 const PICK_RADIUS := 1.35        # 동전을 줍는 거리(m)
-const PIECE := .20               # 먹이 한 조각이 더 날아가면 비둘기와 동전 +20% (처음의 한 줌을 다섯 조각으로 친다)
+const PIECE := .08               # 먹이 한 조각이 더 날아가면 비둘기 +8% (동전은 그대로)
 static var _upgrades: Array[Dictionary] = []
 
 ## 표 순서대로 열두 줄: group은 화면의 갈래, stat은 오르는 능력, step은 한 단계에 오르는 만큼
@@ -129,30 +127,41 @@ static func upgrade_for(stat: String) -> Dictionary:
 	return {}
 
 ## ----------------------------------------------------------------------------
-## 5. 장비 20종: 사면 버리지 않고 계속 쌓이는 보너스. 값은 다음 것마다 1.5배라 끝까지 하나씩 노릴 것이 남는다
+## 5. 손 도구 8단계(ADR-048)와 자동 살포기 4종(ADR-049). 표는 docs/data의 사본이고, 표에 없는 셈만 여기에 둔다.
+##    표의 비둘기 배율(pigeon_mult)은 한 번 쏠 때 전체에 곱한다. 조각 수는 눈에 보이는 수다.
 ## ----------------------------------------------------------------------------
-const EQUIPMENTS: Array[Dictionary] = [
-	{"id": "hat_chick", "slot": "hat", "price": 11_000, "name": "노란 병아리 비니", "text": "작은 먹이 비둘기 +15%", "fx": {"small": .15}},
-	{"id": "hat_captain", "slot": "hat", "price": 49_000, "name": "은빛강 선장 모자", "text": "과자 던지면 비둘기 +20%", "fx": {"snack": .2}},
-	{"id": "hat_catband", "slot": "hat", "price": 220_000, "name": "고양이 귀 머리띠", "text": "쭈쭈쭈를 30% 자주", "fx": {"call": .3}},
-	{"id": "hat_shades", "slot": "hat", "price": 1_600_000, "name": "반짝이 선글라스", "text": "피버가 4초 더 길어요", "fx": {"fever_time": 4.0}},
-	{"id": "hat_baker", "slot": "hat", "price": 12_000_000, "name": "빵집 알바 모자", "text": "비둘기 +10%", "fx": {"pigeon": .1}},
-	{"id": "top_hoodie", "slot": "top", "price": 6500, "name": "늘어난 회색 후드티", "text": "빵 던지면 비둘기 +5%", "fx": {"bread": .05}},
-	{"id": "top_vest", "slot": "top", "price": 30_000, "name": "편의점 알바 조끼", "text": "과자 동전 +30%", "fx": {"snack_coin": .3}},
-	{"id": "top_apron", "slot": "top", "price": 360_000, "name": "빵집 앞치마", "text": "빵 던지면 비둘기 +8%", "fx": {"bread": .08}},
-	{"id": "top_padding", "slot": "top", "price": 4_500_000, "name": "동네 캣대디 패딩", "text": "길고양이 선물 2배", "fx": {"gift": 1.0}},
-	{"id": "top_tank", "slot": "top", "price": 54_000_000, "name": "헬스장 민소매", "text": "큰 먹이 비둘기 +25%", "fx": {"big": .25}},
-	{"id": "bag_plastic", "slot": "bag", "price": 4000, "name": "편의점 비닐봉지", "text": "먹이 살 때 덤 10%", "fx": {"extra": .1}},
-	{"id": "bag_carrot", "slot": "bag", "price": 130_000, "name": "무료나눔 박스", "text": "쥐와 햄스터 먹이 +20%", "fx": {"rat": .2}},
-	{"id": "bag_backpack", "slot": "bag", "price": 980_000, "name": "낡은 대학생 백팩", "text": "먹이 살 때 덤 20%", "fx": {"extra": .2}},
-	{"id": "bag_lunch", "slot": "bag", "price": 7_400_000, "name": "보온 도시락 가방", "text": "쥐와 햄스터가 10% 빨리 던짐", "fx": {"rat_speed": .1}},
-	{"id": "bag_costco", "slot": "bag", "price": 20_000_000, "name": "창고마트 장바구니", "text": "먹이 값 10% 할인", "fx": {"discount": .1}},
-	{"id": "acc_coin", "slot": "acc", "price": 18_000, "name": "행운의 500원", "text": "뒤져서 나온 동전 2배", "fx": {"rummage": 1.0}},
-	{"id": "acc_phone", "slot": "acc", "price": 80_000, "name": "중고 구구폰", "text": "동전 값 +10%", "fx": {"coin": .1}},
-	{"id": "acc_bell", "slot": "acc", "price": 600_000, "name": "고양이 방울", "text": "동전 줍는 동료 25% 빠르게", "fx": {"cat_speed": .25}},
-	{"id": "acc_cheese", "slot": "acc", "price": 2_700_000, "name": "주머니 속 치즈", "text": "쥐와 햄스터가 가끔 두 번 던짐", "fx": {"rat_double": .2}},
-	{"id": "acc_clip", "slot": "acc", "price": 33_000_000, "name": "식빵 클립", "text": "가끔 먹이가 안 줄어듦", "fx": {"free": .2}},
-]
+const TOOLS_CSV := "res://assets/data/spreader_tools.csv"
+const DISPENSERS_CSV := "res://assets/data/auto_dispensers.csv"
+const START_TOOL := "tool_01_hand"
+## 도구마다 1초에 떨어지는 동전 (맨손 = 1). 비둘기는 도구가 크게 불리고, 동전은 다음 도구를 살 수 있을 만큼만 는다.
+const TOOL_COINS := [1.0, 1.05, 1.1, 1.2, 1.3, 1.8, 6.5, 10.0]
+## 한 번 쏘면 동전이 많아야 몇 개로 나뉘어 떨어지는지. 송풍기는 쉴 새 없이 쏘므로 하나씩, 바주카부터는 분수처럼 솟는다.
+const TOOL_COIN_COUNT := [3, 3, 3, 3, 1, 8, 6, 12]
+const DISPENSER_SHARE := .5      # 살포기가 한 번 뿌리면 맨손으로 던진 것의 절반 × 표의 배율만큼 온다
+const DISPENSER_LEVEL := .2      # 한 단계 키울 때마다 비둘기 +20% (처음 값의)
+const DISPENSER_COINS := .15     # 동전은 비둘기만큼 떨어지지 않는다 (맨손으로 던진 것의 7.5%)
+static var _tools: Array[Dictionary] = []
+static var _dispensers: Array[Dictionary] = []
+
+## 차례대로 여덟 줄: mode 쏘는 방식, pieces 한 번에 날아가는 조각, rate 쏘는 빠르기, birds 오는 비둘기의 배율, big 조각의 크기
+static func tools() -> Array[Dictionary]:
+	if _tools.is_empty():
+		for row in _read_csv(TOOLS_CSV):
+			_tools.append({"id": row.tool_id, "tier": int(row.tier), "name": row.name_ko, "price": int(row.cost), "mode": row.fire_mode,
+				"pieces": int(row.pieces_per_shot), "rate": float(row.fire_rate_mult), "birds": float(row.pigeon_mult),
+				"big": float(row.visual_scale_mult), "text": row.desc_ko, "model": row.model_ref.trim_suffix(".glb")})
+	return _tools
+
+## 네 줄: every 몇 초마다, pieces 몇 조각씩, birds 비둘기 배율, pattern 뿌리는 방식, tall 광장에서의 키(m)
+static func dispensers() -> Array[Dictionary]:
+	if _dispensers.is_empty():
+		for row in _read_csv(DISPENSERS_CSV):
+			_dispensers.append({"id": row.dispenser_id, "tier": int(row.tier), "name": row.name_ko, "price": int(row.base_cost),
+				"grow": float(row.cost_mult), "max": int(row.max_level), "every": float(row.interval_sec), "pieces": int(row.pieces_per_cycle),
+				"birds": float(row.pigeon_mult), "pattern": row.pattern, "tall": float(row.world_height_m), "text": row.desc_ko,
+				"model": row.model_ref.trim_suffix(".glb")})
+	return _dispensers
+
 const SKINS: Array[Dictionary] = [
 	{"id": "santa", "name": "산타 모자", "at": 100_000, "text": "광장의 모든 동물이 산타 모자를 써요"},
 ]
@@ -238,8 +247,11 @@ static func get_bait(id: String) -> Dictionary:
 static func get_upgrade(id: String) -> Dictionary:
 	return _find(upgrades(), id)
 
-static func get_equip(id: String) -> Dictionary:
-	return _find(EQUIPMENTS, id)
+static func get_tool(id: String) -> Dictionary:
+	return _find(tools(), id)
+
+static func get_dispenser(id: String) -> Dictionary:
+	return _find(dispensers(), id)
 
 static func get_skin(id: String) -> Dictionary:
 	return _find(SKINS, id)

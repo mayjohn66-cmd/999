@@ -105,16 +105,15 @@ func launch_slice_crumb(ctx: Dictionary, index: int, origin: Vector3, targets: A
 		extra.size = size
 		_flying.append({
 			"bit":extra,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
-			"dur":.49+.03*k,"arc":.78+.09*k,"index":-1,"points":targets,"trail":0.0,"gold":false,"cosmetic":true,"crumb":true,
+			"dur":.49+.03*k,"arc":.78+.09*k,"index":-1,"points":targets,"trail":0.0,"cosmetic":true,"crumb":true,
 			"end":_spot(targets[0],(SLICE_FAN[index]+Vector3(randf_range(-.6,.6),0,randf_range(-2.4,-1.5)))*FAN),
 		})
 	var flight := {
 		"bit":bit,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
-		"dur":.42+.03*k,"arc":.62+.09*k,"index":slot,"points":targets,"trail":0.0,"gold":false,
+		"dur":.42+.03*k,"arc":.62+.09*k,"index":slot,"points":targets,"trail":0.0,
 	}
 	if slot>=0:
 		flight.end = targets[slot]
-		flight.gold = slot==0 and bool(ctx.tank)
 	else:
 		var lane := float(index-PrepBait.SLICE_MIDDLE)/PrepBait.SLICE_MIDDLE
 		var fan: Vector3 = SLICE_FAN[index] if index<SLICE_FAN.size() else Vector3(3.9,0,1.25)
@@ -140,7 +139,7 @@ func launch_bait_throw(ctx: Dictionary, start: Vector3) -> void:
 		var fan := (float(i)/(count-1)-.5)*2 if count>1 else 0.0
 		points.append(_spot(center,Vector3(fan*wide,0,absf(fan)*.35+randf_range(-.1,.1)-(.34 if count>4 and i%2 else 0.))))
 	for i in count:
-		_piece(ctx,start,points,i,i*.05,{"gold":i==0 and bool(ctx.tank)})
+		_piece(ctx,start,points,i,i*.05,{})
 	for j in 5+2*k:
 		var end := _spot(center,Vector3(randf_range(-1,1)*(spread+.35),0,randf_range(-.55,.75)))
 		_piece(ctx,start,points,-1,randf_range(0,.07),{"end":end,"cosmetic":true,"crumb":true,
@@ -167,7 +166,7 @@ func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int,
 	var fb := {
 		"bit":bit,"start":start,"end":points[maxi(0,index)],"t":-delay,"dur":Bait.FLIGHT[k],
 		"arc":Bait.ARC[k]*(.3 if food.family=="feed" else .62),"index":index,"ctx":ctx,"points":points,
-		"landed":false,"trail":0.0,"gold":false,
+		"landed":false,"trail":0.0,
 	}
 	fb.merge(extra,true)
 	_flying.append(fb)
@@ -194,16 +193,16 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	bit.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
 	if u<1:
 		bit.position = start.lerp(dst,u)+Vector3.UP*(4*u*(1-u)*fb.arc)
-		if (fb.gold or food.family=="bread") and age>=fb.trail and not quiet:
+		if food.family=="bread" and age>=fb.trail and not quiet:
 			fb.trail = age+.035
-			_burst(bit.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)
+			_burst(bit.position,Color("#ffe5a1"),1,true)
 		return false
 	if not fb.landed:
 		fb.landed = true
 		if quiet:
 			_burst(dst,food.color,1)
 		else:
-			_burst(dst,Color("#ffd144") if fb.gold else food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
+			_burst(dst,food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
 		if fb.index==0:
 			if not fb.get("small",false):
 				Sfx.play_bait_land(food.family,k)

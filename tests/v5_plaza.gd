@@ -1153,6 +1153,7 @@ func _part_phone() -> void:
 				market.show_tab(t.id,c[0])
 				await _seconds(.1)
 				_check(market.cards.size()>0 or t.id in ["dex","comm"],"%s·%s에 카드가 있다"%[t.id,c[0]])
+				_check(market._list.size.x<=market._scroll.size.x+.5,"%s·%s의 카드가 화면보다 넓지 않다 (%.0f)"%[t.id,c[0],market._list.size.x])
 				_check(market.cells.size()=={"friend":28,"color":8}.get(c[0],0),"%s·%s의 도감 %d칸"%[t.id,c[0],market.cells.size()])
 				for id: String in market.cells:
 					var title: String = market._entry(c[0],id).name
@@ -1171,6 +1172,7 @@ func _part_phone() -> void:
 					if GS.money<purse:
 						bought += 1
 	_check(bought>=40,"살 수 있는 것을 모두 샀다 (%d가지)"%bought)
+	await _phone_gear(market)
 	await _phone_spec(market)
 	await _phone_workers(market)
 	await _phone_dots(market)
@@ -1200,7 +1202,6 @@ func _part_phone() -> void:
 		_press(market.cards.santa.button)
 		await _seconds(.1)
 		_check(GS.skin_on("santa")==on and market.cards.santa.button.text==("벗기기" if on else "씌우기"),"스킨을 %s"%("씌운다" if on else "벗긴다"))
-	_check(GS.equips.size()==IncData.EQUIPMENTS.size(),"장비 %d종을 모두 샀다 (%d)"%[IncData.EQUIPMENTS.size(),GS.equips.size()])
 	_check(GS.stock_list().size()>=15,"먹이를 골고루 샀다 (%d종)"%GS.stock_list().size())
 	# 누르고 있으면 이어서 산다
 	market.show_tab("mart","food")
@@ -1244,6 +1245,59 @@ func _press(button: Button) -> void:
 	button.button_down.emit()
 	button.button_up.emit()
 	button.pressed.emit()
+
+## 장비 거래: 도구는 산 것을 언제든 다시 들고, 살포기는 단계마다 적힌 만큼 더 데려온다.
+func _phone_gear(market: Control) -> void:
+	_check(GS.tools.size()==7 and GS.dispensers.size()==4,"손 도구 일곱과 살포기 넷을 모두 샀다 (%d, %d)"%[GS.tools.size(),GS.dispensers.size()])
+	market.show_tab("home","hand")
+	await _frames(3)
+	_check(market.cards.size()==8 and market.cards.values().all(func(c: Dictionary) -> bool: return c.photo.texture!=null),"손 도구 여덟에 모두 사진이 있다")
+	var purse: int = GS.money
+	for tool in IncData.tools():
+		GS.equip_tool("tool_01_hand" if tool.tier>1 else "tool_02_basket")
+		market.refresh()
+		var card: Dictionary = market.cards[tool.id]
+		_check(card.button.text=="들기" and not card.button.disabled,"%s: 산 도구는 들기 단추가 있다"%tool.name)
+		_press(card.button)
+		market.refresh()
+		_check(GS.equipped_tool_id==tool.id and card.button.text=="사용 중" and card.button.disabled,"%s: 누르면 바로 든다"%tool.name)
+		market.show_tab("home","hand")
+		await _frames(3)
+		var at: float = market.cards[tool.id].root.position.y-market._scroll.scroll_vertical
+		_check(at>=-1. and at+market.cards[tool.id].root.size.y<=market._scroll.size.y+1.,"%s: 탭을 열면 지금 든 도구가 보인다 (%.0f)"%[tool.name,at])
+	_check(GS.money>=purse,"산 도구를 다시 드는 데는 돈이 들지 않는다")
+	# 살포기: 카드의 "→" 뒤에 적힌 수가 키운 뒤의 수다. 동료가 다 모여 수가 커져도 카드가 넘치지 않는다
+	var keep := [GS.companions,GS._perks]
+	GS.companions = {}
+	for def in IncData.companions():
+		GS.companions[def.id] = 1
+	GS._perks = {}
+	market.show_tab("home","auto")
+	await _frames(3)
+	_check(market.cards.size()==4,"자동 살포기 넷")
+	for machine in IncData.dispensers():
+		var card: Dictionary = market.cards[machine.id]
+		var lies := []
+		while not GS.dispenser_maxed(machine.id):
+			var promise: String = card.next.text.trim_prefix("→ ").trim_suffix("마리").strip_edges()
+			var price: int = GS.dispenser_price(machine.id)
+			var had: int = GS.money
+			_press(card.button)
+			market.refresh()
+			if had-GS.money!=price or card.now.text.trim_suffix("마리").strip_edges()!=promise or card.badge.text!="%d단계"%GS.dispenser_level(machine.id):
+				lies.append([GS.dispenser_level(machine.id),promise,card.now.text,card.badge.text,had-GS.money,price])
+				if had==GS.money:
+					break
+			await process_frame
+			if market._list.size.x>market._scroll.size.x+.5:
+				lies.append([GS.dispenser_level(machine.id),"너비",market._list.size.x])
+		_check(lies.is_empty() and card.button.text=="완성","%s: 적힌 대로 크고 적힌 만큼 낸다 %s"%[machine.name,lies])
+	GS.companions = keep[0]
+	GS._perks = keep[1]
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
 
 ## 내 스펙: 열두 능력을 끝까지 산다. 카드에 적힌 다음 값이 산 뒤의 값이고, 적힌 값만큼 돈이 나간다.
 func _phone_spec(market: Control) -> void:

@@ -204,11 +204,8 @@ func milestone(stage: int) -> void:
 	_banner_queue.push_front(["비둘기 %s 돌파!"%IncData.fmt_birds(row.at),row.title,CARD_SECONDS,row.news])
 	_banner_queue.insert(1,["","",2.2])         # 새로 생긴 것을 볼 틈
 	var fresh := IncData.unlocks(stage)
-	var spread: float = row.hype/(1. if stage==1 else float(IncData.MILESTONES[stage-2].hype))
 	if not fresh.is_empty():
 		_banner_queue.insert(2,["구구마켓에 새 먹이!",", ".join(fresh),4.6])
-	elif spread>=1.5:
-		_banner_queue.insert(2,["입소문이 쫙 퍼졌어요","같은 먹이에 비둘기가 %s배나 와요"%IncData.fmt_num(spread),4.6])
 	_next_banner()
 
 func _next_banner() -> void:

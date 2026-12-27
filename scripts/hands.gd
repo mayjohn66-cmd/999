@@ -151,7 +151,6 @@ func _start_swing(ctx: Dictionary) -> void:
 		prep.portion = ctx.portion
 		_elapsed = -PrepBait.prep_duration(ctx.bait_def.id,prep.portion)
 		_next_crumb = 0
-		prep.with_clip = ctx.clip
 		_show_food(ctx.bait_def)
 		held.visible = prep.portion==0
 		return
@@ -218,22 +217,19 @@ func _animate_slice_sweep(delta: float, base: Vector3, rot: Vector3) -> void:
 	camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(-1.35*sin(PI*kick)*(1-kick)*1.7))
 	camera.rotate_object_local(Vector3.BACK,deg_to_rad(.85*sin(TAU*u)))
 
-	var count := PrepBait.SLICE_COUNT + int(prep.with_clip)
-	while _next_crumb < count:
+	while _next_crumb < PrepBait.SLICE_COUNT:
 		var at := PrepBait.SLICE_FIRST + _next_crumb*PrepBait.SLICE_STEP
-		if _next_crumb == PrepBait.SLICE_COUNT:
-			at = PrepBait.SLICE_BONUS
 		if _elapsed < at:
 			break
 		if _next_crumb == 0:
 			_released = true
-			Sfx.play_slice_sweep(PrepBait.SLICE_BONUS - PrepBait.SLICE_FIRST)
+			Sfx.play_slice_sweep(PrepBait.SLICE_TAIL - PrepBait.SLICE_FIRST)
 			_slice_targets = swarm.slice_targets(_throw)
 		var origin := prep.drop_slice_piece(_next_crumb,at)
 		# SwarmSim runs after us and will add this frame's delta.
 		swarm.launch_slice_crumb(_throw,_next_crumb,origin,_slice_targets,(_elapsed-at-delta)/_quick)
 		_next_crumb += 1
-		if _next_crumb == count:
+		if _next_crumb == PrepBait.SLICE_COUNT:
 			prep.clear(false)
 	prep.sweep_slice(u,recovery,base,rot,true)
 	_unlock_swing(int(_throw.bait_def.size)-1)
@@ -564,7 +560,6 @@ func _animate_throw(delta: float) -> void:
 		var end := wind+swing
 		var reload_t := clampf((_elapsed-end)/.22,0,1)
 		var last := bool(_throw.is_last)
-		var heavy := bool(_throw.get("tank",false))
 		var snap := smoothstep(.28,.82,u)
 		var reach := Vector3(-.20,.16,-.38)
 		if family == "snack":
@@ -573,7 +568,7 @@ func _animate_throw(delta: float) -> void:
 			reach = Vector3(-.13,.065,-.24)
 		var motion := Vector3(.07,-.09,.11)*pull*(1-sweep) + reach*sweep
 		motion.y -= sin(PI*u)*.048
-		var angle := Vector3(-22-5*k-(5 if heavy else 0),0,-10)*pull*(1-snap)
+		var angle := Vector3(-22-5*k,0,-10)*pull*(1-snap)
 		angle += Vector3(36+6*k,16,-8)*snap
 		if family == "snack":
 			angle.z += 32*snap
@@ -581,8 +576,6 @@ func _animate_throw(delta: float) -> void:
 			angle.x -= 22*snap
 		if food.id == "bread_baguette":
 			angle.z += sin(PI*4*pull)*6*(1.0-sweep)
-		if _throw.get("clip",false):
-			angle.z += 17*sin(PI*clampf((_elapsed-end+.035)/.12,0,1))
 		opened = smoothstep(.30,.67,u)
 		if reload_t > 0:
 			var dip := smoothstep(.05,.52,reload_t)

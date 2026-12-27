@@ -29,6 +29,7 @@ func _run() -> void:
 	_models()
 	_lean_models()
 	_flock_models()
+	_gear()
 	_ground()
 	_words()
 	_splash()
@@ -324,11 +325,46 @@ func _flock_models() -> void:
 			_check(toon.flock_mesh(species, true, level).mesh.get_surface_count() == 1, "%s 모델 %d에 산타 모자를 얹는다" % [species, level])
 		print("%s 먼 모델 (면, 겹치는 윤곽, 색의 차): %s" % [species, " / ".join(rows)])
 
+## 손 도구와 자동 살포기: 받은 모델이 바뀌면 다시 싸야 하고, 움직일 부분이 들어 있어야 한다.
+const MOVES := {"prop_auto_sprinkler": ["Move"], "prop_auto_catapult": ["Move"], "prop_auto_turret": ["Move", "KickL", "KickR"], "prop_auto_kiosk": ["Open"],
+	"tool_slingshot": ["Pull"], "tool_orbital_btn": ["Press"]}
+
+func _gear() -> void:
+	var gear: GDScript = load("res://scripts/gear_models.gd")
+	var packed := _json(gear.DIR + "packed.json")
+	var rows := IncData.tools().slice(1) + IncData.dispensers()
+	_check(packed.size() == rows.size(), "도구와 살포기 모델 %d개" % packed.size())
+	for row: Dictionary in rows:
+		var hand: bool = row.id.begins_with("tool")
+		var from := "res://docs/models/%s/%s.glb" % ["tools" if hand else "props", row.model]
+		_check(packed.get(row.model, "") == FileAccess.get_md5(from), row.name + ": 새 모델이 왔다. python3 tools/pack_gear.py 를 돌린다")
+		var node: Node3D = gear.make(row.model, hand)
+		var parts := {}
+		var box := AABB()
+		var faces := 0
+		for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			parts[String(part.name)] = true
+			for i in part.mesh.get_blend_shape_count():
+				parts[String(part.mesh.get_blend_shape_name(i))] = true
+			box = part.transform * part.get_aabb() if faces == 0 else box.merge(part.transform * part.get_aabb())
+			faces += part.mesh.surface_get_array_index_len(0) / 3
+			var art: Image = part.material_override.get_shader_parameter("paint").get_image()
+			_check(art.get_size() == Vector2i(1024, 1024) and art.is_compressed() and art.has_mipmaps(), row.name + ": 그림을 압축해 들였다")
+		for move: String in MOVES.get(row.model, []):
+			_check(parts.has(move), "%s: 움직이는 부분 %s (%s)" % [row.name, move, parts.keys()])
+		_check(faces > 3000 and faces < 7000, "%s: 면 %d" % [row.name, faces])
+		if hand:
+			_check(box.get_longest_axis_size() > .7 and box.get_longest_axis_size() < 1.4 and box.grow(.02).has_point(Vector3.ZERO), "%s: 쥐는 자리가 도구 안에 있다 %s" % [row.name, box])
+		else:
+			_check(absf(box.size.y - row.tall) < .02 and absf(box.position.y) < .01, "%s: 표의 키대로 바닥에 선다 %.2fm" % [row.name, box.size.y])
+		_check(gear.PHOTO_TURN.has(row.id), row.name + ": 상품 사진의 각도")
+		node.free()
+
 ## 화면에 쓰는 글꼴에 없는 글자가 섞이면 네모로 보인다.
 func _words() -> void:
 	var font: Font = load("res://scripts/ui_skin.gd").BODY      # 기호는 이 스크립트가 다른 글꼴로 이어 준다
 	var bad := {}
-	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.upgrades() + IncData.EQUIPMENTS + IncData.SKINS + IncData.MILESTONES:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.upgrades() + IncData.tools() + IncData.dispensers() + IncData.SKINS + IncData.MILESTONES:
 		for key: String in row:
 			if row[key] is String:
 				for c: String in row[key]:
@@ -336,7 +372,7 @@ func _words() -> void:
 						bad[c] = row.get("id", row.get("title", ""))
 	_check(bad.is_empty(), "글꼴에 없는 글자 %s" % bad)
 	var blank := []
-	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.EQUIPMENTS:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.tools() + IncData.dispensers():
 		if String(row.get("name", "")) == "":
 			blank.append(row.id)
 	_check(blank.is_empty(), "이름 없는 것 %s" % [blank])

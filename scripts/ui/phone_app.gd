@@ -1,9 +1,9 @@
 extends Control
 class_name GuguMarket
-## 구구마켓 (v5.6 · ADR-046 · 047). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
+## 구구마켓 (v5.8 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
 ## 카드 한 장에는 이름, 효과 한 줄, 값만 적는다. 값 단추를 누르고 있으면 계속 산다.
 ## 구구도감은 그림 칸을 눌러 본다. 아직 오지 않은 친구는 그림자와 ???로 두고, 오는 조건과 얼마나 찼는지를 보여 준다.
-## 일하는 동료 넷은 도감의 자기 카드에서 키운다.
+## 일하는 동료 넷은 도감의 자기 카드에서 키운다. 장비 거래에는 손 도구 여덟과 자동 살포기 넷이 있다.
 ## MarketPhone.app(350×626) 안에 산다. 숫자는 모두 GameState에서 읽는다.
 
 const UISkin = preload("res://scripts/ui_skin.gd")
@@ -17,7 +17,7 @@ const RED := Color("#e03131")
 const PAPER := Color("#f6f2ea")
 const TABS := [
 	{"id": "mart", "label": "먹이 마트", "icon": "mart", "chips": [["food", "먹이"]]},
-	{"id": "home", "label": "장비 거래", "icon": "gear", "chips": [["hat", "모자"], ["top", "옷"], ["bag", "가방"], ["acc", "소지품"]]},
+	{"id": "home", "label": "장비 거래", "icon": "gear", "chips": [["hand", "손 도구"], ["auto", "자동 살포기"]]},
 	{"id": "dex", "label": "구구도감", "icon": "book", "chips": [["friend", "동물 친구"], ["color", "비둘기 종류"], ["skin", "스킨"]]},
 	{"id": "comm", "label": "동네생활", "icon": "comm", "chips": [["feed", "동네생활"]]},
 	{"id": "upgrade", "label": "내 스펙", "icon": "my", "chips": [["stat", "스텟"], ["bait", "먹이"], ["whistle", "휘파람"]]},
@@ -28,7 +28,7 @@ const SPEC := {
 	"coin_pickup_radius": ["동전을 줍는 거리", "%sm"],
 	"rummage_coin_mult": ["뒤져서 나오는 동전", "%s배"],
 	"rummage_cooldown_mult": ["뒤진 곳이 다시 차는 시간", "%s초"],
-	"extra_throw_pieces": ["한 번에 던지는 먹이", "%s조각"],
+	"extra_throw_pieces": ["던질 때 더 날아가는 먹이", "+%s조각"],
 	"throw_cooldown_mult": ["먹이를 던지는 속도", "%s배"],
 	"pigeons_per_piece_bonus": ["던질 때 더 오는 비둘기", "+%s마리"],
 	"bait_stack_bonus": ["먹이를 사면 얹어 주는 덤", "%s개"],
@@ -44,7 +44,7 @@ const HOLD := .42                 # 이만큼 누르고 있으면 연달아 산�
 
 var status_draw: Callable
 var tab := "mart"
-var chip := {"mart": "food", "home": "hat", "dex": "friend", "comm": "feed", "upgrade": "stat"}
+var chip := {"mart": "food", "home": "hand", "dex": "friend", "comm": "feed", "upgrade": "stat"}
 var nav := {}                     # 탭 → Button
 var chips := {}                   # 칩 → Button
 var cards := {}                   # 카드 id → {root, name, text, button, badge, refresh}
@@ -227,6 +227,14 @@ func show_tab(id: String, which := "", click := true) -> void:
 	_fill()
 	_scroll.scroll_vertical = 0
 	refresh()
+	if tab=="home" and chip.home=="hand":
+		_scroll_to(GameState.equipped_tool_id)
+
+## 이 카드가 맨 위에 오게 목록을 내린다. 카드의 자리는 다음 프레임에 정해진다.
+func _scroll_to(id: String) -> void:
+	await get_tree().process_frame
+	if cards.has(id):
+		_scroll.scroll_vertical = int(cards[id].root.position.y)
 
 func _nav_button(t: Dictionary) -> Button:
 	var b := Button.new()
@@ -273,8 +281,10 @@ func news(id: String, which := "") -> bool:
 		"mart":
 			return GameState.stock_total()==0 and GameState.money>=GameState.bait_price(IncData.START_BAIT)
 		"home":
-			return IncData.EQUIPMENTS.any(func(e: Dictionary) -> bool:
-				return which in ["",e.slot] and not GameState.has_equip(e.id) and GameState.money>=int(e.price))
+			return which!="auto" and IncData.tools().any(func(t: Dictionary) -> bool:
+					return not GameState.has_tool(t.id) and GameState.money>=t.price) \
+				or which!="hand" and IncData.dispensers().any(func(d: Dictionary) -> bool:
+					return not GameState.dispenser_maxed(d.id) and GameState.money>=GameState.dispenser_price(d.id))
 		"dex":
 			return _unseen(which) or which in ["","friend"] and IncData.WORKERS.any(func(w: Dictionary) -> bool: return can_grow(w.id))
 		"upgrade":
@@ -341,7 +351,8 @@ func _fill() -> void:
 		c.queue_free()
 	match tab:
 		"mart": _fill_baits()
-		"home": _fill_gear(chip.home)
+		"home" when chip.home=="hand": _fill_tools()
+		"home": _fill_dispensers()
 		"dex" when chip.dex=="skin": _fill_skins()
 		"dex": _fill_book(chip.dex)
 		"comm": _fill_comm()
@@ -491,26 +502,63 @@ func _fill_baits() -> void:
 
 ## 한 번 던지면 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
 static func _who(bait: Dictionary) -> String:
-	return "비둘기 +%s"%IncData.fmt_birds(int(GameState.birds_for(bait,GameState.hand_share())/GameState.fever_mult()))
+	return "비둘기 +%s"%IncData.fmt_birds(int(GameState.birds_for(bait,1.,GameState.hand_power())/GameState.fever_mult()))
 
 ## 3.0 → "3", 2.22 → "2.2"
 static func _short(v: float) -> String:
 	return ("%.1f"%v).trim_suffix(".0")
 
+## 1.15 → "1.15", 1.60 → "1.6"
+static func _ratio(v: float) -> String:
+	return ("%.2f"%v).rstrip("0").trim_suffix(".")
+
 ## ---------------------------------------------------------------------------
 ## 2. 장비 거래
 ## ---------------------------------------------------------------------------
-func _fill_gear(slot: String) -> void:
-	for equip in IncData.EQUIPMENTS:
-		if equip.slot!=slot:
-			continue
-		_card(equip.id,ModelPhoto.equip(equip.id),equip.name,func(card: Dictionary) -> void:
-			card.text.text = UISkin.keep(equip.text)
-			if GameState.has_equip(equip.id):
-				_face(card,"done","착용 중")
+## 손 도구 여덟은 사면 바로 손에 든다. 예전 도구도 언제든 다시 들 수 있다.
+func _fill_tools() -> void:
+	for tool in IncData.tools():
+		_card(tool.id,ModelPhoto.gear(tool.id),tool.name,func(card: Dictionary) -> void:
+			card.text.text = UISkin.keep(tool_words(tool))
+			if GameState.equipped_tool_id==tool.id:
+				_face(card,"done","사용 중")
+			elif GameState.has_tool(tool.id):
+				_face(card,"on","들기")
 			else:
-				_price(card,int(equip.price)),
-			func(_n: int) -> bool: return GameState.buy_equip(equip.id))
+				_price(card,tool.price),
+			func(_n: int) -> bool: return GameState.equip_tool(tool.id) or GameState.buy_tool(tool.id))
+
+## 맨손과 견주어 적는다: "비둘기 4.5배\n1.6배 빨리 던져요"
+static func tool_words(tool: Dictionary) -> String:
+	if tool.id==IncData.START_TOOL:
+		return "처음부터 쓰던 손이에요"
+	return "한 번에 비둘기 %s배\n%s배 빨리 던져요"%[_short(tool.birds),_ratio(tool.rate)]
+
+## 자동 살포기 넷은 사면 광장에 놓이고, 그다음부터는 한 단계씩 키운다.
+func _fill_dispensers() -> void:
+	for machine in IncData.dispensers():
+		var card := _card(machine.id,ModelPhoto.gear(machine.id),machine.name,_show_dispenser.bind(machine),
+			func(_n: int) -> bool: return GameState.buy_dispenser(machine.id),true)
+		_add_steps(card)
+
+func _show_dispenser(card: Dictionary, machine: Dictionary) -> void:
+	var level := GameState.dispenser_level(machine.id)
+	card.text.text = UISkin.keep(("%s초마다 오는 비둘기" if level>0 else "광장에 놓으면 %s초마다 오는 비둘기")%_short(machine.every))
+	card.now.text = "+"+_dispenser_birds(machine.id,maxi(level,1))
+	card.next.visible = level>0 and not GameState.dispenser_maxed(machine.id)
+	if card.next.visible:
+		card.now.text = card.now.text.trim_suffix("마리").strip_edges()
+		card.next.text = "→ +"+_dispenser_birds(machine.id,level+1)
+	_badge(card,"%d단계"%level if level>0 else "")
+	if GameState.dispenser_maxed(machine.id):
+		_face(card,"done","완성")
+	else:
+		_price(card,GameState.dispenser_price(machine.id))
+
+## 살포기가 한 번 뿌리면 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
+static func _dispenser_birds(id: String, level: int) -> String:
+	var ctx := GameState.dispenser_throw(id,level)
+	return IncData.fmt_birds(int(maxf(1.,GameState.birds_for(ctx.bait_def,ctx.share,ctx.power)/GameState.fever_mult())))
 
 ## ---------------------------------------------------------------------------
 ## 3. 구구도감: 동물 친구 28 · 비둘기 8종 · 스킨
@@ -795,20 +843,24 @@ func _fill_spec(group: String) -> void:
 			continue
 		var card := _card(up.id,UISkin.tex("ui_spec_"+up.stat),up.name,_show_spec.bind(up),
 			func(_n: int) -> bool: return GameState.buy_upgrade(up.id),true)
-		var steps := HBoxContainer.new()
-		steps.mouse_filter = MOUSE_FILTER_IGNORE
-		steps.add_theme_constant_override("separation",4)
-		card.now = _text("",14,INK,true)
-		card.next = _text("",14,GREEN,true)
-		steps.add_child(card.now)
-		steps.add_child(card.next)
-		card.words.add_child(steps)
+		_add_steps(card)
 		var pips := Control.new()
 		pips.custom_minimum_size.y = 7
 		pips.mouse_filter = MOUSE_FILTER_IGNORE
 		pips.draw.connect(_draw_pips.bind(pips,up))
 		card.words.add_child(pips)
 		card.pips = pips
+
+## 카드에 "지금 → 다음" 줄을 붙인다.
+func _add_steps(card: Dictionary) -> void:
+	var steps := HBoxContainer.new()
+	steps.mouse_filter = MOUSE_FILTER_IGNORE
+	steps.add_theme_constant_override("separation",4)
+	card.now = _text("",14,INK,true)
+	card.next = _text("",14,GREEN,true)
+	steps.add_child(card.now)
+	steps.add_child(card.next)
+	card.words.add_child(steps)
 
 func _show_spec(card: Dictionary, up: Dictionary) -> void:
 	var level := GameState.upgrade_level(up.id)
@@ -822,15 +874,13 @@ func _show_spec(card: Dictionary, up: Dictionary) -> void:
 	else:
 		_price(card,GameState.upgrade_price(up.id))
 
-## 이 단계일 때의 능력을 읽기 좋게: "초속 4.7m", "6조각", "1.25배"
+## 이 단계일 때의 능력을 읽기 좋게: "초속 4.7m", "+3조각", "1.25배"
 static func spec_value(stat: String, level: int) -> String:
 	var v := GameState.ability(stat,level)
 	match stat:
 		"throw_cooldown_mult":
 			v = 1./v                              # 걸리는 시간이 줄어든 만큼 빨라진다
-		"extra_throw_pieces":
-			v += 1./IncData.PIECE+GameState.extra_pieces(true)-GameState.ability(stat)      # 처음 한 줌과 동료가 보태는 조각까지
-	return SPEC[stat][1]%("%.2f"%v).rstrip("0").trim_suffix(".")
+	return SPEC[stat][1]%_ratio(v)
 
 ## 단계만큼 칸이 찬다
 func _draw_pips(on: Control, up: Dictionary) -> void:
