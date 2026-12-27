@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v5.6). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 부르고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins workers feeders strays friends call toast looks street phone title ending skip load
+## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins workers feeders tools strays friends call toast looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -756,6 +756,133 @@ func _part_workers() -> void:
 		if row.actor.position.distance_to(m.player.at)>16. and row.state!="fetch" and row.state!="bite":
 			away.append("%s %.1f %s"%[id,row.actor.position.distance_to(m.player.at),row.state])
 	_check(away.is_empty(),"사람에게서 너무 멀리 떨어지지 않는다 %s"%[away])
+
+# ---------------------------------------------------------------------------
+# 손 도구 7종: 표의 숫자대로 나가고, 손과 도구가 제때 보이고, 먹이를 잃지 않는다
+# ---------------------------------------------------------------------------
+func _part_tools() -> void:
+	await _open(func() -> void:
+		_flock(60_000)
+		GS.stage = 8
+		GS.money = 2_000_000_000)
+	m.looks.stage = 8
+	var hands: Node = m.hands
+	var t: Node3D = hands.tools
+	var list: Array = IncData.tools().slice(1)
+	_check(t.id=="" and not t.hold.visible,"처음에는 맨손이다")
+	for tool: Dictionary in list:
+		_check(t.HOLD.has(tool.id) and t.TIPS.has(tool.id) and t.SOUND.has(tool.mode) and t.has_method("_"+tool.mode),tool.id+": 쥔 모습, 안내 글, 소리, 쏘는 모양이 다 있다")
+	var got := {"shots":0,"birds":0,"ctx":{}}
+	GS.bait_throw_started.connect(func(ctx: Dictionary) -> void: got.ctx = ctx)
+	GS.throw_resolved.connect(func(ctx: Dictionary, r: Dictionary) -> void:
+		if ctx.helper=="":
+			got.shots += 1
+			got.birds += int(r.birds))
+	# 폰에서 사면, 닫고 나서 이름과 쓰는 법을 한 줄로 알린다
+	_stand(Vector3(0,0,7.4),Vector3(0,.4,0))
+	GS.stock = {"bread_soboro":900}
+	GS.selected_bait = "bread_soboro"
+	GS.stock_changed.emit()
+	m.hud.open_phone()
+	_check(GS.buy_tool(list[0].id),"폰을 보며 첫 도구를 산다")
+	await _seconds(.5)
+	_check(t.id==list[0].id and not t.hold.visible and not hands.rig.visible and not hands.left_rig.visible,"폰을 보는 동안에는 손도 도구도 안 보인다")
+	_check(t._loaves.all(func(loaf: Node3D) -> bool: return not loaf.visible),"도구에 담긴 먹이도 안 보인다")
+	m.hud.close_phone()
+	_check(await _until(func() -> bool: return m.hud._banner.visible,2.)>=0.,"폰을 닫으면 알림이 뜬다")
+	var words: String = m.hud._banner.find_children("*","Label",true,false).reduce(func(a: String, b: Label) -> String: return a+b.text+"|","")
+	_check(list[0].name in words and t.TIPS[list[0].id] in words,"무엇을 샀고 어떻게 쓰는지 알려 준다 (%s)"%words)
+	await _seconds(.5)
+	_check(t.hold.visible and hands.rig.visible,"폰을 닫으면 도구를 들고 있다")
+	for tool: Dictionary in list:
+		var id: String = tool.id
+		GS.buy_tool(id)
+		_check(t.id==id and GS.equipped_tool_id==id,id+": 사면 바로 손에 든다")
+		await _seconds(.6)
+		var spot: Vector3 = m.camera.to_local(t.model.global_position)
+		_check(t.hold.visible and spot.z<-.5 and absf(spot.x)<-spot.z and spot.y<0.,"%s: 눈앞에 들고 있다 %s"%[id,spot])
+		# 한 번 쏘기
+		_stand(Vector3(0,0,7.4),Vector3(0,.4,0))
+		got.shots = 0
+		got.birds = 0
+		var stock: int = GS.stock_total()
+		var pieces := [0,0,0]              # 정산하는 먹이, 닿을 수 없는 자리에 떨어진 먹이, 보이기만 하는 조각
+		_check(await _throw_once(),id+": 눌러서 쏜다")
+		await _until(func() -> bool:
+			for fb: Dictionary in m.swarm._flying:
+				if is_same(fb.ctx,got.ctx) and not fb.has("tested"):
+					fb.tested = true
+					pieces[2 if fb.has("cosmetic") else 0] += 1
+					pieces[1] += int(not Ground.open(fb.end.x,fb.end.z))
+			return false,2.4)
+		_check(GS.stock_total()==stock-1,id+": 먹이를 한 개만 쓴다")
+		_check(got.shots==1 and got.birds>0,"%s: 한 번에 한 번만 정산한다 (%d번, %d마리)"%[id,got.shots,got.birds])
+		var flew: int = pieces[0]+(pieces[2] if tool.mode=="hold_minigun" else 0)     # 송풍기는 한 조각이 정산하고 나머지가 뒤따라 나간다
+		_check((flew>=int(got.ctx.pieces) if tool.mode=="hold_minigun" else flew==int(got.ctx.pieces)) and got.ctx.pieces>=tool.pieces,"%s: 표에 적힌 만큼 나간다 (%d / %d조각)"%[id,flew,got.ctx.pieces])
+		_check(pieces[1]==0,"%s: 다닐 수 있는 바닥에만 떨어진다 (%d개가 벗어남)"%[id,pieces[1]])
+		_check(not GS.throw_locked and hands.can_click(),id+": 다시 쏠 수 있다")
+		# 누르고 있으면 정해진 빠르기로 이어서 나간다
+		for snap in [0,8]:
+			GS.upgrades["upg_bait_rate"] = snap
+			await _seconds(.3)
+			stock = GS.stock_total()
+			m._holding = true
+			await _seconds(4.)
+			m._holding = false
+			m._wanted = 0.
+			var want: float = 4.*GS.throw_speed()/t.BEAT
+			_check(absf(stock-GS.stock_total()-want)<=1.05,"%s: 손목 스냅 %d단계에서 4초에 %.1f번 (%d번)"%[id,snap,want,stock-GS.stock_total()])
+			await _seconds(1.6)
+		GS.upgrades.clear()
+	# 드론은 조종기를 쥔 동안만 떠 있고, 엔딩 장면에서는 자리를 비운다
+	GS.equip_tool("tool_07_drone")
+	await _seconds(3.)
+	_check(t._drone.visible and t._drone.position.y<Ground.height(0,0)+4.5,"드론이 보는 곳 위에 떠 있다 (%.1fm)"%t._drone.position.y)
+	t.resting = true
+	_check(await _until(func() -> bool: return not t._drone.visible,5.)>=0.,"엔딩이 시작되면 날아가 버린다")
+	t.resting = false
+	await _seconds(3.)
+	GS.equip_tool("tool_03_slingshot")
+	_check(await _until(func() -> bool: return not t._drone.visible,5.)>=0.,"다른 도구를 들면 날아가 버린다")
+	# 먹이가 떨어지면 도구가 비고, 다시 사면 채워진다
+	GS.stock = {"bread_soboro":1}
+	GS.stock_changed.emit()
+	await _throw_once()
+	await _seconds(2.)
+	_check(GS.stock_total()==0 and t.hold.visible and not t._loaves[0].visible,"먹이가 떨어지면 빈 도구만 들고 있다")
+	GS.stock = {"feed_cheese":2}
+	GS.selected_bait = "feed_cheese"
+	GS.stock_changed.emit()
+	await _seconds(.2)
+	_check(t._loaves[0].visible and t._food=="feed_cheese","먹이를 사면 그 먹이가 담긴다")
+	# 던지는 도중에 바꿔 쥐어도 먹이를 잃지 않고 손이 묶이지 않는다
+	for pair: Array in [["tool_02_basket","tool_01_hand"],["tool_01_hand","tool_04_racket"]]:
+		GS.equip_tool(pair[0])
+		await _seconds(.8)
+		GS.stock = {"bread_soboro":2}
+		GS.selected_bait = "bread_soboro"
+		GS.stock_changed.emit()
+		await _seconds(.4)
+		got.shots = 0
+		await _throw_once()
+		await _seconds(.05)
+		GS.equip_tool(pair[1])
+		_check(await _until(func() -> bool: return got.shots==1,4.)>=0.,"%s로 던지다 바꿔도 새가 온다"%pair[0])
+		_check(await _until(func() -> bool: return hands.can_click() and t.id==("" if pair[1]=="tool_01_hand" else pair[1]),2.)>=0.,"곧바로 %s(으)로 바꿔 쥔다"%pair[1])
+	_check(not hands.held.visible,"도구를 쥐면 맨손에 들던 먹이는 안 보인다")
+	GS.equip_tool("tool_01_hand")
+	GS.stock = {"feed_cheese":2}
+	GS.selected_bait = "feed_cheese"
+	GS.stock_changed.emit()
+	await _seconds(.3)
+	_check(not t.hold.visible and t._loaves.is_empty() and hands.rig.visible and hands.held.visible,"맨손으로 돌아오면 먹이를 손에 쥔다")
+	GS.levels.clear()
+	GS.dispensers.clear()
+	await _seconds(7.)
+	_check(m.swarm._flying.is_empty() and t._stream.is_empty(),"날아가던 것이 모두 정리된다")
+	_specks_match("도구를 다 쓴 뒤")
+	_check(GS._pending.is_empty(),"정산을 기다리는 것이 없다")
+	_check(t.get_child_count()<=1,"빛기둥과 바게트가 남지 않는다 (%d)"%t.get_child_count())
 
 # ---------------------------------------------------------------------------
 # 자동 살포기: 정해진 자리에 내려앉아 저절로 뿌린다

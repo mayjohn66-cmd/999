@@ -89,8 +89,7 @@ static func part_mesh(id: String, part: String) -> Mesh:
 		_mesh[id] = {}
 		for child in model.get_children():
 			if child is MeshInstance3D:
-				# A copy: bait_visual.gd shares the imported mesh and darkens lit materials for the
-				# park, which turned these unshaded ones nearly black in the bag bar.
+				# A copy: bait_visual.gd shares the imported mesh, so leave the imported materials alone.
 				var mesh: Mesh = child.mesh.duplicate()
 				for i in mesh.get_surface_count():
 					var source := mesh.surface_get_material(i) as BaseMaterial3D

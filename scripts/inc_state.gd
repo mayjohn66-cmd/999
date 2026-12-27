@@ -39,6 +39,7 @@ signal companion_unlocked(id: String)                  # 동물 동료가 처음
 signal worker_grew(id: String, level: int)
 signal upgrade_changed(id: String, level: int)
 signal tool_changed(id: String)                        # 손에 든 도구가 바뀜 (사면 바로 든다)
+signal tool_bought(id: String)
 signal dispenser_grew(id: String, level: int)          # 살포기를 세우거나(1) 키움
 signal dispenser_fired(dispenser_id: String, pieces: int)   # 살포기가 먹이를 뿌릴 때가 됨
 signal fever_changed(mult: float, seconds: float)
@@ -671,7 +672,9 @@ func buy_tool(id: String) -> bool:
 		return false
 	_spend(price, "tool")
 	tools[id] = true
-	return equip_tool(id)
+	equip_tool(id)
+	tool_bought.emit(id)
+	return true
 
 func equip_tool(id: String) -> bool:
 	if not has_tool(id) or equipped_tool_id == id:

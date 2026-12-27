@@ -51,6 +51,7 @@ func start(main: Node3D) -> void:
 	_m.looks.staged = true
 	_m.looks.hush()
 	_m.feeders.resting = true
+	_m.hands.tools.resting = true
 	_mayor = _m.looks.mayor
 	_mayor.halt()
 	_cues = [
@@ -439,5 +440,6 @@ func _hide_others(gone: bool) -> void:
 		crowd.visible = not gone
 		crowd.process_mode = Node.PROCESS_MODE_DISABLED if gone else Node.PROCESS_MODE_INHERIT
 	_m.feeders.resting = gone
+	_m.hands.tools.resting = gone
 	if gone:
 		_m.swarm.tidy()

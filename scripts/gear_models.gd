@@ -4,6 +4,20 @@ extends RefCounted
 ## 손 도구의 원점은 쥐는 자리, 살포기의 원점은 바닥 한가운데. 움직이는 부분은 "Move" 노드나 모프로 들어 있다.
 
 const DIR := "res://assets/models/gear/"
+## 처음 꺼낼 때 화면이 멈칫하지 않게 스크립트와 함께 읽어 둔다.
+const MODELS := {
+	"tool_basket": preload("res://assets/models/gear/tool_basket.glb"),
+	"tool_slingshot": preload("res://assets/models/gear/tool_slingshot.glb"),
+	"tool_racket": preload("res://assets/models/gear/tool_racket.glb"),
+	"tool_blower": preload("res://assets/models/gear/tool_blower.glb"),
+	"tool_bazooka": preload("res://assets/models/gear/tool_bazooka.glb"),
+	"tool_drone_remote": preload("res://assets/models/gear/tool_drone_remote.glb"),
+	"tool_orbital_btn": preload("res://assets/models/gear/tool_orbital_btn.glb"),
+	"prop_auto_sprinkler": preload("res://assets/models/gear/prop_auto_sprinkler.glb"),
+	"prop_auto_catapult": preload("res://assets/models/gear/prop_auto_catapult.glb"),
+	"prop_auto_kiosk": preload("res://assets/models/gear/prop_auto_kiosk.glb"),
+	"prop_auto_turret": preload("res://assets/models/gear/prop_auto_turret.glb"),
+}
 const PAINT := preload("res://scripts/gear.gdshader")
 
 static var _paints := {}               # 파일 이름 → 재질
@@ -13,7 +27,7 @@ static func path(model: String) -> String:
 
 ## 모델 하나를 새로 꺼낸다. in_hand면 1인칭 손과 같은 빛을 받는다.
 static func make(model: String, in_hand := false) -> Node3D:
-	var node: Node3D = (load(path(model)) as PackedScene).instantiate()
+	var node: Node3D = (MODELS[model] as PackedScene).instantiate()
 	var key := "%s:%s"%[model,in_hand]
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
 		if not _paints.has(key):

@@ -1,6 +1,7 @@
 extends Node
 ## 1인칭 두 손. 먹이 뜯기 → 휘둘러 뿌리기 → 남은 조각 먹기.
 ## 손동작과 시간은 JUICE-LOCAL의 것을 그대로 쓴다. 여기서는 언제 다음 먹이를 집는지만 정한다.
+## 도구를 쥐고 있으면 두 손을 모두 tool_hands.gd에 맡긴다.
 
 const PrepBait = preload("res://scripts/bait_prep_visual.gd")
 const Bait = preload("res://scripts/bait_visual.gd")
@@ -28,8 +29,10 @@ var fingers: DioramaBuilder.Fingers
 var held: MeshInstance3D
 var prep := preload("res://scripts/bait_prep.gd").new()
 var eating := preload("res://tests/bread_eating.gd").new()
+var tools := preload("res://scripts/tool_hands.gd").new()
 
 var _throw: Dictionary = {}
+var _swap := false                # 던지던 것을 마저 던지고 나서 도구를 바꿔 쥔다
 var _elapsed := 0.0
 var _quick := 1.0                 # 던지는 속도 배율 (내 스펙 "빠른 손목 스냅")
 var _released := false
@@ -71,6 +74,11 @@ func setup(eye: Camera3D, sim: SwarmSim) -> void:
 		_right_extra.append(extra)
 	prep.setup(camera,right)
 	add_child(eating)
+	add_child(tools)
+	tools.setup(camera,sim,right,left)
+	GameState.tool_changed.connect(func(_id: String) -> void:
+		_swap = true
+		_change_tool())
 	GameState.bait_throw_started.connect(_start_swing)
 	GameState.stock_changed.connect(_on_stock_changed)
 	refresh()
@@ -89,11 +97,23 @@ func eating_now() -> bool:
 func can_click() -> bool:
 	if hidden or GameState.throw_locked:
 		return false
+	if tools.id!="":
+		return tools.ready_to_fire()
 	if _throw.is_empty() or not _uses_prep(_throw.bait_def):
 		return true
 	return eating_now() or (_throw.bait_def.family!="bread" and _elapsed>=.55)
 
+## 손에 든 것을 이미 다 던졌으면 새 도구로 바꿔 쥔다. 던지는 중이면 끝날 때까지 기다린다.
+func _change_tool() -> void:
+	var idle: bool = tools.ctx.is_empty() if tools.id!="" else (
+		_throw.is_empty() or eating_now() or _throw.bait_def.family!="bread" and _released)
+	if _swap and idle:
+		if not _throw.is_empty() and _throw.has("throw_id"):
+			GameState.unlock_throw(_throw.throw_id)
+		reset()
+
 func reset() -> void:
+	_swap = false
 	eating.reset(prep)
 	prep.clear()
 	_throw = {}
@@ -102,10 +122,15 @@ func reset() -> void:
 	_splits = 0
 	for extra in _right_extra:
 		extra.hide()
+	tools.take("" if GameState.title_active else GameState.equipped_tool_id)
 	refresh()
 
 func refresh() -> void:
 	if held==null or not _throw.is_empty():
+		return
+	if tools.id!="":
+		held.visible = false
+		_left_bait.visible = false
 		return
 	var food := GameState.selected_def()
 	_show_food(food)
@@ -119,10 +144,18 @@ func hide_all() -> void:
 	rig.hide()
 	left_rig.hide()
 	prep.stage.hide()
+	tools.hide_all()
 
 func advance(delta: float) -> void:
 	_time += delta
+	_change_tool()
 	_update_tear_crumbs(delta)
+	if tools.id!="":
+		tools.hidden = hidden
+		tools.look = look
+		tools.step = step
+		tools.advance(delta)
+		return
 	# 빠른 손목 스냅: 뜯고 던지는 동작만 빨라지고, 남은 빵을 먹는 동작은 그대로다.
 	_quick = 1. if eating_now() else GameState.throw_speed()
 	_animate_throw(delta*_quick)
@@ -137,6 +170,9 @@ func _pack_part(id: String, portion: int) -> String:
 	return str(after[mini(portion-1,after.size()-1)])
 
 func _start_swing(ctx: Dictionary) -> void:
+	if tools.id!="":
+		tools.fire(ctx)
+		return
 	_throw = ctx
 	_released = false
 	_unlocked = false

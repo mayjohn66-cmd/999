@@ -85,6 +85,10 @@ func _ready() -> void:
 	strays.setup(swarm,fx,friends,spots.spots)
 	add_child(hands)
 	hands.setup(camera,swarm)
+	hands.tools.fx = fx
+	hands.tools.shaken.connect(shake)
+	GameState.tool_bought.connect(func(id: String) -> void:
+		hud.celebrate("새 손 도구: "+IncData.get_tool(id).name,hands.tools.TIPS[id]))
 	add_child(_title)
 	_title.setup(camera,hands.prep)
 	hud.name = "PlazaHud"

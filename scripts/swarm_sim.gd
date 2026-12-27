@@ -54,7 +54,8 @@ func _ready() -> void:
 	GameState.tier_unlocked.connect(func(index: int) -> void: _debut = index)
 
 ## 보고 있는 바닥. 화단이나 벽이면 던진 방향으로 가장 가까운 빈자리를 쓴다.
-func landing(near := 1.0) -> Vector3:
+## 손 도구는 저마다 닿는 거리(range_m)가 다르다.
+func landing(near := 1.0, range_m := REACH) -> Vector3:
 	var camera := get_viewport().get_camera_3d()
 	if camera==null:
 		return Ground.nearest(Vector3(0,0,1))
@@ -63,7 +64,7 @@ func landing(near := 1.0) -> Vector3:
 	_turn = Basis(Vector3.UP,atan2(-flat.x,-flat.z))
 	var eye := camera.global_position
 	var height := eye.y-Ground.height(eye.x,eye.z)
-	var reach := clampf(height*Vector2(look.x,look.z).length()/maxf(.02,-look.y),REACH.x,REACH.y)*near
+	var reach := clampf(height*Vector2(look.x,look.z).length()/maxf(.02,-look.y),range_m.x,range_m.y)*near
 	var d := reach
 	while d>1.2:
 		var p := eye+flat*d
@@ -156,17 +157,19 @@ func launch_helper(ctx: Dictionary, start: Vector3, at: Vector3) -> void:
 
 ## 살포기와 손 도구가 뿌리는 먹이: 조각마다 from 떠나는 곳 · to 떨어지는 곳 · delay 떠나는 때 · dur 나는 시간 · arc 솟는 높이가 다르다.
 ## big이 있으면 가장 긴 쪽이 그만한(m) 통째 먹이로 난다. 첫 조각이 바닥에 닿으면 정산하고, cosmetic은 보이기만 한다.
-func spray(ctx: Dictionary, shots: Array[Dictionary]) -> void:
-	var points: Array[Vector3] = []
-	for shot in shots:
-		if not shot.has("cosmetic"):
-			points.append(shot.to)
+## along은 날아가는 동안 자리를 알려 주고 boom은 바닥에 닿는 순간 부른다. points를 주면 새와 동전은 그 자리들을 쓴다.
+func spray(ctx: Dictionary, shots: Array[Dictionary], points: Array[Vector3] = []) -> void:
+	if points.is_empty():
+		for shot in shots:
+			if not shot.has("cosmetic"):
+				points.append(shot.to)
 	var n := 0
 	for shot in shots:
 		if shot.has("cosmetic"):
 			shot.end = shot.to
 			_piece(ctx,shot.from,points,-1,shot.delay,shot)
 		else:
+			shot.end = shot.to
 			_piece(ctx,shot.from,points,n,shot.delay,shot)
 			n += 1
 
@@ -177,22 +180,32 @@ static func dress_piece(node: MeshInstance3D, id: String, piece := true) -> void
 	else:
 		Bait.apply(node,id,piece)
 
+## 도구로 쏘는 먹이의 모습: 빵과 치즈는 통째로, 봉지나 깡통에 든 것은 꺼낸 조각으로.
+static func dress_thrown(node: MeshInstance3D, id: String) -> void:
+	dress_piece(node,id,IncData.get_bait(id).family!="bread" and id!="feed_cheese")
+
+## 도구로 쏘는 먹이의 배율. size는 둥근 빵의 지름(m)이고, 길쭉한 빵은 실처럼 가늘어지지 않게 그만큼 더 길다.
+static func thrown_scale(box: AABB, size: float) -> float:
+	var side := [box.size.x,box.size.y,box.size.z]
+	side.sort()
+	return size*clampf(sqrt(side[2]/maxf(.001,side[1])),1.,2.4)/maxf(.01,side[2])
+
 func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int, delay: float, extra: Dictionary) -> void:
 	var food: Dictionary = ctx.bait_def
 	var k := int(food.size)-1
 	var big: float = extra.get("big",0.)
 	var look: String = food.id if big<=0. else food.id+"통째"
-	var bit := specks.add(look,dress_piece.bind(food.id,big<=0.),start)
+	var bit := specks.add(look,dress_piece.bind(food.id) if big<=0. else dress_thrown.bind(food.id),start)
 	bit.visible = false
 	var fb := {
-		"bit":bit,"start":start,"end":points[maxi(0,index)],"t":-delay,"dur":Bait.FLIGHT[k],
+		"bit":bit,"start":start,"end":points[clampi(index,0,points.size()-1)],"t":-delay,"dur":Bait.FLIGHT[k],
 		"arc":Bait.ARC[k]*(.3 if food.family=="feed" else .62),"index":index,"ctx":ctx,"points":points,
 		"landed":false,"trail":0.0,
 	}
 	fb.merge(extra,true)
 	if big>0.:
 		var box := specks.box(look)
-		fb.whole = big/maxf(.01,box.get_longest_axis_size())
+		fb.whole = thrown_scale(box,big)
 		fb.lift = -box.position.y*fb.whole-.035        # 바닥에 놓였을 때 밑면이 바닥에 닿는 높이
 		fb.yaw = randf()*TAU
 	_flying.append(fb)
@@ -223,12 +236,17 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 		dst.y += fb.lift
 	if u<1:
 		bit.position = start.lerp(dst,u)+Vector3.UP*(4*u*(1-u)*fb.arc)
-		if food.family=="bread" and age>=fb.trail and not quiet:
+		if age>=fb.trail and (fb.has("along") or food.family=="bread" and not quiet):
 			fb.trail = age+.035
-			_burst(bit.position,Color("#ffe5a1"),1,true)
+			if fb.has("along"):
+				(fb.along as Callable).call(bit.position)
+			else:
+				_burst(bit.position,Color("#ffe5a1"),1,true)
 		return false
 	if not fb.landed:
 		fb.landed = true
+		if fb.has("boom"):
+			(fb.boom as Callable).call(dst)
 		if quiet:
 			_burst(dst,food.color,4 if fb.has("whole") else 1)
 		else:

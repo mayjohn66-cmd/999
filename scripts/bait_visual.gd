@@ -146,26 +146,22 @@ static func apply_part(node: MeshInstance3D, id: String, part: String) -> bool:
 	node.material_override = null if e.pbr else _shader_mat()
 	if e.pbr:
 		for i in mesh.get_surface_count():
-			node.set_surface_override_material(i, _exposed(mesh.surface_get_material(i)))
+			node.set_surface_override_material(i, _matte(mesh.surface_get_material(i)))
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return found
 
-## The park's toon lights run ~5× hot in linear space, which clips textured PBR bread to
-## flat yellow. Keep DESIGN's own material (albedo/normal/roughness maps untouched) and only
-## pull its albedo tint down to the exposure the toon-shaded world was authored at.
-const PBR_EXPOSURE := 0.42
-static var _exposed_cache := {}
-static func _exposed(src: Material) -> Material:
+## 그림이 있는 봉지와 깡통은 빵(bait_prep_visual.gd)과 똑같이 그림의 색 그대로 보인다.
+## 예전에는 밝은 조명에 맞추느라 어둡게 눌러서, 감자칩과 강냉이가 흙빛으로 보였다.
+static var _matte_cache := {}
+static func _matte(src: Material) -> Material:
 	if not (src is StandardMaterial3D):
 		return src
-	if _exposed_cache.has(src):
-		return _exposed_cache[src]
-	var m: StandardMaterial3D = src.duplicate()
-	m.albedo_color = Color(src.albedo_color.r*PBR_EXPOSURE, src.albedo_color.g*PBR_EXPOSURE, src.albedo_color.b*PBR_EXPOSURE, src.albedo_color.a)
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_exposed_cache[src] = m
-	return m
+	if not _matte_cache.has(src):
+		var m: StandardMaterial3D = src.duplicate()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_matte_cache[src] = m
+	return _matte_cache[src]
 
 ## A random crumb part (Crumb1~3) for scatter debris.
 static func random_crumb(id: String) -> String:
