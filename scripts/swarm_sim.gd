@@ -340,7 +340,7 @@ func _visit(tier: int, piece: Vector3, n: int) -> void:
 	var body := tall/ToonFactory.BIRD_TALL
 	var stand := Vector3.INF
 	var outward := Vector3.ZERO
-	var reach := float(ToonFactory.ACTIONS.pigeon[1])*tall
+	var reach := ToonFactory.strike(tier)*tall
 	# 얼굴이 보이게 먹이 너머부터, 다른 새와 겹치지 않는 자리를 찾는다. 자리가 없으면 조금씩 물러난다.
 	var side := 1. if n%2 else -1.
 	var room_best := -INF

@@ -66,7 +66,8 @@ var _plea_wait := 6.0
 var _plea := 0
 var _stroll_wait := 4.0
 var _glint := 2.0
-var _staff: MultiMesh
+var clerks := 0                   # 로비에 앉은 비둘기 수
+var _staff: Array[MultiMesh] = []
 var _duty: Array[Dictionary] = []
 
 func setup(plaza: Node3D, effects: Node3D) -> void:
@@ -257,33 +258,35 @@ func _glass(parent: Node3D, size: Vector2, at: Vector3) -> void:
 
 ## 로비에 앉은 비둘기를 지금 단계에 맞춘다.
 func _clerks() -> void:
-	if _staff==null:
-		_staff = MultiMesh.new()
-		_staff.transform_format = MultiMesh.TRANSFORM_3D
-		_staff.use_colors = true
-		_staff.use_custom_data = true
-		_staff.mesh = Lod.bird(1,false,Lod.contact_material(true))
-		_staff.instance_count = CLERKS.size()
-		var node := MultiMeshInstance3D.new()
-		node.name = "Clerks"
-		node.multimesh = _staff
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
-		for i in CLERKS.size():
+	if _staff.is_empty():
+		var contact := Lod.contact_material(true)
+		for i in CLERKS.size():          # 자리마다 다른 종이 앉는다
+			var seat := MultiMesh.new()
+			seat.transform_format = MultiMesh.TRANSFORM_3D
+			seat.use_colors = true
+			seat.use_custom_data = true
+			seat.mesh = Lod.bird(1,false,contact,i)
+			seat.instance_count = 1
+			var node := MultiMeshInstance3D.new()
+			node.name = "Clerk%d" % i
+			node.multimesh = seat
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(node)
 			var turn := Basis(Vector3.UP,PI+deg_to_rad(CLERKS[i][1])).scaled(Vector3.ONE*.56)
-			_staff.set_instance_transform(i,Transform3D(turn,CLERKS[i][0]))
-			_staff.set_instance_color(i,Lod.dress(i,fposmod(i*.37,1.)))
-			_staff.set_instance_custom_data(i,Color(0,0,0,0))
+			seat.set_instance_transform(0,Transform3D(turn,CLERKS[i][0]))
+			seat.set_instance_color(0,Lod.dress(i,fposmod(i*.37,1.)))
+			seat.set_instance_custom_data(0,Color(0,0,0,0))
+			_staff.append(seat)
 			_duty.append({"look":0.,"to":0.,"peck":0.,"wait":.4*i})
-	var seated := 0
-	for row: Array in CLERKS:
-		if stage>=int(row[2]):
-			seated += 1
-	_staff.visible_instance_count = seated
+	clerks = 0
+	for i in CLERKS.size():
+		var here := stage>=int(CLERKS[i][2])
+		get_node("Clerk%d" % i).visible = here
+		clerks += int(here)
 
 ## 가까이 있을 때만 두리번거리고 서류를 쪼아 본다.
 func _work(delta: float) -> void:
-	for i in _staff.visible_instance_count:
+	for i in clerks:
 		var bird := _duty[i]
 		bird.wait -= delta
 		if bird.wait<=0.:
@@ -292,8 +295,8 @@ func _work(delta: float) -> void:
 			bird.peck = 1. if randf()<.3 else 0.
 		bird.look = move_toward(bird.look,bird.to,delta*2.4)
 		bird.peck = maxf(0.,bird.peck-delta*1.5)
-		_staff.set_instance_color(i,Lod.dress(i,fposmod(i*.37,1.),.5+.5*bird.look))
-		_staff.set_instance_custom_data(i,Color(0,0,sin(PI*bird.peck)*.42,0))
+		_staff[i].set_instance_color(0,Lod.dress(i,fposmod(i*.37,1.),.5+.5*bird.look))
+		_staff[i].set_instance_custom_data(0,Color(0,0,sin(PI*bird.peck)*.42,0))
 
 ## 0 닫힘, 1 활짝
 func open_doors(amount: float) -> void:
@@ -668,7 +671,7 @@ func _greet() -> void:
 func _process(delta: float) -> void:
 	if GameState.paused or GameState.title_active:
 		return
-	if player.z<-3. and _staff.visible_instance_count>0:
+	if player.z<-3. and clerks>0:
 		_work(delta)
 	var t := Time.get_ticks_msec()*.001
 	for row in _balloons:

@@ -197,18 +197,23 @@ func _flock_faults(faults: Dictionary) -> void:
 			faults.lost += int(q.z<-.3 and absf(q.x)<-q.z*wide and absf(q.y)<-q.z*tall)
 			continue
 		drawn[level] += 1
-		faults.loose += int(flock._ids[level][flock._slot[i]]!=i)
+		faults.loose += int(flock._ids[flock._tier[i]*flock.NEAR+level][flock._slot[i]]!=i)
 		if level>0 and flock._drawn[level-1]<flock.REACH[level-1][2]:
 			faults.coarse += int(q.length()<flock._reach[level-1]*.85-.4)
 	for level in 4:
-		faults.loose += int(drawn[level]!=flock._drawn[level])+int(flock._meshes[level].visible_instance_count!=drawn[level])
+		faults.loose += int(drawn[level]!=flock._drawn[level])
 		faults.crowded += int(level<3 and drawn[level]>flock.REACH[level][2])
+	for k in flock._meshes.size():
+		var used: int = flock._ids[k].size()
+		faults.loose += int(flock._meshes[k].visible_instance_count!=used)+int(flock._holder[flock._meshes[k]].visible!=(used>0))
 
 ## 지금 떼를 그리는 데 드는 삼각형 (외곽선까지)
 func _flock_triangles() -> int:
 	var sum := 0
 	for node: MultiMeshInstance3D in m.swarm.flock.find_children("*","MultiMeshInstance3D",true,false):
 		var mesh: Mesh = node.multimesh.mesh
+		if not node.visible:
+			continue
 		for k in mesh.get_surface_count():
 			var twice := 2 if mesh.surface_get_material(k).next_pass else 1
 			sum += mesh.surface_get_arrays(k)[Mesh.ARRAY_INDEX].size()/3*twice*node.multimesh.visible_instance_count
@@ -230,17 +235,34 @@ func _part_flock() -> void:
 		if not flock._away.has(i) and absf(high/tiers[flock._seat_tier[i]].tall-1.)>.041:
 			misfits.append(["지붕",flock._seat_tier[i],high])
 	_check(misfits.is_empty(),"비둘기 8종이 저마다 표의 키로 선다 %s"%[misfits])
-	# 가까운 새와 먼 새는 셰이더가 같다. 다른 것은 면의 수와 외곽선뿐이다
+	# 종마다 가까운 새와 먼 새는 셰이더와 그림이 같다. 다른 것은 면의 수와 외곽선뿐이다
 	var odd := []
-	var near: Shader = (flock._meshes[0].mesh.surface_get_material(0) as ShaderMaterial).shader
-	for level in 4:
-		var skin: ShaderMaterial = flock._meshes[level].mesh.surface_get_material(0)
-		if skin.shader!=near or (skin.next_pass!=null)!=(level<flock.Lod.FAR):
-			odd.append(level)
-	for mesh: Mesh in [flock._roof[0].mesh,flock._roof[1].mesh,flock._roof[2].mesh,flock._roof[3].mesh]+flock._sky_birds:
-		if (mesh.surface_get_material(0) as ShaderMaterial).shader!=near:
-			odd.append(mesh)
-	_check(odd.is_empty(),"모든 새가 같은 셰이더로 그려진다 %s"%[odd])
+	for t in tiers.size():
+		var first: ShaderMaterial = flock._meshes[t*flock.NEAR].mesh.surface_get_material(0)
+		for level in flock.NEAR:
+			var skin: ShaderMaterial = flock._meshes[t*flock.NEAR+level].mesh.surface_get_material(0)
+			if skin.shader!=first.shader or (skin.next_pass!=null)!=(level<flock.Lod.FAR):
+				odd.append([t,level])
+		var more: Array = range(flock.NEAR).map(func(k: int) -> Mesh: return flock._roof[t*flock.NEAR+k].mesh)+flock._sky_birds.slice(t*2,t*2+2)
+		for mesh: Mesh in more:
+			var skin: ShaderMaterial = mesh.surface_get_material(0)
+			if skin.shader!=first.shader or t>0 and skin.get_shader_parameter("albedo_tex")!=first.get_shader_parameter("albedo_tex"):
+				odd.append([t,mesh])
+	_check(odd.is_empty(),"새마다 어디에 있든 같은 셰이더와 그림으로 그려진다 %s"%[odd])
+	# 종마다 제 모델이다
+	var bodies := {}
+	for t in tiers.size():
+		bodies[(flock._meshes[t*flock.NEAR].mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("albedo_tex")] = true
+	_check(bodies.size()==tiers.size(),"비둘기 8종의 모델이 저마다 다르다 (%d)"%bodies.size())
+	# 하늘의 새는 종마다 나눠 그려도 저마다 다른 길로 난다
+	var lanes := {}
+	for i in flock.count.z:
+		lanes[int(flock._sky_rows[i][18])] = true
+	_check(lanes.size()==flock.count.z,"하늘의 새 %d마리의 길이 겹치지 않는다"%flock.count.z)
+	var far_seats := func() -> int:
+		return range(tiers.size()).reduce(func(sum: int, t: int) -> int: return sum+flock._roof[t*flock.NEAR+3].visible_instance_count,0)
+	var sky_now := func(which: int) -> bool:
+		return range(tiers.size()).all(func(t: int) -> bool: return flock._sky[t].mesh==flock._sky_birds[t*2+which])
 	# 떼 사이를 걷고, 천천히 또 빠르게 돌아본다
 	var faults := {lost=0,coarse=0,loose=0,crowded=0}
 	var most := 0
@@ -270,14 +292,14 @@ func _part_flock() -> void:
 	flock.launch()
 	await _seconds(1.2)
 	most = maxi(most,_flock_triangles())
-	_check(flock._sky.mesh==flock._sky_birds[1] and flock._roof[3].visible_instance_count==0,"고리를 돌 때 하늘과 지붕의 새")
+	_check(sky_now.call(1) and far_seats.call()==0,"고리를 돌 때 하늘과 지붕의 새")
 	_check(flock._drawn[0]+flock._drawn[1]+flock._drawn[2]+flock._drawn[3]==flock.count.x,"고리를 돌 때 바닥의 새가 모두 난다")
 	_check(await _until(func() -> bool: return flock.march<0.,5.)>=0.,"고리가 끝난다")
 	await _seconds(.3)
 	var far_roof := 0
 	for i in flock.count.y:
 		far_roof += int(not flock._away.has(i) and flock._seats[i].distance_to(flock._roof_from)>=flock.SPECK_AT)
-	_check(flock._sky.mesh==flock._sky_birds[0] and flock._roof[3].visible_instance_count==far_roof,"고리가 끝나면 멀리 있는 새로 돌아온다 (%d)"%far_roof)
+	_check(sky_now.call(0) and far_seats.call()==far_roof,"고리가 끝나면 멀리 있는 새로 돌아온다 (%d)"%far_roof)
 	faults = {lost=0,coarse=0,loose=0,crowded=0}
 	_flock_faults(faults)
 	_check(faults.values().max()==0,"고리가 끝난 뒤에도 거리에 맞는 모델이다 %s"%faults)
@@ -286,8 +308,8 @@ func _part_flock() -> void:
 	# 스킨을 바꿔도 모델의 단계는 그대로다
 	GS.set_skin("santa",true)
 	await _seconds(.2)
-	for level in 4:
-		_check(flock._meshes[level].mesh.get_surface_count()==2,"모자를 쓴 새 %d"%level)
+	for k in flock._meshes.size():
+		_check(flock._meshes[k].mesh.get_surface_count()==2,"모자를 쓴 새 %d"%k)
 	GS.set_skin("santa",false)
 	# 몇 마리 없으면 멀리까지 원래 모델로 본다
 	_flock(12)
@@ -1332,8 +1354,9 @@ func _part_looks() -> void:
 		var seated := 0
 		for row: Array in m.looks.CLERKS:
 			seated += int(stage>=int(row[2]))
-		_check(m.looks._staff.visible_instance_count==seated,"%d단계 로비 비둘기 %d마리"%[stage,seated])
-	_check(m.looks._staff.visible_instance_count>=5,"8단계에는 로비가 북적인다")
+		var there := range(m.looks.CLERKS.size()).filter(func(i: int) -> bool: return m.looks.get_node("Clerk%d"%i).visible).size()
+		_check(m.looks.clerks==seated and there==seated,"%d단계 로비 비둘기 %d마리"%[stage,seated])
+	_check(m.looks.clerks>=5,"8단계에는 로비가 북적인다")
 	_check(m.looks.mayor!=null and m.looks.made.has("statue"),"구청장과 동상이 있다")
 	# 만질 수 있는 소품
 	for spot: Dictionary in m.spots.spots:

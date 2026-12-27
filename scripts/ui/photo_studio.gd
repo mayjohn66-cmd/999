@@ -86,6 +86,9 @@ func _pose(parent: Node, id: String) -> Node3D:
 		if row.id==id:
 			tier = row.index
 	var bird := ToonFactory.pigeon(tier)
+	if bird.has_meta("puppet"):           # 모자는 벗고, 흐르는 빛은 멈춘다
+		(bird.get_child(0) as MeshInstance3D).mesh = ToonFactory.flock_mesh(ToonFactory.breed(tier)).mesh
+		bird.get_meta("puppet").set_shader_parameter("flow",0.)
 	holder.add_child(bird)
 	holder.rotation.y = deg_to_rad(180.+28.)
 	holder.set_meta("tall",1.30)

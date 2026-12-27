@@ -181,7 +181,8 @@ static func tiers() -> Array[Dictionary]:
 		for row in _read_csv(TIERS_CSV):
 			_tiers.append({"id": row.tier_id, "index": int(row.tier_index), "name": row.name_ko,
 				"worth": int(row.represents_count), "at": int(row.unlock_pigeons_total), "tall": float(row.world_height_m),
-				"color": Color(row.albedo_hex), "fx": row.shader_fx, "rare": row.rarity == "rare", "quip": row.toast_quip_ko})
+				"color": Color(row.albedo_hex), "fx": row.shader_fx, "rare": row.rarity == "rare", "quip": row.toast_quip_ko,
+				"model": String(row.model_ref).trim_suffix(".glb")})
 	return _tiers
 
 ## 비둘기가 이만큼일 때 나와 있는 가장 높은 종류

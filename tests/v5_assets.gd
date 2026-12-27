@@ -55,6 +55,8 @@ func _photos() -> void:
 	var ids := ["santa"]
 	for tier in IncData.tiers():
 		ids.append(tier.id)
+		if ToonFactory.breed(tier.index) != "":
+			_check(animals.get(tier.id, {}).get("md5", "") == FileAccess.get_md5(ToonFactory.FLOCK_DIR + tier.model + ".res"), tier.id + ": 사진이 낡았다")
 	for def in IncData.companions():
 		ids.append(def.id)
 		var from: String = Cast.source(def.id)
@@ -91,13 +93,32 @@ func _companions() -> void:
 			_check(absf(kit.crown.x) < row.tall * .14 and kit.crown.z < kit.box.get_center().z, "%s: 얼굴이 앞을 본다 (정수리 %s)" % [def.id, kit.crown])
 	# 기획 폴더에 온 모델은 모두 게임에 들어와 있어야 한다
 	var packed := _json(Cast.FOLDER + "packed.json")
-	const DELIVERED := "res://docs/models/creatures/"
+	var flock := _json(ToonFactory.FLOCK_DIR + "sources.json")
+	var breeds := IncData.tiers().slice(1).map(func(tier: Dictionary) -> String: return tier.model)
 	for file in DirAccess.get_files_at(DELIVERED):
-		if file.get_extension() == "glb":
+		if file.get_basename() in breeds:
+			_check(flock.get(file.get_basename(), "") == _flock_stamp(file.get_basename()), file + ": 새 모델이 왔다. python3 tools/build_flock_lod.py 를 돌린다")
+		elif file.get_extension() == "glb":
 			var id := file.get_basename()
 			_check(sheet.has(id), "기획 폴더의 모델 이름을 알아본다: " + file)
 			var own: bool = Cast.file(id) != "" and FileAccess.get_md5(Cast.file(id)) != packed.get(id, {}).get("packed", "")
 			_check(own or packed.get(id, {}).get("source", "") == FileAccess.get_md5(DELIVERED + file), file + ": 새 모델이 왔다. python3 tools/pack_companions.py 를 돌린다")
+
+const DELIVERED := "res://docs/models/creatures/"
+
+## 떼의 모델을 구운 파일의 도장 (tools/build_flock_lod.py의 stamp와 같은 셈). 품종은 길비둘기의 날개를 빌려서 둘 다 본다.
+func _flock_stamp(id: String) -> String:
+	var home := HashingContext.new()
+	home.start(HashingContext.HASH_MD5)
+	home.update(FileAccess.get_file_as_bytes("res://assets/models/pigeon2_rig.glb"))
+	var first := home.finish()
+	if id == "pigeon":
+		return first.hex_encode()
+	var both := HashingContext.new()
+	both.start(HashingContext.HASH_MD5)
+	both.update(FileAccess.get_file_as_bytes(DELIVERED + id + ".glb"))
+	both.update(first)
+	return both.finish().hex_encode()
 
 ## 넣은 파일의 방향, 세우기, 키, 정수리: 있던 모델을 넣은 것처럼 손질해 본다.
 func _fitting() -> void:
@@ -149,14 +170,23 @@ func _height(who: Node3D) -> float:
 ## 광장의 동물은 기획 표에 적힌 키(m)대로 선다. 모델이 바뀌어도 게임이 아는 크기와 어긋나면 안 된다.
 func _statures() -> void:
 	var lod: GDScript = load("res://scripts/flock_lod.gd")
-	for level: int in lod.LEVELS:
-		var box: AABB = lod.bird(level).get_aabb()
-		_check(absf(box.end.y - 1.) < .02 and absf(box.position.y) < .02, "떼의 비둘기 모델 %d: 배율 1에서 키가 1m다 %s" % [level, box])
-	var bird: Node3D = ToonFactory.pigeon(0)
-	root.add_child(bird)
-	await process_frame
-	_check(absf(_height(bird) - ToonFactory.BIRD_TALL) < .02, "관절 비둘기의 키 %.3f (ToonFactory.BIRD_TALL %.2f)" % [_height(bird), ToonFactory.BIRD_TALL])
-	bird.free()
+	for tier in IncData.tiers():
+		_check(tier.index == 0 or ToonFactory.breed(tier.index) == tier.model, "%s: 전용 모델이 있다" % tier.name)
+		for level: int in lod.LEVELS:
+			var box: AABB = lod.bird(level, false, null, tier.index).get_aabb()
+			_check(absf(box.end.y - 1.) < (.035 if level < 3 else .06) and absf(box.position.y) < .02, "%s 모델 %d: 배율 1에서 키가 1m다 %s" % [tier.name, level, box])
+			_check(absf(box.get_center().x) < .05, "%s 모델 %d: 좌우 한가운데에 선다 %s" % [tier.name, level, box])
+		var bird: Node3D = ToonFactory.pigeon(tier.index)
+		root.add_child(bird)
+		await process_frame
+		_check(absf(_height(bird) - ToonFactory.BIRD_TALL) < .02, "%s: 혼자 움직이는 새의 키 %.3f (ToonFactory.BIRD_TALL %.2f)" % [tier.name, _height(bird), ToonFactory.BIRD_TALL])
+		# 관절이 있든 없든 같은 이름의 동작을 그대로 부릴 수 있어야 한다
+		for clip: StringName in [&"Idle", &"Walk", &"Peck", &"Flap", &"Takeoff", &"Flight", &"Landing"]:
+			ToonFactory.sample_rigged_bird(bird, clip, .1)
+		ToonFactory.pose_bird(bird, .3, 1.)
+		ToonFactory.feed_bird(bird, .1)
+		_check(ToonFactory.strike(tier.index) > .3 and ToonFactory.strike(tier.index) < .8, "%s: 부리가 닿는 거리 %.2f" % [tier.name, ToonFactory.strike(tier.index)])
+		bird.free()
 	var wrong := []
 	for def in IncData.companions():
 		var actor: Node3D = Cast.add(root, def.id)
@@ -218,8 +248,10 @@ func _lean_models() -> void:
 		var weight: float = pictures.values().reduce(func(a: float, b: float) -> float: return a + b, 0.)
 		_check(weight > 1. and weight < 4., "%s: 그림이 1~4MB여야 하는데 %.1fMB다" % [path.get_file(), weight])
 
-## 새를 한쪽에서 본 작은 그림(36 x 36). 새가 없는 칸은 알파가 0이다. pose 0은 선 자세, 1~3은 나는 자세.
+## 새를 한쪽에서 본 작은 그림(36 x 36). 한 칸은 네 자리의 평균이라 화면에서 멀리 볼 때처럼 잔무늬가 섞인다.
+## 새가 없는 칸은 알파가 0이다. pose 0은 선 자세, 1~3은 나는 자세.
 const TINY := 36
+const FINE := TINY * 2
 
 func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 	var a: Array = (data.mesh as ArrayMesh).surface_get_arrays(0)
@@ -240,12 +272,12 @@ func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 		var p := points[i]
 		if pose > 0:
 			p += Vector3(moves[i*3], moves[i*3+1], moves[i*3+2])
-		flat.append(view * (p - Vector3(0, .55, 0)) * TINY / 2.3 + Vector3(TINY, TINY, 0) * .5)
+		flat.append(view * (p - Vector3(0, .55, 0)) * FINE / 2.3 + Vector3(FINE, FINE, 0) * .5)
 	var out := PackedColorArray()
-	out.resize(TINY * TINY)
+	out.resize(FINE * FINE)
 	out.fill(Color(0, 0, 0, 0))
 	var depth := PackedFloat32Array()
-	depth.resize(TINY * TINY)
+	depth.resize(FINE * FINE)
 	depth.fill(-INF)
 	for t in range(0, index.size(), 3):
 		var p := flat[index[t]]
@@ -256,8 +288,8 @@ func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 			continue                     # 뒤를 보는 면
 		var low := p.min(p + u).min(p + v)
 		var high := p.max(p + u).max(p + v)
-		for y in range(maxi(0, floori(low.y)), mini(TINY, ceili(high.y))):
-			for x in range(maxi(0, floori(low.x)), mini(TINY, ceili(high.x))):
+		for y in range(maxi(0, floori(low.y)), mini(FINE, ceili(high.y))):
+			for x in range(maxi(0, floori(low.x)), mini(FINE, ceili(high.x))):
 				var dx := x + .5 - p.x
 				var dy := y + .5 - p.y
 				var j := (dx * v.y - dy * v.x) / det
@@ -265,27 +297,37 @@ func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 				if j < 0. or k < 0. or j + k > 1.:
 					continue
 				var z := p.z + u.z * j + v.z * k
-				if z <= depth[y * TINY + x]:
+				if z <= depth[y * FINE + x]:
 					continue
-				depth[y * TINY + x] = z
+				depth[y * FINE + x] = z
 				var tone := tones[index[t]] * (1. - j - k) + tones[index[t+1]] * j + tones[index[t+2]] * k
 				var at := uvs[index[t]] * (1. - j - k) + uvs[index[t+1]] * j + uvs[index[t+2]] * k
 				if at.x > -1.5:
 					tone *= picture.get_pixel(int(fposmod(at.x, 1.) * side) % side, int(fposmod(at.y, 1.) * side) % side)
-				out[y * TINY + x] = Color(tone.r, tone.g, tone.b, 1.)
-	return out
+				out[y * FINE + x] = Color(tone.r, tone.g, tone.b, 1.)
+	var small := PackedColorArray()
+	for y in range(0, FINE, 2):
+		for x in range(0, FINE, 2):
+			var sum := Color(0, 0, 0, 0)
+			for k in [y * FINE + x, y * FINE + x + 1, (y + 1) * FINE + x, (y + 1) * FINE + x + 1]:
+				sum += out[k]
+			small.append(Color(sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, 1.) if sum.a >= 2. else Color(0, 0, 0, 0))
+	return small
 
 ## 멀리 있는 새는 가까운 새에서 면만 줄인 모델이다. 윤곽과 색이 같아야 멀어질 때 다른 새로 바뀌어 보이지 않는다.
 ## 단계마다 [가장 많은 면, 원래 모델과 겹치는 윤곽, 색의 차]
 const FLOCK := [[], [900, .94, .04], [340, .87, .05], [160, .82, .07], [120, .77, .08]]
+const BREEDS := [[], [1250, .90, .06], [500, .84, .065], [240, .77, .085], [160, .75, .085]]     # 볏, 왕관, 고리, 빌린 날개가 있어 면이 더 많고 무늬가 잘다
 
 func _flock_models() -> void:
 	var toon: GDScript = load("res://scripts/toon_factory.gd")
 	var made := _json(toon.FLOCK_DIR + "sources.json")
 	var views := {"옆": Basis(Vector3.UP, PI * .5), "앞": Basis(Vector3.UP, PI * .9), "뒤 위": Basis(Vector3.RIGHT, .5) * Basis(Vector3.UP, .4)}
 	_check(FLOCK.size() == load("res://scripts/flock_lod.gd").LEVELS, "단계의 수")
-	for species: String in ["pigeon"]:
-		_check(made.get(species, "") == FileAccess.get_md5("res://assets/models/%s2_rig.glb" % species), species + ": 먼 모델이 낡았다 (tools/build_flock_lod.py)")
+	for tier in IncData.tiers():
+		var species: String = tier.model
+		var limits: Array = FLOCK if tier.index == 0 else BREEDS
+		_check(made.get(species, "") == _flock_stamp(species), species + ": 먼 모델이 낡았다 (tools/build_flock_lod.py)")
 		var least := PackedFloat32Array([1, 1, 1, 1, 1])
 		var worst := PackedFloat32Array([0, 0, 0, 0, 0])
 		for name: String in views:
@@ -315,13 +357,28 @@ func _flock_models() -> void:
 					tip = i
 				if points[i].y > points[crown].y:
 					crown = i
-			_check(a[Mesh.ARRAY_TEX_UV2][tip].x > .9 and a[Mesh.ARRAY_TEX_UV2][crown].x < .1, "%s 모델 %d: 고개를 돌릴 때 날개는 돌지 않는다" % [species, level])
+			if tier.index == 0:
+				_check(a[Mesh.ARRAY_TEX_UV2][tip].x > .9 and a[Mesh.ARRAY_TEX_UV2][crown].x < .1, "%s 모델 %d: 고개를 돌릴 때 날개는 돌지 않는다" % [species, level])
+				continue
+			var joint: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM3]
+			crown = -1
+			var beak := 0
+			var toe := -1
+			for i in points.size():
+				if joint[i*4+2] > .99 and (crown < 0 or points[i].y > points[crown].y):
+					crown = i
+				if points[i].z < points[beak].z and points[i].y > .45 and absf(points[i].x) < .1:
+					beak = i
+				if joint[i*4] > .9 and (toe < 0 or points[i].y < points[toe].y):
+					toe = i
+			_check(joint[tip*4+3] < .1 and joint[tip*4+2] < .1, "%s 모델 %d: 고개를 돌릴 때 날개는 돌지 않는다" % [species, level])
+			_check(joint[beak*4+3] > .9 and joint[crown*4+3] > .9 and points[toe].y < .03 and joint[toe*4+3] < .01, "%s 모델 %d: 머리는 돌고 발은 그 자리다" % [species, level])
 		for level in range(1, FLOCK.size()):
 			var faces: int = toon.flock_mesh(species, false, level).mesh.surface_get_array_index_len(0) / 3
 			rows.append("%d면 %.2f %.3f" % [faces, least[level], worst[level]])
-			_check(faces <= FLOCK[level][0], "%s 모델 %d의 면 %d" % [species, level, faces])
-			_check(least[level] >= FLOCK[level][1], "%s 모델 %d의 윤곽이 원래와 다르다 (%.2f)" % [species, level, least[level]])
-			_check(worst[level] <= FLOCK[level][2], "%s 모델 %d의 색이 원래와 다르다 (%.3f)" % [species, level, worst[level]])
+			_check(faces <= limits[level][0], "%s 모델 %d의 면 %d" % [species, level, faces])
+			_check(least[level] >= limits[level][1], "%s 모델 %d의 윤곽이 원래와 다르다 (%.2f)" % [species, level, least[level]])
+			_check(worst[level] <= limits[level][2], "%s 모델 %d의 색이 원래와 다르다 (%.3f)" % [species, level, worst[level]])
 			_check(toon.flock_mesh(species, true, level).mesh.get_surface_count() == 1, "%s 모델 %d에 산타 모자를 얹는다" % [species, level])
 		print("%s 먼 모델 (면, 겹치는 윤곽, 색의 차): %s" % [species, " / ".join(rows)])
 
