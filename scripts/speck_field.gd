@@ -44,6 +44,10 @@ func _sheet(dress: Callable) -> Dictionary:
 	add_child(node)
 	return {"batch":batch,"list":[]}
 
+## 그 모양을 감싸는 상자 (크기 1일 때)
+func box(look: String) -> AABB:
+	return (_sheets[look].batch as MultiMesh).mesh.get_aabb()
+
 func drop(speck: Speck) -> void:
 	var list: Array = _sheets[speck.look].list
 	var last: Speck = list.pop_back()

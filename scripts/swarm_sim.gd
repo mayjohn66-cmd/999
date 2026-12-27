@@ -154,14 +154,35 @@ func launch_helper(ctx: Dictionary, start: Vector3, at: Vector3) -> void:
 	for i in points.size():
 		_piece(ctx,start,points,i,.05*i,{"dur":.5,"arc":.7,"small":true})
 
+## 살포기와 손 도구가 뿌리는 먹이: 조각마다 from 떠나는 곳 · to 떨어지는 곳 · delay 떠나는 때 · dur 나는 시간 · arc 솟는 높이가 다르다.
+## big이 있으면 가장 긴 쪽이 그만한(m) 통째 먹이로 난다. 첫 조각이 바닥에 닿으면 정산하고, cosmetic은 보이기만 한다.
+func spray(ctx: Dictionary, shots: Array[Dictionary]) -> void:
+	var points: Array[Vector3] = []
+	for shot in shots:
+		if not shot.has("cosmetic"):
+			points.append(shot.to)
+	var n := 0
+	for shot in shots:
+		if shot.has("cosmetic"):
+			shot.end = shot.to
+			_piece(ctx,shot.from,points,-1,shot.delay,shot)
+		else:
+			_piece(ctx,shot.from,points,n,shot.delay,shot)
+			n += 1
+
+## 먹이의 모습을 입힌다. piece면 베어 낸 한 조각, 아니면 통째.
+static func dress_piece(node: MeshInstance3D, id: String, piece := true) -> void:
+	if id=="snack_shrimp" or PrepBait.BREADS.has(id):
+		PrepBait.apply(node,id,piece)
+	else:
+		Bait.apply(node,id,piece)
+
 func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int, delay: float, extra: Dictionary) -> void:
 	var food: Dictionary = ctx.bait_def
 	var k := int(food.size)-1
-	var bit := specks.add(food.id,func(node: MeshInstance3D) -> void:
-		if food.id=="snack_shrimp" or PrepBait.BREADS.has(food.id):
-			PrepBait.apply(node,food.id,true)
-		else:
-			Bait.apply(node,food.id,true),start)
+	var big: float = extra.get("big",0.)
+	var look: String = food.id if big<=0. else food.id+"통째"
+	var bit := specks.add(look,dress_piece.bind(food.id,big<=0.),start)
 	bit.visible = false
 	var fb := {
 		"bit":bit,"start":start,"end":points[maxi(0,index)],"t":-delay,"dur":Bait.FLIGHT[k],
@@ -169,6 +190,11 @@ func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int,
 		"landed":false,"trail":0.0,
 	}
 	fb.merge(extra,true)
+	if big>0.:
+		var box := specks.box(look)
+		fb.whole = big/maxf(.01,box.get_longest_axis_size())
+		fb.lift = -box.position.y*fb.whole-.035        # 바닥에 놓였을 때 밑면이 바닥에 닿는 높이
+		fb.yaw = randf()*TAU
 	_flying.append(fb)
 
 func _advance_bait(fb: Dictionary, delta: float) -> bool:
@@ -191,6 +217,10 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 		scale_end = 3.3 if fb.get("crumb",false) else 3.9
 	bit.size = float(fb.get("crumb_scale",1.0))*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	bit.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
+	if fb.has("whole"):                   # 통째 먹이는 빙글빙글 돌다가 바닥에 반듯이 놓인다
+		bit.size = fb.whole*lerpf(.55,1.,smoothstep(0,.25,u))
+		bit.rotation = Vector3((1.-u)*TAU*1.5,fb.yaw+u*TAU,(1.-u)*2.2)
+		dst.y += fb.lift
 	if u<1:
 		bit.position = start.lerp(dst,u)+Vector3.UP*(4*u*(1-u)*fb.arc)
 		if food.family=="bread" and age>=fb.trail and not quiet:
@@ -200,7 +230,7 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 	if not fb.landed:
 		fb.landed = true
 		if quiet:
-			_burst(dst,food.color,1)
+			_burst(dst,food.color,4 if fb.has("whole") else 1)
 		else:
 			_burst(dst,food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
 		if fb.index==0:
@@ -235,7 +265,7 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 	var points := _points
 	if points.is_empty():
 		points = [landing()+Vector3.UP*.045]
-	flock.attract(points[0],points,46 if by_hand else 12,.42 if by_hand else 0.)
+	flock.attract(points[0],points,ctx.get("crowd",46 if by_hand else 12),.42 if by_hand else 0.)
 	_invite(result.birds,points,5 if by_hand else 1)
 	if by_hand and not result.coins.is_empty():
 		Sfx.play_coo()
@@ -390,17 +420,21 @@ func _advance_visitor(v: Dictionary, delta: float) -> bool:
 
 func _burst(pos: Vector3, col: Color, count: int, trail := false) -> void:
 	for _i in count:
-		var dot := specks.add("알갱이"+col.to_html(false),func(node: MeshInstance3D) -> void:
-			var mesh := SphereMesh.new()
-			mesh.radius = .022
-			mesh.height = .044
-			mesh.radial_segments = 6
-			mesh.rings = 3
-			node.mesh = mesh
-			node.material_override = ToonFactory.make_toon_mat(col,.004),pos)
-		dot.size = .87 if trail else 1.
-		_crumbs.append({"bit":dot,"size":dot.size,"life":.22 if trail else .5,
-			"vel":Vector3.ZERO if trail else Vector3(randf_range(-2.1,2.1),randf_range(1.8,3.7),randf_range(-2.1,2.1))})
+		sprinkle(pos,Vector3.ZERO if trail else Vector3(randf_range(-2.1,2.1),randf_range(1.8,3.7),randf_range(-2.1,2.1)),
+			col,.22 if trail else .5,.87 if trail else 1.)
+
+## 빵가루 한 톨을 vel로 튀긴다.
+func sprinkle(pos: Vector3, vel: Vector3, col: Color, life := .5, size := 1.) -> void:
+	var dot := specks.add("알갱이"+col.to_html(false),func(node: MeshInstance3D) -> void:
+		var mesh := SphereMesh.new()
+		mesh.radius = .022
+		mesh.height = .044
+		mesh.radial_segments = 6
+		mesh.rings = 3
+		node.mesh = mesh
+		node.material_override = ToonFactory.make_toon_mat(col,.004),pos)
+	dot.size = size
+	_crumbs.append({"bit":dot,"size":size,"life":life,"vel":vel})
 
 ## 엔딩: 먹던 새와 부스러기만 치운다. 던진 먹이는 셈이 끝날 때까지, 동전은 그대로 둔다.
 func tidy() -> void:

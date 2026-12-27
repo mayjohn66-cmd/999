@@ -6,8 +6,6 @@ extends Node3D
 
 const Cast = preload("res://scripts/companion_cast.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
-const PrepBait = preload("res://scripts/bait_prep_visual.gd")
-const Bait = preload("res://scripts/bait_visual.gd")
 const NOWHERE := Vector3(0,-99,0)
 const FAR := 13.0                 # 사람이 이보다 멀어지면 일하는 동료가 근처로 자리를 옮긴다
 const DOOR := 1.3                 # 여럿이 한꺼번에 오면 이만큼씩 띄워 들어온다
@@ -496,10 +494,7 @@ func _take_food(row: Dictionary) -> void:
 	row.target = _throw_spot(row.actor.position)
 	var held: MeshInstance3D = row.held
 	var food: Dictionary = row.ctx.bait_def
-	if food.id=="snack_shrimp" or PrepBait.BREADS.has(food.id):
-		PrepBait.apply(held,food.id,true)
-	else:
-		Bait.apply(held,food.id,true)
+	SwarmSim.dress_piece(held,food.id)
 	var bounds := held.mesh.get_aabb().size
 	var big := maxf(bounds.x,maxf(bounds.y,bounds.z))
 	held.scale = Vector3.ONE*(row.actor.tall*(.80 if int(food.size)<3 else 1.1)/maxf(.01,big))

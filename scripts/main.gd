@@ -25,6 +25,7 @@ var spots := preload("res://scripts/plaza_spots.gd").new()
 var friends := preload("res://scripts/plaza_companions.gd").new()
 var strays := preload("res://scripts/plaza_strays.gd").new()
 var looks := preload("res://scripts/plaza_looks.gd").new()
+var feeders := preload("res://scripts/plaza_feeders.gd").new()
 var street := preload("res://scripts/plaza_street.gd").new()
 var confetti := preload("res://scripts/confetti.gd").new()
 var hud := PlazaHud.new()
@@ -73,6 +74,11 @@ func _ready() -> void:
 	looks.flock = swarm.flock
 	add_child(street)
 	street.setup(landmarks.mapo_office.get_node("../Plaza"))
+	add_child(feeders)
+	feeders.setup(swarm,fx)
+	feeders.landed.connect(func(id: String) -> void:
+		shake(.3)
+		hud.celebrate("새 살포기: "+IncData.get_dispenser(id).name,"가만히 두면 저절로 먹이를 뿌려요"))
 	add_child(friends)
 	friends.setup(swarm,fx)
 	add_child(strays)
@@ -158,6 +164,7 @@ func _on_title_dismissed() -> void:
 	hands.rig.rotation = Vector3.ZERO
 	_party = {}
 	looks.settle()
+	feeders.settle()
 	player.reset()
 	_glide = 1.
 	_glide_from = camera.transform
@@ -478,7 +485,7 @@ func _process(delta: float) -> void:
 		camera.fov = lerpf(_glide_fov,Player.FOV,u)
 	_rock(delta)
 	_mingle(delta)
-	for crowd: Node3D in [spots,friends,strays,looks]:
+	for crowd: Node3D in [spots,friends,strays,looks,feeders]:
 		crowd.player = player.at
 	strays.facing = player.facing()
 	friends.facing = player.facing()
@@ -494,6 +501,7 @@ func _process(delta: float) -> void:
 		if _whistling and _whistle_left<=0.:
 			whistle()
 		_throw_if_ready(delta)
+		feeders.welcome(delta)
 		var last := IncData.MILESTONES.size()-1
 		if _party.is_empty() and GameState.stage>looks.stage and looks.stage<last:
 			_celebrate(mini(GameState.stage,last))

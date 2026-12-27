@@ -1,0 +1,335 @@
+extends Node3D
+## 광장에 세우는 자동 살포기 4종 (ADR-049).
+## 사면 정해진 자리에 쿵 내려앉고, GameState.dispenser_fired가 울릴 때마다 저마다의 방식으로 먹이를 뿌린다.
+## 몇 마리가 모이고 얼마가 떨어지는지는 첫 조각이 바닥에 닿을 때 GameState.resolve_throw()가 정한다.
+
+signal landed(id: String)          # 새 살포기가 바닥에 닿았다
+
+const Gear = preload("res://scripts/gear_models.gd")
+const Ground = preload("res://scripts/plaza_ground.gd")
+const Shadow = preload("res://scripts/soft_shadow.gd")
+const NOWHERE := Vector3(0,-99,0)
+
+## at 놓이는 자리 · front 앞이 보는 쪽 · block 발로 막는 (가로, 세로) 절반 · round 둥근 받침의 반지름
+## crowd 한 번 뿌릴 때 달려오는 새. 사람이 먹이를 던지면 여기서 먹던 새도 그쪽으로 달려간다 (plaza_flock).
+const SLOTS := {
+	"auto_01_sprinkler": {"at":Vector3(-2.3,0,2.4),"front":Vector3(0,0,7.4),"block":Vector2(.28,.28),"round":.28,"shade":Vector2(.86,.86),"crowd":8},
+	"auto_02_catapult": {"at":Vector3(4.0,0,-1.5),"front":Vector3(.6,0,-3.8),"block":Vector2(.45,.60),"round":0.,"shade":Vector2(1.3,1.6),"crowd":7},
+	"auto_03_feeder_booth": {"at":Vector3(-3.0,0,-4.0),"front":Vector3(-.6,0,4.),"block":Vector2(.54,.54),"round":0.,"shade":Vector2(1.5,1.4),"crowd":6},
+	"auto_04_bread_turret": {"at":Vector3(2.7,0,-4.6),"front":Vector3(0,0,7.4),"block":Vector2(.42,.42),"round":.42,"shade":Vector2(1.3,1.3),"crowd":4},
+}
+const FALL := .52                 # 하늘에서 떨어지는 시간
+const DROP := 7.5                 # 떨어지기 시작하는 높이
+const CLEAR := 1.9                # 사람이 이보다 가까이 서 있으면 비켜설 때까지 기다린다
+const KEEP := 1.5                 # 먹이는 사람에게서 이만큼 떨어진 데 놓인다
+const GROW := .016                # 한 단계에 커지는 몸집
+const THROWN := -deg_to_rad(58.)  # 투석기 팔이 다 넘어간 각도
+const CUP := Vector3(-.025,.52,.63)       # 투석기 바가지 (팔의 축에서)
+const CHUTE := Vector3(0,.33,-.50)        # 배급기 서랍
+const MUZZLE := Vector3(.15,.50,-.76)     # 포탑의 포구 (포탑의 축에서)
+const CRUMB_COLORS := [Color("#e9a63c"),Color("#ffd98a")]
+const RELEASE := {"spin_4way":0.,"arc_lob":.085,"chute_pour":.08,"turret_360":0.}
+
+var swarm: SwarmSim
+var fx: Node3D
+var player := NOWHERE
+var resting := false              # 엔딩 장면 동안에는 쉰다
+var rows := {}                    # 이름 → {root, model, move, state, t, ...}
+var _news: Array[String] = []     # 폰을 닫으면 놓거나 키울 살포기
+var _gap := 0.
+
+func setup(sim: SwarmSim, effects: Node3D) -> void:
+	swarm = sim
+	fx = effects
+	GameState.dispenser_grew.connect(_on_grew)
+	GameState.dispenser_fired.connect(_on_fired)
+
+## 저장해 둔 살포기를 말없이 제자리에 놓는다. 바닥 지도를 처음으로 되돌린 다음에 부른다.
+func settle() -> void:
+	for id: String in rows:
+		rows[id].root.queue_free()
+	rows.clear()
+	_news.clear()
+	resting = false
+	for id: String in GameState.dispensers:
+		_stand(id)
+		_block(id)
+
+func _on_grew(id: String, _level: int) -> void:
+	if not GameState.title_active and not _news.has(id):
+		_news.append(id)
+
+## 폰을 닫고 광장을 보고 있을 때 하나씩 보여 준다: 처음 산 것은 하늘에서 떨어지고, 키운 것은 폴짝 뛰며 커진다.
+func welcome(delta: float) -> void:
+	_gap -= delta
+	if _news.is_empty() or _gap>0.:
+		return
+	var id := _news[0]
+	if rows.has(id):
+		_news.pop_front()
+		_gap = .25
+		_grow(rows[id])
+	elif _far(SLOTS[id].at,player)>CLEAR:
+		_news.pop_front()
+		_gap = FALL+.4
+		var row := _stand(id)
+		row.state = "fall"
+		row.t = 0.
+		Sfx.cue("stinger_whoosh",-15.)
+
+static func _far(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x-b.x,a.z-b.z).length()
+
+static func size_at(level: int) -> float:
+	return 1.+GROW*(level-1)
+
+func _stand(id: String) -> Dictionary:
+	var slot: Dictionary = SLOTS[id]
+	var def := IncData.get_dispenser(id)
+	var root := Node3D.new()
+	root.name = id
+	root.position = Vector3(slot.at.x,Ground.height(slot.at.x,slot.at.z),slot.at.z)
+	var to: Vector3 = slot.front-slot.at
+	root.rotation.y = atan2(-to.x,-to.z)          # 모델의 앞은 −Z
+	root.scale = Vector3.ONE*size_at(GameState.dispenser_level(id))
+	add_child(root)
+	var model := Gear.make(def.model)
+	root.add_child(model)
+	var row := {"id":id,"def":def,"slot":slot,"root":root,"model":model,"move":model.find_child("Move",true,false),
+		"shade":Shadow.add(root,slot.shade,Vector3.ZERO,.46),"state":"work","t":randf_range(.4,1.),"ctx":{},
+		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"shapes":_shapes(model),"load":[],"food":""}
+	if def.pattern=="arc_lob":
+		_fill_cup(row)
+	rows[id] = row
+	return row
+
+func _shapes(model: Node3D) -> Dictionary:
+	var out := {}
+	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		for i in part.get_blend_shape_count():
+			out[String((part.mesh as ArrayMesh).get_blend_shape_name(i))] = [part,i]
+	return out
+
+func _bend(row: Dictionary, shape: String, amount: float) -> void:
+	if row.shapes.has(shape):
+		(row.shapes[shape][0] as MeshInstance3D).set_blend_shape_value(row.shapes[shape][1],amount)
+
+func _block(id: String) -> void:
+	var slot: Dictionary = SLOTS[id]
+	Ground.block_box(slot.at,slot.block*size_at(int(IncData.get_dispenser(id).max)),rows[id].root.rotation.y,slot.round)
+
+# ---------------------------------------------------------------------------
+# 놓기와 키우기
+# ---------------------------------------------------------------------------
+func _land(row: Dictionary) -> void:
+	var at: Vector3 = row.root.position
+	row.state = "work"
+	row.t = .9
+	row.model.position = Vector3.ZERO
+	row.shade.scale = Vector3.ONE
+	_jolt(row,.36)
+	_block(row.id)
+	var reach: float = row.slot.block.length()+.35
+	for c: Dictionary in swarm.coins.items:            # 깔릴 뻔한 동전은 옆으로 튀어 나온다
+		if c.state=="rest" and _far(c.end,at)<reach:
+			c.from = c.end
+			c.end = Ground.nearest(at+Vector3(c.end.x-at.x,0,c.end.z-at.z).normalized()*(reach+.25),.22)
+			c.state = "pop"
+			c.t = 0.
+	swarm.flock.startle(at,2.3)
+	fx.puffs(at+Vector3.UP*.12,16)
+	fx.puffs(at+Vector3.UP*.3,9,Color("#fff6e2"))
+	fx.ring(at+Vector3.UP*.05,2.1,.55,Color("#fff1c9"))
+	fx.stars(at+Vector3.UP*float(row.def.tall),12,Color("#ffe16a"),2.4)
+	Sfx.play_stinger_stamp(true)
+	landed.emit(row.id)
+
+func _grow(row: Dictionary) -> void:
+	var level := GameState.dispenser_level(row.id)
+	create_tween().tween_property(row.root,"scale",Vector3.ONE*size_at(level),.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_jolt(row,.24)
+	fx.stars(row.root.position+Vector3.UP*float(row.def.tall)*.8,10)
+	fx.puffs(row.root.position+Vector3.UP*.1,6)
+	if _far(player,row.root.position)<10.:
+		Sfx.play_stinger_stamp()
+
+func _jolt(row: Dictionary, amount: float) -> void:
+	row.jolt = amount
+	row.beat = 0.
+
+# ---------------------------------------------------------------------------
+# 뿌리기
+# ---------------------------------------------------------------------------
+func _on_fired(id: String, _pieces: int) -> void:
+	if resting or not rows.has(id) or rows[id].state!="work":
+		return
+	var row: Dictionary = rows[id]
+	if not row.ctx.is_empty():                 # 화면이 느려 아직 못 쏜 것이 있으면 먼저 내보낸다
+		_release(row)
+	var ctx := GameState.dispenser_throw(id)
+	if ctx.is_empty():
+		return
+	ctx.crowd = row.slot.crowd
+	row.ctx = ctx
+	row.t = 0.
+	if RELEASE[row.def.pattern]<=0.:
+		_release(row)
+
+func _release(row: Dictionary) -> void:
+	var ctx: Dictionary = row.ctx
+	row.ctx = {}
+	var shots: Array[Dictionary] = []
+	for i in int(ctx.pieces):
+		shots.append(call("_"+row.def.pattern,row,i))
+	swarm.spray(ctx,shots)
+	var far := _far(player,row.root.position)
+	if far<9.:
+		var sound: Array = SOUND[row.def.pattern]
+		Sfx.cue(sound[0],sound[1]-far*1.2,sound[2]*Sfx.vary(),200)
+
+## 이미 있는 소리를 작게 빌려 쓴다. 살포기 소리가 나오면 여기만 바꾸면 된다.
+const SOUND := {"spin_4way":["rat_toss",-22.,1.5],"arc_lob":["rat_toss",-15.,.72],"chute_pour":["rummage_bush",-21.,1.45],"turret_360":["rat_toss",-18.,1.15]}
+
+## 떨어질 자리: 막힌 곳이면 가까운 빈자리, 사람 코앞이면 조금 물러난 자리
+func _floor(p: Vector3) -> Vector3:
+	var away := Vector3(p.x-player.x,0,p.z-player.z)
+	if away.length()<KEEP:
+		p = player+(away.normalized() if away.length()>.05 else Vector3.FORWARD)*KEEP
+	return Ground.nearest(p,.12)+Vector3.UP*.045
+
+## 스프링클러: 빙글빙글 도는 네 갈래 분사구에서 차례로 튀어 나간다.
+func _spin_4way(row: Dictionary, i: int) -> Dictionary:
+	var late := .045*i
+	var a: float = row.turn+_whirl(0.)*late+PI*.25+PI*.5*i
+	var dir: Vector3 = row.root.global_basis.orthonormalized()*Vector3(sin(a),0,cos(a))
+	var at: Vector3 = row.root.position
+	return {"from":at+(dir*.33+Vector3.UP*.29)*row.root.scale.x,"to":_floor(at+dir.rotated(Vector3.UP,.4)*randf_range(1.15,2.2)),
+		"delay":late,"dur":.5,"arc":.55,"small":true}
+
+## 투석기: 바가지에 담긴 것이 높이 포물선을 그린다.
+func _arc_lob(row: Dictionary, i: int) -> Dictionary:
+	var at: Vector3 = row.root.position
+	var ahead: Vector3 = -row.root.global_basis.z.normalized()
+	var to := at+ahead.rotated(Vector3.UP,randf_range(-.34,.34))*randf_range(2.5,3.9)
+	return {"from":row.move.to_global(CUP)+Vector3(randf_range(-.05,.05),.03*(i%3),randf_range(-.05,.05)),"to":_floor(to),
+		"delay":.025*i,"dur":randf_range(.86,.98),"arc":randf_range(1.75,2.2),"big":.19,"small":true}
+
+## 배급기: 서랍이 덜컥 열리며 앞으로 와르르 쏟아진다.
+func _chute_pour(row: Dictionary, i: int) -> Dictionary:
+	var side := randf_range(-1.,1.)
+	return {"from":row.root.to_global(CHUTE+Vector3(side*.16,randf_range(0.,.05),0)),
+		"to":_floor(row.root.to_global(Vector3(side*.85,0,-randf_range(1.05,1.95)))),"delay":.05*i,"dur":.36,"arc":.26,"big":.15,"small":true}
+
+## 포탑: 두 포신이 번갈아 펑, 펑. 쏘고 나면 다음 방향으로 돈다.
+func _turret_360(row: Dictionary, i: int) -> Dictionary:
+	var late := .15*(i%2)+.035*floori(i*.5)
+	var from: Vector3 = row.move.to_global(MUZZLE*Vector3(-1. if i%2==0 else 1.,1.,1.))
+	var ahead: Vector3 = -row.move.global_basis.z.normalized()
+	var d := randf_range(1.9,4.2)
+	if i<2:
+		fx.spawn(fx.PUFF,from+ahead*.12,ahead*2.6+Vector3.UP*.2,.24,.34,Color("#fff3d2"),{"delay":late,"drag":6.})
+		fx.spawn(fx.STAR,from+ahead*.06,ahead*.8,.12,.42,Color("#ffd75a"),{"delay":late,"spin":6.})
+	return {"from":from,"to":_floor(from*Vector3(1,0,1)+ahead.rotated(Vector3.UP,randf_range(-.14,.14))*d),"delay":late,"dur":.30+.055*d,"arc":.12+.07*d,"big":.17,"small":true}
+
+# ---------------------------------------------------------------------------
+# 움직임
+# ---------------------------------------------------------------------------
+func _process(delta: float) -> void:
+	if GameState.paused or resting:
+		return
+	for id: String in rows:
+		_advance(rows[id],delta)
+
+func _advance(row: Dictionary, delta: float) -> void:
+	row.t += delta
+	row.beat += delta
+	if row.state=="fall":
+		var u := minf(1.,row.t/FALL)
+		row.model.position.y = DROP*(1.-u*u)
+		row.model.scale = Vector3(.92,1.14,.92)
+		row.shade.scale = Vector3.ONE*lerpf(.35,1.,u)
+		if u>=1.:
+			_land(row)
+		return
+	if not row.ctx.is_empty() and row.t>=RELEASE[row.def.pattern]:
+		_release(row)
+	var a: float = row.jolt*exp(-7.5*row.beat)*cos(23.*row.beat)
+	row.model.scale = Vector3(1.+a*.5,1.-a,1.+a*.5)
+	match String(row.def.pattern):
+		"spin_4way":
+			row.turn = fmod(row.turn+_whirl(row.t)*delta,TAU)
+			row.move.rotation.y = row.turn
+			if row.t<.62:
+				_shower(row,delta)
+		"arc_lob":
+			_swing_arm(row)
+		"chute_pour":
+			_bend(row,"Open",smoothstep(0.,.09,row.t)*(1.-smoothstep(.62,.80,row.t)))
+			row.model.rotation.z = .022*sin(44.*row.t)*exp(-6.*row.t)
+		"turret_360":
+			if row.t>.30 and row.aim<=row.turn+.01:
+				row.aim = row.turn+randf_range(.8,1.35)
+			if row.t>.30:
+				row.turn = lerpf(row.turn,row.aim,1.-exp(-11.*delta))
+			if row.turn>TAU:
+				row.turn -= TAU
+				row.aim -= TAU
+			row.move.rotation.y = row.turn
+			_bend(row,"KickL",_kick(row.t))
+			_bend(row,"KickR",_kick(row.t-.15))
+
+## 스프링클러가 도는 빠르기(rad/s): 뿌릴 때 확 돌고 스르르 느려진다.
+static func _whirl(t: float) -> float:
+	return 1.9+14.*exp(-2.5*t)
+
+## 네 분사구에서 빵가루가 물줄기처럼 휘어 나간다.
+func _shower(row: Dictionary, delta: float) -> void:
+	row.spill = row.get("spill",0.)+delta*34.*(1.-row.t/.75)
+	while row.spill>=1.:
+		row.spill -= 1.
+		for k in 4:
+			var a: float = row.turn+PI*.25+PI*.5*k
+			var dir: Vector3 = row.root.global_basis.orthonormalized()*Vector3(sin(a),0,cos(a))
+			swarm.sprinkle(row.root.position+(dir*.34+Vector3.UP*.29)*row.root.scale.x,
+				dir.rotated(Vector3.UP,randf_range(.1,.45))*randf_range(2.3,3.3)+Vector3.UP*randf_range(1.5,2.3),
+				CRUMB_COLORS[randi()%2],randf_range(.46,.6),randf_range(.7,1.1))
+
+static func _kick(t: float) -> float:
+	return 0. if t<0. else t/.035 if t<.035 else exp(-(t-.035)*10.)
+
+## 투석기: 탁 튕기고, 부르르 떨고, 드르륵 감아 내려 다시 담는다.
+func _swing_arm(row: Dictionary) -> void:
+	var t: float = row.t
+	var a := THROWN
+	if t<.10:
+		a = THROWN*(t/.10)*(t/.10)
+	elif t<.55:
+		a = THROWN*(1.+.13*exp(-(t-.10)*11.)*sin((t-.10)*34.))
+	else:
+		var notch := minf(1.,(t-.55)/1.35)*9.
+		a = THROWN*(1.-minf(1.,(floorf(notch)+smoothstep(0.,.4,fmod(notch,1.)))/9.))
+	row.move.rotation.x = a
+	var full: float = smoothstep(1.95,2.1,t) if t>.55 else 1. if t<RELEASE.arc_lob else 0.
+	if full>0. and t>.55 and row.food!=GameState.best_bait("bread").id:
+		_fill_cup(row)
+	for bit: MeshInstance3D in row.load:
+		bit.visible = full>0.
+		bit.scale = Vector3.ONE*float(bit.get_meta("size"))*full
+
+## 바가지에 지금 쓰는 빵 조각을 담아 둔다.
+func _fill_cup(row: Dictionary) -> void:
+	var food := GameState.best_bait("bread")
+	row.food = food.id
+	for bit: MeshInstance3D in row.load:
+		bit.queue_free()
+	row.load = []
+	for i in 3:
+		var bit := MeshInstance3D.new()
+		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		SwarmSim.dress_piece(bit,food.id)
+		var box := bit.mesh.get_aabb()
+		bit.set_meta("size",.125/maxf(.01,box.get_longest_axis_size()))
+		bit.position = CUP+Vector3([-.045,.05,0.][i],[.015,.02,.055][i],[.03,.0,-.045][i])
+		bit.rotation = Vector3(.5+i,i*2.1,.3*i)
+		row.move.add_child(bit)
+		row.load.append(bit)

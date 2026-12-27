@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v5.6). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 부르고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins workers strays friends call toast looks street phone title ending skip load
+## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins workers feeders strays friends call toast looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -756,6 +756,149 @@ func _part_workers() -> void:
 		if row.actor.position.distance_to(m.player.at)>16. and row.state!="fetch" and row.state!="bite":
 			away.append("%s %.1f %s"%[id,row.actor.position.distance_to(m.player.at),row.state])
 	_check(away.is_empty(),"사람에게서 너무 멀리 떨어지지 않는다 %s"%[away])
+
+# ---------------------------------------------------------------------------
+# 자동 살포기: 정해진 자리에 내려앉아 저절로 뿌린다
+# ---------------------------------------------------------------------------
+func _part_feeders() -> void:
+	await _open(func() -> void:
+		_flock(60_000)
+		GS.stage = 3
+		GS.money = 2_000_000_000)
+	m.looks.stage = 3
+	var f: Node3D = m.feeders
+	var slots: Dictionary = f.SLOTS
+	var ids: Array = IncData.dispensers().map(func(def: Dictionary) -> String: return def.id)
+	_check(slots.keys()==ids,"네 살포기마다 자리가 있다")
+	for id: String in ids:
+		var at: Vector3 = slots[id].at
+		var reach: float = maxf(slots[id].block.length(),slots[id].round)
+		_check(Ground.clear(at.x,at.z,reach),id+": 놓기 전에는 빈자리다")
+		for other: String in ids:
+			if other!=id:
+				_check(f._far(at,slots[other].at)>3.,"%s와 %s가 넉넉히 떨어져 있다"%[id,other])
+		for who: String in m.friends.LIVES:
+			var life: Dictionary = m.friends.LIVES[who]
+			if not life.has("perch"):
+				_check(f._far(at,life.at)>reach+.45,"%s의 자리를 깔고 앉지 않는다 (%s)"%[who,id])
+	# 사는 동안에는 폰을 보고 있다. 닫으면 떨어진다.
+	var fired := {}
+	var settled := {}
+	var born := {}                    # 살포기마다 쏘고 나서 정산될 때까지 걸린 가장 긴 시간
+	GS.dispenser_fired.connect(func(id: String, _n: int) -> void:
+		if f.rows.has(id) and f.rows[id].state=="work" and not f.resting:
+			fired[id] = int(fired.get(id,0))+1)
+	GS.throw_resolved.connect(func(ctx: Dictionary, r: Dictionary) -> void:
+		settled[ctx.helper] = int(settled.get(ctx.helper,0))+1
+		born[ctx.helper] = int(born.get(ctx.helper,0))+int(r.birds))
+	_stand(Vector3(0,0,7.4),Vector3(0,1.,0))
+	m.hud.open_phone()
+	_check(GS.buy_dispenser(ids[0]),"폰을 보며 첫 살포기를 산다")
+	await _seconds(1.)
+	_check(f.rows.is_empty(),"폰을 보는 동안에는 떨어지지 않는다")
+	m.hud.close_phone()
+	_check(await _until(func() -> bool: return f.rows.has(ids[0]) and f.rows[ids[0]].state=="work",2.)>=0.,"폰을 닫으면 자리에 내려앉는다")
+	var first: Vector3 = slots[ids[0]].at
+	_check(not Ground.open(first.x,first.z),"선 자리는 지나갈 수 없다")
+	_check(m.hud._banner.visible and IncData.get_dispenser(ids[0]).name in m.hud._banner_queue.reduce(func(a: String, b: Array) -> String: return a+b[0],m.hud._banner.find_children("*","Label",true,false).reduce(func(a: String, b: Label) -> String: return a+b.text,"")),
+		"무엇이 왔는지 한 줄로 알린다")
+	# 자리에 서 있으면 비켜설 때까지 기다린다
+	var second: Vector3 = slots[ids[1]].at
+	_stand(second,second+Vector3(0,1.,-3))
+	GS.buy_dispenser(ids[1])
+	await _seconds(1.5)
+	_check(not f.rows.has(ids[1]),"사람 머리 위로는 떨어지지 않는다")
+	_stand(second+Vector3(-2.4,0,1.),second+Vector3.UP*.5)
+	_check(await _until(func() -> bool: return f.rows.has(ids[1]) and f.rows[ids[1]].state=="work",2.)>=0.,"비켜서면 떨어진다")
+	for id: String in ids.slice(2):
+		GS.buy_dispenser(id)
+	_check(await _until(func() -> bool: return f.rows.size()==4 and f.rows.values().all(func(row: Dictionary) -> bool: return row.state=="work"),5.)>=0.,"네 대가 모두 선다")
+	for id: String in ids:
+		var at: Vector3 = slots[id].at
+		for way: Vector3 in [Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
+			_check(not Ground.path(m.player.START,Ground.nearest(at+way*1.5,.3)).is_empty(),"%s 둘레로 돌아갈 수 있다"%id)
+		var stop: float = await _charge(at,Vector3(0,0,2.6) if id!=ids[3] else Vector3(-2.6,0,0))
+		_check(stop>maxf(slots[id].round,slots[id].block.x)+.1,"%s에 부딪히면 멈춘다 (%.2fm)"%[id,stop])
+	# 움직임과 뿌리기
+	_stand(Vector3(0,0,7.4),Vector3(0,1.,0))
+	await _seconds(2.6)
+	fired.clear()
+	settled.clear()
+	var seen := {"turn":{},"arm":[0.,-9.],"open":[1.,0.],"kick":[0.,0.],"off":0,"near":INF,"pieces":0,"left":0}
+	for i in int(12*FPS):
+		await process_frame
+		seen.arm[0] = minf(seen.arm[0],f.rows[ids[1]].move.rotation.x)
+		seen.arm[1] = maxf(seen.arm[1],f.rows[ids[1]].move.rotation.x)
+		var drawer: Array = f.rows[ids[2]].shapes.Open
+		seen.open[0] = minf(seen.open[0],drawer[0].get_blend_shape_value(drawer[1]))
+		seen.open[1] = maxf(seen.open[1],drawer[0].get_blend_shape_value(drawer[1]))
+		for k in 2:
+			var barrel: Array = f.rows[ids[3]].shapes[["KickL","KickR"][k]]
+			seen.kick[k] = maxf(seen.kick[k],barrel[0].get_blend_shape_value(barrel[1]))
+		seen.turn[roundi(f.rows[ids[3]].turn/(PI*.25))%8] = true
+		for fb: Dictionary in m.swarm._flying:
+			if fb.ctx.helper in ids and not fb.has("tested"):
+				fb.tested = true
+				seen.pieces += 1
+				seen.off += int(not Ground.open(fb.end.x,fb.end.z))
+				seen.near = minf(seen.near,f._far(fb.end,m.player.at))
+				var root: Node3D = f.rows[fb.ctx.helper].root
+				seen.left += int(fb.start.distance_to(root.position)>1.7)
+	_check(seen.arm[0]<-.95 and is_zero_approx(seen.arm[1]),"투석기 팔이 넘어갔다가 다시 감긴다 %s"%[seen.arm])
+	_check(seen.open[0]<.01 and seen.open[1]>.98,"배급기 서랍이 열렸다 닫힌다 %s"%[seen.open])
+	_check(seen.kick[0]>.6 and seen.kick[1]>.6,"포신이 번갈아 밀린다 %s"%[seen.kick])
+	_check(seen.turn.size()==8,"포탑이 한 바퀴를 다 돌며 쏜다 (%d방향)"%seen.turn.size())
+	_check(seen.pieces>60 and seen.off==0,"먹이는 다닐 수 있는 바닥에만 떨어진다 (%d개 가운데 %d개)"%[seen.pieces,seen.off])
+	_check(seen.left==0,"먹이가 살포기에서 나온다")
+	_check(seen.near>1.,"사람 발밑에는 떨어지지 않는다 (%.2fm)"%seen.near)
+	for id: String in ids:
+		var every: float = IncData.get_dispenser(id).every
+		_check(absf(int(fired.get(id,0))-12./every)<=1.,"%s: %.1f초마다 뿌린다 (12초에 %d번)"%[id,every,int(fired.get(id,0))])
+		_check(absi(int(fired.get(id,0))-int(settled.get(id,0)))<=2 and int(born.get(id,0))>0,"%s: 쏠 때마다 새가 온다 (%d번, %d마리)"%[id,int(settled.get(id,0)),int(born.get(id,0))])
+	# 네 대가 다 돌아도 사람이 던지면 새가 넉넉히 몰려온다
+	var flock: Node3D = m.swarm.flock
+	_check(await _throw_once(),"그 사이에도 던질 수 있다")
+	var mine := [Vector3.INF]
+	GS.throw_resolved.connect(func(ctx: Dictionary, _r: Dictionary) -> void:
+		if ctx.helper=="":
+			mine[0] = m.swarm._points[0])
+	await _until(func() -> bool: return mine[0]!=Vector3.INF,4.)
+	await _seconds(.1)
+	var eager := 0
+	for i in flock.count.x:
+		eager += int(flock._focus[i].distance_to(mine[0])<2.2 and flock._st[i]>=flock.B.FEED)
+	_check(eager>=24,"살포기에 새를 다 빼앗기지 않는다 (%d마리가 달려온다)"%eager)
+	# 화면이 느려도 한 번도 거르지 않는다
+	fired.clear()
+	settled.clear()
+	Engine.max_fps = 0
+	for i in 40:
+		GS.advance(.25)
+		f._process(.25)
+		m.swarm._process(.25)
+	await _seconds(1.6)
+	for id: String in ids:
+		_check(int(fired[id])>=int(10./IncData.get_dispenser(id).every) and absi(int(fired[id])-int(settled[id]))<=2,"%s: 느린 화면에서도 거르지 않는다 (%d/%d)"%[id,int(settled[id]),int(fired[id])])
+	# 키우면 커진다
+	var small: float = f.rows[ids[0]].root.scale.x
+	for k in 9:
+		GS.buy_dispenser(ids[0])
+	_check(GS.dispenser_maxed(ids[0]) and not GS.buy_dispenser(ids[0]),"열 단계까지 키운다")
+	await _seconds(1.2)
+	_check(f.rows[ids[0]].root.scale.x>small*1.1 and f.rows.size()==4,"키울수록 몸집이 커진다 (%.2f → %.2f)"%[small,f.rows[ids[0]].root.scale.x])
+	# 메뉴를 열면 멈춘다
+	GS.paused = true
+	var held: float = f.rows[ids[0]].turn
+	fired.clear()
+	await _seconds(3.)
+	_check(is_equal_approx(held,f.rows[ids[0]].turn) and fired.is_empty(),"멈춤 화면에서는 쉰다")
+	GS.paused = false
+	# 이어하기: 말없이 제자리에 있다
+	m._on_title_dismissed()
+	_check(f.rows.size()==4 and f.rows.values().all(func(row: Dictionary) -> bool: return row.state=="work" and row.model.position.is_zero_approx()),"이어하면 처음부터 서 있다")
+	for id: String in ids:
+		_check(not Ground.open(slots[id].at.x,slots[id].at.z),id+": 이어해도 지나갈 수 없다")
+		_check(is_equal_approx(f.rows[id].root.scale.x,f.size_at(GS.dispenser_level(id))),id+": 키운 만큼 크다")
 
 # ---------------------------------------------------------------------------
 # 길고양이와 길쥐
@@ -1517,6 +1660,9 @@ func _part_title() -> void:
 # ---------------------------------------------------------------------------
 func _near_goal() -> void:
 	_flock(999_999_990)
+	if part=="ending":                # 포탑이 먼저 쏴서 10억을 넘기지 않게 기다리게 한다
+		GS.dispensers = {"auto_04_bread_turret":1}
+		GS._auto_wait = {"auto_04_bread_turret":30.}
 	GS.stock = {"bread_white":20}
 	GS.upgrades = {}
 
@@ -1529,6 +1675,7 @@ func _part_ending() -> void:
 	_check(await _until(func() -> bool: return m.ending!=null,6.)>=0.,"10억에 닿으면 엔딩이 시작된다")
 	_check(reached.n==1 and GS.pigeons>=IncData.GOAL,"10억 마리 (%d)"%GS.pigeons)
 	_check(m.hud.cinematic and not m.can_act() and not GS.ending_seen,"보는 동안 화면 정보와 조작을 치운다")
+	_check(m.feeders.rows.size()==1 and m.feeders.resting,"살포기도 쉰다")
 	var ending: Node3D = m.ending
 	var phases := []
 	for i in int(32*FPS):
@@ -1547,6 +1694,7 @@ func _part_ending() -> void:
 	_check(m.ending==null and m.can_act() and not m.hud.cinematic,"광장에 계속 있기")
 	_check(m.looks.stage==9 and m.looks.made.has("king"),"구청 지붕에 비둘기상이 앉는다")
 	_check(m.friends.visible and m.swarm.coins.process_mode==Node.PROCESS_MODE_INHERIT,"동료와 동전이 돌아온다")
+	_check(not m.feeders.resting,"살포기가 다시 돈다")
 	var birds: int = GS.pigeons
 	await _seconds(1.)
 	_check(await _throw_once(),"엔딩 뒤에도 던질 수 있다")

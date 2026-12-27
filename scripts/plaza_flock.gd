@@ -100,6 +100,7 @@ var _pose := PackedColorArray()
 var _mate := PackedInt32Array()
 var _slot := PackedInt32Array()
 var _level := PackedByteArray()
+var _crumbs := PackedByteArray()  # 1 = 쥐나 살포기의 먹이를 먹는 중. 사람이 던지면 두고 달려간다
 var _all: Array = []
 
 var _skins: Array[ShaderMaterial] = []        # 바닥 새의 재질
@@ -121,7 +122,7 @@ func _ready() -> void:
 	_have.resize(Mix.TIERS)
 	_held.resize(Mix.TIERS)
 	_all = [positions,_home,_off,_goal,_from,_focus,_vel,_st,_tier,_air,_bt,_bdur,_seed,_cycle,_yaw,_look,_look_to,
-		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level]
+		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level,_crumbs]
 	for list in _all:
 		list.resize(MAX_GROUND+64)
 	for level in 4:
@@ -276,6 +277,7 @@ func _add(tier: int, at: Vector3, yaw: float) -> int:
 	_radius[i] = girth(tier)
 	_pose[i] = Color(0,0,0,0)
 	_level[i] = HIDDEN
+	_crumbs[i] = 0
 	_home[i] = Ground.nearest(_center+_spiral(i),0.)
 	_plan_due = true
 	return i
@@ -546,15 +548,16 @@ func _move_center(to: Vector3, hurry: float) -> void:
 # 부르기
 # ---------------------------------------------------------------------------
 ## 먹이가 떨어졌다: 가까운 새부터 달려가 조각 둘레에 선다.
-## pull = 무리의 가운데를 먹이 쪽으로 얼마나 옮길지 (사람이 던지면 크고, 쥐가 던지면 거의 0)
+## pull = 무리의 가운데를 먹이 쪽으로 얼마나 옮길지 (사람이 던지면 크고, 쥐나 살포기가 던지면 0)
 func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45) -> void:
 	var spots: Array = pieces if not pieces.is_empty() else [point]
-	if pull>0.:
+	var by_hand := pull>0.
+	if by_hand:
 		_move_center(_center.lerp(point,pull),1.)
 	var reach := 7.5
 	var eager: Array[Vector2] = []
 	for i in count.x:
-		if _st[i]<B.FEED:
+		if _st[i]<B.FEED or by_hand and _st[i]==B.FEED and _crumbs[i]==1:
 			var d := positions[i].distance_squared_to(point)
 			if d<reach*reach:
 				eager.append(Vector2(d,i))
@@ -563,6 +566,7 @@ func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45) -> void:
 	ranks.resize(spots.size())
 	for n in mini(crowd,eager.size()):
 		_feed(int(eager[n].y),spots,ranks,0.)
+		_crumbs[int(eager[n].y)] = int(not by_hand)
 	# 가까운 새가 적으면 멀리 있던 새도 날아온다.
 	if pull>.2 and eager.size()<12:
 		var more := 0
@@ -573,6 +577,7 @@ func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45) -> void:
 			if _st[i]<B.FEED and positions[i].distance_squared_to(point)>=reach*reach:
 				more += 1
 				_feed(i,spots,ranks,.1+.07*more)
+				_crumbs[i] = 0
 
 func _feed(i: int, spots: Array, ranks: PackedInt32Array, fly_delay: float) -> void:
 	var at := positions[i]
