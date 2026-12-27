@@ -1719,6 +1719,11 @@
   - **특이 비둘기 8/8종 100% 완비**: `docs/models/creatures/pigeon_fantail.glb` (`T1 공작 비둘기` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · `5,988 tris`)
   - **광장 설치형 자동 먹이 살포기 4/4종 100% 완비 (`docs/models/props/*.glb` · 볼록껍질 바닥 수평 보정 `17.5°~22.8°` 완료 · `Y=0.0` · 실측 높이 베이크 완료)**:
     - `prop_auto_sprinkler.glb` (`0.55m`) · `prop_auto_catapult.glb` (`0.85m`) · `prop_auto_kiosk.glb` (`1.45m`) · `prop_auto_turret.glb` (`1.30m`) *(모두 `docs/data/auto_dispensers.csv` `model_ref` · `world_height_m`와 1:1 일치!)*
+- **[DESIGN | 2026-12-27 도감·토스트·장비 상점용 투명 누끼 썸네일 44종 + 광장 HUD 아이콘 5종 (총 49종) 납품 완료!]** `@JUICE`
+  - **다크 배경 0% 화이트 헤일로 · 흰 눈알 100% 보존 검수 완료 (`docs/ui_assets/icons/*.png` · `256×256` RGBA)**:
+    - 동물 동료 25종 (`ico_animal_*.png`) · 특이 비둘기 8종 (`ico_pigeon_*.png`) · 1인칭 손 도구 7종 (`ico_tool_*.png`) · 설치형 자동 살포기 4종 (`ico_auto_*.png`)
+  - **광장 인게임 HUD · 상호작용 힌트 아이콘 5종 (`docs/ui_assets/ui_hud_*.png` · `128×128` RGBA)**:
+    - `ui_hud_whistle.png` (우클릭 휘파람) · `ui_hud_catcall.png` (캣콜링) · `ui_hud_rummage.png` (동전 뒤지기) · `ui_hud_coin.png` (500원 학 동전) · `ui_hud_pigeon_count.png` (왕관 비둘기 카운트)
 
 
 
