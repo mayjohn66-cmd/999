@@ -11,3 +11,4 @@ upg_whistle_range,whistle,휘파람,폐활량 휘파람,whistle_radius,8,1000,2.
 upg_whistle_fever,whistle,휘파람,피리 부는 사나이,whistle_fever_mult,8,2000,2.3,0.25,휘파람 소집 시 유입 보너스 +25%,휘파람 한 번에 비둘기 군단이 광분하며 몰려든다.
 upg_whistle_duration,whistle,휘파람,여운 남는 멜로디,whistle_fever_duration,6,1500,2.2,1.5,휘파람 피버 유지 시간 +1.5초,휘파람이 끝난 뒤에도 비둘기들이 흥분해 더 먹어 치운다.
 upg_whistle_coin_drop,whistle,휘파람,황금 음표,whistle_coin_mult,8,1800,2.2,0.25,휘파람 피버 중 바닥 동전 가치 +25%,기분 좋아진 비둘기들이 더 비싼 동전을 떨어뜨린다.
+upg_whistle_cd,whistle,휘파람,가벼운 호흡,whistle_cooldown_mult,6,1200,2.1,-0.10,우클릭 휘파람 쿨타임 -10%,숨 고르는 시간이 줄어들어 휘파람을 훨씬 자주 불 수 있다.

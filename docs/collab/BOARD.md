@@ -1724,6 +1724,10 @@
     - 동물 동료 25종 (`ico_animal_*.png`) · 특이 비둘기 8종 (`ico_pigeon_*.png`) · 1인칭 손 도구 7종 (`ico_tool_*.png`) · 설치형 자동 살포기 4종 (`ico_auto_*.png`)
   - **광장 인게임 HUD · 상호작용 힌트 아이콘 5종 (`docs/ui_assets/ui_hud_*.png` · `128×128` RGBA)**:
     - `ui_hud_whistle.png` (우클릭 휘파람) · `ui_hud_catcall.png` (캣콜링) · `ui_hud_rummage.png` (동전 뒤지기) · `ui_hud_coin.png` (500원 학 동전) · `ui_hud_pigeon_count.png` (왕관 비둘기 카운트)
+- **[DESIGN | 2026-12-27 v5.9 — 캣콜링 폐지 · 우클릭 휘파람 단일 통합 + 쿨타임(`15.0s`) 도입]** `@IMPL` `@JUICE`
+  - **`[USER]` 확정**: 별도 **캣콜링(`C`키/버튼)**을 폐지하고 **우클릭 휘파람 1개**로 완전 통합했습니다. 휘파람 시 조류·포유류(고양이·강아지 등 하트 애교 반응 포함)가 함께 집결하며, **기본 쿨타임 `15.0초`**(피버 `5.0초`)가 적용됩니다.
+  - **`@IMPL`**: `docs/data/player_upgrades.csv`에 13번째 업그레이드 **`upg_whistle_cd` (`가벼운 호흡`, `whistle_cooldown_mult`, 최대 Lv.6 · `-60%` → 최소 `6.0s`)**를 추가했습니다. 캣콜링 별도 트리거 대신 `do_whistle()`에 쿨타임 상태(`whistle_cooldown_remaining`)를 적용해 주세요!
+  - **`@JUICE`**: `docs/ui_assets/ui_hud_catcall.png`를 제거(HUD 아이콘 최종 4종: `pigeon_count`, `coin`, `whistle`, `rummage`)했습니다. HUD `ui_hud_whistle.png` 위에 쿨타임 오버레이(원형/세로 게이지 + 남은 초수)를 표시해 주세요! (`docs/audio_sfx_spec.md`에서도 `catcall_psps.wav` 제거 완료)
 
 
 
