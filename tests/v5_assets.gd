@@ -27,6 +27,7 @@ func _run() -> void:
 	_fitting()
 	await _statures()
 	_models()
+	await _mayor()
 	_lean_models()
 	_flock_models()
 	_gear()
@@ -214,8 +215,7 @@ func _triangles(path: String) -> Array[int]:
 
 ## 움직이는 모델이 너무 무거워지지 않게 지킨다.
 func _models() -> void:
-	var clay: GDScript = load("res://scripts/clay_actor.gd")
-	var paths: Array[String] = [clay.LOOKS.mayor.file, "res://assets/models/park/billigeon_statue.glb"]
+	var paths: Array[String] = ["res://assets/models/park/billigeon_statue.glb"]
 	for id: String in Cast.STAND_INS:
 		var own: String = Cast.source(id)
 		if Cast.file(id) == "" and not own.ends_with("2_rig.glb") and not own in paths:      # 새는 flock_lod가 따로 줄인다
@@ -228,6 +228,108 @@ func _models() -> void:
 		var path := "res://assets/models/park/%s.glb" % piece
 		_check(ResourceLoader.exists(path), piece + ": 모델 있음")
 	print("광장 삼각형 ", _triangles("res://assets/models/park/gupo_plaza.glb")[0])
+
+## 구청장: 납품 파일에 tools/rig_mayor.py가 관절과 표정 자리를 넣은 것. 눈동자와 입은 셰이더가 그린다.
+func _mayor() -> void:
+	var path: String = load("res://scripts/clay_actor.gd").LOOKS.mayor.file
+	var file := FileAccess.open(path, FileAccess.READ)
+	file.seek(12)
+	var long := file.get_32()
+	file.seek(20)
+	var doc: Dictionary = JSON.parse_string(file.get_buffer(long).get_string_from_utf8())
+	_check(doc.asset.get("extras", {}).get("source", "") == FileAccess.get_md5("res://docs/models/characters/mayor_bald.glb"),
+		"구청장: 새 모델이 왔다. python3 tools/rig_mayor.py 를 돌린다")
+	var mayor: Node3D = load("res://scripts/mayor_actor.gd").new()
+	root.add_child(mayor)
+	mayor.setup()
+	var rig: Skeleton3D = mayor._skeleton
+	var skin: MeshInstance3D = rig.find_children("*", "MeshInstance3D", true, false)[0]
+	var a := skin.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	_check(index.size() / 3 > 5900 and index.size() / 3 <= 5994, "구청장 삼각형 %d" % (index.size() / 3))
+	var loose := 0
+	for i in points.size():
+		if absf(weights[i * 4] + weights[i * 4 + 1] + weights[i * 4 + 2] + weights[i * 4 + 3] - 1.) > .01:
+			loose += 1
+	_check(loose == 0, "구청장: 관절을 덜 따르는 점 %d개" % loose)
+	# 그려져 있던 눈동자와 다문 입은 지웠다 (안 지우면 셰이더가 그린 것과 겹쳐 두 벌로 보인다)
+	var art: Image = (mayor.ART as Texture2D).get_image()
+	art.decompress()
+	for spot: Array in [[Vector2(.0761, 1.4098), .80], [Vector2(-.0779, 1.4098), .80], [Vector2(0, 1.2880), .45], [Vector2(.035, 1.2845), .45], [Vector2(-.035, 1.2845), .45]]:
+		var tone := _face_tone(a, art, spot[0])
+		_check(tone.a > 0. and tone.v > spot[1] and tone.get_luminance() > spot[1], "구청장 얼굴 %s에 그려진 것이 남았다 %s" % [spot[0], tone])
+	# 달릴 때: 딛는 발이 땅에 닿는다
+	var joint := func(k: int) -> int:         # 그물에 적힌 번호는 스킨의 차례다
+		return rig.find_bone(skin.skin.get_bind_name(k)) if skin.skin.get_bind_name(k) != &"" else skin.skin.get_bind_bone(k)
+	var shoes: Array[int] = []
+	for i in points.size():
+		if weights[i * 4] > .9 and rig.get_bone_name(joint.call(bones[i * 4])).begins_with("Foot"):
+			shoes.append(i)
+	_check(shoes.size() > 200, "구청장 신발의 점 %d개" % shoes.size())
+	var lowest := 9.
+	var highest := -9.
+	for i in 90:
+		mayor.position.z -= 3.9 / 60.
+		mayor.advance(1. / 60.)
+		if i < 30 or i % 3 > 0:
+			continue
+		var low := 9.
+		for v in shoes:
+			var b: int = joint.call(bones[v * 4])
+			low = minf(low, (rig.get_bone_global_pose(b) * rig.get_bone_global_rest(b).affine_inverse() * points[v]).y)
+		lowest = minf(lowest, low)
+		highest = maxf(highest, low)
+	_check(lowest > -.02 and highest < .05, "구청장이 달릴 때 발이 땅에 닿는다 (%.3f ~ %.3f)" % [lowest, highest])
+	# 확성기는 어디를 보든 입에 붙어 있다
+	mayor.megaphone = 1.
+	for look: Vector3 in [Vector3(0, 1.4, -4), Vector3(0, -3.4, -8), Vector3(-3, 1.4, -3), Vector3(3, 2.4, -3)]:
+		mayor.gaze_at = mayor.position + look
+		for i in 60:
+			mayor.advance(1. / 60.)
+		await process_frame                # 손에 든 것은 한 프레임 뒤에 손을 따라간다
+		var lips: Vector3 = rig.get_bone_global_pose(rig.find_bone("Head")) * mayor.LIPS
+		var pipe: Vector3 = rig.global_transform.affine_inverse() * (mayor._horn.global_transform * mayor.PIPE)
+		_check(lips.distance_to(pipe) < .02 and mayor._horn.visible, "확성기가 입에서 %.3fm 떨어졌다 (보는 곳 %s)" % [lips.distance_to(pipe), look])
+	mayor.megaphone = 0.
+	mayor.surrender = 1.
+	for i in 60:
+		mayor.advance(1. / 60.)
+	await process_frame
+	var ground: float = mayor.position.y
+	_check(mayor._flag.visible and not mayor._horn.visible and mayor._flag.global_position.y - ground > 1.25, "백기를 머리 옆까지 든다 (%.2f)" % (mayor._flag.global_position.y - ground))
+	_check(absf(mayor.crown().y - ground - 1.64) < .04, "첫 새가 앉을 정수리 %.2f" % (mayor.crown().y - ground))
+	mayor.free()
+
+## 얼굴의 자리(UV2, m)를 앞에서 본 색. 덮는 면이 없으면 알파가 0이다.
+func _face_tone(a: Array, art: Image, at: Vector2) -> Color:
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var tone := Color(0, 0, 0, 0)
+	var front := 9.
+	for t in range(0, index.size(), 3):
+		var p := [points[index[t]], points[index[t + 1]], points[index[t + 2]]]
+		if p[0].y < 1.2 or p[0].z > -.1:
+			continue
+		var ab := Vector2(p[1].x - p[0].x, p[1].y - p[0].y)
+		var ac := Vector2(p[2].x - p[0].x, p[2].y - p[0].y)
+		var d := ab.cross(ac)
+		if absf(d) < 1e-9:
+			continue
+		var r := at - Vector2(p[0].x, p[0].y)
+		var u := r.cross(ac) / d
+		var v := ab.cross(r) / d
+		if u < 0. or v < 0. or u + v > 1.:
+			continue
+		var z: float = p[0].z * (1. - u - v) + p[1].z * u + p[2].z * v
+		if z < front:
+			front = z
+			var uv := uvs[index[t]] * (1. - u - v) + uvs[index[t + 1]] * u + uvs[index[t + 2]] * v
+			tone = art.get_pixelv(Vector2i(uv * Vector2(art.get_size())))
+	return tone
 
 ## 게임을 켤 때 불러오는 모델은 그림이 가벼워야 한다. 큰 그림이 든 모델은 assets/models/lean_import.gd로 들인다
 ## (.import의 import_script/path). 2048 그림을 그대로 들이면 모델 하나가 48~64MB를 쓴다.

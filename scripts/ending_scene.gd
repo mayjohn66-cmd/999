@@ -364,7 +364,7 @@ func _stamp() -> void:
 
 ## 구청장 정수리. 첫 새가 여기 앉아 있다.
 func _crown() -> Vector3:
-	return _mayor.position+Vector3.UP*(1.30*1.14)
+	return _mayor.crown()
 
 # ---------------------------------------------------------------------------
 # 마무리

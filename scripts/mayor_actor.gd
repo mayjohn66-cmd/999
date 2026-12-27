@@ -1,51 +1,81 @@
 extends "res://scripts/clay_actor.gd"
-## 구포구청장 (엔딩). 도도하게 나와 확성기로 소리치다가, 비둘기에 파묻혀 백기를 흔든다.
-## 점토 모델은 tools/build_mayor.py가 빚는다. 정식 npc_mayor.glb가 오면 바꿔 끼울 자리다.
+## 구포구청장 (엔딩): 머리가 벗어진 성난 할아버지. 확성기로 호통치다가, 비둘기에 파묻혀 백기를 흔든다.
+## 몸은 기획이 준 mayor_bald.glb에 tools/rig_mayor.py가 관절을 넣은 것이고, 눈동자와 입은 mayor.gdshader가 그린다.
 
-const SHOULDER := Vector3(.178,.790,0)
-const ELBOW := Vector3(.272,.650,-.005)
-const WRIST := Vector3(.336,.515,-.020)
+const Model = preload("res://scripts/model_actor.gd")
+const ART := preload("res://assets/models/npcs/mayor_bald.png")
+const FACE := preload("res://scripts/mayor.gdshader")
+const CLOTH := preload("res://scripts/flag_cloth.gdshader")
+# 오른쪽 관절의 자리 (tools/rig_mayor.py와 같은 값). 왼쪽은 뒤집어 쓴다
+const COLLAR := Vector3(.060,1.120,.060)
+const SHOULDER := Vector3(.205,1.105,.070)
+const ELBOW := Vector3(.335,.922,.078)
+const WRIST := Vector3(.462,.770,.030)
+const PALM := Vector3(.063,-.092,-.030)      # 손목에서 손바닥 한가운데까지
+const NECK := Vector3(0,1.235,.020)
+const LIPS := Vector3(0,.030,-.225)          # 목에서 입술 앞까지
+const PIPE := Vector3(0,.095,.093)           # 확성기를 쥔 손에서 입 대는 곳까지
+# 발목에서 본 신발 바닥: 뒤꿈치 양쪽, 볼 양쪽, 앞코
+const SOLE := [Vector3(-.060,-.105,.085),Vector3(.065,-.105,.085),Vector3(-.050,-.105,-.150),Vector3(.090,-.105,-.150),Vector3(.020,-.090,-.205)]
+const CROWN := Vector3(0,.405,-.035)         # 목에서 정수리까지
 
 var megaphone := 0.0      # 확성기 0 내림, 1 입에 댐
 var shout := 0.0          # 입을 크게 벌린 정도
-var panic := 0.0          # 0 도도함, 1 울상
+var panic := 0.0          # 0 성난 얼굴, 1 울상
 var surrender := 0.0      # 백기를 든 정도
 var tremble := 0.0
+var glad := 0.0           # 항복한 뒤의 누그러진 얼굴
 var pole := 0.0           # 깃대를 더 뽑아 올린 길이 (더미 위로 깃발만 나올 때)
 var _flag: Node3D
+var _horn: Node3D
 var _cloth: ShaderMaterial
+var _face: ShaderMaterial
 var _drops: Array[Dictionary] = []
-var _eyes_mat: ShaderMaterial
+var _wink := 2.0
 
 func setup(_kind := "mayor", at := Vector3.ZERO, facing := 0.0, _height := 0., _wash := "", _trim_none := {}) -> void:
-	super("mayor",at,facing,1.64)
-	_eyes_mat = _eye_material("mayor")
+	super("mayor",at,facing,LOOKS.mayor.high)
+	_face = ShaderMaterial.new()
+	_face.shader = FACE
+	_face.set_shader_parameter("art",ART)
+	var line := ShaderMaterial.new()
+	line.shader = Model._line_shader()
+	line.set_shader_parameter("width",.0062)
+	line.set_shader_parameter("back",.016)
+	_face.next_pass = line
+	for mesh: MeshInstance3D in _skeleton.find_children("*","MeshInstance3D",true,false):
+		mesh.set_surface_override_material(0,_face)
 	var hand := BoneAttachment3D.new()
 	_skeleton.add_child(hand)
 	hand.bone_name = "HandR"
+	# 쥔 주먹의 틀: 손을 앞으로 뻗으면(x축으로 90도) 틀의 위아래가 몸의 위아래와 같아진다
+	var grip := Node3D.new()
+	grip.transform = Transform3D(Basis(Vector3.RIGHT,-PI*.5),PALM)
+	hand.add_child(grip)
 	_flag = Node3D.new()
-	_flag.position = Vector3(.014,-.035,-.002)
-	hand.add_child(_flag)
-	var pole := CylinderMesh.new()
-	pole.top_radius = .011
-	pole.bottom_radius = .013
-	pole.height = .74
-	pole.radial_segments = 8
-	ToonFactory._add_mesh(_flag,pole,ToonFactory.make_toon_mat(Color("#a8743f"),.006),Vector3(0,.27,0))
-	var cloth := PlaneMesh.new()
-	cloth.size = Vector2(.46,.32)
-	cloth.subdivide_width = 14
-	cloth.subdivide_depth = 6
-	cloth.orientation = PlaneMesh.FACE_Z
-	cloth.center_offset = Vector3(.23,0,0)
+	grip.add_child(_flag)
+	var stick := CylinderMesh.new()
+	stick.top_radius = .011
+	stick.bottom_radius = .013
+	stick.height = .74
+	stick.radial_segments = 8
+	ToonFactory._add_mesh(_flag,stick,ToonFactory.make_toon_mat(Color("#a8743f"),.006),Vector3(0,.27,0))
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(.46,.32)
+	plane.subdivide_width = 14
+	plane.subdivide_depth = 6
+	plane.orientation = PlaneMesh.FACE_Z
+	plane.center_offset = Vector3(.23,0,0)
 	_cloth = ShaderMaterial.new()
-	_cloth.shader = preload("res://scripts/flag_cloth.gdshader")
+	_cloth.shader = CLOTH
 	var sheet := MeshInstance3D.new()
-	sheet.mesh = cloth
+	sheet.mesh = plane
 	sheet.material_override = _cloth
 	sheet.position = Vector3(.008,.46,0)
 	_flag.add_child(sheet)
 	_flag.hide()
+	_horn = _build_horn()
+	grip.add_child(_horn)
 	var blue := StandardMaterial3D.new()
 	blue.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	blue.albedo_color = Color("#6cc7f2")
@@ -64,14 +94,54 @@ func setup(_kind := "mayor", at := Vector3.ZERO, facing := 0.0, _height := 0., _
 		add_child(node)
 		_drops.append({"node":node,"t":float(i)*.2,"side":-1. if i%2==0 else 1.})
 
+## 확성기: 주먹 위에 얹힌 몸통, 앞으로 벌어지는 나팔, 뒤쪽 입 대는 곳
+func _build_horn() -> Node3D:
+	var root := Node3D.new()
+	var white := ToonFactory.make_toon_mat(Color("#f4f1ea"),.005)
+	var red := ToonFactory.make_toon_mat(Color("#d8392f"),.005)
+	var dark := ToonFactory.make_toon_mat(Color("#3a3f4c"),.004)
+	var grip := BoxMesh.new()
+	grip.size = Vector3(.030,.125,.040)
+	ToonFactory._add_mesh(root,grip,dark,Vector3(0,.005,0))
+	var pipe := func(front: float, back: float, long: float, mat: Material, z: float, capped := true) -> void:
+		var tube := CylinderMesh.new()
+		tube.top_radius = front
+		tube.bottom_radius = back
+		tube.height = long
+		tube.radial_segments = 20
+		tube.rings = 1
+		tube.cap_top = capped
+		var node := ToonFactory._add_mesh(root,tube,mat,Vector3(0,.095,z))
+		node.rotation.x = -PI*.5
+	pipe.call(.040,.040,.125,white,.005)
+	pipe.call(.034,.046,.026,dark,.080)
+	pipe.call(.092,.038,.200,white,-.155)
+	pipe.call(.102,.092,.024,red,-.265)
+	pipe.call(.084,.084,.004,dark,-.2775)
+	pipe.call(.046,.046,.004,ToonFactory.make_toon_mat(Color("#1f222b"),0.),-.2795)
+	return root
+
 ## 발코니처럼 지도에 없는 곳을 곧장 걷는다.
 func stroll(to: Vector3, pace := 1.1) -> void:
 	_path = PackedVector3Array([to])
 	_pace = pace
 
-## 두 마디 팔로 손목을 target(몸 기준 자리)에 놓는다. 짧은 팔이라 모자라면 만화처럼 조금 늘어난다.
-func _reach(side: String, target: Vector3, hint: Vector3, palm := Quaternion.IDENTITY) -> void:
-	var m := Vector3(-1. if side=="L" else 1.,1,1)
+## 정수리. 첫 새가 여기 앉는다.
+func crown() -> Vector3:
+	return _skeleton.global_transform*(_skeleton.get_bone_global_pose(_bone.Head)*CROWN)
+
+## 두 마디 팔로 손목을 target(가슴 기준 자리)에 놓는다. 모자라면 만화처럼 조금 늘어난다.
+## hint는 팔꿈치가 향할 쪽, palm은 손이 도는 각도, fist는 손가락을 오므린 정도.
+func _reach(side: String, target: Vector3, hint: Vector3, palm: Quaternion, fist: float) -> void:
+	var sign_x := -1. if side=="L" else 1.
+	var m := Vector3(sign_x,1,1)
+	# 팔을 들면 어깨도 따라 올라간다
+	var shrug := Quaternion(Vector3.BACK,sign_x*.50*smoothstep(-.10,.32,target.y-SHOULDER.y))
+	_skeleton.set_bone_pose_rotation(_bone["Clav"+side],shrug)
+	var back := shrug.inverse()
+	target = COLLAR*m+back*(target-COLLAR*m)
+	hint = back*hint
+	palm = back*palm
 	var s := SHOULDER*m
 	var up := ELBOW*m-s
 	var fore := WRIST*m-ELBOW*m
@@ -87,48 +157,97 @@ func _reach(side: String, target: Vector3, hint: Vector3, palm := Quaternion.IDE
 	var elbow := s+way*a*c+bend*a*sqrt(maxf(0.,1.-c*c))
 	var q1 := Quaternion(up.normalized(),(elbow-s).normalized())
 	var q2 := Quaternion(fore.normalized(),(target-elbow).normalized())
+	# 손목이 비틀리지 않게 아래팔이 손의 돌림을 반쯤 나눠 갖는다
+	var rel := q2.inverse()*palm
+	var axis := fore.normalized()
+	var spin := Vector3(rel.x,rel.y,rel.z).dot(axis)
+	if spin*spin+rel.w*rel.w>.0001:
+		q2 = q2*Quaternion.IDENTITY.slerp(Quaternion(axis.x*spin,axis.y*spin,axis.z*spin,rel.w).normalized(),.55)
 	_skeleton.set_bone_pose_rotation(_bone["Arm"+side],q1)
 	_skeleton.set_bone_pose_rotation(_bone["Fore"+side],q1.inverse()*q2)
 	_skeleton.set_bone_pose_position(_bone["Fore"+side],q1.inverse()*(elbow-s))
 	_skeleton.set_bone_pose_rotation(_bone["Hand"+side],q2.inverse()*palm)
 	_skeleton.set_bone_pose_position(_bone["Hand"+side],q2.inverse()*(target-elbow))
+	_pose("Grip"+side,Vector3(0,0,-sign_x*lerpf(-.12,1.30,fist)))
+	_pose("Tip"+side,Vector3(0,0,-sign_x*lerpf(-.10,1.45,fist)))
+	_pose("Thumb"+side,Vector3(-.15*fist,0,sign_x*lerpf(-.10,.55,fist)))
 
 func _shape(_in_air: bool) -> void:
 	var w := _walk
 	var s := sin(_phase)
+	var c := cos(_phase)
 	var t := _clock
-	var shake := tremble*sin(t*47.)*.012
-	var breath := .010*sin(t*2.2)
 	var up := surrender
-	lid = lerpf(.30,0.,maxf(panic,shout*.6))
-	_eyes_mat.set_shader_parameter("pupil_size",lerpf(.44,.24,panic))
-	_pose("Body",Vector3(-.16*w+.05*panic*sin(t*9.)*(1.-w),s*.16*w,s*.06*w),Vector3(shake,absf(s)*.045*w,0),Vector3(1.-breath,1.+breath*1.6,1.-breath))
-	_pose("Head",Vector3(_turn.y*.7+.10*megaphone*(1.-panic)-.05*panic,_turn.x,-_turn.x*.10+.05*sin(t*31.)*shout),Vector3(0,.006*sin(t*31.)*shout,0))
-	_pose("Hair",Vector3(.10*s*w+.05*sin(t*2.6),0,.12*sin(_phase*.5)*w+.05*sin(t*31.)*shout))
-	_pose("LegL",Vector3(s*.85*w,0,0),Vector3(0,maxf(0.,s)*.05*w,0))
-	_pose("LegR",Vector3(-s*.85*w,0,0),Vector3(0,maxf(0.,-s)*.05*w,0))
-	# 도도할 때는 눈썹 안쪽이 내려가고, 울상일 때는 올라간다
-	var brow := lerpf(.30,-.46,panic)
-	var lift := Vector3(0,lerpf(-.012,.004,panic),-.004)
-	_pose("BrowL",Vector3(0,0,-brow),lift)
-	_pose("BrowR",Vector3(0,0,brow),lift+Vector3(0,.010*(1.-panic)*(1.-shout),0))
-	var open := .10+.13*panic+shout*(.85+.35*absf(sin(t*13.)))
-	_pose("Mouth",Vector3(0,0,.16*(1.-panic)*(1.-shout)),Vector3(.010*(1.-panic)*(1.-shout),0,0),Vector3(lerpf(.72,1.05,maxf(panic,shout)),open,.8+.3*shout))
-	# 왼손: 허리에 얹는다 → 허둥지둥 흔든다
-	var flail := Vector3(-.36-.03*sin(t*19.),.98+.09*sin(t*17.),-.06)
-	var hip := Vector3(-.205,.560,-.075)
-	var swing := Vector3(-.255,.56,-.12*s)
-	_reach("L",hip.lerp(swing,w*(1.-panic)).lerp(flail,maxf(panic*(1.-w*.4),0.)),Vector3(-1.,-.25,.35))
+	var fear := maxf(panic,tremble*.6)
+	var shake := tremble*sin(t*47.)*.012
+	var breath := .008*sin(t*2.2)
+	# 다리: 앞으로 뻗을 때 무릎을 접고, 딛는 발의 신발 바닥이 땅에 닿게 몸을 내린다
+	var hips := [s*.62*w,-s*.62*w]
+	var knees := [maxf(0.,c)*1.15*w,maxf(0.,-c)*1.15*w]
+	var twist := Vector3(0,-s*.13*w,s*.03*w)
+	_pose("Body",twist)
+	var low := 9.
+	for k in 2:
+		var side: String = ["L","R"][k]
+		_pose("Leg"+side,Vector3(hips[k],0,0))
+		_pose("Shin"+side,Vector3(-knees[k],0,0))
+		_pose("Foot"+side,Vector3(knees[k]*.45-hips[k]*.35,0,0))
+		var foot := _skeleton.get_bone_global_pose(_bone["Foot"+side])
+		for at: Vector3 in SOLE:
+			low = minf(low,(foot*(at*Vector3(-1. if k==0 else 1.,1,1))).y)
+	_pose("Body",twist,Vector3(shake,-low+.025*absf(c)*w,0))
+	var sob := panic*sin(t*9.)*(1.-w)
+	_pose("Chest",Vector3(-.17*w-.05*megaphone*(1.-panic)+.04*sob+.05*panic*(1.-w),s*.24*w,s*.05*w+.015*sin(t*31.)*shout),Vector3.ZERO,
+		Vector3(1.-breath,1.+breath*1.6,1.-breath))
+	var nod := Vector3(_turn.y*.75+.06*megaphone*(1.-panic)-.03*panic+.10*w+.03*sin(t*31.)*shout,_turn.x*.85-s*.10*w,-_turn.x*.10+.04*sin(t*27.)*shout+.05*sob)
+	_pose("Head",nod,Vector3(0,.006*sin(t*31.)*shout,0))
+	# 얼굴: 성나면 눈썹 안쪽이 내려가고, 울상이면 올라간다
+	var brow := lerpf(lerpf(-.10*shout,.42,glad),.86,panic)
+	var lift := Vector3(0,lerpf(lerpf(-.004*shout,.010,glad),.017,panic)+.004*sin(t*31.)*shout,-.004*panic)
+	_pose("BrowL",Vector3(0,0,brow),lift)
+	_pose("BrowR",Vector3(0,0,-brow),lift)
+	var open := clampf(shout*(.72+.28*absf(sin(t*13.)))+.10*panic*(1.-shout)*maxf(0.,sin(t*5.)),0.,1.)
+	_pose("Jaw",Vector3(-.20*open-.02*panic*sin(t*23.),0,0),Vector3(0,-.006*open,-.016*open))
+	_wink -= get_process_delta_time() if is_inside_tree() else 0.
+	if _wink<-.15:
+		_wink = randf_range(1.6,4.2)
+	_face.set_shader_parameter("lid",sin(PI*clampf(-_wink/.15,0.,1.)) if _wink<0. else 0.)
+	_face.set_shader_parameter("mouth",open)
+	_face.set_shader_parameter("wobble",panic*(1.-smoothstep(.03,.30,open)))
+	_face.set_shader_parameter("smile",glad)
+	_face.set_shader_parameter("beat",t)
+	_face.set_shader_parameter("raise",smoothstep(.05,.6,brow))
+	_face.set_shader_parameter("to_head",Projection(_skeleton.get_bone_global_rest(_bone.Head)*_skeleton.get_bone_global_pose(_bone.Head).affine_inverse()))
+	_face.set_shader_parameter("pupil",lerpf(.0125,.0080,fear)-.0012*shout)
+	var ahead := (_turn_to-_turn)*.022
+	_face.set_shader_parameter("gaze",Vector2(clampf(-ahead.x-_turn.x*.006,-.016,.016),clampf(ahead.y+_turn.y*.010,-.012,.012))+Vector2(sin(t*41.),cos(t*37.))*.0016*fear)
+	# 왼손: 허리춤에서 주먹을 쥔다 → 호통칠 때 삿대질 → 허둥지둥 흔든다
+	var ease_l := Quaternion.from_euler(Vector3(.75,0,.10))
+	var hip := Vector3(-.330,.790,-.020)
+	var swing := Vector3(-.335,.850+.03*absf(s),-.03-.20*s)
+	var fist := Vector3(-.330,1.210+.045*sin(t*21.),-.215)
+	var flail := Vector3(-.415-.035*sin(t*19.),1.310+.085*sin(t*17.),-.115)
+	var rage := megaphone*shout*(1.-panic)
+	var left := hip.lerp(swing,w).lerp(fist,rage).lerp(flail,panic*(1.-w*.25))
+	var turn_l := ease_l.slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w)
+	turn_l = turn_l.slerp(Quaternion.from_euler(Vector3(2.75,.15,.10)),rage).slerp(Quaternion.from_euler(Vector3(2.80,-.35,-.25-.35*sin(t*19.+.6))),panic*(1.-w*.25))
+	_reach("L",left,Vector3(-1.,-.30-.4*rage,.45),turn_l,lerpf(lerpf(.75,.25,glad),0.,panic))
 	# 오른손: 확성기를 입에 대거나, 백기를 높이 흔든다
-	var rest := Vector3(.300,.560,-.075)
-	var mouth := Vector3(.118,.862,-.300)
-	var high := Vector3(.225+.085*sin(t*6.4),1.17,-.03)
-	var at := rest.lerp(mouth,megaphone).lerp(high,up)
-	var palm := Quaternion.from_euler(Vector3(lerpf(-.35,.05,megaphone),lerpf(0.,.16,megaphone),lerpf(.12,.05,megaphone)))
-	_reach("R",at,Vector3(1.,-.55,.2),palm.slerp(Quaternion.from_euler(Vector3(0,0,-.42*sin(t*6.4+.5))),up))
-	_pose("Mega",Vector3(0,0,.03*sin(t*60.)*shout),Vector3.ZERO,Vector3.ONE*maxf(.001,1.-smoothstep(.0,.1,up)))
+	var rest := Vector3(.350,.790,-.020).lerp(Vector3(.335,.850+.03*absf(s),-.03+.20*s),w)
+	# 확성기는 고개가 향한 쪽을 가리키고, 얼굴이 보이게 살짝 아래로 숙인다
+	var face := Quaternion.from_euler(nod)
+	var aim := face*Quaternion.from_euler(Vector3(-.16+.9*minf(0.,_turn.y)+.02*sin(t*60.)*shout,-.05,0))
+	var hold := aim*Quaternion(Vector3.RIGHT,PI*.5)
+	var mouth := NECK+face*LIPS-aim*PIPE-hold*PALM
+	var high := Vector3(.385+.055*sin(t*6.4),1.365,-.085)
+	var turn_r := Quaternion.from_euler(Vector3(.35,0,-.05)).slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w)
+	turn_r = turn_r.slerp(hold,megaphone)
+	turn_r = turn_r.slerp(Quaternion(Vector3.BACK,-.42*sin(t*6.4+.5))*Quaternion(Vector3.RIGHT,1.35),up)
+	_reach("R",rest.lerp(mouth,megaphone).lerp(high,up),Vector3(1.,-.55-.3*megaphone,.35-.3*megaphone),turn_r,1.)
+	_horn.scale = Vector3.ONE*maxf(.001,1.-smoothstep(.0,.1,up))
+	_horn.visible = up<.1
 	_flag.visible = up>.05
-	_flag.position.y = -.035+pole
+	_flag.position.y = pole
 	_cloth.set_shader_parameter("time_now",t)
 	_cloth.set_shader_parameter("sway",cos(t*6.4+.5))
 	_sweat()
@@ -143,7 +262,7 @@ func _sweat() -> void:
 		node.visible = on and row.t<.8
 		if on:
 			var u: float = row.t/.8
-			var out: float = row.side*(.27+.24*u)
-			node.position = Vector3(out,1.22+.26*u-.42*u*u,-.06)*size
+			var out: float = row.side*(.235+.22*u)
+			node.position = Vector3(out,1.545+.24*u-.40*u*u,-.05)*size
 			node.rotation.z = -row.side*(.9+.5*u)
 			node.scale = Vector3.ONE*(1.-.35*u)*size

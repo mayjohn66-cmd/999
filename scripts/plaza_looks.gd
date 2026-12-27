@@ -617,9 +617,11 @@ func walk_home() -> void:
 	staged = false
 	mayor.megaphone = 0.
 	mayor.shout = 0.
-	mayor.panic = .12
 	mayor.tremble = 0.
 	mayor.surrender = 1.
+	var ease := create_tween().set_parallel()
+	ease.tween_property(mayor,"panic",0.,.9)
+	ease.tween_property(mayor,"glad",1.,.9)
 	create_tween().tween_property(mayor,"position:y",Ground.height(mayor.position.x,mayor.position.z),.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	mayor.stroll(Ground.nearest(STEPS,.3),1.9)
 
@@ -632,7 +634,8 @@ func settle_mayor() -> void:
 	mayor.yaw = PI-.35
 	mayor.megaphone = 0.
 	mayor.shout = 0.
-	mayor.panic = .12
+	mayor.panic = 0.
+	mayor.glad = 1.
 	mayor.surrender = 1.
 	mayor.gaze_at = Vector3(0,-99,0)
 

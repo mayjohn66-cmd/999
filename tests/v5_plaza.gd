@@ -1855,6 +1855,7 @@ func _part_ending() -> void:
 	# 항복한 구청장과 인사
 	var mayor: Node3D = m.looks.mayor
 	await _until(func() -> bool: return not mayor.moving(),12.)
+	_check(mayor.glad>.9 and mayor.panic<.1 and mayor.surrender>.9,"항복한 구청장은 웃으며 백기를 흔든다")
 	_stand(Ground.nearest(mayor.position+Vector3(0,0,1.8),.32),mayor.position+Vector3.UP*.95)
 	await process_frame
 	await process_frame
