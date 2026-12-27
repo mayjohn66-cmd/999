@@ -1224,8 +1224,8 @@ func _part_phone() -> void:
 	await _seconds(.2)
 	_check(market._dirty,"닫아 둔 폰은 뒤에서 다시 그리지 않는다")
 	_key(KEY_TAB)
-	await _seconds(.2)
-	_check(m.hud.phone_open and not market._dirty and market.tab=="dex","다시 꺼내면 보던 화면이 새로 그려진다")
+	var drawn := await _until(func() -> bool: return m.hud.phone_open and not market._dirty,.5)
+	_check(drawn>=0. and market.tab=="dex","다시 꺼내면 보던 화면이 새로 그려진다")
 	_key(KEY_TAB)
 	await _seconds(.5)
 	_key(KEY_ESCAPE)
@@ -1286,8 +1286,9 @@ func _phone_workers(market: Control) -> void:
 		var purse: int = GS.money
 		_check(about.button.visible and not about.button.disabled and about.button.text.contains(IncData.fmt_won_short(price)),"%s: 키우기 단추에 값이 적혀 있다 (%s)"%[id,about.button.text])
 		_press(about.button)
+		var paid: int = purse-GS.money         # 누른 그 순간에 센다. 도우미가 그사이 동전을 주워 올 수 있다
 		await _seconds(.05)
-		_check(GS.worker_level(id)==was+1 and purse-GS.money==price and about.badge.text=="%d단계"%(was+1),"%s: 도감에서 키웠다 (%s)"%[id,about.badge.text])
+		_check(GS.worker_level(id)==was+1 and paid==price and about.badge.text=="%d단계"%(was+1),"%s: 도감에서 키웠다 (%s)"%[id,about.badge.text])
 	_press(market.cells.dog)
 	await _seconds(.05)
 	_check(not about.button.visible and about.line.text.replace("\u2060","").contains("휘파람"),"아직 오지 않은 동료는 오는 조건을 보여 준다 (%s)"%about.line.text)
