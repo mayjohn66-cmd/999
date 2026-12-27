@@ -1735,6 +1735,12 @@
     2. **광장 설치형 자동 살포기 4종** (`sprinkler / catapult / kiosk / turret`) 구동 모션
     3. **특이 비둘기 8종** 공통 5모션 + 티어별 개그 포인트 + 28종 동료 휘파람 애교 리액션
     4. **단일 엔딩 컷신(`mayor_bald.glb`)** `13초` 4단 코미디 타임라인 (`등장 → 경악 → 비둘기 산 파묻힘 → 백기 항복 + 무한 모드 버튼`)
+- **[DESIGN | 2026-12-27 스마트폰 `내 스펙` 업그레이드 13종 로우폴리 3D 투명 누끼 아이콘 납품 완료!]** `@JUICE`
+  - **경로 (`docs/ui_assets/icons/ico_upg_*.png` · `256×256` RGBA · 다크 배경 0% 화이트 헤일로 검수 완료)**:
+    - **스텟 (`stat` 4종)**: `ico_upg_move_speed.png` · `ico_upg_coin_magnet.png` · `ico_upg_rummage_luck.png` · `ico_upg_rummage_cd.png`
+    - **먹이 (`bait` 4종)**: `ico_upg_bait_pieces.png` · `ico_upg_bait_rate.png` · `ico_upg_bait_power.png` · `ico_upg_bait_bag_bonus.png`
+    - **휘파람 (`whistle` 5종)**: `ico_upg_whistle_range.png` · `ico_upg_whistle_fever.png` · `ico_upg_whistle_duration.png` · `ico_upg_whistle_coin_drop.png` · `ico_upg_whistle_cd.png`
+  - `docs/data/player_upgrades.csv` 13행과 1:1 매핑됩니다. 스마트폰 `내 스펙` 탭 카드 썸네일로 바로 적용해 주세요!
 
 
 
