@@ -22,6 +22,7 @@ var _crown := Vector4.ZERO
 const Pose = preload("res://scripts/companion_pose.gd")
 var _pose_rig: Pose
 var _rig_fit: Transform3D
+var _bird_flight: Pose.Wingbeats
 var _player: AnimationPlayer
 var _roles := {}                  # 하는 일 → 동작 이름
 var _tricks: Array[String] = []
@@ -84,6 +85,7 @@ func _put_rig(species: String) -> AABB:
 	bird.scale = Vector3.ONE*(tall/ToonFactory.BIRD_TALL)
 	body.add_child(bird)
 	_player = bird.get_meta("rig_player")
+	_bird_flight = Pose.Wingbeats.new(species)
 	_add_look(bird.find_children("*","Skeleton3D",true,false)[0])
 	_cycle = float(ToonFactory.GAITS[species].x)*tall
 	_sort_clips()
@@ -132,6 +134,8 @@ func _sort_clips() -> void:
 			_tricks.append(clip)
 	if not _roles.has("idle") and _roles.is_empty() and _tricks.size()==1:
 		_roles.idle = _tricks.pop_back()     # 이름 없는 동작 하나뿐이면 가만히 있을 때 쓴다
+	if _bird_flight and _player.has_animation(&"Flight"):
+		_roles.fly = &"Flight"
 	for role: String in ["idle","walk","run","fly"]:
 		if _roles.has(role):
 			var motion := _player.get_animation(_roles[role])
@@ -168,6 +172,16 @@ func _play_clip(clip: String, speed := 1.) -> bool:
 ## 걷고 날고 먹는 동작. 몸 전체를 움직이는 셈(_toy)이 맡아야 할 일이면 true.
 func _act_out(speed: float) -> bool:
 	if flying():
+		if _bird_flight:
+			var edge := minf(.29,float(_flight.long)*.21)
+			var elapsed: float = _flight.t*_flight.long
+			if elapsed<edge and _player.has_animation(&"Takeoff"):
+				return not _play_clip("Takeoff",_player.get_animation(&"Takeoff").length/edge)
+			if _flight.long-elapsed<edge and _player.has_animation(&"Landing"):
+				return not _play_clip("Landing",_player.get_animation(&"Landing").length/edge)
+			# Sparrow has two beats in one loop, gull has a built-in glide.
+			var beats := 2. if id=="sparrow" else 1.
+			return not _play("fly",_bird_flight.rate*_player.get_animation(_roles.fly).length/beats)
 		return not _play("fly",1.25)
 	if speed>.15:
 		var role := "run" if _roles.has("run") and (speed>tall*3.4 or not _roles.has("walk")) else "walk"
@@ -185,7 +199,7 @@ func _act_out(speed: float) -> bool:
 		_play("stand")
 		return false
 	# 재롱은 끝까지 하고 나서 쉰다
-	if _now=="" or _now in [_roles.get("walk"),_roles.get("run"),_roles.get("fly"),_roles.get("stand")] or not _player.is_playing():
+	if _now in ["","Takeoff","Landing"] or _now in [_roles.get("walk"),_roles.get("run"),_roles.get("fly"),_roles.get("stand")] or not _player.is_playing():
 		_play("idle")
 	return true
 

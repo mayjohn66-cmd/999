@@ -17,7 +17,10 @@ var lag: Array[float] = []
 var last_yaw: float
 var step := 0.
 var wag := 0.
-var flap := 0.
+const Wingbeats = preload("res://scripts/bird_wingbeats.gd")
+const Feathers = preload("res://scripts/flight_feathers.gd")
+var feathers: Feathers
+var wings: Wingbeats
 var air := 0.
 var pace := 0.
 var alert := 0.
@@ -29,13 +32,16 @@ func setup(rig: Skeleton3D, fit: Basis, animal: String, facing: float) -> void:
 	if species=="cat":
 		_build_mouth()
 	wag = randf()*TAU
-	flap = randf()*TAU
 	last_yaw = facing
 	for i in rig.get_bone_count():
 		var key := String(rig.get_bone_name(i))
 		bones[key] = i
 		rest[key] = axes * rig.get_bone_rest(i).origin
 	bird = bones.has("WingL")
+	if bird:
+		wings = Wingbeats.new(species)
+		if Feathers.PLUMAGE.has(species):
+			feathers = Feathers.new(skeleton,axes,species)
 	upright = species in ["otter","hamster","chipmunk","korean_squirrel"]
 	low_tail = species in ["otter","rat","elephant_shrew"]
 	while bones.has("Tail%d" % lag.size()):
@@ -93,13 +99,19 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	var yaw: float = actor.yaw
 	var spin := clampf(angle_difference(last_yaw,yaw)/maxf(delta,.001),-6.,6.)
 	last_yaw = yaw
+	var was_airborne := air>0.
 	air = move_toward(air,1. if actor.flying() else 0.,delta*6.)
 	alert = lerpf(alert,actor.perk,1.-exp(-delta*8.))
 	pace = lerpf(pace,clampf(speed/actor.tall,0.,6.)*(1.-air),1.-exp(-delta*12.))
 	var run := smoothstep(1.6,4.,pace)
 	var stride := (.44 if bird or upright else .68)+.34*run
 	step = fmod(step+TAU*delta*minf(4.6,pace/stride),TAU)
-	flap = fmod(flap+delta*TAU*(4.2 if actor.tall>.7 else 5.8),TAU)
+	if bird and actor.flying():
+		wings.sample(actor._flight.t,actor._flight.long,air)
+	elif bird and was_airborne:
+		wings.sample(1.,0.,air)
+	if feathers:
+		feathers.flap(air,wings.wing*1.58-.84*air,-.37*air*cos(wings.phase)*wings.drive,wings.sweep)
 	var munch: float = actor._munch_t
 	var dip := smoothstep(0.,.32,munch)*(1.-smoothstep(.57,1.,munch))
 	action.advance(delta,actor.moving() or speed>.12 or actor._standing or munch>=0. or actor._hop>0.,upright)
@@ -109,9 +121,9 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 		if mouth.visible:
 			mouth.scale = Vector3(.53+.47*action.jaw,action.jaw,.6+.4*action.jaw)
 	var breath := sin(time*2.65)*.008*(1.-move)
-	var bob := .022*move*pow(cos(step),2)+.022*air*sin(flap)+breath
+	var bob := .022*move*pow(cos(step),2)+(wings.rise if bird else 0.)+breath
 	var roll := .045*move*sin(step) - .014*spin*move
-	var pitch: float = -.14*dip+.21*lean+.055*air+actor._swing*.68
+	var pitch: float = -.14*dip+.21*lean+(wings.pitch if bird else 0.)+actor._swing*.68
 	var shift := Vector3(.012*move*sin(step),bob-.032*dip+.024*lean, .04*lean)
 	shift += action.shift
 	var chest := Vector3(pitch,0,roll)+action.chest
@@ -130,11 +142,13 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 			var twitch := pow(maxf(0.,cos(time*2.1+sign_x)),34.)
 			pose("Ear"+side,Vector3(.09*move*sin(step*2.-.35)-.13*alert,0,sign_x*(.17*twitch+action.ear)))
 		if bird:
-			var beat := air*(.62+.48*sin(flap))
-			if action.name not in ["preen","flipper_wave"] or sign_x==action.side:
+			var beat := wings.wing*.23 if feathers else wings.wing
+			if action.name=="ruffle":
+				beat += wings.ruffle(action.time/action.SECONDS.ruffle)*action.blend*(1.-air)
+			elif action.name not in ["preen","flipper_wave"] or sign_x==action.side:
 				beat += action.wing*(.34 if species=="chick" and action.name=="double_hop" else 1.)
-			pose("Wing"+side,Vector3(-.15*air,sign_x*.12*beat,sign_x*beat),
-				Vector3.ZERO if species=="penguin" else Vector3(sign_x*.08*beat,.055*beat,0))
+			pose("Wing"+side,Vector3(-.15*air,sign_x*(.12*beat+wings.sweep),sign_x*beat),
+				Vector3.ZERO if species=="penguin" else Vector3(sign_x*.035*beat,.018*beat,0))
 		_limb("Front"+side,sign_x,false,move,run,chest,shift,lean,actor._swing)
 		if not bird:
 			_limb("Rear"+side,sign_x,true,move,run,chest,shift,lean,actor._swing)
@@ -156,7 +170,7 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 	var target := Vector3(0,raised*(.058+.041*run),-travel*(.096+.041*run))
 	if bird:
 		target *= .74
-		target += Vector3(0,.08,.08)*air
+		target += Vector3(0,.08,.08)*wings.feet
 	elif arm:
 		target *= .4
 	if grab>0.:

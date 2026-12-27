@@ -111,6 +111,26 @@ func _check() -> void:
 						"drum": largest = maxf(largest,pose.action.left_lift)
 				ok = ok and largest>.09 and not pose.mouth.visible
 				ok = ok and pose.action.root_turn==Vector3.ZERO and pose.action.root_lift==Vector3.ZERO
+		if id in ["sparrow","crow","seagull","bushtit","magpie","horned_owl","earless_owl","parrot","white_duck","mallard_duck"]:
+			actor.stand(false)
+			actor.fly(actor.position+Vector3.FORWARD*4.,2.4,.8)
+			var sampled := {}
+			var coast := false
+			for frame in 170:
+				actor.advance(1./60.)
+				if actor._pose_rig:
+					var wings = actor._pose_rig.wings
+					coast = coast or wings.drive<.2
+					ok = ok and is_finite(wings.wing)
+					if frame==60:
+						ok = ok and actor._pose_rig.feathers.socket.visible
+				else:
+					sampled[actor._now] = true
+			if actor._pose_rig:
+				ok = ok and not actor._pose_rig.feathers.socket.visible
+				ok = ok and coast==(actor._pose_rig.wings.strokes>0)
+			else:
+				ok = ok and sampled.has_all(["Takeoff","Flight","Landing","Idle"])
 		if not ok:
 			push_error("Missing or invalid rig for "+id)
 			failures += 1
