@@ -1,0 +1,9 @@
+tool_id,tier,name_ko,cost,fire_mode,pieces_per_shot,fire_rate_mult,pigeon_mult,visual_scale_mult,desc_ko,model_ref
+tool_01_hand,1,맨손,0,single,1,1.0,1.0,1.0,한 손으로 식빵을 뜯어 톡톡 던진다. (기본 지급),fp_hand
+tool_02_basket,2,시장 빨간 소쿠리,1500,fan_shotgun,4,1.15,1.5,1.0,소쿠리째 휙! 흔들어 부채꼴 산탄 4조각을 와르르 뿌린다.,tool_basket.glb
+tool_03_slingshot,3,나무 새총,6000,sniper_bounce,2,1.35,2.5,1.2,고무줄을 쫙 당겨 초장거리 저격! 착지 시 바운스 빵가루 충격파!,tool_slingshot.glb
+tool_04_racket,4,테니스 라켓,25000,smash_burst,5,1.60,4.5,1.1,빵을 공중에 띄워 스매시 강타! 고속 5연타 산탄 발사!,tool_racket.glb
+tool_05_blower,5,빵 송풍기 (블로워),100000,hold_minigun,3,3.50,8.0,1.0,좌클릭 꾹! 모터 굉음과 함께 빵 조각을 기관총처럼 폭풍 난사!,tool_blower.glb
+tool_06_bazooka,6,빵 바주카 (에어캐논),500000,giant_cannon,1,1.40,25.0,2.5,펑!! 반동과 함께 2.5배 거대 대왕빵 포격 → 광역 충격파 & 동전 분수!,tool_bazooka.glb
+tool_07_drone,7,빵 폭격 드론 리모컨,2500000,drone_rain,12,1.80,80.0,1.2,지정한 광장 상공에 드론이 날아와 하늘에서 빵 소나기 융단폭격!,tool_drone_remote.glb
+tool_08_orbital,8,구포 궤도 바게트 호출기,15000000,orbital_baguette,1,1.20,350.0,6.0,빨간 버튼 클릭 → 황금빛 빔과 함께 초대형 바게트 운석 낙하!!,tool_orbital_btn.glb

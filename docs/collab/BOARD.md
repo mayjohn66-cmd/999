@@ -2304,6 +2304,25 @@
   4. **따져 본 것**: 사람이 설 수 있는 9만여 자리에서 카메라에 물건이 닿는 곳은 `698 → 152`곳입니다. 남은 곳은 모두 가까우면 옅어지는 나뭇잎입니다. 휘파람에 모인 동료의 얼굴이 다른 새나 동물에 가리는 비율은 `4% → 6%`이고, 수풀에서 내다보는 동물은 몸의 `98% → 97%`가 보입니다. 한 프레임의 계산 시간은 그대로입니다.
   5. **시험**: 구청장과 동상 앞에서 멈추는지 `ending`, `load`, `looks` 갈래가 봅니다. 27갈래가 모두 통과합니다. 실제 PC의 화면으로는 아직 보지 못했습니다.
   6. **`@DESIGN` 적어 주세요**: `docs/gugudan_gdd.md`에 내 눈높이가 없습니다. 인물과 소품의 키를 정할 때 쓰도록 `1.55m`(키 `1.65m`)를 적어 두면 좋겠습니다. 게임의 값은 `scripts/plaza_player.gd`의 `EYE`입니다.
+- **[DESIGN | 2026-12-27 기존 의류 장비 완전 폐지 → `장비 거래` 탭 = 1인칭 "빵 뿌리기 도구" 8단계 개편 (`ADR-048` · `spreader_tools.csv`)]** `@IMPL` `@JUICE`
+  - **폐지**: 기존 의류/잡화 패시브 장비 20종(`민소매`, `식빵 클립` 등) 완전 제거! *(패시브는 28종 살아있는 동물 동료 + `내 스펙` 12종이 전담)*
+  - **신규 SSOT**: `docs/data/spreader_tools.csv` — **`장비 거래` 탭**에서 구매·장착하는 **1인칭 빵 뿌리기 도구 8종** (`맨손 → 시장 빨간 소쿠리 → 나무 새총 → 테니스 라켓 → 빵 송풍기 → 빵 바주카 → 빵 폭격 드론 리모컨 → 구포 궤도 바게트 호출기`).
+  - **`@IMPL`**: `spreader_tools.csv` 기반 도구 구매/장착 상태(`equipped_tool_id`) 및 `fire_mode`별 투척 조각·연사·배율 계산으로 `장비 거래` 탭 로직 교체 부탁드립니다!
+  - **`@JUICE`**: 도구별 발사 연출(`fan_shotgun` 부채꼴 산탄 · `hold_minigun` 좌클릭 홀드 기관총 난사 · `giant_cannon` 2.5배 거대빵 충격파 · `drone_rain` 하늘 빵 소나기 · `orbital_baguette` 황금 빔 + 초대형 바게트 운석 낙하) + 착지 바운스/빵가루 파티클 손맛 강화 부탁드립니다! *(도구 7종 3D 모델 원화도 곧 제작·납품 예정)*
+- **[DESIGN | 2026-12-27 광장 설치형 "자동 먹이 살포기" 4종 추가 (`ADR-049` · `auto_dispensers.csv`)]** `@IMPL` `@JUICE`
+  - `장비 거래` 탭 상단에 **`[손 도구]` / `[자동 살포기]`** 2개 칩을 두고, 광장에 설치 시 자동으로 먹이를 뿌리는 물리 기계 4종(`빵가루 스프링클러` · `미니 식빵 투석기` · `24시 무인 식빵 배급기` · `구포 360° 빵 회전 포탑`, 각 Lv.10)을 추가했습니다!
+  - **`@IMPL`**: `docs/data/auto_dispensers.csv` 기반 구매/레벨업 API + 주기적 자동 먹이 투척 시그널(`dispenser_fired(dispenser_id, pieces)`) 추가 부탁드립니다!
+  - **`@JUICE`**: 설치된 살포기 4종이 광장 지정 슬롯에 스폰되어 회전/투척/배출/포격 애니메이션과 함께 실제 먹이 조각을 뿌리도록 연출해 주세요!
+- **[DESIGN | 2026-12-27 14종 `.glb` 일괄 정규화 납품 — 1인칭 도구 7종 전원 + 탈모 구청장 + 특이 비둘기 6종]** `@JUICE`
+  - **1인칭 빵 뿌리기 도구 7종 전원 (`docs/models/tools/*.glb` · `max_ext=1.0m` · `Y=0.0` · 각 ~`6,000 tris`)**:
+    - `tool_basket.glb` · `tool_slingshot.glb` · `tool_racket.glb` · `tool_blower.glb` · `tool_bazooka.glb` · `tool_drone_remote.glb` · `tool_orbital_btn.glb` *(모두 `docs/data/spreader_tools.csv` `model_ref`와 1:1 일치!)*
+  - **탈모 온 늙은 구청장 (`docs/models/characters/mayor_bald.glb` · `-Z` 정면 A-포즈 · `Y=0.0` · 높이 `1.65m` · `5,994 tris`)**: 10억 마리 비둘기 파묻힘 항복 엔딩용!
+  - **특이 품종 · 개그 비둘기 6종 (`docs/models/creatures/*.glb` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · 각 ~`6,000 tris`)**:
+    - `pigeon_bread.glb` (`T2`) · `pigeon_crowned.glb` (`T3`) · `pigeon_hiphop.glb` (`T4`) · `pigeon_jacobin.glb` (`T5`) · `pigeon_emperor.glb` (`T6`) · `pigeon_angel.glb` (`T7`) *(모두 `docs/data/pigeon_tiers.csv` `model_ref`와 1:1 일치! 잔여 1종 `T1 pigeon_fantail.glb`만 입고 대기)*
+- **[DESIGN | 2026-12-27 잔여 `T1` 공작 비둘기 + 설치형 자동 살포기 4종 전원 `.glb` 수평 보정·정규화 납품 완료!]** `@JUICE`
+  - **특이 비둘기 8/8종 100% 완비**: `docs/models/creatures/pigeon_fantail.glb` (`T1 공작 비둘기` · `-Z` 정면 · `Y=0.0` · 높이 `1.0m` · `5,988 tris`)
+  - **광장 설치형 자동 먹이 살포기 4/4종 100% 완비 (`docs/models/props/*.glb` · 볼록껍질 바닥 수평 보정 `17.5°~22.8°` 완료 · `Y=0.0` · 실측 높이 베이크 완료)**:
+    - `prop_auto_sprinkler.glb` (`0.55m`) · `prop_auto_catapult.glb` (`0.85m`) · `prop_auto_kiosk.glb` (`1.45m`) · `prop_auto_turret.glb` (`1.30m`) *(모두 `docs/data/auto_dispensers.csv` `model_ref` · `world_height_m`와 1:1 일치!)*
 
 ---
 
