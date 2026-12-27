@@ -1,29 +1,29 @@
-id,name_ko,category,rarity,world_height_m,unlock_condition_type,unlock_condition_val,unlock_desc_ko,passive_type,passive_value,passive_desc_ko,toast_quip_ko,model_ref
-sparrow,참새,bird_synergy,normal,0.26,pigeons_total,25,비둘기 25마리 달성,pigeon_gain_mult,1.08,비둘기 유입량 ×1.08,멍청한 눈으로 빵 부스러기를 노린다.,sparrow.glb
-crow,까마귀,bird_synergy,normal,0.38,pigeons_total,350,비둘기 350마리 달성,coin_value_mult,1.12,바닥 동전 가치 ×1.12,반짝이는 500원짜리만 귀신같이 찾아낸다.,crow.glb
-seagull,갈매기,bird_synergy,normal,0.40,pigeons_total,1200,비둘기 1200마리 달성,pigeons_per_piece_mult,1.12,먹이당 추가 비둘기 ×1.12,새우깡 냄새를 맡고 해안에서 날아왔다.,seagull.glb
-chick,병아리,bird_synergy,normal,0.24,throws_total,40,먹이 40회 투척,pigeon_gain_mult,1.10,비둘기 추가 마릿수 ×1.10,삐약 한 번에 비둘기들이 길을 비켜준다.,chick.glb
-chicken,토종닭,bird_synergy,normal,0.46,pigeons_total,5000,비둘기 5000마리 달성,pigeons_per_piece_mult,1.15,먹이당 추가 비둘기 ×1.15,구포광장의 숨은 실세. 꼬끼오로 군단을 깨운다.,chicken.glb
-bushtit,찹쌀떡 뱁새,bird_synergy,normal,0.25,pigeons_total,12000,비둘기 1.2만 마리 달성,pigeon_gain_mult,1.15,비둘기 유입량 ×1.15,빵보다 더 하얗고 둥글다.,bushtit.glb
-white_duck,흰 오리,bird_synergy,normal,0.44,pigeons_total,55000,비둘기 5.5만 마리 달성,coin_drop_speed,1.20,식사 후 동전 드랍 속도 +20%,뒤뚱뒤뚱 걷지만 식사 속도는 1등이다.,white_duck.glb
-mallard_duck,청둥오리,bird_synergy,normal,0.45,pigeons_total,120000,비둘기 12만 마리 달성,coin_value_mult,1.18,바닥 동전 가치 ×1.18,초록 머리가 의외로 광장 패션 피플이다.,mallard_duck.glb
-magpie,한국 까치,bird_synergy,normal,0.35,rummage_count,40,광장 오브젝트 40회 뒤지기,rummage_bonus_mult,1.75,오브젝트 동전 뒤지기 보상 ×1.75,좋은 소식과 동전을 같이 물어온다.,magpie.glb
-horned_owl,부엉이,bird_synergy,rare,0.50,pigeons_total,1200000,비둘기 120만 마리 달성,tier_boost_chance,0.12,상위 비둘기 추가 유입 +12%,귀깃을 쫑긋 세우고 군단 숫자를 센다.,horned_owl.glb
-earless_owl,올빼미,bird_synergy,rare,0.46,pigeons_total,18000000,비둘기 1800만 마리 달성,pigeon_gain_mult,1.22,비둘기 유입량 ×1.22,고개가 270도 돌아가며 먹이를 스캔한다.,earless_owl.glb
-parrot,앵무새,bird_synergy,rare,0.40,whistle_count,60,우클릭 휘파람 60회 사용,whistle_fever_mult,1.35,휘파람 소집 피버 보너스 ×1.35,휘파람 소리를 그대로 따라 불어 군단을 배로 부른다.,parrot.glb
-penguin,펭귄,bird_synergy,rare,0.70,pigeons_total,180000000,비둘기 1.8억 마리 달성,all_gain_mult,1.40,전체 비둘기 유입 ×1.40,남극행 버스를 놓쳐 구포구청 광장에 눌러앉았다.,penguin.glb
-rat,골목 시궁쥐,rodent_auto,normal,0.30,pigeons_total,150,비둘기 150마리 달성,auto_throw_interval,4.0,4초마다 광장에 먹이 자동 투척,눈치 보다가 식빵을 톡톡 던져주는 첫 자동화 동료.,rat.glb
-hamster,골든 햄스터,rodent_auto,normal,0.26,pigeons_total,2500,비둘기 2500마리 달성,auto_throw_interval,2.8,2.8초마다 과자·부스러기 자동 연사,양 볼에 먹이를 저장해 뒀다가 뱉어낸다.,hamster.glb
-chipmunk,줄무늬 다람쥐,rodent_auto,normal,0.28,throws_total,250,먹이 250회 투척,extra_bait_piece,1,플레이어 투척 시 먹이 조각 +1개 추가,등 줄무늬가 빠를수록 먹이를 더 잘게 쪼갠다.,chipmunk.glb
-korean_squirrel,청솔모,rodent_auto,normal,0.36,pigeons_total,250000,비둘기 25만 마리 달성,auto_throw_speed_mult,1.25,모든 설치류 자동 투척 속도 +25%,한국 공원 생태계 최강자. 꼬리가 풍성하다.,korean_squirrel.glb
-hedgehog,고슴도치,rodent_auto,rare,0.28,pigeons_total,3000000,비둘기 300만 마리 달성,extra_bait_piece,2,모든 투척 먹이 조각 +2개 추가,가시에 빵 조각을 꽂아 다니며 뿌린다.,hedgehog.glb
-elephant_shrew,코끼리 땃쥐,rodent_auto,rare,0.28,pigeons_total,40000000,비둘기 4000만 마리 달성,auto_throw_pigeon_mult,1.50,설치류 자동 투척 추가 마릿수 ×1.5,코는 길지만 찹쌀떡이다.,elephant_shrew.glb
-cat,치즈 고양이,mammal_harvest,normal,0.48,coins_picked,50,동전 50개 직접 줍기,auto_harvest_coin,1,바닥에 떨어진 동전을 달려가 자동 수확!,휘파람 소리에 넘어와 동전 배달원이 되었다.,cat.glb
-dog,동네 황구,mammal_harvest,normal,0.65,whistle_count,15,우클릭 휘파람 15회 사용,whistle_radius_mult,1.35,휘파람 소집 범위 +35% & 동전 자동 수확 합류,휘파람만 불면 꼬리를 흔들며 제일 먼저 달려온다.,dog.glb
-rabbit,흰 토끼,mammal_harvest,normal,0.42,pigeons_total,25000,비둘기 2.5만 마리 달성,harvest_speed_mult,1.30,동전 수확 도우미 이동속도 +30%,깡총깡총 뛰어다니며 광장 동전을 쓸어 담는다.,rabbit.glb
-raccoon,라쿤,mammal_harvest,normal,0.52,rummage_count,20,광장 오브젝트 20회 뒤지기,coin_value_mult,1.22,모든 동전 가치 ×1.22,쓰레기통을 씻어 먹더니 동전까지 반짝이게 닦는다.,raccoon.glb
-raccoon_dog,한국 너구리,mammal_harvest,normal,0.52,pigeons_total,500000,비둘기 50만 마리 달성,bait_cost_discount,0.15,구구마켓 먹이 구매 가격 -15%,라쿤과 헷갈리면 삐지지만 할인은 확실하다.,raccoon_dog.glb
-otter,수달,mammal_harvest,rare,0.54,pigeons_total,7500000,비둘기 750만 마리 달성,coin_value_mult,1.30,모든 동전 가치 ×1.30,배 위에 동전을 올려놓고 두드린다.,otter.glb
-fox,여우,mammal_harvest,rare,0.60,pigeons_total,90000000,비둘기 9000만 마리 달성,all_gain_mult,1.35,전체 비둘기 유입량 ×1.35,영리한 눈빛으로 비둘기 소문을 널리 퍼뜨린다.,fox.glb
-red_panda,래서판다,mammal_harvest,rare,0.55,pigeons_total,320000000,비둘기 3.2억 마리 달성,all_coin_mult,1.45,전체 동전 획득량 ×1.45,두 발로 서서 위협하지만 귀여워서 비둘기만 더 모인다.,red_panda.glb
-capybara,카피바라,mammal_harvest,rare,0.78,pigeons_total,500000000,비둘기 5억 마리 달성,all_global_mult,1.80,전체 유입 · 동전 · 자동화 효율 일괄 ×1.8!,아무 생각 없이 앉아만 있어도 온 광장이 평화로워진다.,capybara.glb
+id,name_ko,category,rarity,world_height_m,unlock_condition_type,unlock_condition_val,unlock_desc_ko,qol_type,qol_value,qol_desc_ko,toast_quip_ko,model_ref
+sparrow,참새,plaza_qol,normal,0.26,pigeons_total,25,비둘기 25마리 달성,crumb_cleanup,1,바닥에 남긴 미세 빵 부스러기를 알뜰하게 챙겨 낭비 방지,멍청한 눈으로 빵 부스러기를 노린다.,sparrow.glb
+crow,까마귀,rummage_auto,normal,0.38,pigeons_total,350,비둘기 350마리 달성,auto_rummage_trash,12.0,12초마다 광장 쓰레기통을 자동으로 뒤져 동전 회수,반짝이는 500원짜리만 귀신같이 찾아낸다.,crow.glb
+seagull,갈매기,plaza_qol,normal,0.40,pigeons_total,1200,비둘기 1200마리 달성,instant_delivery,1,구구마켓 먹이 주문 시 대기 없이 즉시 배달 수령,새우깡 냄새를 맡고 배달 알바로 합류했다.,seagull.glb
+chick,병아리,whistle_and_throw,normal,0.24,throws_total,40,먹이 40회 투척,low_bait_alert,1,먹이 잔량이 적을 때 알림 표시 및 마지막 1개 아껴쓰기 보조,삐약 소리로 먹이 떨어질 타이밍을 미리 알려준다.,chick.glb
+chicken,토종닭,whistle_and_throw,normal,0.46,pigeons_total,5000,비둘기 5000마리 달성,whistle_ready_alert,1,휘파람 쿨타임이 끝나면 꼬끼오 알림과 함께 주변 새를 깨워 둠,구포광장의 숨은 실세. 꼬끼오로 군단을 깨운다.,chicken.glb
+bushtit,찹쌀떡 뱁새,plaza_qol,normal,0.25,pigeons_total,12000,비둘기 1.2만 마리 달성,follow_magnet_assist,1.5,플레이어 곁을 따라다니며 주변 바닥 동전 자석 범위 +1.5m 보조,빵보다 더 하얗고 둥글다.,bushtit.glb
+white_duck,흰 오리,coin_harvest,normal,0.44,pigeons_total,55000,비둘기 5.5만 마리 달성,auto_harvest_center,1,분수대·중앙 광장 구역에 떨어진 동전을 전담 자동 수확,뒤뚱뒤뚱 걷지만 분수대 앞 동전은 놓치지 않는다.,white_duck.glb
+mallard_duck,청둥오리,coin_harvest,normal,0.45,pigeons_total,120000,비둘기 12만 마리 달성,instant_coin_ready,1,새가 먹이를 먹은 뒤 동전 드랍 대기 시간 없이 즉시 수확 가능,초록 머리가 의외로 광장 패션 피플이다.,mallard_duck.glb
+magpie,한국 까치,rummage_auto,normal,0.35,rummage_count,40,광장 오브젝트 40회 뒤지기,auto_rummage_bench,14.0,14초마다 광장 벤치 밑을 자동으로 뒤져 동전 물어오기,좋은 소식과 동전을 같이 물어온다.,magpie.glb
+horned_owl,부엉이,whistle_and_throw,rare,0.50,pigeons_total,1200000,비둘기 120만 마리 달성,rooftop_gather_assist,1,옥상·가로등 위에 숨어 있는 원거리 비둘기까지 휘파람 시야 유도,귀깃을 쫑긋 세우고 광장 꼭대기까지 살핀다.,horned_owl.glb
+earless_owl,올빼미,whistle_and_throw,rare,0.46,pigeons_total,18000000,비둘기 1800만 마리 달성,rummage_radar,1,뒤지기 쿨타임이 끝난 광장 오브젝트 방향을 은은하게 표시,고개가 270도 돌아가며 반짝이는 오브젝트를 스캔한다.,earless_owl.glb
+parrot,앵무새,whistle_and_throw,rare,0.40,whistle_count,60,우클릭 휘파람 60회 사용,whistle_echo,3.0,플레이어 휘파람 3초 뒤 무료로 1회 더 메아리 휘파람 추가 호출!,휘파람 소리를 그대로 따라 불어 군단을 한 번 더 부른다.,parrot.glb
+penguin,펭귄,plaza_qol,rare,0.70,pigeons_total,180000000,비둘기 1.8억 마리 달성,plaza_patrol_dash,1,광장 장거리 이동 시 발걸음을 가볍게 보조해 쾌적한 순찰 지원,남극행 버스를 놓쳐 구포구청 광장에 눌러앉았다.,penguin.glb
+rat,골목 시궁쥐,dispenser_support,normal,0.30,pigeons_total,150,비둘기 150마리 달성,refill_sprinkler,1,빵가루 스프링클러에 빵 부스러기를 자동으로 배달·충전,눈치 보다가 스프링클러에 빵을 톡톡 채워준다.,rat.glb
+hamster,골든 햄스터,dispenser_support,normal,0.26,pigeons_total,2500,비둘기 2500마리 달성,refill_catapult,1,볼주머니에 빵을 담아 미니 식빵 투석기에 자동 장전,양 볼에 빵을 저장해 뒀다가 투석기에 쏙 넣는다.,hamster.glb
+chipmunk,줄무늬 다람쥐,dispenser_support,normal,0.28,throws_total,250,먹이 250회 투척,refill_kiosk,1,24시 무인 식빵 배급기에 식빵 재고를 자동으로 리필,빠른 발걸음으로 무인 배급기를 쉬지 않고 채운다.,chipmunk.glb
+korean_squirrel,청솔모,dispenser_support,normal,0.36,pigeons_total,250000,비둘기 25만 마리 달성,refill_turret,1,구포 360° 빵 회전 포탑에 대왕빵 탄약을 자동 장전,한국 공원 생태계 최강자. 포탑 장전 속도도 1등이다.,korean_squirrel.glb
+hedgehog,고슴도치,dispenser_support,rare,0.28,pigeons_total,3000000,비둘기 300만 마리 달성,dispenser_maintain,1,모든 자동 살포기의 걸림·휴지 시간을 없애 매끄럽게 가동 유지,가시에 빵을 꽂아 다니며 기계를 톡톡 정비한다.,hedgehog.glb
+elephant_shrew,코끼리 땃쥐,dispenser_support,rare,0.28,pigeons_total,40000000,비둘기 4000만 마리 달성,auto_reorder_bait,1,보유 먹이가 바닥나면 현재 선택 먹이를 구구마켓에서 자동 재주문!,긴 코로 먹이 재고 0개를 감지해 바로 주문해 준다.,elephant_shrew.glb
+cat,치즈 고양이,coin_harvest,normal,0.48,coins_picked,50,동전 50개 직접 줍기,auto_harvest_near,1,플레이어 주변 바닥에 떨어진 동전을 달려가 자동 수확,휘파람 소리에 넘어와 동전 배달원이 되었다.,cat.glb
+dog,동네 황구,coin_harvest,normal,0.65,whistle_count,15,우클릭 휘파람 15회 사용,auto_harvest_wide,1,광장 넓은 반경의 바닥 동전을 빠르게 뛰어다니며 회수,휘파람만 불면 꼬리를 흔들며 제일 먼저 달려온다.,dog.glb
+rabbit,흰 토끼,coin_harvest,normal,0.42,pigeons_total,25000,비둘기 2.5만 마리 달성,auto_harvest_outer,1,광장 외곽 구석에 떨어진 동전까지 깡총깡총 뛰어다니며 수확,깡총깡총 뛰어다니며 광장 구석 동전을 쓸어 담는다.,rabbit.glb
+raccoon,라쿤,rummage_auto,normal,0.52,rummage_count,20,광장 오브젝트 20회 뒤지기,auto_rummage_vending,10.0,10초마다 자판기 반환구와 쓰레기통을 뒤져 동전 회수,자판기 반환구를 씻어 먹더니 동전까지 반짝이게 닦는다.,raccoon.glb
+raccoon_dog,한국 너구리,rummage_auto,normal,0.52,pigeons_total,500000,비둘기 50만 마리 달성,auto_rummage_bush,11.0,11초마다 화단 수풀을 자동으로 뒤져 숨은 동전 회수,라쿤과 헷갈리면 삐지지만 수풀 수색은 확실하다.,raccoon_dog.glb
+otter,수달,rummage_auto,rare,0.54,pigeons_total,7500000,비둘기 750만 마리 달성,auto_rummage_fountain,9.0,9초마다 분수대와 광장 물가에서 행운의 동전을 건져 회수,배 위에 동전을 올려놓고 두드린다.,otter.glb
+fox,여우,rummage_auto,rare,0.60,pigeons_total,90000000,비둘기 9000만 마리 달성,auto_rummage_all,8.0,8초마다 광장 전역의 리젠된 오브젝트를 순회하며 자동 뒤지기,영리한 눈빛으로 광장 곳곳의 동전을 싹 찾아낸다.,fox.glb
+red_panda,래서판다,coin_harvest,rare,0.55,pigeons_total,320000000,비둘기 3.2억 마리 달성,coin_magnet_cluster,1,광장에 흩어진 동전들을 주기적으로 한곳에 깔끔하게 모아 뭉쳐 줌,두 발로 서서 동전을 야무지게 한곳으로 모은다.,red_panda.glb
+capybara,카피바라,plaza_qol,rare,0.78,pigeons_total,500000000,비둘기 5억 마리 달성,helper_harmony,0.25,광장 전체 동물 도우미들의 작업 간격을 25% 단축하는 평온 오라!,아무 생각 없이 앉아만 있어도 모든 도우미가 성실해진다.,capybara.glb
