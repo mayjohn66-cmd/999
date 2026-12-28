@@ -142,6 +142,6 @@ func _draw() -> void:
 		body.bg_color = Color("#f0a400") if _golden else Color("#ff5d3a")
 		body.set_corner_radius_all(6)
 		draw_style_box(body,Rect2(chip.position+Vector2(3,3),Vector2(maxf(8.,(chip.size.x-6)*_fever_left/_fever_full),chip.size.y-6)))
-		var words := ("황금빛 ×%s" if _golden else "피버 ×%s") % (str(int(_fever)) if is_equal_approx(_fever,roundf(_fever)) else "%.1f"%_fever)
+		var words := ("황금빛 ×%s" if _golden else "피버 ×%s") % ("%.2f"%_fever).rstrip("0").trim_suffix(".")      # 1.25, 1.5, 3
 		draw_string_outline(Ink.BOLD,chip.position+Vector2(0,20),words,HORIZONTAL_ALIGNMENT_CENTER,chip.size.x,17,5,ink)
 		draw_string(Ink.BOLD,chip.position+Vector2(0,20),words,HORIZONTAL_ALIGNMENT_CENTER,chip.size.x,17,Color.WHITE)

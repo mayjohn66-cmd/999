@@ -60,7 +60,7 @@ func _run() -> void:
 	_test_ultimate()
 	_test_whistle()
 	_test_neighbors()
-	_test_mod_cards()
+	_test_mod_visits()
 	_test_mod_throw()
 	_test_mod_orbital()
 	_test_mod_whistle()
@@ -1033,16 +1033,20 @@ func _test_neighbors() -> void:
 	GS.equip_tool("tool_05_blower")
 	_check(_sum(GS.pet_stray()) == roundi(3.0 * GS.find_unit() / 100.0) * 100 and GS.find_unit() > 600.0, "좋은 도구를 들면 선물도 커진다")
 
-## ---- 스킬 개조 카드 (v6.8) ----------------------------------------------------
-## 기획표의 글에 적힌 숫자와 규칙의 숫자가 같은지, 언제 · 무엇을 · 몇 장 내미는지, 고르면 무엇이 달라지는지
-func _test_mod_cards() -> void:
+## ---- 이웃이 권하는 스킬 개조 (v6.9) ------------------------------------------
+## 기획표의 글에 적힌 숫자와 규칙의 숫자가 같은지, 누가 언제 찾아오는지, 하나를 고르면 무엇이 달라지는지
+func _test_mod_visits() -> void:
 	var mods := IncData.mods()
-	var groups := {}
 	for def in mods:
-		groups[def.group] = int(groups.get(def.group, 0)) + 1
-		_check(def.name != "" and def.group_name != "" and def.up != "" and def.down != "" and def.quip != "" and def.only == def.group + "_style", def.id + ": 빈칸 없음")
+		_check(def.name != "" and def.group_name != "" and def.npc_name != "" and def.says != "" and def.up != "" and def.down != "" and def.only == def.group + "_style", def.id + ": 빈칸 없음")
 		_check(ResourceLoader.exists("res://assets/ui/%s.png" % def.art), "%s: 그림 있음 (%s)" % [def.id, def.art])
-	_check(mods.size() == 12 and groups == {"throw": 3, "orbital": 3, "whistle": 3, "dispenser": 3}, "네 묶음에 셋씩 열두 장 %s" % groups)
+	_check(mods.size() == 12 and IncData.mod_groups() == ["throw", "whistle", "dispenser", "orbital"], "네 묶음 열둘 %s" % [IncData.mod_groups()])
+	var visits: Array = []
+	for group in IncData.mod_groups():
+		var three := IncData.mods_in(group)
+		visits.append([three[0].npc, three[0].needs])
+		_check(three.size() == 3 and three.all(func(d: Dictionary) -> bool: return d.group == group and d.npc == three[0].npc and d.needs == three[0].needs and d.says == three[0].says and d.group_name == three[0].group_name), group + ": 한 이웃이 같은 때에 셋을 권한다")
+	_check(visits == [["baker", "upg_bait_charge"], ["police", "whistle_10"], ["rider", "any_dispenser"], ["baker", "tool_08_orbital"]], "누가 언제 찾아오는지 %s" % [visits])
 	# 글과 숫자
 	for row: Array in [["mod_throw_minigun", "up", "×%.1f배" % IncData.MINIGUN_SPEED], ["mod_throw_megaloaf", "up", "×%.1f배" % IncData.MEGALOAF_BIRDS], ["mod_throw_megaloaf", "down", "+%d%%" % roundi(100 * (IncData.MEGALOAF_SINGLE - 1))],
 			["mod_throw_firework", "down", "+%d%%" % roundi(100 * (IncData.FIREWORK_CHARGE - 1))], ["mod_orbital_heavy", "up", "×%.1f배" % IncData.HEAVY_BIRDS], ["mod_orbital_heavy", "down", "×%.1f배" % IncData.HEAVY_COOLDOWN],
@@ -1052,78 +1056,52 @@ func _test_mod_cards() -> void:
 			["mod_disp_eco", "up", "×%.1f배" % IncData.ECO_BIRDS], ["mod_disp_eco", "down", "-%d%%" % roundi(100 * (1 - IncData.ECO_SPEED))], ["mod_disp_idleking", "up", "×%.1f배" % IncData.IDLE_SPEED], ["mod_disp_idleking", "down", "-%d%%" % roundi(100 * (1 - IncData.IDLE_HAND))]]:
 		_check(String(IncData.get_mod(row[0])[row[1]]).contains(row[2]), "%s: 기획표의 %s에 %s (%s)" % [row[0], row[1], row[2], IncData.get_mod(row[0])[row[1]]])
 	_check(IncData.RAIN_FEVER == .5 and IncData.mods().filter(func(d: Dictionary) -> bool: return d.id == "mod_whistle_coinrain")[0].down.contains("절반"), "황금 음표 샤워: 피버로 더 오는 비둘기가 절반")
-	# 기회는 1천 · 1만 · … · 1억에서 하나씩
-	_check(IncData.MOD_MARKS == [1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000], "기회가 생기는 마릿수")
+	# 비둘기가 아무리 모여도 스킬을 배우거나 써 보기 전에는 아무도 오지 않는다
 	_fresh()
 	GS.save_enabled = false
-	GS.add_pigeons(999)
-	_check(GS.mod_chances() == 0 and GS.offer_mods().is_empty(), "999마리는 아직")
-	for i in IncData.MOD_MARKS.size():
-		GS.add_pigeons(IncData.MOD_MARKS[i] - GS.pigeons)
-		_check(GS.mod_chances() == i + 1, "%d마리: 기회 %d번째" % [GS.pigeons, i + 1])
-	# 처음에는 던지기의 기관총과 휘파람 셋만 나온다. 배우거나 산 스킬의 카드가 차례로 끼어든다
-	_fresh()
-	GS.add_pigeons(1000)
-	_check(GS.mod_pool() == ["mod_throw_minigun", "mod_whistle_symphony", "mod_whistle_snap", "mod_whistle_coinrain"], "처음에 나올 수 있는 카드 %s" % [GS.mod_pool()])
-	GS.upgrades = {"upg_bait_charge": 1}
-	_check(GS.mod_pool().size() == 6 and GS.mod_ready("mod_throw_megaloaf") and GS.mod_ready("mod_throw_firework"), "꾹 눌러 와르르를 배우면 던지기 셋")
-	GS.ultimate = 1
-	_check(GS.mod_pool().size() == 9 and GS.mod_ready("mod_orbital_triple"), "필살기를 사면 필살기 셋")
-	GS.dispensers = {"auto_01_sprinkler": 1}
-	_check(GS.mod_pool().size() == 12, "살포기를 세우면 열둘 모두")
-	# 카드 셋은 서로 다르고, 묶음도 되도록 겹치지 않으며, 고를 때까지 바뀌지 않는다
-	var count := {}
-	for i in 400:
-		GS.mod_offer.clear()
-		var three: Array = GS.offer_mods().duplicate()
-		var kinds := {}
-		for id: String in three:
-			kinds[IncData.get_mod(id).group] = true
-			count[id] = int(count.get(id, 0)) + 1
-		if three.size() != 3 or kinds.size() != 3 or GS.offer_mods() != three:
-			_check(false, "카드 셋은 서로 다른 묶음에서 나오고 그대로 있다 %s" % [three])
-			break
-	_check(count.size() == 12 and count.values().min() > 60 and count.values().max() < 145, "열두 장이 고르게 나온다 %s" % [count.values()])
-	var first: Array = GS.offer_mods().duplicate()
-	_check(not GS.pick_mod("없는 카드") and GS.mods.is_empty(), "내밀지 않은 카드는 고를 수 없다")
-	var other: String = GS.mod_pool().filter(func(id: String) -> bool: return not id in first)[0]
-	_check(not GS.pick_mod(other), "내밀지 않은 카드는 고를 수 없다 (있는 카드라도)")
+	GS.add_pigeons(700_000_000)
+	_check(GS.mod_due() == "" and mods.all(func(d: Dictionary) -> bool: return not GS.mod_ready(d.group) and not GS.pick_mod(d.id)) and GS.mods.is_empty(), "배우지 않은 스킬은 아무도 권하지 않는다")
+	# 휘파람은 열 번째를 분 그때, 나머지는 산 그때
+	for i in 10:
+		_check(GS.mod_steps("whistle") == [i, 10] and not GS.mod_ready("whistle") and GS.mod_due() == "", "휘파람 %d번: 아직" % i)
+		GS.whistle_cooldown_remaining = 0.0
+		GS.do_whistle()
+	_check(GS.mod_steps("whistle") == [10, 10] and GS.mod_due() == "whistle", "휘파람을 열 번 불면 신입 순경")
+	GS.money = 20_000_000_000
+	_check(GS.mod_steps("dispenser") == [0, 1] and GS.buy_dispenser("auto_02_catapult") and GS.mod_steps("dispenser") == [1, 1] and GS.mod_ready("dispenser") and GS.mod_due() == "whistle", "어느 살포기든 하나 세우면 배달 라이더")
+	_check(GS.mod_steps("orbital") == [0, 1] and GS.buy_ultimate() and GS.mod_steps("orbital") == [1, 1] and GS.mod_ready("orbital"), "필살기를 사면 빵집 사장님")
+	_check(GS.mod_steps("throw") == [0, 1] and GS.buy_upgrade("upg_bait_charge") and GS.mod_steps("throw") == [1, 1] and GS.mod_due() == "throw", "꾹 눌러 와르르를 배우면 빵집 사장님. 여럿이면 표의 차례대로")
+	# 찾아온 이웃마다 하나씩만 고른다
 	var told: Array = []
 	var on_pick := func(id: String) -> void: told.append(id)
 	GS.mod_picked.connect(on_pick)
-	var group: String = IncData.get_mod(first[0]).group
-	_check(GS.pick_mod(first[0]) and GS.has_mod(first[0]) and GS.mod_in(group) == first[0] and GS.mod_offer.is_empty() and told == [first[0]] and GS.mod_chances() == 0, "하나를 고르면 기회가 줄고 나머지는 사라진다")
-	_check(GS.offer_mods().is_empty() and not GS.pick_mod(first[1]), "기회가 없으면 더 고르지 못한다")
-	_check(GS.mod_pool().size() == 9 and GS.mod_pool().all(func(id: String) -> bool: return IncData.get_mod(id).group != group), "고른 묶음은 다시 나오지 않는다")
-	# 넷을 다 고르면 기회가 남아도 나오지 않는다
-	GS.add_pigeons(200_000_000)
-	for i in 3:
-		_check(GS.pick_mod(GS.offer_mods()[0]), "%d번째 카드" % (i + 2))
-	_check(GS.mods.size() == 4 and GS.mod_chances() == 2 and GS.offer_mods().is_empty(), "네 묶음을 다 고르면 끝")
+	_check(not GS.pick_mod("없는 개조") and GS.mods.is_empty(), "표에 없는 것은 고를 수 없다")
+	for k in 4:
+		var group: String = IncData.mod_groups()[k]
+		var three := IncData.mods_in(group)
+		var id: String = three[k % 3].id
+		_check(GS.mod_due() == group and GS.pick_mod(id) and GS.has_mod(id) and GS.mod_in(group) == id and GS.mods[id] == k + 1 and told.size() == k + 1 and told.back() == id, "%d번째: %s" % [k + 1, three[k % 3].name])
+		_check(not GS.mod_ready(group) and three.all(func(d: Dictionary) -> bool: return not GS.pick_mod(d.id)) and GS.mods.size() == k + 1, group + ": 하나를 고르면 바꾸거나 더 고를 수 없다")
+	_check(GS.mod_due() == "" and told.size() == 4, "넷을 다 고르면 더 오지 않는다")
 	GS.mod_picked.disconnect(on_pick)
-	# 고를 카드가 모자라면 있는 만큼만 내밀고, 아예 없으면 새 스킬을 살 때까지 기회를 아껴 둔다
-	_fresh()
-	GS.add_pigeons(100_000)
-	GS.mods = {"mod_throw_minigun": 1}
-	_check(GS.offer_mods().size() == 3 and GS.pick_mod(GS.mod_offer[0]), "휘파람 셋만 남았으면 그 셋")
-	_check(GS.mod_chances() == 1 and GS.offer_mods().is_empty(), "고를 것이 없으면 기다린다")
-	GS.dispensers = {"auto_01_sprinkler": 1}
-	_check(GS.offer_mods().size() == 3, "살포기를 사면 그때 쓴다")
-	# 내밀어 둔 카드와 고른 카드는 저장된다. 껐다 켜서 다시 뽑을 수 없다
-	var kept: Array = GS.mod_offer.duplicate()
+	# 고른 것은 저장된다. 아직 고르지 않았으면 껐다 켜도 다시 찾아온다
 	var picked: Dictionary = GS.mods.duplicate()
 	var data: Dictionary = JSON.parse_string(JSON.stringify(GS.to_save()))
 	_fresh()
-	_check(GS.mods.is_empty() and GS.mod_offer.is_empty(), "새 게임에는 카드가 없다")
+	_check(GS.mods.is_empty() and GS.mod_due() == "", "새 게임에는 고른 것이 없다")
 	GS.from_save(data)
-	_check(GS.mods == picked and GS.offer_mods() == kept, "껐다 켜도 고른 카드와 내민 카드가 그대로다 %s" % [GS.mods])
-	data.mods = {"mod_whistle_snap": 2, "mod_whistle_symphony": 1, "없는 카드": 3}
-	data.offer = ["없는 카드"]
+	_check(GS.mods == picked and GS.mod_due() == "", "껐다 켜도 고른 것이 그대로다 %s" % [GS.mods])
+	data.mods = {"mod_disp_eco": 1}
 	_fresh()
 	GS.from_save(data)
-	_check(GS.mods == {"mod_whistle_symphony": 1} and GS.offer_mods().size() == 3, "한 묶음에서 둘을 고른 저장이나 없는 카드는 바로잡는다 %s" % [GS.mods])
+	_check(GS.mods == {"mod_disp_eco": 1} and GS.mod_due() == "throw" and GS.mod_ready("whistle") and GS.mod_ready("orbital") and not GS.mod_ready("dispenser"), "고르기 전에 껐으면 다시 찾아온다")
+	data.mods = {"mod_whistle_snap": 2, "mod_whistle_symphony": 1, "없는 개조": 3}
+	data.offer = ["mod_whistle_coinrain"]
+	_fresh()
+	GS.from_save(data)
+	_check(GS.mods == {"mod_whistle_symphony": 1} and not GS.mod_ready("whistle"), "한 묶음에서 둘을 고른 저장이나 없는 것은 바로잡는다 %s" % [GS.mods])
 
-## 카드 하나를 고른 채로 새로 시작한다
+## 스킬 개조 하나를 고른 채로 새로 시작한다
 func _with(id: String, charge := 0) -> void:
 	_fresh()
 	GS.stage = 5
@@ -1151,7 +1129,7 @@ func _test_mod_throw() -> void:
 	_check(not GS.buy_upgrade("upg_bait_charge") and GS.buy_upgrade("upg_bait_rate"), "쓰지 않는 강화는 팔지 않는다")
 	_check(is_equal_approx(GS.charged(99.0), 1.0) and GS.begin_throw(9).used == 1, "오래 눌러도 하나씩")
 	# 거대 압축빵 · 산탄 폭죽: 끝까지 모았을 때만 더 온다
-	for row: Array in [["mod_throw_megaloaf", "megaloaf", 2.2], ["mod_throw_firework", "firework", 1.8]]:
+	for row: Array in [["mod_throw_megaloaf", "megaloaf", 2.2], ["mod_throw_firework", "firework", 2.0]]:
 		for tool in IncData.tools():
 			if tool.id == "tool_05_blower":
 				continue
@@ -1189,7 +1167,7 @@ func _test_mod_throw() -> void:
 	_with("mod_throw_firework", 4)
 	_check(is_equal_approx(GS.throw_seconds(), slow) and absf(_full_time() / full_time - 1.25) < .001, "산탄 폭죽: 모으는 데 25%% 더 걸린다 (%.2f → %.2f초)" % [full_time, _full_time()])
 	# 송풍기: 바람이 가장 세졌을 때 뿜는 빵에 붙는다
-	for row: Array in [["mod_throw_megaloaf", 2.2], ["mod_throw_firework", 1.8]]:
+	for row: Array in [["mod_throw_megaloaf", 2.2], ["mod_throw_firework", 2.0]]:
 		_with(row[0], 3)
 		GS.tools = {"tool_05_blower": true}
 		GS.equip_tool("tool_05_blower")
@@ -1300,19 +1278,30 @@ func _test_mod_whistle() -> void:
 	# 피버로 던졌을 때와 견주어 터무니없지 않다: 피버가 벌어 줄 비둘기의 0.1~0.6배가 한꺼번에 온다
 	var fever: float = GS.hand_rate() * (GS.ability("whistle_fever_mult") - 1.0) * GS.ability("whistle_fever_duration")
 	_check(GS.snap_birds() / fever > .1 and GS.snap_birds() / fever < .6, "기습 한 번은 피버 한 번의 %.2f배" % [GS.snap_birds() / fever])
+	# 다시 불 수 있게 된 뒤 참으면 참은 만큼, 6초면 2.5배까지 더 온다 (3초면 1.38배). 분 뒤에는 처음부터 다시 센다
+	var base: int = GS.snap_birds()
+	var waited: Array = []
+	for wait: float in [0.0, 3.0, 6.0, 20.0]:
+		GS.advance(GS.whistle_cooldown_remaining + .001)
+		GS.whistle_waited = 0.0
+		GS.advance(wait)
+		told.clear()
+		GS.do_whistle()
+		waited.append(snappedf(float(told[0][0]) / base, .01))
+	_check(str(waited) == "[1.0, 1.38, 2.5, 2.5]" and GS.whistle_waited == 0.0, "참았다 불면 더 많이 몰려온다 %s" % [waited])
 	# 앵무새와 필살기도 휘파람처럼 몰려오게 한다
 	GS._join("parrot")
 	GS.whistle_cooldown_remaining = 0.0
 	told.clear()
+	var blown: int = GS.count("whistles")
 	GS.do_whistle()
 	GS.advance(3.1)
-	_check(told.size() == 2 and GS.count("whistles") == 3, "앵무새가 따라 불면 한 번 더 몰려온다 (%d)" % told.size())
+	_check(told.size() == 2 and GS.count("whistles") == blown + 1, "앵무새가 따라 불면 한 번 더 몰려온다 (%d)" % told.size())
 	GS.whistle_snapped.disconnect(on_snap)
 	# 피버 중에 기습을 고르면 피버는 그 자리에서 끝난다
 	_with("")
 	GS.do_whistle()
-	GS.add_pigeons(1000)
-	GS.mod_offer.assign(["mod_whistle_snap"])
+	GS.counts["whistles"] = 10
 	_check(GS.fever_left > 0.0 and GS.pick_mod("mod_whistle_snap") and GS.fever_left == 0.0 and GS.whistle_cooldown_remaining <= 5.25, "피버 중에 고르면 피버가 끝나고 숨도 짧아진다")
 	# 황금 음표 샤워: 피버 동안 금화가 비처럼. 더 오는 비둘기는 절반
 	var rain: Array = []
@@ -1374,10 +1363,7 @@ func _test_mod_dispensers() -> void:
 	GS.dispensers = {"auto_02_catapult": 1}
 	GS.fill_tank("auto_02_catapult")
 	GS.advance(IncData.TANK_START + .01)
-	GS.add_pigeons(1000)
-	GS.mod_offer.assign(["mod_disp_overclock"])
-	GS.pick_mod("mod_disp_overclock")
-	_check(GS._auto_wait["auto_02_catapult"] <= GS.dispenser_every("auto_02_catapult") + .001, "기다리던 시간도 줄어든다")
+	_check(GS.pick_mod("mod_disp_overclock") and GS._auto_wait["auto_02_catapult"] <= GS.dispenser_every("auto_02_catapult") + .001, "기다리던 시간도 줄어든다")
 	GS.save_enabled = false
 
 func _test_save() -> void:
@@ -1477,12 +1463,12 @@ func _test_old_save() -> void:
 	_check(GS.tank_room("auto_01_sprinkler") == 0 and GS.tank_room("auto_03_feeder_booth") == 0 and GS.stock_of("bread_loaf") == 900, "돌고 있던 살포기는 빵통이 찬 채로 이어진다")
 	_check(GS.can_ultimate() and GS.begin_throw().used == 10, "바로 이어서 던지고 필살기를 쓴다")
 
-	# v6.6 저장(비둘기 한 마리에 ₩10이던 때): 돈만 다섯 배가 되고, 이미 지난 만큼 카드를 고를 기회가 생긴다. 새 저장은 그대로다.
+	# v6.6 저장(비둘기 한 마리에 ₩10이던 때): 돈만 다섯 배가 되고, 이미 배운 스킬을 권하러 이웃이 찾아온다. 새 저장은 그대로다.
 	old = {"version": 8, "pigeons": "250000", "money": "123456", "earned": "9000000", "stage": 4, "stock": {"bread_white": 30}, "selected": "bread_white", "companions": {},
 		"upgrades": {"upg_bait_charge": 2}, "tools": ["tool_02_basket"], "equipped_tool_id": "tool_02_basket", "dispensers": {"auto_01_sprinkler": 1}, "tanks": {}, "ultimate": 0, "skins": {}, "liked": [], "counts": {}, "ground": "70"}
 	GS.reset_run()
 	GS.from_save(old)
-	_check(GS.money == 617_280 and GS.money_earned == 45_000_000 and GS.ground_value == 350 and GS.mods.is_empty() and GS.mod_chances() == 3, "v6.6 저장: 돈은 다섯 배, 카드를 고를 기회 셋")
+	_check(GS.money == 617_280 and GS.money_earned == 45_000_000 and GS.ground_value == 350 and GS.mods.is_empty() and GS.mod_due() == "throw" and GS.mod_ready("dispenser") and not GS.mod_ready("whistle"), "v6.6 저장: 돈은 다섯 배, 배운 스킬 둘을 권하러 온다")
 	var again: Dictionary = JSON.parse_string(JSON.stringify(GS.to_save()))
 	GS.reset_run()
 	GS.from_save(again)

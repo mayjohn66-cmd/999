@@ -2,9 +2,9 @@ extends RefCounted
 class_name IncData
 
 ## ============================================================================
-## 빌리전 v6.8 데이터 (ADR-042 · 044 · 046 · 047 · 048 · 049)
+## 빌리전 v6.9 데이터 (ADR-042 · 044 · 046 · 047 · 048 · 049)
 ## 광장 한 곳에서 비둘기 10억 마리를 모은다. 숫자를 바꾸려면 이 파일과 assets/data의 CSV만 고치면 된다.
-## 비둘기 8종, 동물 동료 28종, 내 스펙 14종, 손 도구 7종과 필살기, 자동 살포기 4종, 스킬 개조 카드 12종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
+## 비둘기 8종, 동물 동료 28종, 내 스펙 14종, 손 도구 7종과 필살기, 자동 살포기 4종, 스킬 개조 12종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
 ## 진행 속도 확인: godot --headless --path . -s res://tools/balance_sim.gd
 ## ============================================================================
 
@@ -272,17 +272,15 @@ const RUMMAGE_COOLDOWN := 18.0
 const NEIGHBORS := {"rat_chef": "요리사 쥐", "cat_base": "고등어 길냥이", "cat_calico": "삼색 길냥이"}
 
 ## ----------------------------------------------------------------------------
-## 8. 스킬 개조 카드 12종 (v6.8). 글은 docs/data/skill_mods.csv의 사본을 읽고, 글에 적힌 숫자는 여기에 둔다.
-##    묶음(던지기 · 필살기 · 휘파람 · 살포기)마다 셋 가운데 하나만 고를 수 있다. 셈은 모두 GameState가 한다.
-##    뒤에 *가 붙은 것은 기획에 숫자가 없어 여기서 정한 값이다.
+## 8. 스킬 개조 12종 (v6.9). 글은 docs/data/skill_mods.csv의 사본을 읽고, 글에 적힌 숫자는 여기에 둔다.
+##    묶음(던지기 · 휘파람 · 살포기 · 필살기)마다 셋 가운데 하나만 고른다. 그 스킬을 배우거나 써 보면 이웃이 찾아와 셋을 권한다.
+##    셈은 모두 GameState가 한다. 뒤에 *가 붙은 것은 기획에 숫자가 없어 여기서 정한 값이다.
 ## ----------------------------------------------------------------------------
 const MODS_CSV := "res://assets/data/skill_mods.csv"
-const MOD_MARKS: Array[int] = [1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000]      # 비둘기가 이만큼 모일 때마다 카드를 고를 기회가 하나 생긴다
-const MOD_CARDS := 3
 const MINIGUN_SPEED := 2.2       # 기관총 손목: 던지는 빠르기
 const MEGALOAF_BIRDS := 2.2      # 거대 압축빵: 끝까지 모아 던지면 비둘기가 이만큼
 const MEGALOAF_SINGLE := 1.35    # … 톡 던질 때 걸리는 시간
-const FIREWORK_BIRDS := 1.8      # 산탄 폭죽: 끝까지 모아 던지면 비둘기가 이만큼 *
+const FIREWORK_BIRDS := 2.0      # 산탄 폭죽: 끝까지 모아 던지면 비둘기가 이만큼 *
 const FIREWORK_CHARGE := 1.25    # … 모으는 데 걸리는 시간
 const HEAVY_BIRDS := 2.5         # 헤비 운석: 비둘기와 크기
 const HEAVY_COOLDOWN := 2.0
@@ -295,9 +293,11 @@ const TRIPLE_BIRDS := .4         # … 한 발에 오는 비둘기 *
 const SYMPHONY_FEVER := 2.0      # 장기전 교향곡
 const SYMPHONY_COOLDOWN := 1.5
 const SNAP_COOLDOWN := .35       # 즉발 기습 휘파람
-const SNAP_PART := .18           # … 피버였다면 더 왔을 비둘기의 이만큼이 한꺼번에 온다 *
+const SNAP_PART := .22           # … 피버였다면 더 왔을 비둘기의 이만큼이 한꺼번에 온다 *
+const SNAP_WAIT := 6.0           # … 다시 불 수 있게 된 뒤 이만큼(초) 더 참았다 불면 *
+const SNAP_WAITED := 2.5         # … 이만큼 더 많이 온다. 처음에는 천천히, 참을수록 빨리 는다 *
 const RAIN_FEVER := .5           # 황금 음표 샤워: 피버로 더 오는 비둘기
-const RAIN_EVERY := .4           # … 금화 하나가 떨어지는 간격(초) *
+const RAIN_EVERY := .4           # … 금화가 두 닢씩 떨어지는 간격(초) *
 const RAIN_PART := .3            # … 비로 내리는 돈은 그동안 손으로 던져 버는 돈의 이만큼 *
 const OVERCLOCK_SPEED := 1.8     # 오버클럭 폭주 가동
 const OVERCLOCK_BREADS := 1.4
@@ -307,14 +307,28 @@ const IDLE_SPEED := 1.6          # 방치형 완전 자동화: 살포기와 일�
 const IDLE_HAND := .8            # … 손으로 던진 먹이의 비둘기
 static var _mods: Array[Dictionary] = []
 
-## 표 순서대로 열두 줄: group은 묶음(하나만 고를 수 있다), needs는 먼저 있어야 하는 것, up과 down은 장점과 제약, art는 그림 파일
+## 표 순서대로 열두 줄: group은 묶음(하나만 고를 수 있다), needs는 먼저 있어야 하는 것, up과 down은 장점과 제약, art는 그림 파일,
+## npc는 셋을 권하러 오는 이웃, says는 그 이웃의 말
 static func mods() -> Array[Dictionary]:
 	if _mods.is_empty():
 		for row in _read_csv(MODS_CSV):
 			var file := String(row.icon_ref).trim_suffix(".png")
 			_mods.append({"id": row.mod_id, "group": row.skill_group, "group_name": row.skill_group_ko, "name": row.name_ko, "needs": row.unlock_req,
-				"up": row.upside_ko, "down": row.downside_ko, "quip": row.quip_ko, "art": file if file.begins_with("ui_") else "icons/" + file, "only": row.exclusive_group})
+				"npc": row.npc_id, "npc_name": row.npc_name_ko, "says": row.npc_intro_ko,
+				"up": row.upside_ko, "down": row.downside_ko, "art": file if file.begins_with("ui_") else "icons/" + file, "only": row.exclusive_group})
 	return _mods
+
+## 네 묶음을 표 순서대로. 한꺼번에 여럿이 찾아올 때도 이 차례로 온다.
+static func mod_groups() -> Array[String]:
+	var out: Array[String] = []
+	for def in mods():
+		if not def.group in out:
+			out.append(def.group)
+	return out
+
+## 이 묶음의 셋
+static func mods_in(group: String) -> Array[Dictionary]:
+	return mods().filter(func(def: Dictionary) -> bool: return def.group == group)
 
 static func get_mod(id: String) -> Dictionary:
 	return _find(mods(), id)

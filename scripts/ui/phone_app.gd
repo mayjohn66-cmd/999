@@ -1,13 +1,13 @@
 extends Control
 class_name GuguMarket
-## 구구마켓 (v6.8 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
+## 구구마켓 (v6.9 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
 ## 연회색 바탕에 흰 카드를 얹는다 (docs/references/phone_upgrade_ui_spec.png). 카드 한 장에는 이름, 효과 한 줄, 값만 적는다.
 ## 값 단추를 누르고 있으면 계속 산다. 먹이 마트 위에는 가방에 든 수와 한 번에 가득 담는 단추, 코끼리 땃쥐가 오면 자동 재주문 단추가 있다.
 ## 구구도감은 그림 칸을 눌러 본다. 아직 오지 않은 친구는 그림자와 ???로 두고, 오는 조건과 얼마나 찼는지를 보여 준다.
 ## MarketPhone.app(350×626) 안에 산다. 숫자는 모두 GameState에서 읽는다.
 
 const UISkin = preload("res://scripts/ui_skin.gd")
-const SkillCards = preload("res://scripts/ui/skill_cards.gd")
+const Skill = preload("res://scripts/ui/skill_words.gd")
 const ORANGE := Color("#ff6f0f")
 const INK := Color("#1e1e24")
 const SUB := Color("#7b818b")
@@ -1074,31 +1074,20 @@ static func _snapped(stat: String, level: int) -> String:
 	var birds := GameState.snap_birds(mult,seconds)
 	return IncData.fmt_won_short(GameState.snap_won(birds,GameState.ability(stat,level))) if stat=="whistle_coin_mult" else IncData.fmt_birds(birds)
 
-## 스킬 개조: 고른 카드 넷. 아직 고르지 않은 자리는 언제 고를 수 있는지 적는다.
+## 스킬 개조: 이웃에게서 고른 것 넷. 아직 고르지 않은 자리는 누가 언제 찾아오는지 적는다.
 func _fill_mods() -> void:
 	var top := _sheet()
 	top.name = "Card_mod_next"
-	var col := VBoxContainer.new()
-	col.mouse_filter = MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation",7)
-	top.add_child(col)
-	var words := _text("",15,INK,true)
+	var words := _text(UISkin.keep(mod_news()),15,INK,true)
 	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(words)
-	var gauge := _bar(mod_part)
-	col.add_child(gauge)
+	top.add_child(words)
 	_list.add_child(top.get_parent())
-	cards["mod_next"] = {"id":"mod_next","root":top.get_parent(),"text":words,"gauge":gauge,"refresh":func(card: Dictionary) -> void:
-		card.text.text = UISkin.keep(mod_news())
-		card.gauge.visible = GameState.mod_chances()<1 and GameState.mods.size()<SkillCards.LOOK.size()
-		card.gauge.queue_redraw()}
-	for group: String in SkillCards.LOOK:
+	for group in IncData.mod_groups():
 		_mod_slot(group,GameState.mod_in(group))
 
 func _mod_slot(group: String, id: String) -> void:
-	var first: Dictionary = IncData.mods().filter(func(def: Dictionary) -> bool: return def.group==group)[0]
-	var def := IncData.get_mod(id) if id!="" else first
-	var look: Array = SkillCards.LOOK[group]
+	var def := IncData.get_mod(id) if id!="" else IncData.mods_in(group)[0]
+	var look: Array = Skill.LOOK[group]
 	var sheet := _sheet()
 	sheet.name = "Card_"+(id if id!="" else "mod_empty_"+group)
 	var row := HBoxContainer.new()
@@ -1112,13 +1101,13 @@ func _mod_slot(group: String, id: String) -> void:
 	frame.add_theme_stylebox_override("panel",UISkin.flat(SLOT,12,0))
 	row.add_child(frame)
 	var picture := TextureRect.new()
-	picture.texture = UISkin.tex(def.art if id!="" else look[3])
+	picture.texture = UISkin.tex(def.art) if id!="" else _head(def.npc)
 	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT,PRESET_MODE_MINSIZE,5)
 	picture.mouse_filter = MOUSE_FILTER_IGNORE
-	picture.modulate = Color.WHITE if id!="" else Color(0,0,0,.20)
+	picture.modulate = Color.WHITE if id!="" else SHADOW
 	frame.add_child(picture)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -1136,12 +1125,25 @@ func _mod_slot(group: String, id: String) -> void:
 	pill.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	words.add_child(pill)
 	if id=="":
+		words.add_child(_text(def.npc_name+("이" if (def.npc_name.unicode_at(def.npc_name.length()-1)-0xac00)%28>0 else "가")+" 찾아와요",16,INK,true))
 		var line := _text(UISkin.keep(mod_wait(group)),13,SUB)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		words.add_child(line)
+		var steps := GameState.mod_steps(group)
+		var gauge: Control = _bar(func() -> float: return _filled_part(GameState.mod_steps(group)[0],steps[1])) if steps[1]>1 else null
+		if gauge!=null:
+			words.add_child(gauge)
+		var fresh := func(card: Dictionary) -> void:
+			card.text.text = UISkin.keep(mod_wait(group))
+			if card.gauge!=null:
+				var now := GameState.mod_steps(group)
+				card.gauge.visible = now[0]<now[1]
+				card.gauge.queue_redraw()
+		cards["mod_"+group] = {"id":"mod_"+group,"root":sheet.get_parent(),"text":line,"gauge":gauge,"refresh":fresh}
+		fresh.call(cards["mod_"+group])
 	else:
 		words.add_child(_text(def.name,17,INK,true))
-		var told: Array[String] = SkillCards.words(id)
+		var told := Skill.both(id)
 		for i in 2:
 			var line := HBoxContainer.new()
 			line.mouse_filter = MOUSE_FILTER_IGNORE
@@ -1161,35 +1163,26 @@ func _mod_slot(group: String, id: String) -> void:
 			words.add_child(line)
 	_list.add_child(sheet.get_parent())
 
-## 다음 카드를 언제 고르는지
 static func mod_news() -> String:
-	if GameState.mods.size()>=SkillCards.LOOK.size():
-		return "스킬 넷을 모두 개조했어요!"
-	if GameState.mod_chances()<1:
-		return "비둘기 %s가 모이면 카드를 한 장 골라요"%IncData.fmt_birds(_next_mark()[1])
-	if not GameState.mod_pool().is_empty():
-		return "휴대폰을 닫으면 새 카드를 고를 수 있어요!"
-	return "새 스킬을 사면 바로 카드를 고를 수 있어요"
+	return "스킬 넷을 모두 바꿨어요!" if GameState.mods.size()>=IncData.mod_groups().size() else "스킬을 배워서 써 보면 이웃이 찾아와 더 재미있게 바꿔 줘요"
 
-## 이 자리의 카드가 언제 나오는지
+## 이 자리의 이웃이 언제 찾아오는지
 static func mod_wait(group: String) -> String:
-	if group=="orbital" and GameState.ultimate==0:
-		return "필살기 궤도 바게트를 사면 카드가 나와요"
-	if group=="dispenser" and GameState.dispensers.is_empty():
-		return "자동 살포기를 사면 카드가 나와요"
-	return "아직 고르지 않았어요"
+	var steps := GameState.mod_steps(group)
+	if steps[0]>=steps[1]:
+		return "광장에서 꾹 눌러 모아 던져 보세요!" if group=="throw" and GameState.count("charged")==0 else "휴대폰을 닫으면 곧 와요!"
+	match group:
+		"throw": return "“%s”를 배우면 와요"%IncData.get_upgrade(IncData.mods_in(group)[0].needs).name
+		"whistle": return "휘파람을 %d번 불면 와요 (%d / %d)"%[steps[1],steps[0],steps[1]]
+		"dispenser": return "자동 살포기를 처음 세우면 와요"
+	return "필살기 궤도 바게트를 사면 와요"
 
-## 바로 앞의 마릿수와 다음 카드가 나오는 마릿수
-static func _next_mark() -> Array[int]:
-	var last := 0
-	for at in IncData.MOD_MARKS:
-		if GameState.pigeons<at:
-			return [last,at]
-		last = at
-	return [last,last]
-
-static func mod_part() -> float:
-	return _filled_part(GameState.pigeons,maxi(1,_next_mark()[1]))
+## 이웃의 얼굴 (아직 오지 않아 그림자로 보인다)
+static func _head(npc: String) -> Texture2D:
+	var cut := AtlasTexture.new()
+	cut.atlas = load("res://assets/portraits/npc_%s_neutral.png"%npc)
+	cut.region = Rect2(116,18,280,280)
+	return cut
 
 static func _amount(stat: String, level: int) -> String:
 	var v := GameState.ability(stat,level)

@@ -1,7 +1,7 @@
 extends Node
 
 ## ============================================================================
-## 빌리전 v6.8 게임 상태 (Autoload: GameState) — ADR-042 · 044 · 046 · 047 · 048 · 049
+## 빌리전 v6.9 게임 상태 (Autoload: GameState) — ADR-042 · 044 · 046 · 047 · 048 · 049
 ## 날짜 · 페이즈 · 마감 · 게임오버 · 동물 판매가 없다. 광장 한 곳에서 실시간으로 돌아간다.
 ##
 ##   begin_throw(n) → bait_throw_started → (손과 먹이가 날아감) → resolve_throw(ctx)
@@ -10,8 +10,8 @@ extends Node
 ##   자동 살포기: fill_tank(id)로 가방의 먹이를 빵통에 옮겨 담으면 돈다 → dispenser_fired(id, ctx) → resolve_throw(ctx)
 ##   필살기: begin_ultimate() → ultimate_started → (궤도 바게트가 떨어짐) → resolve_throw(ctx) → 피버
 ##   휘파람: do_whistle() → 피버와 쿨타임. 앵무새가 있으면 잠시 뒤 whistle_echoed
-##   스킬 개조: 비둘기가 1천 · 1만 · … · 1억 마리를 넘을 때마다 offer_mods()로 카드 셋을 내밀고 pick_mod(id)로 하나를 고른다.
-##     고른 카드는 던지기 · 필살기 · 휘파람 · 살포기의 규칙을 바꾼다. 어디가 바뀌는지는 has_mod(id)를 찾으면 된다.
+##   스킬 개조: 스킬을 배우거나 써 보면 mod_due()가 그 묶음의 이름을 준다. 이웃이 찾아와 셋을 권하고 pick_mod(id)로 하나를 고른다.
+##     고른 것은 던지기 · 휘파람 · 살포기 · 필살기의 규칙을 바꾼다. 어디가 바뀌는지는 has_mod(id)를 찾으면 된다.
 ##   동물 동료 28종은 배수를 올리지 않는다. 뒤지기 · 빵통 채우기 · 배달 · 선물처럼 귀찮은 일을 대신 한다.
 ##     helper_interval(id)마다 광장의 동물이 일하고, 다 하면 helper_find · helper_gift를 부른다.
 ##     빵통은 처음에 손으로 채운다. 채운 먹이가 어느 만큼 쌓이면 담당 동물이 찾아와, pack_errand(id)로 가방에서 빵을 챙겨 deliver_errand(id)로 붓는다.
@@ -55,12 +55,12 @@ signal ultimate_started(ctx: Dictionary)
 signal ultimate_ready                                  # 필살기를 다시 쓸 수 있음
 signal rush_changed(seconds: float)                    # 궤도 바게트가 떨어져 비둘기 대군이 몰려옴 (0 = 끝남)
 signal aura_changed(seconds: float)                    # 꽂힌 바게트가 황금빛을 뿜기 시작함 (0 = 끝남)
-signal mod_picked(id: String)                          # 스킬 개조 카드를 골랐음
+signal mod_picked(id: String)                          # 스킬 개조를 골랐음
 signal bait_reordered(id: String, n: int)              # 코끼리 땃쥐가 떨어진 먹이를 주문했음
 signal whistle_echoed                                  # 앵무새가 휘파람을 한 번 더 따라 불렀음
 signal whistle_ready                                   # 휘파람을 다시 불 수 있음
 signal whistle_snapped(birds: int, coins: Array[int])  # 즉발 기습 휘파람에 비둘기가 한꺼번에 몰려왔음
-signal coin_rained(value: int)                         # 황금 음표 샤워: 하늘에서 금화 하나가 떨어짐
+signal coin_rained(value: int)                         # 황금 음표 샤워: 하늘에서 금화가 떨어짐. 한 번의 값
 signal fever_changed(mult: float, seconds: float)
 signal skin_unlocked(id: String)
 signal skin_changed(id: String, on: bool)
@@ -86,8 +86,7 @@ var dispensers := {}            # 광장에 세운 살포기 → 단계 (세우�
 var tanks := {}                 # 살포기 → 빵통에 든 것 [[먹이, 수], …]. 먼저 넣은 것부터 나온다
 var skins := {}                 # 스킨 → 켜짐
 var auto_reorder := true        # 고른 먹이가 떨어지면 바로 주문 (코끼리 땃쥐가 온 뒤부터)
-var mods := {}                  # 고른 스킬 개조 카드 → 고른 순서
-var mod_offer: Array[String] = []       # 지금 내민 카드 셋. 고를 때까지 바뀌지 않는다 (껐다 켜도 같은 카드다)
+var mods := {}                  # 고른 스킬 개조 → 고른 순서
 var counts := {}                # throws · charged(모아 던지기) · picked(손수 주운 동전) · fills(손수 채운 빵통) · fed_살포기(거기에 손으로 넣은 먹이) · ultimates · rummages · whistles · pets · buys
 var liked := {}
 var ending_seen := false
@@ -96,6 +95,7 @@ var play_seconds := 0.0
 # --- 저장하지 않는 값 ---------------------------------------------------------
 var throw_locked := false
 var whistle_cooldown_remaining := 0.0   # 휘파람을 다시 불 수 있을 때까지 남은 초
+var whistle_waited := 0.0       # 다시 불 수 있게 된 뒤로 참은 초. 즉발 기습 휘파람은 참은 만큼 더 많이 온다
 var fever_left := 0.0           # 휘파람 피버가 남은 초
 var ultimate_left := 0.0        # 필살기를 다시 쓸 수 있을 때까지 남은 초
 var rush_left := 0.0            # 비둘기 대군 폭주가 남은 초
@@ -149,6 +149,8 @@ func advance(delta: float) -> void:
 		whistle_cooldown_remaining = maxf(0.0, whistle_cooldown_remaining - delta)
 		if whistle_cooldown_remaining == 0.0:
 			whistle_ready.emit()
+	else:
+		whistle_waited = minf(whistle_waited + delta, IncData.SNAP_WAIT)
 	if _echo_wait > 0.0:
 		_echo_wait = maxf(0.0, _echo_wait - delta)
 		if _echo_wait == 0.0:
@@ -222,7 +224,6 @@ func reset_run() -> void:
 	_torn = {}
 	auto_reorder = true
 	mods = {}
-	mod_offer = []
 	skins = {}
 	counts = {}
 	liked = {}
@@ -230,6 +231,7 @@ func reset_run() -> void:
 	play_seconds = 0.0
 	throw_locked = false
 	whistle_cooldown_remaining = 0.0
+	whistle_waited = 0.0
 	ultimate_left = 0.0
 	rush_left = 0.0
 	aura_left = 0.0
@@ -738,33 +740,35 @@ func do_whistle() -> bool:
 	whistle_cooldown_remaining = ability("whistle_cooldown_mult")
 	if helps("whistle_echo"):
 		_echo_wait = IncData.companion_for("whistle_echo").value
-	_whistle_fever()
+	_whistle_fever(whistle_waited)
+	whistle_waited = 0.0
 	_tally("whistles")
 	_check_companions()
 	_touch()
 	return true
 
-func _whistle_fever() -> void:
+func _whistle_fever(waited := 0.0) -> void:
 	if has_mod("mod_whistle_snap"):
-		_snap()
+		_snap(waited)
 		return
 	fever_left = ability("whistle_fever_duration")
 	fever_changed.emit(fever_mult(), fever_left)
 	_touch()
 
 ## 즉발 기습 휘파람: 피버 대신 한꺼번에 몰려오는 비둘기. 피버였다면 손으로 던져 더 왔을 만큼이고, 적어도 가득 모아 한 번 던진 만큼은 온다.
-## 그래서 피버 비둘기와 피버 시간을 키우면 이것도 함께 는다.
-func snap_birds(mult: float = ability("whistle_fever_mult"), seconds: float = ability("whistle_fever_duration")) -> int:
+## 그래서 피버 비둘기와 피버 시간을 키우면 이것도 함께 는다. 다시 불 수 있게 된 뒤 참은(waited초) 만큼 더 온다: 쉴 새 없이 불지 않아도 손해가 아니다.
+func snap_birds(mult: float = ability("whistle_fever_mult"), seconds: float = ability("whistle_fever_duration"), waited := 0.0) -> int:
 	var fever := minf(seconds, ability("whistle_cooldown_mult") / IncData.SNAP_COOLDOWN)
 	var least := bait_birds(best_bait()) * throw_most() * hand_power()
-	return maxi(1, roundi(maxf(least, hand_rate() * (mult - 1.0) * fever * IncData.SNAP_PART) * _rush()))
+	var more := lerpf(1.0, IncData.SNAP_WAITED, pow(clampf(waited / IncData.SNAP_WAIT, 0.0, 1.0), 2.0))
+	return maxi(1, roundi(maxf(least, hand_rate() * (mult - 1.0) * fever * IncData.SNAP_PART) * more * _rush()))
 
 ## 황금 음표를 키웠으면 몰려온 비둘기가 동전도 떨어뜨린다.
 func snap_won(birds: int, mult: float = ability("whistle_coin_mult")) -> int:
 	return roundi(birds * IncData.WON_PER_BIRD * (mult - 1.0) / 10.0) * 10
 
-func _snap() -> void:
-	var birds := snap_birds()
+func _snap(waited: float) -> void:
+	var birds := snap_birds(ability("whistle_fever_mult"), ability("whistle_fever_duration"), waited)
 	var won := snap_won(birds)
 	var coins: Array[int] = []
 	if won > 0:
@@ -774,7 +778,7 @@ func _snap() -> void:
 	whistle_snapped.emit(birds, coins)
 	_touch()
 
-## 황금 음표 샤워로 떨어지는 금화 하나의 값: ₩500부터. 그동안 손으로 던져 버는 돈을 따라 커진다.
+## 황금 음표 샤워로 한 번에 떨어지는 금화의 값: ₩500부터. 그동안 손으로 던져 버는 돈을 따라 커진다.
 func rain_coin() -> int:
 	return maxi(1, roundi(hand_rate() * IncData.WON_PER_BIRD * ability("whistle_coin_mult") * IncData.RAIN_PART * IncData.RAIN_EVERY / 500.0)) * 500
 
@@ -784,65 +788,43 @@ func _rain() -> void:
 	coin_rained.emit(value)
 
 ## ============================================================================
-## 스킬 개조 카드 (v6.8): 비둘기가 1천 · 1만 · 10만 · 100만 · 1천만 · 1억 마리를 넘을 때마다 셋 가운데 하나를 고른다
+## 스킬 개조 (v6.9): 스킬을 배우거나 써 본 바로 뒤에 이웃이 찾아와 셋을 권한다. 하나를 고르면 그 묶음은 끝이고, 바꿀 수 없다
 ## ============================================================================
 func has_mod(id: String) -> bool:
 	return mods.has(id)
 
-## 그 묶음(throw · orbital · whistle · dispenser)에서 고른 카드. 아직이면 빈 이름.
+## 그 묶음(throw · whistle · dispenser · orbital)에서 고른 것. 아직이면 빈 이름.
 func mod_in(group: String) -> String:
 	for id: String in mods:
 		if IncData.get_mod(id).group == group:
 			return id
 	return ""
 
-## 아직 쓰지 않은 기회. 고를 카드가 없으면 남아 있다가, 새 스킬을 사면 그때 쓴다.
-func mod_chances() -> int:
-	return IncData.MOD_MARKS.filter(func(at: int) -> bool: return pigeons >= at).size() - mods.size()
+## 이웃이 찾아오기까지 [해 본 만큼, 해 볼 만큼]. 스킬을 사야 하는 것은 [0, 1]에서 [1, 1]이 되고, 휘파람은 표에 적힌 만큼 불어 봐야 한다 (whistle_10).
+func mod_steps(group: String) -> Array[int]:
+	var needs: String = IncData.mods_in(group)[0].needs
+	if needs.begins_with("whistle_"):
+		return [count("whistles"), needs.trim_prefix("whistle_").to_int()]
+	var have := not dispensers.is_empty() if needs == "any_dispenser" else ultimate > 0 if needs == IncData.ultimate().id else upgrade_level(needs) > 0
+	return [int(have), 1]
 
-## 이 카드가 바꾸는 스킬을 이미 가지고 있는지
-func mod_ready(id: String) -> bool:
-	var needs: String = IncData.get_mod(id).needs
-	match needs:
-		"none": return true
-		"any_dispenser": return not dispensers.is_empty()
-	return ultimate > 0 if needs == IncData.ultimate().id else upgrade_level(needs) > 0
+## 이 묶음을 권하러 올 때가 되었는지 (이미 골랐으면 오지 않는다)
+func mod_ready(group: String) -> bool:
+	var steps := mod_steps(group)
+	return mod_in(group) == "" and steps[0] >= steps[1]
 
-## 지금 뽑을 수 있는 카드: 아직 없는 스킬의 것과 이미 하나를 고른 묶음은 빠진다.
-func mod_pool() -> Array[String]:
-	var out: Array[String] = []
-	for def in IncData.mods():
-		if mod_in(def.group) == "" and mod_ready(def.id):
-			out.append(def.id)
-	return out
-
-## 카드 셋을 내민다. 묶음이 서로 다른 것부터 뽑고, 모자라면 남은 것으로 채운다. 고를 것이 없으면 빈 줄.
-func offer_mods() -> Array[String]:
-	var pool := mod_pool()
-	if mod_chances() < 1 or pool.is_empty():
-		return []
-	mod_offer = mod_offer.filter(func(id: String) -> bool: return id in pool)
-	if mod_offer.is_empty():
-		var seen := []
-		var rest: Array[String] = []
-		while not pool.is_empty():
-			var id: String = pool.pop_at(_rng.randi() % pool.size())
-			var group: String = IncData.get_mod(id).group
-			if group in seen:
-				rest.append(id)
-			else:
-				seen.append(group)
-				mod_offer.append(id)
-		mod_offer.append_array(rest)
-		mod_offer.resize(mini(mod_offer.size(), IncData.MOD_CARDS))
-		save_game()
-	return mod_offer
+## 지금 찾아올 이웃이 권하는 묶음. 여럿이면 표에서 앞의 것부터. 없으면 빈 이름.
+func mod_due() -> String:
+	for group in IncData.mod_groups():
+		if mod_ready(group):
+			return group
+	return ""
 
 func pick_mod(id: String) -> bool:
-	if not id in mod_offer or mod_chances() < 1:
+	var def := IncData.get_mod(id)
+	if def.is_empty() or not mod_ready(def.group):
 		return false
 	mods[id] = mods.size() + 1
-	mod_offer = []
 	# 돌고 있던 것도 새 규칙에 맞춘다
 	if id == "mod_whistle_snap" and fever_left > 0.0:
 		fever_left = 0.0
@@ -1231,7 +1213,7 @@ func to_save() -> Dictionary:
 	# JSON의 숫자는 실수라 큰 정수가 어긋난다. 마릿수와 돈은 글자로 적는다.
 	var out := {"version": SAVE_VERSION, "stock": bag, "selected": selected_bait, "stage": stage, "companions": companions,
 		"upgrades": upgrades, "tools": tools.keys(), "equipped_tool_id": equipped_tool_id, "ultimate": ultimate,
-		"dispensers": dispensers, "tanks": tanks, "skins": skins, "auto_reorder": auto_reorder, "mods": mods, "offer": mod_offer,
+		"dispensers": dispensers, "tanks": tanks, "skins": skins, "auto_reorder": auto_reorder, "mods": mods,
 		"liked": liked.keys(), "ending_seen": ending_seen, "play_seconds": play_seconds,
 		"pigeons": str(pigeons), "money": str(money), "earned": str(money_earned), "ground": str(ground_value)}
 	var tally := {}
@@ -1344,9 +1326,6 @@ func from_save(data: Dictionary) -> void:
 	for id: String in order:
 		if mod_in(IncData.get_mod(id).group) == "":
 			mods[id] = mods.size() + 1
-	for id: Variant in data.get("offer", []):
-		if not IncData.get_mod(str(id)).is_empty():
-			mod_offer.append(str(id))
 	for id: String in data.get("skins", {}):
 		if not IncData.get_skin(id).is_empty() and skin_open(id):
 			skins[id] = bool(data.skins[id])

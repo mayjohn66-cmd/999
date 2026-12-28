@@ -1,5 +1,5 @@
 extends Node3D
-## 구포구청 앞 광장, 장면 하나 (v6.8 · ADR-042).
+## 구포구청 앞 광장, 장면 하나 (v6.9 · ADR-042).
 ## 타이틀 → 47번째 불합격 문자 → 광장을 걸어 다니며 먹이 주기. 날짜도 화면 전환도 없다.
 ## 여기서는 카메라와 입력만 나눠 준다. 규칙은 GameState, 비둘기와 먹이는 SwarmSim, 동물 동료는 friends, 화면은 PlazaHud.
 
@@ -27,7 +27,7 @@ var strays := preload("res://scripts/plaza_strays.gd").new()
 var looks := preload("res://scripts/plaza_looks.gd").new()
 var feeders := preload("res://scripts/plaza_feeders.gd").new()
 var orbital := preload("res://scripts/orbital_call.gd").new()      # Q: 하늘에서 떨어지는 초대형 바게트
-var mods := preload("res://scripts/plaza_mods.gd").new()           # 스킬 개조 카드를 골라 달라진 휘파람과 손목
+var mods := preload("res://scripts/plaza_mods.gd").new()           # 스킬 개조를 골라 달라진 휘파람과 손목
 var street := preload("res://scripts/plaza_street.gd").new()
 var sky := preload("res://scripts/plaza_sky.gd").new()          # 날씨, 피버의 색과 무지개
 var confetti := preload("res://scripts/confetti.gd").new()
@@ -122,11 +122,11 @@ func _ready() -> void:
 	add_child(hud)
 	player.stepped.connect(func(run: bool) -> void: Sfx.play_plaza_step(run))
 	hud.phone_toggled.connect(func(_open: bool) -> void: _sync_mouse())
-	hud.calm = func() -> bool: return not orbital.busy() and not orbital.falling() and _glide<=0. and _party.is_empty()
-	hud.cards.opened.connect(func() -> void:          # 카드를 고르려면 마우스가 보여야 한다
+	hud.calm = func() -> bool: return not orbital.busy() and not orbital.falling() and _glide<=0. and _party.is_empty() and not _winding()
+	hud.talk.opened.connect(func() -> void:           # 고르려면 마우스가 보여야 한다
 		_drop()
 		_sync_mouse())
-	hud.cards.closed.connect(_sync_mouse)
+	hud.talk.closed.connect(_sync_mouse)
 	GameState.title_pickup_started.connect(_on_title_pickup)
 	GameState.title_dismissed.connect(_on_title_dismissed)
 	GameState.skin_changed.connect(func(_id: String, on: bool) -> void: Santa.set_enabled(get_tree(),on))
@@ -242,7 +242,7 @@ func _input(event: InputEvent) -> void:
 			else:
 				ending.skip()
 		return
-	if hud.cards.holding():
+	if hud.talk.holding():
 		_choose(event)
 		return
 	if hud.toast.holding():
@@ -265,7 +265,8 @@ func _input(event: InputEvent) -> void:
 					hud.open_phone()
 				_sync_mouse()
 
-## 스킬 개조 카드를 고르는 동안: 숫자 1 · 2 · 3, 또는 ← →와 Enter. 마우스는 카드가 직접 듣는다. 다른 글쇠는 듣지 않는다.
+## 이웃과 이야기하는 동안: 숫자 1 · 2 · 3, 또는 ↑ ↓와 Enter. 말하는 중이면 Enter와 Space가 말을 끝까지 보여 준다.
+## 마우스는 그 화면이 직접 듣는다. 다른 글쇠는 듣지 않는다.
 func _choose(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed:
 		return
@@ -274,13 +275,13 @@ func _choose(event: InputEvent) -> void:
 		return
 	var key: int = event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
 	if key>=KEY_1 and key<=KEY_3:
-		hud.cards.choose(key-KEY_1)
+		hud.talk.choose(key-KEY_1)
 	elif key>=KEY_KP_1 and key<=KEY_KP_3:
-		hud.cards.choose(key-KEY_KP_1)
-	elif key in [KEY_LEFT,KEY_RIGHT]:
-		hud.cards.step(1 if key==KEY_RIGHT else -1)
-	elif key in [KEY_ENTER,KEY_KP_ENTER]:
-		hud.cards.confirm()
+		hud.talk.choose(key-KEY_KP_1)
+	elif key in [KEY_UP,KEY_LEFT,KEY_DOWN,KEY_RIGHT]:
+		hud.talk.step(1 if key in [KEY_DOWN,KEY_RIGHT] else -1)
+	elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
+		hud.talk.confirm()
 
 ## 새 손님을 소개하는 동안: 클릭 · Space · Enter로 닫고, Tab으로 그 동물의 도감을 연다. 다른 단추는 듣지 않는다.
 ## 떼는 것은 그대로 흘려보내, 던지려고 누르고 있던 손이 눌린 채로 남지 않게 한다.
@@ -357,6 +358,10 @@ func release() -> void:
 	hud.cross.wind(0.,0)
 	if GameState.streams() or not can_act() or GameState.begin_throw(n).is_empty():
 		hands.unwind()
+
+## 먹이를 모으는 중인지. 이웃은 다 던질 때까지 기다렸다가 끼어든다 (너무 오래 쥐고 있으면 그냥 끼어든다).
+func _winding() -> bool:
+	return _held>=0. and _held<4. and not GameState.streams()
 
 ## 모으던 것을 그만둔다: 폰이나 메뉴를 열었거나 다른 창으로 갔다. 먹이는 줄지 않는다.
 func _drop() -> void:
@@ -576,7 +581,7 @@ func _exit_tree() -> void:
 	Sfx.plaza_ambience(false)
 
 func _process(delta: float) -> void:
-	Sfx.plaza_ambience(GameState.in_play() and (not GameState.paused or hud.toast.holding() or hud.cards.holding()) and ending == null)
+	Sfx.plaza_ambience(GameState.in_play() and (not GameState.paused or hud.toast.holding() or hud.talk.holding()) and ending == null)
 	if not GameState.paused:
 		_clock = fposmod(_clock+delta,3600.)
 		RenderingServer.global_shader_parameter_set("plaza_time",_clock)

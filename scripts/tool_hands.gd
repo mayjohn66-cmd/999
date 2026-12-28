@@ -391,7 +391,7 @@ func _puff(shot: Dictionary, to: Vector3) -> Dictionary:
 	fx.spawn(fx.PUFF,from,(way[0] as Vector3)*4.2,.22,.24,Color("#fff6e2"),{"drag":4.})
 	_dust(from,(way[0] as Vector3)+Vector3.UP*.12,3,7.,.16)
 	var row := {"from":from,"to":to,"delay":0.,"dur":.18+.032*way[1],"arc":.08+.035*way[1],"big":LOAF*float(shot.tool.big)*.8}
-	match String(shot.get("finish","")):            # 바람이 가장 세지면 고른 카드대로 나간다: 큼직한 덩어리, 또는 떨어져서 터지는 빵
+	match String(shot.get("finish","")):            # 바람이 가장 세지면 고른 개조대로 나간다: 큼직한 덩어리, 또는 떨어져서 터지는 빵
 		"megaloaf":
 			row.big *= 2.1
 			row.boom = _tick.bind(1.4)

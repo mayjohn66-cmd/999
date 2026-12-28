@@ -1,15 +1,17 @@
 extends SceneTree
-## v6.8 진행 속도 확인: 실제 GameState 규칙으로 세 사람이 10억 마리까지 노는 시간을 잰다.
+## v6.9 진행 속도 확인: 실제 GameState 규칙으로 세 사람이 10억 마리까지 노는 시간을 잰다.
+## 이웃이 권하는 스킬 개조에 따라 시간이 다르므로, 열두 가지를 한 번씩 다 써 보는 세 판을 하고 평균을 본다.
 ##   HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd
 ##   … -- busy                     한 사람만
-##   … -- busy cards=3             스킬 개조 카드를 다르게 뽑고 다르게 고른다 (숫자마다 다른 판. 적지 않으면 1)
-##   … -- busy cards=mod_a,mod_b   이 카드만 고른다 (cards=none이면 한 장도 고르지 않는다)
-## 목표(ADR v6.0): 보통 2~3시간. 부지런한 사람 105~135분, 느긋한 사람 150~210분, 아무리 빨라도 90분 위.
+##   … -- busy mods=3              아무거나 고르는 한 판 (숫자마다 다른 판)
+##   … -- busy mods=mod_a,mod_b    이것만 고르는 한 판 (mods=none이면 하나도 고르지 않는다)
+## 목표(ADR v6.0): 보통 2~3시간. 평균이 부지런한 사람 105~135분, 느긋한 사람 150~210분, 아주 빠른 사람 90분 위.
+## 무엇을 고르든 그 끝에서 1/4 넘게 벗어나지 않는다.
 ## 첫 마일스톤(50마리)은 빵 하나에 한 마리에서 시작하므로 3분 안 (v6.7).
 ## 던지는 빠르기는 실제 장면에서 잰 값이다: 맨손은 먹이 하나에 2.33초, 도구는 2.4초 ÷ 빠르기 (과자와 사료도 한 줌이 그만큼 걸린다).
 
 const PEOPLE := {
-	# hand 던지는 데 쓰는 시간, hold 꾹 눌러 모으는 정도, full 끝까지 모아야 하는 카드를 골랐을 때 끝까지 모으는 비율, late 다 모은 것을 보고 손을 떼기까지, pick 떨어진 동전을 줍는 비율, search 몇 초마다 뒤지는지, shop 몇 초마다 폰을 볼 생각을 하는지,
+	# hand 던지는 데 쓰는 시간, hold 꾹 눌러 모으는 정도, full 끝까지 모아야 하는 개조를 골랐을 때 끝까지 모으는 비율, late 다 모은 것을 보고 손을 떼기까지, pick 떨어진 동전을 줍는 비율, search 몇 초마다 뒤지는지, shop 몇 초마다 폰을 볼 생각을 하는지,
 	# phone 폰을 한 번 여는 데 드는 시간, walk 빵통까지 걸어가 채우는 시간, plan 몇 초 뒤에 살 수 있는 것까지 기다리는지, whistle 다시 불 수 있게 된 뒤 부르기까지, ult 필살기도 마찬가지
 	"fast": {"name": "아주 빠른 사람", "hand": .97, "hold": 1.0, "full": 1.0, "late": .1, "pick": 1.0, "search": 30.0, "shop": 2.0, "phone": 2.0, "walk": 3.0, "plan": 420.0, "whistle": .0, "ult": .0, "least": 90.0, "most": 125.0},
 	"busy": {"name": "부지런한 사람", "hand": .85, "hold": .8, "full": .9, "late": .2, "pick": .92, "search": 30.0, "shop": 5.0, "phone": 3.5, "walk": 5.0, "plan": 420.0, "whistle": 1.0, "ult": 3.0, "least": 105.0, "most": 135.0},
@@ -22,7 +24,8 @@ var GS: Node
 var _clock := 0.0
 var _who := {}
 var _tally := {}
-var _cards := "1"                # 카드를 고르는 방법
+var _mods := ""                  # 스킬 개조를 고르는 방법. 비면 세 판
+var _rest := 0.0                 # 다음 이웃은 이때부터 찾아온다
 var _luck := RandomNumberGenerator.new()
 
 func _initialize() -> void:
@@ -37,16 +40,26 @@ func _run() -> void:
 	# 세 사람은 서로 상관이 없다. 뒤에 "-- busy", "-- calm", "-- fast"를 붙이면 따로 (동시에) 돌릴 수 있다.
 	var only: Array[String] = []
 	for word in OS.get_cmdline_user_args():
-		if word.begins_with("cards="):
-			_cards = word.trim_prefix("cards=")
+		if word.begins_with("mods="):
+			_mods = word.trim_prefix("mods=")
 		else:
 			only.append(word)
 	var ok := true
 	for id: String in PEOPLE:
 		if only.is_empty() or id in only:
 			_who = PEOPLE[id]
-			var marks := _play(11)
-			ok = ok and marks.size() == 9 and marks[8] > _who.least and marks[8] < _who.most and marks[0] < 3.0
+			var how := _mods
+			var ends: Array[float] = []
+			for game in (3 if how == "" else 1):
+				if how == "":
+					_mods = ",".join(IncData.mod_groups().map(func(group: String) -> String: return IncData.mods_in(group)[game].id))
+				var marks := _play(11)
+				ok = ok and marks.size() == 9 and marks[0] < 3.0
+				ends.append(marks[-1] if marks.size() == 9 else INF)
+			_mods = how
+			var mean: float = ends.reduce(func(sum: float, end: float) -> float: return sum + end) / ends.size()
+			ok = ok and mean > _who.least and mean < _who.most and ends.min() > _who.least * .75 and ends.max() < _who.most * 1.25
+			print("%s: 평균 %.1f분 (%s)" % [_who.name, mean, ", ".join(ends.map(func(end: float) -> String: return "%.1f" % end))])
 	print("BALANCE_SIM_OK" if ok else "BALANCE_SIM_FAIL")
 	quit(0 if ok else 1)
 
@@ -58,26 +71,25 @@ func _settle(ctx: Dictionary, who: String) -> void:
 	_add(who, result.birds)
 	_gather(result.coins)
 
-## 카드가 나오면 하나를 고른다 (고르는 동안 게임은 멈춰 있다)
-func _pick_card(at: Callable, picks: Array[String]) -> void:
-	if _cards == "none" or GS.mod_chances() < 1:
+## 스킬을 배우거나 써 보면 이웃이 찾아온다. 셋 가운데 하나를 고른다 (고르는 동안 게임은 멈춰 있다).
+func _meet(at: Callable, picks: Array[String]) -> void:
+	if _mods == "none" or _clock < _rest:
 		return
-	var offer: Array[String] = []
-	if _cards.is_valid_int():
-		offer = GS.offer_mods()
-		if offer.size() > 1:
-			offer = [offer[_luck.randi() % offer.size()]]
-	else:                        # 정해 준 카드만. 뽑기는 건너뛴다.
-		for id in _cards.split(","):
-			if id in GS.mod_pool():
-				offer.append(id)
-		offer.resize(mini(offer.size(), 1))
-		GS.mod_offer = offer.duplicate()
-	if not offer.is_empty() and GS.pick_mod(offer[0]):
-		picks.append(IncData.get_mod(offer[0]).name + at.call())
+	for group in IncData.mod_groups():
+		if not GS.mod_ready(group):
+			continue
+		var three := IncData.mods_in(group)
+		var pick: Dictionary = three[_luck.randi() % three.size()] if _mods.is_valid_int() else {}
+		for def in three:
+			if def.id in _mods.split(","):
+				pick = def
+		if not pick.is_empty() and GS.pick_mod(pick.id):
+			picks.append(pick.name + at.call())
+			_rest = _clock + 20.0
+			return
 
 func _play(rng_seed: int) -> Array[float]:
-	GS._rng.seed = rng_seed + (_cards.to_int() if _cards.is_valid_int() else 1) - 1
+	GS._rng.seed = rng_seed + (_mods.to_int() if _mods.is_valid_int() else 1) - 1
 	_luck.seed = GS._rng.seed * 7919
 	GS.reset_run()
 	GS.title_active = false
@@ -122,6 +134,7 @@ func _play(rng_seed: int) -> Array[float]:
 	var trips := {}
 	var last_mark := 0.0
 	_clock = 0.0
+	_rest = 0.0
 	while GS.stage < 9 and _clock < 6.0 * 3600.0:
 		_clock += STEP
 		GS.advance(STEP)
@@ -196,7 +209,7 @@ func _play(rng_seed: int) -> Array[float]:
 				_clock / 60.0, _clock / 60.0 - last_mark, GS.best_bait().name, IncData.fmt_birds(GS.birds_for(GS.best_bait(), 1.0, GS.hand_power())), IncData.fmt_birds(_rate()[0]),
 				IncData.fmt_won_short(GS.money_earned), GS.stock_total(), GS.bag_size(), _tally.get("폰", 0), _tally.get("먹이 산 횟수", 0)])
 			last_mark = _clock / 60.0
-		_pick_card(at, picks)
+		_meet(at, picks)
 	for tie: Array in ties:
 		tie[0].disconnect(tie[1])
 	print("  동료 %d: " % visits.size(), ", ".join(visits))
@@ -215,7 +228,7 @@ func _play(rng_seed: int) -> Array[float]:
 	print("  ", ", ".join(rest))
 	return marks
 
-## 한 번에 몇 개를 던지는지: 꾹 눌러 모으는 정도만큼. 끝까지 모아야 하는 카드를 골랐으면 끝까지 모으거나 톡 던진다.
+## 한 번에 몇 개를 던지는지: 꾹 눌러 모으는 정도만큼. 끝까지 모아야 하는 개조를 골랐으면 끝까지 모으거나 톡 던진다.
 func _handful() -> int:
 	var least: int = GS.throw_least()
 	if GS.finisher() != "" and GS.throw_most() > least:
@@ -231,7 +244,7 @@ func _seconds(n: int) -> float:
 	var extra: float = IncData.CHARGE_PART * (n - least) / least * (IncData.FIREWORK_CHARGE if GS.has_mod("mod_throw_firework") else 1.0)
 	return GS.throw_seconds(n <= least) * (1.0 + extra) / _who.hand + (_who.late if n > least else 0.0)
 
-## 손으로 1초에 던지는 먹이의 수와, 먹이 하나의 힘이 카드 덕분에 몇 배가 되는지
+## 손으로 1초에 던지는 먹이의 수와, 먹이 하나의 힘이 스킬 개조 덕분에 몇 배가 되는지
 func _hands() -> Array[float]:
 	var least: int = GS.throw_least()
 	var most: int = GS.throw_most()
@@ -288,7 +301,7 @@ func _rate() -> Array[float]:
 	var more: float = GS.ability("whistle_coin_mult") - 1.0
 	var won: float = birds * (1.0 + on * more) * IncData.WON_PER_BIRD
 	if GS.has_mod("mod_whistle_snap"):
-		fever = GS.snap_birds() / again
+		fever = GS.snap_birds(GS.ability("whistle_fever_mult"), GS.ability("whistle_fever_duration"), _who.whistle) / again
 		won = (birds + fever * more) * IncData.WON_PER_BIRD
 	elif GS.has_mod("mod_whistle_coinrain"):
 		won += on * GS.rain_coin() / IncData.RAIN_EVERY

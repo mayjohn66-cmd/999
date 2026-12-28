@@ -70,10 +70,10 @@ func drop(value: int, at: Vector3, delay := 0.0, end := Vector3.INF, high := .92
 
 ## 황금 음표 샤워: 하늘에서 금화 하나가 end로 곧장 떨어져 통통 튄다. 값이 커져도 늘 금화다.
 const RAIN_HIGH := 8.5
-const RAIN_FALL := .66
+const RAIN_FALL := .78
 
-func rain(value: int, end: Vector3) -> void:
-	items.append({"value":value,"kind":"coin500","from":end+Vector3.UP*RAIN_HIGH,"end":end,"p":end+Vector3.UP*RAIN_HIGH,"t":0.,"seed":randf(),
+func rain(value: int, end: Vector3, delay := 0.) -> void:
+	items.append({"value":value,"kind":"coin500","from":end+Vector3.UP*RAIN_HIGH,"end":end,"p":end+Vector3.UP*RAIN_HIGH,"t":-delay,"seed":randf(),
 		"state":"pop","claim":"","count":1,"high":0.,"fly":RAIN_FALL,"sky":true})
 
 const WIDE := .1                       # 자리를 고를 때 동전 하나가 차지하는 반지름

@@ -1,8 +1,8 @@
 extends Node3D
-## 스킬 개조 카드(v6.8)를 골라 달라진 것 가운데 어디에도 속하지 않는 것들. 규칙은 GameState가 정하고, 여기서는 보이는 것만 만든다.
+## 스킬 개조를 골라 달라진 것 가운데 어디에도 속하지 않는 것들. 규칙은 GameState가 정하고, 여기서는 보이는 것만 만든다.
 ##   기관총 손목         던질 때마다 빵가루가 탄피처럼 옆으로 튀고, 쉬지 않고 던지면 손목에서 김이 난다
 ##   즉발 기습 휘파람    부는 순간 사방의 비둘기가 한꺼번에 몰려와 내려앉는다
-##   황금 음표 샤워      피버 동안 둘레에 금화가 뚝뚝 떨어진다
+##   황금 음표 샤워      피버 동안 앞쪽에 금화가 뚝뚝 떨어지고, 그 사이로 금빛 음표가 쏟아진다
 ## 거대 압축빵과 산탄 폭죽은 charge_pile.gd, 필살기 셋은 bread_strike.gd, 살포기 셋은 plaza_feeders.gd,
 ## 교향곡의 쌍무지개와 오오라의 금빛 하늘은 plaza_sky.gd에 있다.
 
@@ -12,7 +12,9 @@ signal swooped                    # 비둘기가 한꺼번에 몰려왔다
 const Ground = preload("res://scripts/plaza_ground.gd")
 const WRIST := Vector3(.23,-.27,-.60)      # 카메라에서 본 오른손목
 const CRUMBS := [Color("#e9a63c"),Color("#ffd98a")]
-const GOLD := Color("#ffd84a")
+const GOLD := Color("#ffcb2e")
+const PALE := Color("#ffe68a")
+const SHOWER := 5                 # 금화가 떨어질 때마다 함께 쏟아지는 금빛 음표
 const HEAT := .20                 # 쉬지 않고 던지는 동안 1초에 손목이 달아오르는 만큼
 const COOL := .45                 # 쉬는 동안 1초에 식는 만큼
 const SMOKING := .40              # 이만큼 달아오르면 김이 난다 (2초쯤 이어 던졌을 때)
@@ -52,17 +54,33 @@ func _on_snap(birds: int, coins: Array[int]) -> void:
 	shaken.emit(.20)
 	swooped.emit()
 
+## 금화 하나의 값을 둘로 나눠(합은 그대로) 앞쪽에 떨어뜨리고, 그 사이로 금빛 음표를 쏟아붓는다.
 func _on_rain(value: int) -> void:
+	var feet: Vector3 = _swarm.coins.player
 	var front := -_camera.global_basis.z
-	var way := Vector3(front.x,0,front.z).normalized().rotated(Vector3.UP,randf_range(-.95,.95))
-	var end := Ground.nearest(_swarm.coins.player+way*randf_range(1.5,5.),.22)
-	_swarm.coins.rain(value,end)
-	_fx.spawn(_fx.NOTE if randf()<.5 else _fx.NOTES,end+Vector3(randf_range(-.5,.5),randf_range(2.6,4.2),randf_range(-.5,.5)),Vector3(0,-1.6,0),
-		randf_range(.8,1.1),randf_range(.20,.30),GOLD,{"sway":.5})
-	for i in 4:
+	front = Vector3(front.x,0,front.z).normalized()
+	_gold(value-value/2,feet,front,0.)
+	_gold(value/2,feet,front,IncData.RAIN_EVERY*.5)
+	for i in SHOWER:                       # 음표는 돈이 아니므로 바닥에 닿기 전에 사라진다
+		var spot := feet+front.rotated(Vector3.UP,randf_range(-.8,.8))*randf_range(3.,10.)
+		var high := randf_range(4.2,7.2)
+		var speed := randf_range(3.6,5.)
+		_fx.spawn(_fx.NOTE if randf()<.5 else _fx.NOTES,spot+Vector3.UP*high,Vector3.DOWN*speed,high/speed,
+			randf_range(.24,.40),GOLD if i%3 else PALE,{"delay":randf()*IncData.RAIN_EVERY,"sway":.45})
+
+func _gold(value: int, feet: Vector3, front: Vector3, wait: float) -> void:
+	var end := Ground.nearest(feet+front.rotated(Vector3.UP,randf_range(-.72,.72))*randf_range(2.2,7.),.22)
+	var high: float = _swarm.coins.RAIN_HIGH
+	var fall: float = _swarm.coins.RAIN_FALL
+	_swarm.coins.rain(value,end,wait)
+	for i in 3:                            # 지나온 길에 남는 반짝임
+		var u := .45+.22*i
+		_fx.spawn(_fx.STAR,end+Vector3(randf_range(-.06,.06),high*(1.-u*u),randf_range(-.06,.06)),Vector3.DOWN*.8,
+			randf_range(.28,.42),randf_range(.12,.19),GOLD if i%2 else Color.WHITE,{"delay":wait+fall*u,"spin":5.})
+	for i in 4:                            # 바닥에 닿으며 튀는 반짝임
 		var a := TAU*i/4.+randf()
 		_fx.spawn(_fx.STAR,end+Vector3.UP*.08,Vector3(cos(a)*1.1,randf_range(.7,1.5),sin(a)*1.1),randf_range(.3,.45),randf_range(.10,.16),GOLD if i%2 else Color.WHITE,
-			{"delay":_swarm.coins.RAIN_FALL,"drag":2.4,"spin":4.})
+			{"delay":wait+fall,"drag":2.4,"spin":4.})
 
 func _process(delta: float) -> void:
 	if GameState.paused or _heat<=0. and _hot<=0.:
