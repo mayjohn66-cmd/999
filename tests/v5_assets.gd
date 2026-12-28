@@ -31,6 +31,7 @@ func _run() -> void:
 	_lean_models()
 	_flock_models()
 	_gear()
+	_props()
 	_ground()
 	_words()
 	_splash()
@@ -558,6 +559,33 @@ func _gear() -> void:
 		else:
 			_check(absf(box.size.y - row.tall) < .02 and absf(box.position.y) < .01, "%s: 표의 키대로 바닥에 선다 %.2fm" % [row.name, box.size.y])
 		_check(gear.PHOTO_TURN.has(row.id), row.name + ": 상품 사진의 각도")
+		node.free()
+
+## 받은 광장 소품: 받은 파일이 바뀌면 다시 싸야 하고, 배치표의 높이대로 바닥 한가운데에 서야 한다.
+func _props() -> void:
+	var layout: GDScript = load("res://scripts/plaza_layout.gd")
+	var placed: Dictionary = layout.placements()
+	var packed := _json("res://assets/models/park/packed.json")
+	_check(packed.size() == 6, "받은 광장 소품 %d개" % packed.size())
+	for name: String in packed:
+		var id: String = packed[name].id
+		_check(packed[name].source == FileAccess.get_md5("res://docs/models/props/%s.glb" % name), name + ": 새 모델이 왔다. python3 tools/pack_props.py 를 돌린다")
+		_check(not placed.get(id, []).is_empty(), id + ": 광장에 자리가 있다")
+		var node: Node3D = load("res://assets/models/park/park_%s.glb" % id).instantiate()
+		var box := AABB()
+		var parts := []
+		for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			parts.append(String(part.name))
+			box = part.get_aabb() if parts.size() == 1 else box.merge(part.get_aabb())
+			if part.name != "Body":
+				continue
+			var faces: int = part.mesh.surface_get_array_index_len(0) / 3
+			_check(faces > 3000 and faces < 7000, "%s: 면 %d" % [id, faces])
+			var art: Image = part.mesh.surface_get_material(0).albedo_texture.get_image()
+			_check(art.get_size() == Vector2i(1024, 1024) and art.is_compressed() and art.has_mipmaps(), id + ": 그림을 압축해 들였다")
+		_check(parts == {"bus_stop": ["Body", "Glass"], "fountain": ["Body", "Pool"]}.get(id, ["Body"]), "%s: 유리와 물낯이 따로 있다 %s" % [id, parts])
+		_check(absf(box.size.y - layout.ITEMS[id]) < .005 and absf(box.position.y) < .005, "%s: 배치표의 높이 %.3fm" % [id, box.size.y])
+		_check(absf(box.get_center().x) < .01 and absf(box.get_center().z) < .01, "%s: 한가운데 %s" % [id, box.get_center()])
 		node.free()
 
 ## 화면에 쓰는 글꼴에 없는 글자가 섞이면 네모로 보인다.

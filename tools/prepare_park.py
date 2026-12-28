@@ -1,4 +1,4 @@
-"""Prepare the eight stylized plaza models. Usage: python tools/prepare_park.py <source-dir>."""
+"""Prepare the seven stylized plaza models. Usage: python tools/prepare_park.py <source-dir>."""
 from pathlib import Path
 import json
 import struct
@@ -7,7 +7,7 @@ import numpy as np
 import build_plaza as plaza
 import park_detail
 
-NAMES = {"공원의자":"bench","가로등":"lamppost","나무":"tree_round","덤불":"bush_cluster","공원쓰레기통":"trash_bin","심볼":"emblem_crest","동상":"statue_pigeon","차량":"car_compact"}
+NAMES = {"공원의자":"bench","가로등":"lamppost","나무":"tree_round","덤불":"bush_cluster","심볼":"emblem_crest","동상":"statue_pigeon","차량":"car_compact"}
 DEST = Path(__file__).resolve().parents[1] / "assets/models/park"
 # The source models were exported in presentation poses.
 POSE = {

@@ -6,7 +6,7 @@ uniform bool foliage = false;
 uniform bool vehicle = false;
 uniform bool tree = false;
 uniform bool wood = false;
-uniform bool bin = false;
+uniform bool soft = false;           // 받은 소품: 칠에 그늘이 없어, 면이 해를 보는 만큼 살짝 밝힌다 (손 도구와 같은 빛)
 varying float height;
 
 void vertex() {
@@ -34,10 +34,8 @@ void fragment() {
 		float slat = smoothstep(.07,.32,c.r-c.b);
 		c = mix(c,c*vec3(.84,.89,1.05)+vec3(.01,.0,.065),slat);
 	}
-	if (bin) {
-		float lid = smoothstep(.04,.29,c.b-c.r);
-		vec3 body = mix(vec3(.57,.62,.60),vec3(.81,.83,.78),smoothstep(.48,1.,c.g));
-		c = mix(body,vec3(.19,.37,.4)*(.52+.47*c.b),lid);
+	if (soft) {
+		c *= mix(.78,1.04,smoothstep(-.6,.8,dot(NORMAL,normalize((VIEW_MATRIX*vec4(.42,.80,.43,0.)).xyz))));
 	}
 	if (vehicle) {
 		// Only the light bodywork receives the fleet colour.

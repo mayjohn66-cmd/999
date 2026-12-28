@@ -157,7 +157,7 @@ func _beside(row: Dictionary, spot: Dictionary) -> Vector3:
 	if spot.kind!="fountain":
 		return Ground.nearest(spot.stand,.12)
 	var out := Vector3(row.actor.position.x-spot.at.x,0,row.actor.position.z-spot.at.z).normalized().rotated(Vector3.UP,randf_range(-.7,.7))
-	return Ground.nearest(spot.at+out*(1.5+row.actor.girth*.4),.12)
+	return Ground.nearest(spot.at+out*(1.70+row.actor.girth*.4),.12)
 
 func _search(row: Dictionary, delta: float) -> void:
 	var task: Dictionary = row.task

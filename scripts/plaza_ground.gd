@@ -7,9 +7,10 @@ const Layout := preload("res://scripts/plaza_layout.gd")
 const CELL := Data.CELL
 const COARSE := .5
 ## 발로 막히는 소품의 반지름(m). 나머지 소품은 화단 안이라 지도에서 이미 막혀 있다.
-const SOLID := {"tree_round": .34, "lamppost": .26, "trash_bin": .42, "bush_cluster": .5, "fountain": 1.22, "mailbox": .27, "bus_stop": .2}
-## 네모난 소품의 (가로, 세로) 절반. 방향은 배치의 각도를 따른다.
-const BOXES := {"bench": Vector2(1.02, .42), "car_compact": Vector2(.78, 1.62), "vending": Vector2(.62, .5)}
+const SOLID := {"tree_round": .34, "lamppost": .26, "bush_cluster": .5, "fountain": 1.55, "mailbox": .30, "bus_sign": .2, "nopigeon_sign": .2}
+## 네모난 소품이 막는 자리 (소품의 앞이 +z일 때의 네모들). 방향은 배치의 각도를 따른다. 정류장은 의자와 세 벽만 막아 안으로 들어설 수 있다.
+const BOXES := {"bench": [Rect2(-1.02, -.42, 2.04, .84)], "car_compact": [Rect2(-.78, -1.62, 1.56, 3.24)], "vending": [Rect2(-.62, -.44, 1.24, .88)],
+	"trash_bin": [Rect2(-.50, -.30, 1.0, .60)], "bus_stop": [Rect2(-1.54, -.87, 3.0, .80), Rect2(-1.54, -.87, .30, 1.40), Rect2(1.16, -.87, .30, 1.40)]}
 
 static var _cells := PackedByteArray()
 static var _grid: AStarGrid2D
@@ -25,7 +26,10 @@ static func _load() -> void:
 			block_box(item[0], Vector2(r, r), 0.0, r)
 	for id: String in BOXES:
 		for item: Array in placed.get(id, []):
-			block_box(item[0], BOXES[id], deg_to_rad(float(item[1])))
+			var yaw := deg_to_rad(float(item[1]))
+			for part: Rect2 in BOXES[id]:
+				var mid := part.get_center()
+				block_box(item[0] + Vector3(mid.x, 0, mid.y).rotated(Vector3.UP, yaw), part.size * .5, yaw)
 
 ## 소품이 선 자리를 막는다. round가 있으면 그 반지름의 동그라미로 막는다.
 static func block_box(at: Vector3, half: Vector2, yaw := 0.0, round := 0.0) -> void:

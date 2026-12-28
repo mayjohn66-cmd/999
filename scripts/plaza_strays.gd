@@ -11,7 +11,7 @@ const PEEK_EVERY := Vector2(13.,24.)
 const STAY := 14.0                      # 부르지 않으면 이만큼 있다가 도로 들어간다
 const HEARING := 17.0
 const PEEP := .66                       # 키가 이보다 작으면 수풀에서 더 위로 올라와 얼굴을 내민다(m)
-const SCREENS := {"vending":.8,"trash_bin":.45,"lamppost":.35,"tree_round":.5,"bench":.8}      # 뒤에 있는 것을 가리는 소품의 반 너비(m)
+const SCREENS := {"vending":.75,"trash_bin":.5,"lamppost":.35,"tree_round":.5,"bench":.8}      # 뒤에 있는 것을 가리는 소품의 반 너비(m)
 const BEFORE := 1.7                     # 사람 앞 이만큼(m) 떨어져 앉는다. 고개를 많이 숙이지 않아도 얼굴이 보인다
 const MIDDLE := Vector3(0,.16,5)
 

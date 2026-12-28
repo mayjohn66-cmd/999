@@ -44,10 +44,14 @@ const SCAN := .48                 # 포탑이 쉴 때 광장을 훑어 도는 �
 var swarm: SwarmSim
 var fx: Node3D
 var player := NOWHERE
-var resting := false:             # 엔딩 장면 동안에는 쉰다
+var resting := false:             # 엔딩 장면 동안에는 쉰다. 머리 위의 말과 게이지도 감춘다
 	set(on):
 		resting = on
 		GameState.machines_rest = on
+		if on:
+			for id: String in rows:
+				rows[id].cry.hide()
+				rows[id].gauge.hide()
 var rows := {}                    # 이름 → {root, model, move, state, t, ...}
 var _news: Array[String] = []     # 폰을 닫으면 놓거나 키울 살포기
 var _gap := 0.

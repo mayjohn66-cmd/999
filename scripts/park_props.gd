@@ -9,8 +9,9 @@ const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4"),Color("#f3d9
 const CONTACT := {
 	"bench": Vector2(2.9,1.54), "car_compact": Vector2(2.20,3.28),
 	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
-	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "vending": Vector2(1.5,1.24),
-	"fountain": Vector2(3.3,3.3), "mailbox": Vector2(.98,.88), "bus_stop": Vector2(.86,.82)
+	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(1.34,.94), "vending": Vector2(1.6,1.24),
+	"fountain": Vector2(4.0,3.9), "mailbox": Vector2(.86,.80), "bus_stop": Vector2(3.9,2.5), "bus_sign": Vector2(.86,.82),
+	"nopigeon_sign": Vector2(.66,.66)
 }
 
 var _paint: ShaderMaterial
@@ -38,7 +39,7 @@ func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 		_parts[id] = parts
 		_place(self,id,parts,points[id])
 	for spot: Array in points.fountain:
-		var water := preload("res://scripts/plaza_fountain.gd").new()
+		var water := preload("res://scripts/plaza_fountain.gd").new(paint)
 		water.position = spot[0]
 		_painted.append_array(water.materials())
 		add_child(water)
@@ -54,7 +55,7 @@ func _collect(node: Node, parent: Transform3D, parts: Array) -> void:
 		var materials := []
 		for i in node.mesh.get_surface_count():
 			materials.append(node.get_active_material(i))
-		parts.append([node.mesh,tr,materials])
+		parts.append([node.mesh,tr,materials,String(node.name)])
 	for child in node.get_children():
 		_collect(child,tr,parts)
 
@@ -93,7 +94,17 @@ func _albedo(id: String, material: BaseMaterial3D) -> ShaderMaterial:
 	mat.set_shader_parameter("vehicle",id=="car_compact")
 	mat.set_shader_parameter("tree",id=="tree_round")
 	mat.set_shader_parameter("wood",id=="bench")
-	mat.set_shader_parameter("bin",id=="trash_bin")
+	mat.set_shader_parameter("soft",material.resource_name.begins_with("park_"))      # tools/pack_props.py가 싼 모델
+	return _lit(mat)
+
+## 정류장의 유리와 분수대의 물낯 (모델 속 이름이 Glass, Pool)
+func _clear(part: String) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/fountain_pool.gdshader") if part=="Pool" else preload("res://scripts/entrance_glass.gdshader")
+	return _lit(mat)
+
+## 하늘의 빛깔을 함께 받는다.
+func _lit(mat: ShaderMaterial) -> ShaderMaterial:
 	if _paint.get_shader_parameter("tint") is Color:
 		mat.set_shader_parameter("tint",_paint.get_shader_parameter("tint"))
 	_painted.append(mat)
@@ -120,7 +131,9 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") 
 			mesh = mesh.duplicate()
 			for i in part[2].size():
 				var mat: Material = part[2][i]
-				if mat is BaseMaterial3D and mat.resource_name=="GupoPaint":
+				if part[3] in ["Glass","Pool"]:
+					mat = _clear(part[3])
+				elif mat is BaseMaterial3D and mat.albedo_texture and (mat.resource_name=="GupoPaint" or mat.resource_name.begins_with("park_")):
 					mat = _albedo(id,mat)
 				elif mat is BaseMaterial3D and not mat.albedo_texture and (mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_COLOR):
 					mat = _leaves if id=="tree_round" else _paint

@@ -196,6 +196,11 @@ func _part_walk() -> void:
 	_stand(Vector3(12.7,0,-10.3),Vector3(40.,1.9,-10.3))
 	await _seconds(1.5)
 	_check(m.player.at.y<.3 and m.player.at.x<14.1,"높은 턱은 그냥 넘지 못한다 (%s)"%m.player.at)
+	# 버스정류장: 지붕 밑으로 들어서면 의자 앞에서 멈춘다
+	var stop: Vector3 = Ground.Layout.placements().bus_stop[0][0]
+	_stand(stop+Vector3(0,0,-3.4),stop+Vector3(0,1.2,0))
+	await _seconds(1.6)
+	_check(m.player.at.z>stop.z-.52 and m.player.at.z<stop.z-.1 and absf(m.player.at.x-stop.x)<.2,"정류장 안에 들어가 의자 앞에 선다 (%s)"%m.player.at)
 	m.bot_way = Vector2.ZERO
 	await _seconds(.5)
 	_check(m.player.speed()<.05,"멈추면 선다")
@@ -770,8 +775,21 @@ func _part_coins() -> void:
 		await process_frame
 		_click()
 		_check(GS.money==again,"%s는 바로 다시 나오지 않는다"%spot.kind)
-	_check(kinds.size()==7,"벤치·쓰레기통·수풀·자판기·분수대·우체통·버스 표지판을 모두 뒤졌다 %s"%[kinds.keys()])
+	_check(kinds.size()==7,"벤치·쓰레기통·수풀·자판기·분수대·우체통·버스정류장을 모두 뒤졌다 %s"%[kinds.keys()])
 	_check(GS.money>=GS.pack_price("bread_white") and GS.buy_bait("bread_white")==GS.pack_of("bread_white") and GS.can_throw(),"뒤진 돈으로 식빵을 사서 다시 던진다 (%d곳, ₩%d)"%[clicks,GS.money])
+	# 먹이 금지 표지판: 꼭대기에 비둘기가 앉아 있고, 두드리면 할 수 없이 내려온다. 동전은 나오지 않는다
+	_flock(5000)
+	var birds: Node3D = m.swarm.flock
+	birds.settle(Vector3(0,0,1.2))
+	_check(birds.count.y>0 and not birds._away.has(0) and birds._seats[0].distance_to(Ground.Layout.RULE_TOP)<.01,"먹이 금지 표지판 위에 비둘기가 앉는다 (%d)"%birds.count.y)
+	var rule: Dictionary = m.spots.spots.filter(func(spot: Dictionary) -> bool: return spot.kind=="nopigeon_sign")[0]
+	_stand(Ground.nearest(rule.at+Vector3(.8,0,1.1),.32),rule.aim)
+	await process_frame
+	await process_frame
+	_check(m._aim.get("spot",{})==rule and m._aim.label=="표지판 두드리기","표지판을 조준한다 %s"%m._aim.get("label",""))
+	var kept: int = GS.money
+	_click()
+	_check(birds._away.has(0) and GS.money==kept,"두드리면 표지판 위의 비둘기가 날아 내려온다")
 	# 단추만 이어 눌러도 큰일이 나지 않는다
 	for i in 200:
 		m.player.yaw += .37
@@ -3017,7 +3035,7 @@ func _part_ending() -> void:
 				seen.frame = Rect2(at,Vector2.ZERO) if seen.frame==null else (seen.frame as Rect2).expand(at)
 			seen.feathers = maxi(seen.feathers,m.fx._items.filter(func(c: Dictionary) -> bool: return c.cell==m.fx.FEATHER).size())
 		await process_frame
-	_check(m.feeders.rows.size()==1 and m.feeders.resting,"살포기도 쉰다")
+	_check(m.feeders.rows.size()==1 and m.feeders.resting and m.feeders.rows.values().all(func(r: Dictionary) -> bool: return not r.cry.visible and not r.gauge.visible),"살포기도 쉬고, 머리 위의 말과 게이지도 감춘다")
 	_check(starts.keys()==["cover","enter","shock","bury","yield","final"],"장면이 차례로 흐른다 %s"%[starts])
 	_check(absf(starts.shock-3.)<.1 and absf(starts.bury-6.)<.3 and absf(starts["yield"]-10.)<.1 and starts.final>12. and starts.final<13.,"3초, 6초, 10초에 장면이 바뀌고 13초 안에 끝난다")
 	_check(said.size()==2 and said[0][0]=="아니, 구포구청 광장이 왜 이래?!" and said[0][1]<3. and said[1][0]=="구?" and absf(said[1][1]-seen.perch)<.05,"구청장의 한마디, 첫 새가 머리에 앉자마자 '구?' %s %.2f"%[said,seen.perch])
@@ -3051,7 +3069,7 @@ func _part_ending() -> void:
 	_check(m.ending==null and m.can_act() and not m.hud.cinematic,"광장에 계속 있기")
 	_check(m.looks.stage==9 and m.looks.made.has("king"),"구청 지붕에 비둘기상이 앉는다")
 	_check(m.friends.visible and m.swarm.coins.process_mode==Node.PROCESS_MODE_INHERIT,"동료와 동전이 돌아온다")
-	_check(not m.feeders.resting,"살포기가 다시 돈다")
+	_check(not m.feeders.resting and m.feeders.rows.values().all(func(r: Dictionary) -> bool: return r.cry.visible or r.gauge.visible or r.eyed or m.feeders._far(m.feeders.player,r.root.position)>=16.),"살포기가 다시 돌고, 머리 위의 말도 돌아온다")
 	var birds: int = GS.pigeons
 	await _seconds(1.)
 	_check(await _throw_once(),"엔딩 뒤에도 던질 수 있다")

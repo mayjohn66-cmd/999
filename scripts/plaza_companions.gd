@@ -30,7 +30,7 @@ const LIVES := {
 	"magpie": {"at":Vector3(-3.9,0,-8.4),"roam":1.8,"pace":2.0,"by":"fly","call":["caw",1.4]},
 	"horned_owl": {"at":Vector3(5.93,3.745,-.45),"perch":.55,"pace":1.6,"by":"fly","call":["hoot",.9]},
 	"earless_owl": {"at":Vector3(-5.93,3.745,-.45),"perch":-.55,"pace":1.6,"by":"fly","call":["hoot",1.15]},
-	"parrot": {"at":Vector3(5.70,2.03,3.62),"perch":1.75,"pace":1.8,"by":"fly","call":["whistle",1.45]},      # 휘파람을 따라 분다
+	"parrot": {"at":Vector3(5.70,1.995,3.62),"perch":1.75,"pace":1.8,"by":"fly","call":["whistle",1.45]},      # 휘파람을 따라 분다
 	"penguin": {"at":Vector3(3.4,0,11.0),"roam":1.3,"pace":1.3,"by":"walk","call":["honk",1.]},
 	"rat": {"at":Vector3(-4.0,0,3.6),"roam":1.2,"pace":3.1,"by":"bush","call":["squeak",1.]},
 	"hamster": {"at":Vector3(4.7,0,-3.2),"roam":1.0,"pace":2.7,"by":"bush","call":["squeak",1.2]},
@@ -43,7 +43,7 @@ const LIVES := {
 	"rabbit": {"at":Vector3(-.3,0,-9.6),"roam":2.0,"pace":2.5,"by":"bush","call":[]},
 	"raccoon": {"at":Vector3(4.2,0,4.3),"roam":1.3,"pace":1.9,"by":"bush","call":["squeak",.7]},
 	"raccoon_dog": {"at":Vector3(-4.4,0,-15.8),"roam":1.6,"pace":1.8,"by":"bush","call":["bark",1.25]},
-	"otter": {"at":Vector3(1.5,0,-11.0),"roam":1.5,"pace":2.3,"by":"bush","call":["squeak",.9]},
+	"otter": {"at":Vector3(1.0,0,-10.9),"roam":1.5,"pace":2.3,"by":"bush","call":["squeak",.9]},
 	"fox": {"at":Vector3(-2.7,0,11.6),"roam":1.7,"pace":2.4,"by":"bush","call":["bark",1.5]},
 	"red_panda": {"at":Vector3(1.7,0,.5),"roam":1.1,"pace":1.6,"by":"bush","call":["squeak",.75]},
 	"capybara": {"at":Vector3(-1.5,0,-1.9),"pace":1.5,"by":"walk","call":[],"solid":2.5},
