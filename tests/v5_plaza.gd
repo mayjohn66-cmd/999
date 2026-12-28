@@ -934,7 +934,7 @@ func _part_tools() -> void:
 					fb.tested = true
 					pieces[2 if fb.has("cosmetic") else 0] += 1
 					pieces[1] += int(not Ground.open(fb.end.x,fb.end.z))
-			return false,2.4)
+			return false,3.35 if id=="tool_08_orbital" else 2.4)
 		_check(own.call()==stock-1,id+": 먹이를 한 개만 쓴다")
 		_check(got.shots==1 and got.birds>0,"%s: 한 번에 한 번만 정산한다 (%d번, %d마리)"%[id,got.shots,got.birds])
 		var flew: int = pieces[0]+(pieces[2] if tool.mode=="hold_minigun" else 0)     # 송풍기는 한 조각이 정산하고 나머지가 뒤따라 나간다
@@ -1096,9 +1096,20 @@ func _part_manners() -> void:
 	GS.equip_tool("tool_08_orbital")
 	await _seconds(1.)
 	_check(absf(lid.call()[0]-t.LID_SHUT)<.5,"호출기: 덮개를 닫은 채 든다 (%.0f도)"%lid.call()[0])
-	rows = await _film("tool_08_orbital",3.4,lid)
-	_check(between.call(rows,.09,.14).all(func(v: Array) -> bool: return v[0]<t.LID_OPEN+12.),"호출기: 누르기 전에 덮개가 열린다 %s"%[between.call(rows,.09,.14)])
-	_check(between.call(rows,.15,.30).all(func(v: Array) -> bool: return v[1]>.9 and v[0]<t.LID_OPEN+12.),"호출기: 열린 덮개 아래로 단추를 누른다")
+	var phases := {"beam":false,"fall":false,"hit":false}
+	rows = await _film("tool_08_orbital",3.4,func() -> Array:
+		for node in t.get_children():
+			if node.get_script()==t.Strike:
+				if absf(t._since-1.2)<.02:
+					phases.beam = node._beam.visible and not node._loaf.visible
+				if absf(t._since-2.)<.02:
+					phases.fall = node._loaf.visible and not node._hit
+				if absf(t._since-2.5)<.02:
+					phases.hit = node._hit and node._coins.is_inside_tree()
+		return lid.call())
+	_check(phases.beam and phases.fall and phases.hit,"호출기: 조준 → 낙하 → 착탄 후 동전 분수 %s"%[phases])
+	_check(between.call(rows,.32,.47).all(func(v: Array) -> bool: return v[0]<t.LID_OPEN+12.),"호출기: 누르기 전에 덮개가 열린다 %s"%[between.call(rows,.32,.47)])
+	_check(between.call(rows,.60,.72).all(func(v: Array) -> bool: return v[1]>.9 and v[0]<t.LID_OPEN+12.),"호출기: 열린 덮개 아래로 단추를 누른다")
 	_check(absf(rows[-1][1][0]-t.LID_SHUT)<.5 and between.call(rows,1.2,1.5).all(func(v: Array) -> bool: return v[0]<t.LID_OPEN+5.),"호출기: 쉬면 덮개가 도로 닫힌다 (%.0f도)"%rows[-1][1][0])
 	GS.equip_tool("tool_01_hand")
 	# 비둘기: 0.14초에 콕, 내려앉으면 0.82로 눌렸다가 1로

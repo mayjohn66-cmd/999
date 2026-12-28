@@ -23,7 +23,7 @@ const HOLD := {
 	"tool_05_blower": {"size":.80,"at":Vector3(.36,-.25,-.98),"turn":Vector3(3,16,0),"long":0.05,"punch":0.35,"fire":.03,"reach":Vector2(2.7,6.8),"loaves":[0,0.]},
 	"tool_06_bazooka": {"size":.72,"at":Vector3(.42,-.44,-.90),"turn":Vector3(3,8,0),"long":.62,"punch":-5.2,"fire":.06,"reach":Vector2(3.6,7.4),"loaves":[1,.27]},
 	"tool_07_drone": {"size":.60,"at":Vector3(0,-.36,-.88),"turn":Vector3(-34,0,0),"long":0.32,"punch":0.0,"fire":.09,"reach":Vector2(3.,6.8),"loaves":[0,0.]},
-	"tool_08_orbital": {"size":.64,"at":Vector3(-.05,-.38,-.96),"turn":Vector3(32,0,0),"long":0.56,"punch":1.4,"fire":.15,"reach":Vector2(4.4,8.),"loaves":[0,0.]},
+	"tool_08_orbital": {"size":.64,"at":Vector3(-.05,-.38,-.96),"turn":Vector3(32,0,0),"long":1.05,"punch":1.4,"fire":.60,"reach":Vector2(4.4,8.),"loaves":[0,0.]},
 }
 ## 손바닥 안에서 막대가 지나는 자리와 방향 (손 뼈대에서 잰 값, 왼손 · 오른손). Y가 엄지 쪽이다.
 const PALM := [
@@ -466,7 +466,6 @@ func _orbital_baguette(shot: Dictionary) -> void:
 	swarm.spray(shot,shots,points)
 	var way := _toward(at)
 	Strike.call_down(self,fx,at,atan2(-way[0].z,way[0].x)+randf_range(-.5,.5),_struck)
-	Sfx.cue("stinger_whoosh",-7.,.8,200)
 
 func _struck(at: Vector3) -> void:
 	_dust(at+Vector3.UP*.2,Vector3.UP*.9,26,5.,.9)
@@ -677,20 +676,21 @@ func _remote() -> void:
 ## 호출 단추: 투명 덮개를 닫아 두었다가 쏠 때 딸깍 열고 손바닥으로 쾅 누른다. 이어 누르는 동안에는 열어 두고, 쉬면 닫힌다.
 func _button() -> void:
 	var how: Dictionary = HOLD[id]
-	var press := smoothstep(.10,.15,t)*(1.-smoothstep(.36,.56,t))
-	var lift := smoothstep(0.,.08,t)*(1.-smoothstep(.10,.15,t))
+	var press := smoothstep(.48,.60,t)*(1.-smoothstep(.72,1.05,t))
+	var lift := smoothstep(.13,.38,t)*(1.-smoothstep(.48,.60,t))
 	model.get_node("Move").rotation.x = deg_to_rad(lerpf(LID_SHUT,LID_OPEN,_lid))
 	Gear.morph(model,"Press",press)
-	var jolt := 0. if t<.15 else sin((t-.15)*46.)*exp(-(t-.15)*12.)
+	var jolt := 0. if t<.60 else sin((t-.60)*46.)*exp(-(t-.60)*12.)
 	var tick := maxf(0.,_lid-1.)                       # 덮개가 끝까지 젖혀지며 손까지 툭 전해진다
-	hold.transform = Transform3D(_turned(how.turn+Vector3(3.*jolt-14.*tick,0,0)),how.at+Vector3(0,-.03*press+.012*jolt+.05*tick,0))
+	var raise := _bump(t,0.,.31,.95)
+	hold.transform = Transform3D(_turned(how.turn+Vector3(-6.*raise+3.*jolt-14.*tick,0,0)),how.at+Vector3(0,.092*raise-.03*press+.012*jolt+.05*tick,.07*raise))
 	left_rig.visible = true
 	left_fingers.hold_bread(.2)
 	_touch(0,Vector3(-.36,-.12,.05),Vector3(-72,0,34))
 	_fist(fingers,1.1)
 	var over := hold.transform*(Vector3(0,.19-.09*press,0)*model.scale.x)
 	rig.transform = Transform3D(_turned(Vector3(-6,-16,-10)-Vector3(0,0,10)*lift),
-		over+Vector3(-.02,.155,.05)+Vector3(.33,-.03,.07)*(1.-press)*(1.-lift)+Vector3(.05,.20,.05)*lift)
+		over+Vector3(-.02,.155,.05)+Vector3(.33,-.03,.07)*(1.-press)*(1.-lift)+Vector3(.16,.095,-.03)*lift)
 
 ## 덮개의 각도(도). 0이면 받은 모델이 서 있던 각도다.
 const LID_SHUT := 71.
@@ -699,7 +699,7 @@ const LID_WAIT := 1.6                    # 마지막으로 누르고 이만큼 �
 
 ## 열 때는 용수철처럼 튀어 오르고, 닫힐 때는 제 무게로 떨어져 한 번 튄다.
 func _swing_lid(delta: float) -> void:
-	var open := _since<LID_WAIT
+	var open := (_lid_up or t>=.13) and _since<LID_WAIT
 	if open!=_lid_up:
 		_lid_up = open
 		Sfx.cue("phone_tab_tap",-8. if open else -13.,1.7 if open else 1.35,60)

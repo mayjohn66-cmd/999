@@ -57,6 +57,7 @@ var right_lift := 0.
 var neck := Vector3.ZERO
 var focus := 0.
 const SECONDS := {
+	"greet_wings":1.38,"greet_paws":1.52,"greet_bow":1.32,
 	"polish":2.05,"trail":2.4,"startle":1.95,"echo":1.9,"balance":2.4,"ear_check":2.1,
 	"flipper_wave":2.1,"courtesy":2.15,"double_hop":1.65,"offer_paw":2.2,
 	"stalk":2.05,"peek":2.35,"lock_on":1.9,"sneeze":1.75,
@@ -101,6 +102,7 @@ func start(animal: String) -> void:
 	index += 1
 
 func _begin(clip: String) -> void:
+	_clear_pose()
 	name = clip
 	side = -side
 	time = 0.
@@ -125,6 +127,28 @@ func advance(delta: float, interrupt: bool, upright: bool) -> void:
 	# Faster accents than the ordinary gestures, with a clean ease out.
 	var hit := smoothstep(0.,.1,t)*(1.-smoothstep(.86,1.,t))*blend
 	match name:
+		"greet_wings":
+			# 두 번 가볍게 날개를 들며 인사한 뒤 고개를 갸웃한다.
+			var flutter := pulse(t,.24,.14)+.72*pulse(t,.47,.13)
+			wing = (.18+.62*flutter)*k
+			head = Vector3(.15-.39*pulse(t,.35,.16),.08*side,.27*side*smoothstep(.38,.67,t))*k
+			chest.x = -.1*pulse(t,.32,.17)*k
+			focus = k
+		"greet_paws":
+			var cuddle := pulse(t,.36,.20)+.72*pulse(t,.65,.18)
+			reach = Vector3(.038,.045+.036*cuddle,-.017)*k
+			paw = .34*k
+			head = Vector3(.17-.23*cuddle,.085*side,.22*side)*k
+			ear = .16*cuddle*k
+			focus = k
+		"greet_bow":
+			var dip := pulse(t,.29,.23)
+			shift.y = -.028*dip*k
+			chest.x = -.14*dip*k
+			head = Vector3(.18-.42*dip,.12*side,.26*side*(1.-dip))*k
+			ear = -.19*pulse(t,.56,.24)*k
+			tail = .14*k
+			focus = k
 		"polish":
 			# Small alternating strokes, paws together under the chin.
 			var rub := sin(5.*wave)
@@ -373,18 +397,21 @@ func advance(delta: float, interrupt: bool, upright: bool) -> void:
 			head.z = -.29*sin(wave*2.-.55)*k
 			wing = .56*k
 		_:
-			root_turn = Vector3.ZERO
-			root_lift = Vector3.ZERO
-			jaw = 0.
-			left_lift = 0.
-			right_lift = 0.
-			neck = Vector3.ZERO
-			focus = 0.
-			head = Vector3.ZERO
-			chest = Vector3.ZERO
-			shift = Vector3.ZERO
-			reach = Vector3.ZERO
-			paw = 0.
-			wing = 0.
-			ear = 0.
-			tail = 0.
+			_clear_pose()
+
+func _clear_pose() -> void:
+	root_turn = Vector3.ZERO
+	root_lift = Vector3.ZERO
+	jaw = 0.
+	left_lift = 0.
+	right_lift = 0.
+	neck = Vector3.ZERO
+	focus = 0.
+	head = Vector3.ZERO
+	chest = Vector3.ZERO
+	shift = Vector3.ZERO
+	reach = Vector3.ZERO
+	paw = 0.
+	wing = 0.
+	ear = 0.
+	tail = 0.

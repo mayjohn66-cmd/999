@@ -93,6 +93,9 @@ func face(p: Vector3, delta: float, speed := 7.) -> void:
 		yaw = lerp_angle(yaw,atan2(-d.x,-d.z),1.-exp(-delta*speed))
 
 ## 저마다의 재롱
+func greet_player() -> void:
+	perform()
+
 func perform() -> void:
 	if act_t<0.:
 		act_t = 0.

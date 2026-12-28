@@ -272,7 +272,7 @@ func rally(seconds := GATHER) -> void:
 		row.actor.perk = 1.
 		row.ears = 2.2
 		if LIVES[id].has("solid"):
-			row.actor.perform()
+			row.actor.greet_player()
 			fx.hearts(row.actor.top(),2,row.actor.tall)
 			continue
 		if row.job!="" and row.since<CALM and row.state!="follow":
@@ -427,11 +427,11 @@ func _tag_along(row: Dictionary, delta: float) -> void:
 		actor.face(player,delta)
 		actor.rest(delta)
 		chores.deliver(row)
-		if row.cute>0.:               # 다 와서 하트를 날리고 재롱을 하나 부린다
+		if row.cute>0. and actor.position.distance_to(_slot(row))<.85:               # 다 와서 하트를 날리고 재롱을 하나 부린다
 			row.cute -= delta
 			if row.cute<=0.:
 				fx.hearts(actor.top(),3,actor.tall)
-				actor.perform()
+				actor.greet_player()
 	if not actor.flying() and (_follow<=0. or row.job!="" and _follow<=GATHER-GATHER_BUSY):
 		actor.perk = 0.
 		row.since = 0.

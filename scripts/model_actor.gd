@@ -230,6 +230,13 @@ func perform() -> void:
 	elif not moving() and not _tricks.is_empty():
 		_play_clip(_tricks.pick_random())
 
+func greet_player() -> void:
+	if not _pose_rig or _standing:
+		super()
+		return
+	var clip := "greet_wings" if _pose_rig.bird else "greet_paws" if _pose_rig.upright else "greet_bow"
+	gesture(clip)
+
 func gesture(clip: String) -> void:
 	if _pose_rig and clip!="":
 		_pose_rig.action._begin(clip)

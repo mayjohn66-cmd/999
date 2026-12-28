@@ -101,7 +101,7 @@ func _build_play() -> void:
 	_dot.draw.connect(func() -> void:
 		if _aim=="":
 			_dot.draw_circle(Vector2.ZERO,3.6,Color(Ink.INK,.55))
-			_dot.draw_circle(Vector2.ZERO,2.1,Color(1,1,1,.92))
+			_dot.draw_circle(Vector2.ZERO,2.5,Color(1,1,1,.92))
 		elif _lens:                    # 돋보기의 유리알이 화면 가운데에 온다
 			_dot.draw_texture_rect(LENS,Rect2(-37,-23,60,60),false)
 		else:

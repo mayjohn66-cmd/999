@@ -31,6 +31,17 @@ func _check() -> void:
 				ok = ok and moved.size()==pose.lag.size()
 				for i in rig.get_bone_count():
 					ok = ok and rig.get_bone_global_pose(i).is_finite()
+				# A greeting replaces a previous gesture without carrying its offsets.
+				pose.action._begin("polish")
+				pose.action.advance(.45,false,true)
+				actor.greet_player()
+				var greeting := "greet_wings" if pose.bird else "greet_paws" if pose.upright else "greet_bow"
+				ok = ok and pose.action.name==greeting and pose.action.reach==Vector3.ZERO
+				for frame in 110:
+					actor.advance(1./60.)
+					if frame==17:
+						ok = ok and pose.action.head.length()>.02
+				ok = ok and pose.action.name=="" and pose.action.head==Vector3.ZERO
 				var seen := {}
 				var count: int = pose.action.SETS[id].size()
 				for cycle in count:
