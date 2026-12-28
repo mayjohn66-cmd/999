@@ -7,6 +7,7 @@ upg_bait_pieces,bait,먹이,한 손에 와르르,extra_throw_pieces,6,3000,2.9,1
 upg_bait_rate,bait,먹이,빠른 손목 스냅,throw_cooldown_mult,8,2000,2.5,-0.07,먹이 투척 쿨타임 -7%,빵 던지는 리듬이 경쾌하게 빨라진다.
 upg_bait_power,bait,먹이,고소한 빵 향기,pigeons_per_piece_bonus,10,1800,2.4,1,먹이 1조각당 추가 비둘기 +1마리,빵 냄새가 진해져 한 조각만 던져도 친구 비둘기를 더 데려온다.
 upg_bait_bag_bonus,bait,먹이,대용량 에코백,bait_bag_capacity_mult,10,1200,2.4,1.8,먹이 보유 상한 ×1.8배 확장 (기본 50개 → 최대 2.5만개),더 튼튼하고 커다란 에코백으로 바꿔 먹이를 한가득 쟁여둔다.
+upg_bait_charge,bait,먹이,꾹 눌러 와르르,charge_throw_max_pieces,5,2500,2.6,3,좌클릭 꾹! 차징 투척 해금 (레벨당 최대 동시 소모 빵 +3개),좌클릭을 꾹 눌렀다 떼면 보유 빵을 한 번에 와르르 쏟아 붓는다!
 upg_whistle_range,whistle,휘파람,폐활량 휘파람,whistle_radius,8,2500,2.5,3.5,우클릭 휘파람 소집 반경 +3.5m,광장 끝 옥상의 비둘기까지 단번에 불러 모은다.
 upg_whistle_fever,whistle,휘파람,피리 부는 사나이,whistle_fever_mult,8,4500,2.8,0.18,휘파람 소집 시 유입 보너스 +18%,휘파람 한 번에 비둘기 군단이 광분하며 몰려든다.
 upg_whistle_duration,whistle,휘파람,여운 남는 멜로디,whistle_fever_duration,6,3500,2.7,1.5,휘파람 피버 유지 시간 +1.5초,휘파람이 끝난 뒤에도 비둘기들이 흥분해 더 먹어 치운다.
