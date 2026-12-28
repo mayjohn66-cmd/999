@@ -66,6 +66,7 @@ var _plea_wait := 6.0
 var _plea := 0
 var _stroll_wait := 4.0
 var _glint := 2.0
+var _air := 0.0                    # 풍선이 흔들리는 시계. 광장이 멈추면 같이 멈춘다
 var clerks := 0                   # 로비에 앉은 비둘기 수
 var _staff: Array[MultiMesh] = []
 var _duty: Array[Dictionary] = []
@@ -675,7 +676,8 @@ func _process(delta: float) -> void:
 		return
 	if player.z<-3. and clerks>0:
 		_work(delta)
-	var t := Time.get_ticks_msec()*.001
+	_air += delta                      # 광장이 멈췄다가 풀려도 풍선이 튀지 않게 제 시계로 흔든다
+	var t := _air
 	for row in _balloons:
 		var node: Node3D = row.node
 		node.rotation = Vector3(.035*sin(t*.7+row.seed),0,.045*sin(t*.53+row.seed*1.7))

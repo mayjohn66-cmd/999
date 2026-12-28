@@ -35,6 +35,7 @@ func _run() -> void:
 	_words()
 	_splash()
 	_scripts()
+	_shaders()
 	print("%d개 확인, %d개 실패" % [_checks, _fails])
 	print("V5_ASSETS_OK" if _fails == 0 else "V5_ASSETS_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -573,7 +574,6 @@ func _ground() -> void:
 	_check(ground.open(18.05, -1.6), "정자 밑에 들어갈 수 있다")
 	_check(not ground.open(0., -30.), "청사 안에는 들어가지 못한다")
 
-## 모든 스크립트가 읽힌다.
 ## 게임을 켤 때의 화면: 엔진이 먼저 그리고 첫 장면이 이어받으므로 그림이 같아야 하고, 가장자리는 바탕색이어야 한다.
 func _splash() -> void:
 	var path: String = ProjectSettings.get_setting("application/boot_splash/image")
@@ -600,6 +600,7 @@ func _splash() -> void:
 	_check(words.status >= 2 and words.tip >= 1, "불러오기 문구 %s" % words)
 	boot.free()
 
+## 모든 스크립트가 읽힌다.
 func _scripts() -> void:
 	var folders := ["res://scripts", "res://scripts/ui", "res://tools"]
 	for folder: String in folders:
@@ -607,3 +608,13 @@ func _scripts() -> void:
 			if file.ends_with(".gd"):
 				var script: Resource = load(folder + "/" + file)
 				_check(script is GDScript and (script as GDScript).can_instantiate(), "읽히지 않는 스크립트: " + file)
+
+## 광장이 멈추면(메뉴, 발견 카드) 셰이더로 움직이는 것도 멈춰야 한다. 그래서 TIME 대신 main.gd가 돌리는 plaza_time을 쓴다.
+## 하늘만 예외다. 구름이 아주 천천히 흐르고, 하늘빛을 다시 굽는 때가 TIME에 걸려 있다.
+func _shaders() -> void:
+	_check(ProjectSettings.has_setting("shader_globals/plaza_time"), "광장 시계 plaza_time이 프로젝트에 있다")
+	var clock := RegEx.create_from_string("\\bTIME\\b")
+	for folder: String in ["res://scripts", "res://scripts/ui"]:
+		for file in DirAccess.get_files_at(folder):
+			if (file.ends_with(".gdshader") or file.ends_with(".gd")) and file != "plaza_sky.gdshader":
+				_check(clock.search(FileAccess.get_file_as_string(folder + "/" + file)) == null, "TIME 대신 plaza_time을 쓴다: " + file)

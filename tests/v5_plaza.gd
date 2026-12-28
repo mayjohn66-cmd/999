@@ -1730,7 +1730,7 @@ func _still_life() -> String:
 	var birds := 0.
 	for p: Vector3 in m.swarm.flock.positions:
 		birds += p.x+p.y*3.+p.z*7.
-	return "%s %s %.4f %.4f %.4f %s %s"%[GS.pigeons,GS.money,GS.play_seconds,GS.whistle_cooldown_remaining,birds,m.player.at,GS.count("throws")]
+	return "%s %s %.4f %.4f %.4f %s %s %.4f"%[GS.pigeons,GS.money,GS.play_seconds,GS.whistle_cooldown_remaining,birds,m.player.at,GS.count("throws"),m._clock]
 
 func _part_toast() -> void:
 	await _open(func() -> void: _flock(15))
@@ -1774,6 +1774,20 @@ func _part_toast() -> void:
 	_check(await meet.call("rat"),"쥐를 소개한다")
 	var took: float = await _until(func() -> bool: return not toast.holding(),6.)
 	_check(absf(took-3.)<.1 and not GS.paused,"가만히 두면 3초 뒤에 닫힌다 (%.2f초)"%took)
+	# 먹이가 날아가는 중에 둘이 이어서 와도(6초) 그동안 정산되지 않고, 닫힌 뒤에 떨어져 비둘기가 모인다
+	await _until(func() -> bool: return GS._pending.is_empty() and m.hands.can_click(),8.)
+	m.press()
+	m._holding = false
+	await _until(func() -> bool: return not m.swarm._flying.is_empty(),4.)
+	GS._welcome("magpie")
+	GS._welcome("rabbit")
+	await _until(func() -> bool: return toast.holding(),1.)
+	var had: int = GS.pigeons
+	var aloft: int = m.swarm._flying.size()
+	took = await _until(func() -> bool: return not toast.holding() or GS.pigeons!=had,9.)
+	_check(aloft>0 and absf(took-6.)<.2 and GS.pigeons==had and m.swarm._flying.size()==aloft and GS._pending.size()==1,"둘을 이어서 소개하는 동안 날아가던 먹이도 멈춰 있다 (%.2f초, %d마리 → %d마리)"%[took,had,GS.pigeons])
+	_check(await _until(func() -> bool: return GS.pigeons>had and GS._pending.is_empty(),3.)>=0.,"닫히면 떨어져 비둘기가 모인다")
+	throws = GS.count("throws")
 	# Space · Enter · Esc로도 닫힌다. 메뉴는 열리지 않는다
 	for row: Array in [["chick",KEY_SPACE],["seagull",KEY_ENTER],["hamster",KEY_KP_ENTER],["bushtit",KEY_ESCAPE]]:
 		_check(await meet.call(row[0]),"%s을 소개한다"%row[0])

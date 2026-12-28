@@ -49,6 +49,7 @@ var _aim := {}                    # 지금 조준한 것: {label, act}
 var _pulse := 0.0                  # 휘파람 화각이 남은 만큼 (1 → 0)
 var _kick := 0.0                   # 지금 더해 둔 화각
 var _hint_left := 0.0
+var _clock := 0.0                  # 광장의 시계. 깃발, 나무, 분수, 비둘기의 버릇이 이걸 보고 움직인다 (셰이더의 plaza_time)
 
 func _ready() -> void:
 	landmarks = DioramaBuilder.build_plaza(self)
@@ -443,6 +444,8 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	Sfx.plaza_ambience(GameState.in_play() and (not GameState.paused or hud.toast.holding()) and ending == null)
 	if not GameState.paused:
+		_clock = fposmod(_clock+delta,3600.)
+		RenderingServer.global_shader_parameter_set("plaza_time",_clock)
 		sky.advance(delta)
 	if GameState.title_active:
 		camera.position = TITLE_EYE

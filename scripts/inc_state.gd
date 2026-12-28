@@ -82,12 +82,12 @@ var has_saved_run := false
 var save_enabled := true
 var settings := SETTING_DEFAULTS.duplicate()
 var settings_save_enabled := true
-var paused := false             # 메뉴가 열려 있음
+var paused := false             # 메뉴가 열려 있거나 새 손님을 소개하는 중
 var title_active := true
 var title_transitioning := false
 var title_opening_sms := false
 var title_transition_failsafe_sec := 8.0
-var throw_failsafe_sec := 5.0   # 연출이 정산을 부르지 못해도 먹이를 잃지 않게
+var throw_failsafe_sec := 5.0   # 연출이 정산을 부르지 못해도 먹이를 잃지 않게. 광장이 멈춘 동안은 세지 않는다
 var _title_serial := 0
 var _throw_serial := 0
 var _pending := {}              # 던진 번호 → ctx
@@ -132,6 +132,10 @@ func advance(delta: float) -> void:
 		fever_left = maxf(0.0, fever_left - delta)
 		if fever_left == 0.0:
 			fever_changed.emit(1.0, 0.0)
+	for ctx: Dictionary in _pending.values():
+		ctx.late -= delta
+		if ctx.late <= 0.0:
+			resolve_throw(ctx)
 	for id: String in dispensers:
 		_auto_wait[id] = float(_auto_wait.get(id, IncData.get_dispenser(id).every)) - delta
 		while _auto_wait[id] <= 0.0:
@@ -424,6 +428,7 @@ func begin_throw() -> Dictionary:
 	var ctx := {
 		"throw_id": _throw_serial, "bait_def": bait, "helper": "", "tool": tool(), "power": hand_power(), "share": 1.0 / tosses,
 		"pieces": int(tool().pieces) + int(ability("extra_throw_pieces")), "portion": portion, "portions": int(bait.size), "used": used, "is_last": last,
+		"late": throw_failsafe_sec,
 	}
 	_pending[_throw_serial] = ctx
 	if last and not _reorder():
@@ -432,7 +437,6 @@ func begin_throw() -> Dictionary:
 			selected_bait = left[0]
 	stock_changed.emit()
 	bait_throw_started.emit(ctx)
-	_arm(throw_failsafe_sec, _settle_late.bind(_throw_serial))
 	_check_companions()
 	_touch()
 	return ctx
@@ -441,10 +445,6 @@ func begin_throw() -> Dictionary:
 func unlock_throw(throw_id: int) -> void:
 	if throw_id == _throw_serial:
 		throw_locked = false
-
-func _settle_late(throw_id: int) -> void:
-	if _pending.has(throw_id):
-		resolve_throw(_pending[throw_id])
 
 ## 살포기가 한 번 뿌리는 빵. 재고는 쓰지 않고 빵통에서 나온다. level을 주면 그 단계일 때를 미리 셈한다.
 func dispenser_throw(id: String, level := dispenser_level(id)) -> Dictionary:

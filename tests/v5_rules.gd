@@ -162,10 +162,19 @@ func _test_throw() -> void:
 
 func _test_late_throw() -> void:
 	_fresh()
-	GS.throw_failsafe_sec = .05
+	GS.throw_failsafe_sec = 5.
 	_check(not GS.begin_throw().is_empty(), "던진다")
-	await create_timer(.12).timeout
-	_check(GS.pigeons >= 5 and not GS.throw_locked, "연출이 멈춰도 저절로 정산")
+	GS.advance(4.9)
+	_check(GS.pigeons == 0, "제때까지는 연출을 기다린다")
+	GS.paused = true
+	GS.advance(60.)
+	_check(GS.pigeons == 0 and GS._pending.size() == 1, "광장이 멈춘 동안은 세지 않는다")
+	GS.paused = false
+	GS.advance(.2)
+	_check(GS.pigeons >= 5 and not GS.throw_locked and GS._pending.is_empty(), "연출이 멈춰도 저절로 정산")
+	var ate: int = GS.pigeons
+	GS.advance(20.)
+	_check(GS.pigeons == ate, "한 번만 정산한다")
 	GS.throw_failsafe_sec = 1e9
 
 func _test_shop() -> void:

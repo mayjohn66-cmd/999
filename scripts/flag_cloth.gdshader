@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap, shadows_disabled;
+global uniform float plaza_time;     // 광장이 멈추면 같이 멈추는 시계 (main.gd)
 // 백기: 깃대 쪽은 붙어 있고 끝으로 갈수록 펄럭인다.
 uniform float time_now = 0.;
 uniform float sway = 0.;
@@ -10,7 +11,7 @@ varying float fold;
 
 void vertex() {
 	float u = VERTEX.x/.46;
-	float now = flying ? TIME*.42 : time_now;
+	float now = flying ? plaza_time*.42 : time_now;
 	now *= 1.-.55*limp;
 	fold = sin(u*8.-now*11.);
 	VERTEX.z += fold*.045*u;

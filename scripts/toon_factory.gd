@@ -20,6 +20,9 @@ const GAITS := {
 	"seagull": Vector4(0.68, 0.077, 0.025, 0.053),
 }
 
+# 광장이 멈추면 같이 멈추는 시계 (main.gd가 돌린다)
+const CLOCK := " global uniform float plaza_time; "
+
 # Both passes must deform the same vertices, including during foot contact.
 # 무리의 모든 거리(원래 모델과 줄인 모델)가 이 한 코드를 쓴다. 그래서 멀어져도 자세와 색이 같다.
 const BIRD_VERTEX := """
@@ -144,17 +147,17 @@ void vertex() {
 		// 다리를 젓지 않고 땅에서 12cm까지 떠다닌다. 고리는 접시처럼 기우뚱거리며 돈다.
 		weight *= fly;
 		if (UV2.y > 1.5) {
-			float spin = TIME * 2.6 + own;
+			float spin = plaza_time * 2.6 + own;
 			p.y += 0.22 * dot(p.xz - HALO.xz, vec2(cos(spin), sin(spin)));
-			p.y += 0.012 * sin(TIME * 1.9 + own);
+			p.y += 0.012 * sin(plaza_time * 1.9 + own);
 		}
 	} else if (habit == 6) {
 		proud = 0.17 * calm;
 	} else if (habit == 4) {
 		// 모두 한 박자(분당 105)에 맞춰 꾹 눌렸다 펴지고, 한 번은 왼쪽 한 번은 오른쪽으로 기운다.
 		float still = calm * (1.0 - weight);
-		pump = still * pow(abs(cos(PI * 1.75 * TIME)), 1.6);
-		roll = 0.08 * still * sin(PI * 1.75 * TIME);
+		pump = still * pow(abs(cos(PI * 1.75 * plaza_time)), 1.6);
+		roll = 0.08 * still * sin(PI * 1.75 * plaza_time);
 	}
 	float leg = jointed ? CUSTOM3.x : (1.0 - smoothstep(0.085, 0.235, p.y)) * (1.0 - smoothstep(0.29, 0.45, p.z));
 	float head = jointed ? CUSTOM3.z : smoothstep(0.54, 0.82, p.y);
@@ -173,7 +176,7 @@ void vertex() {
 	if (habit == 1) {
 		// 부채 꼬리를 살랑살랑
 		float fan = smoothstep(0.12, 0.36, VERTEX.z) * (1.0 - fly);
-		float sway = sin(TIME * 5.4 + own) * fan;
+		float sway = sin(plaza_time * 5.4 + own) * fan;
 		p.xy = vec2(0.0, 0.30) + rotor(sway * 0.21) * (p.xy - vec2(0.0, 0.30));
 		p.x += sway * 0.035;
 	}
@@ -216,7 +219,7 @@ void vertex() {
 	}
 	p *= vec3(1.0 + 0.06 * pump * (1.0 - leg), 1.0 - 0.13 * pump, 1.0 + 0.06 * pump * (1.0 - leg));
 	if (habit == 7) {
-		p.y += calm * (0.075 + 0.045 * sin(TIME * 2.2 + own)) / length(place[1].xyz);
+		p.y += calm * (0.075 + 0.045 * sin(plaza_time * 2.2 + own)) / length(place[1].xyz);
 	}
 	if (outline_grow > 0.0) {
 		vec3 eye = CAMERA_POSITION_WORLD - place[3].xyz;
@@ -347,7 +350,7 @@ static var _flap_shaders := {}
 static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float, sharp := 0.) -> ShaderMaterial:
 	if not _flap_shaders.has("body"):
 		var body := Shader.new()
-		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + BIRD_VERTEX + PLUMAGE + """
+		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + CLOCK + BIRD_VERTEX + PLUMAGE + """
 uniform float sharp = 0.0;
 void fragment() {
 	if (UV.x < -2.5) {
@@ -355,14 +358,14 @@ void fragment() {
 	} else {
 		vec3 glow;
 		vec3 raw = UV.x < -1.5 ? feather : texture(albedo_tex, UV, sharp).rgb;
-		ALBEDO = plumage(raw, int(coat.x + 0.5), coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, TIME, glow) * coat.y;
+		ALBEDO = plumage(raw, int(coat.x + 0.5), coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, plaza_time, glow) * coat.y;
 		EMISSION = glow * coat.y;
 	}
 }
 """
 		_flap_shaders["body"] = body
 		var line := Shader.new()
-		line.code = "shader_type spatial; render_mode cull_front, unshaded;" + BIRD_VERTEX + """
+		line.code = "shader_type spatial; render_mode cull_front, unshaded;" + CLOCK + BIRD_VERTEX + """
 void fragment() {
 	ALBEDO = vec3(0.013, 0.013, 0.018);
 }
@@ -386,14 +389,14 @@ void fragment() {
 static func breed_material(tier: int, outline_grow: float, sharp: float, flock := true) -> ShaderMaterial:
 	if not _flap_shaders.has("breed"):
 		var body := Shader.new()
-		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + BIRD_VERTEX + BREED_COAT + """
+		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + CLOCK + BIRD_VERTEX + BREED_COAT + """
 uniform float sharp = 0.0;
 void fragment() {
 	if (UV.x < -2.5) {
 		ALBEDO = UV.x < -3.5 ? vec3(1.,.91,.75) : vec3(.83,.018,.027);
 	} else {
 		vec3 glow;
-		ALBEDO = breed_coat(texture(albedo_tex, UV, sharp).rgb, coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, TIME, glow) * coat.y;
+		ALBEDO = breed_coat(texture(albedo_tex, UV, sharp).rgb, coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, plaza_time, glow) * coat.y;
 		EMISSION = glow * coat.y;
 	}
 }
@@ -574,7 +577,7 @@ static var _coat_shader: Shader
 static func _coat_material(picture: Texture2D) -> ShaderMaterial:
 	if _coat_shader==null:
 		_coat_shader = Shader.new()
-		_coat_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + PLUMAGE + """
+		_coat_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + CLOCK + PLUMAGE + """
 uniform sampler2D albedo_tex : source_color;
 uniform bool painted = false;
 uniform vec3 dress = vec3(0.0, 1.0, 0.0);
@@ -585,7 +588,7 @@ void vertex() {
 void fragment() {
 	vec3 glow;
 	vec3 raw = painted ? COLOR.rgb : texture(albedo_tex, UV).rgb;
-	ALBEDO = plumage(raw, int(dress.x + 0.5), dress.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, TIME, glow) * dress.y;
+	ALBEDO = plumage(raw, int(dress.x + 0.5), dress.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, plaza_time, glow) * dress.y;
 	EMISSION = glow * dress.y;
 }
 """

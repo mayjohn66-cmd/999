@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled, diffuse_lambert_wrap;
+global uniform float plaza_time;     // 광장이 멈추면 같이 멈추는 시계 (main.gd)
 // 비둘기상: gold 0 화강암, 1 황금. 황금일 때는 반짝이는 띠가 훑고 지나간다.
 uniform float gold : hint_range(0.,1.) = 0.;
 uniform bool trim = false;           // 왕관과 메달. 돌일 때는 숨는다
@@ -33,7 +34,7 @@ void fragment() {
 	vec3 ramp = mix(vec3(.62,.33,.05),vec3(1.,.72,.16),smoothstep(.05,.65,up));
 	ramp = mix(ramp,vec3(1.,.93,.58),smoothstep(.72,.98,up));
 	vec3 metal = trim ? tone*mix(.72,1.12,up) : ramp*(.45+.55*light);
-	float sweep = fract((at.y*.55+at.x*.35-TIME*.22));
+	float sweep = fract((at.y*.55+at.x*.35-plaza_time*.22));
 	metal += vec3(1.,.95,.7)*smoothstep(.03,0.,abs(sweep-.5))*.45;
 	ALBEDO = mix(stone,metal*.86,gold)*(trim ? 1. : 1.14);
 	EMISSION = metal*.10*gold;
