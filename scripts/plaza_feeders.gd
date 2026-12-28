@@ -104,6 +104,7 @@ func welcome(delta: float) -> void:
 		var row := _stand(id)
 		row.state = "fall"
 		row.t = 0.
+		row.gauge.hide()                  # 빵통 막대는 내려앉은 뒤에 뜬다
 		Sfx.cue("stinger_whoosh",-15.)
 
 static func _far(a: Vector3, b: Vector3) -> float:

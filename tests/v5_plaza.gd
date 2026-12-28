@@ -1311,7 +1311,14 @@ func _part_feeders() -> void:
 	await _seconds(1.)
 	_check(f.rows.is_empty(),"폰을 보는 동안에는 떨어지지 않는다")
 	m.hud.close_phone()
-	_check(await _until(func() -> bool: return f.rows.has(ids[0]) and f.rows[ids[0]].state=="work",2.)>=0.,"폰을 닫으면 자리에 내려앉는다")
+	var bars := [0,0]                 # 떨어지는 동안 본 프레임과, 그동안 빵통 막대가 떠 있던 프레임
+	_check(await _until(func() -> bool:
+		if f.rows.has(ids[0]) and f.rows[ids[0]].state=="fall":
+			bars[0] += 1
+			bars[1] += int(f.rows[ids[0]].gauge.visible)
+		return f.rows.has(ids[0]) and f.rows[ids[0]].state=="work",2.)>=0.,"폰을 닫으면 자리에 내려앉는다")
+	await _seconds(.1)
+	_check(bars[0]>10 and bars[1]==0 and f.rows[ids[0]].gauge.visible,"빵통 막대는 내려앉은 뒤에 뜬다 (떨어지는 %d프레임 가운데 %d프레임)"%bars)
 	var first: Vector3 = slots[ids[0]].at
 	_check(not Ground.open(first.x,first.z),"선 자리는 지나갈 수 없다")
 	_check(m.hud._banner.visible and IncData.get_dispenser(ids[0]).name in m.hud._banner_queue.reduce(func(a: String, b: Array) -> String: return a+b[0],m.hud._banner.find_children("*","Label",true,false).reduce(func(a: String, b: Label) -> String: return a+b.text,"")),
