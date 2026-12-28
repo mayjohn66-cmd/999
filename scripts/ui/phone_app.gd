@@ -1,8 +1,8 @@
 extends Control
 class_name GuguMarket
-## 구구마켓 (v6.2 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
+## 구구마켓 (v6.6 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
 ## 연회색 바탕에 흰 카드를 얹는다 (docs/references/phone_upgrade_ui_spec.png). 카드 한 장에는 이름, 효과 한 줄, 값만 적는다.
-## 값 단추를 누르고 있으면 계속 산다. 먹이 마트 위에는 가방에 든 수와, 코끼리 땃쥐가 오면 자동 재주문 단추가 있다.
+## 값 단추를 누르고 있으면 계속 산다. 먹이 마트 위에는 가방에 든 수와 한 번에 가득 담는 단추, 코끼리 땃쥐가 오면 자동 재주문 단추가 있다.
 ## 구구도감은 그림 칸을 눌러 본다. 아직 오지 않은 친구는 그림자와 ???로 두고, 오는 조건과 얼마나 찼는지를 보여 준다.
 ## MarketPhone.app(350×626) 안에 산다. 숫자는 모두 GameState에서 읽는다.
 
@@ -37,6 +37,7 @@ const SPEC := {
 	"throw_cooldown_mult": ["던지는 속도","","배"],
 	"pigeons_per_piece_bonus": ["더 오는 비둘기","+","마리"],
 	"bait_bag_capacity_mult": ["가방","","개"],
+	"charge_throw_max_pieces": ["꾹 누르면 먹이","+","개"],
 	"whistle_radius": ["들리는 거리","","m"],
 	"whistle_fever_mult": ["피버 비둘기","","배"],
 	"whistle_fever_duration": ["피버 시간","","초"],
@@ -314,10 +315,11 @@ func _dot(on: Button, corner: LayoutPreset, at: Vector2) -> void:
 func news(id: String, which := "") -> bool:
 	match id:
 		"mart":
-			return GameState.stock_total()==0 and GameState.money>=GameState.bait_price(IncData.START_BAIT)
+			return GameState.stock_total()==0 and GameState.money>=GameState.bait_won(IncData.START_BAIT)
 		"home":
 			return which!="auto" and IncData.tools().any(func(t: Dictionary) -> bool:
 					return not GameState.has_tool(t.id) and GameState.money>=t.price) \
+				or which!="auto" and not GameState.ultimate_maxed() and GameState.money>=GameState.ultimate_price() \
 				or which!="hand" and IncData.dispensers().any(func(d: Dictionary) -> bool:
 					return not GameState.dispenser_maxed(d.id) and GameState.money>=GameState.dispenser_price(d.id))
 		"dex":
@@ -566,18 +568,28 @@ func _fill_baits() -> void:
 		elif locked.size()<2:
 			locked.append(bait)
 	for bait in open:
-		_card(bait.id,ModelPhoto.bait(bait.id),bait.name,func(card: Dictionary) -> void:
-			var n := GameState.stock_of(bait.id)
-			card.text.text = UISkin.keep("%s\n%d개 묶음"%[_who(bait),GameState.bait_clicks(bait.id)])
-			_badge(card,IncData.comma(n) if n>0 else "")
-			if GameState.buy_block(bait.id)=="bag":
-				var room := GameState.bag_room()
-				_face(card,"poor","자리 부족" if room>0 else "가방 가득","%s칸 남음"%IncData.comma(room) if room>0 else "")
-			else:
-				_price(card,GameState.bait_price(bait.id),"담기"),
-			func(n: int) -> bool: return GameState.buy_bait(bait.id,n),true)
+		_card(bait.id,ModelPhoto.bait(bait.id),bait.name,_show_bait.bind(bait),
+			func(n: int) -> bool: return GameState.buy_bait(bait.id,n*GameState.pack_of(bait.id))>0,true)
 	for bait in locked:
 		_card(bait.id,ModelPhoto.bait(bait.id),bait.name,_lock.bind(int(bait.stage)),func(_n: int) -> bool: return false)
+
+## 단추에는 지금 정말로 담을 수 있는 수와 그 값을 적는다. 자리나 돈이 한 묶음에 모자라면 되는 만큼만 담는다.
+func _show_bait(card: Dictionary, bait: Dictionary) -> void:
+	var have := GameState.stock_of(bait.id)
+	card.text.text = UISkin.keep(_who(bait))
+	_badge(card,IncData.comma(have) if have>0 else "")
+	var pack := GameState.pack_of(bait.id)
+	var n := GameState.affordable(bait.id,pack)
+	if n>0:
+		_face(card,"buy",IncData.fmt_won_short(n*GameState.bait_won(bait.id)),"%s개 담기"%IncData.comma(n))
+	elif GameState.buy_block(bait.id)=="bag":
+		_face(card,"poor","가방 가득")
+	else:
+		_face(card,"poor",IncData.fmt_won_short(GameState.pack_price(bait.id)),"%s개 담기"%IncData.comma(pack))
+
+## 지금 고른 먹이로 가방을 채운다. 아직 살 수 없는 먹이를 들고 있으면 식빵으로.
+func _filler() -> String:
+	return GameState.selected_bait if GameState.bait_open(GameState.selected_bait) else IncData.START_BAIT
 
 ## 마트 맨 위: 가방에 든 수 / 담을 수 있는 수. 가득 차면 에코백 키우는 곳으로 데려다준다.
 func _build_bag() -> Control:
@@ -599,6 +611,16 @@ func _build_bag() -> Control:
 	words.add_child(count)
 	var gauge := _gauge(func() -> float: return _filled_part(GameState.stock_total(),GameState.bag_size()),func() -> Color: return ORANGE if _bag_card.full else TEAL)
 	words.add_child(gauge)
+	var fill := Button.new()
+	fill.name = "Fill"
+	fill.custom_minimum_size.y = 26
+	fill.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_paint(fill,Color("#e6f6f3"),TEAL,9,12,true)
+	fill.pressed.connect(func() -> void:
+		if GameState.buy_bait(_filler(),GameState.bag_room())>0:
+			Sfx.cue("ui_buy_chime",-16.,1.,95)
+			_dirty = true)
+	words.add_child(fill)
 	var grow := Button.new()
 	grow.text = "가득 찼어요  에코백 키우기"
 	grow.custom_minimum_size.y = 26
@@ -633,7 +655,7 @@ func _build_bag() -> Control:
 		GameState.set_auto_reorder(not GameState.auto_reorder)
 		toggle.queue_redraw())
 	side.add_child(toggle)
-	_bag_card = {"count":count,"gauge":gauge,"grow":grow,"side":side,"toggle":toggle,"full":false}
+	_bag_card = {"count":count,"gauge":gauge,"grow":grow,"side":side,"toggle":toggle,"fill":fill,"full":false}
 	return sheet.get_parent()
 
 func _show_bag() -> void:
@@ -644,6 +666,11 @@ func _show_bag() -> void:
 	_bag_card.gauge.visible = not _bag_card.full
 	_bag_card.gauge.queue_redraw()
 	_bag_card.grow.visible = _bag_card.full
+	var bait := _filler()
+	var n := GameState.affordable(bait,GameState.bag_room())
+	_bag_card.fill.visible = n>GameState.pack_of(bait)            # 한 묶음이면 아래 카드의 단추로 충분하다
+	_bag_card.fill.text = "%s %s  %s"%[IncData.get_bait(bait).name,"가득 담기" if n==GameState.bag_room() else "%s개 담기"%IncData.comma(n),
+		IncData.fmt_won_short(n*GameState.bait_won(bait))]
 	_bag_card.side.visible = GameState.helps("auto_reorder_bait")
 	_bag_card.toggle.queue_redraw()
 
@@ -662,7 +689,7 @@ static func _ratio(v: float) -> String:
 ## ---------------------------------------------------------------------------
 ## 2. 장비 거래
 ## ---------------------------------------------------------------------------
-## 손 도구 여덟은 사면 바로 손에 든다. 예전 도구도 언제든 다시 들 수 있다.
+## 손 도구 일곱은 사면 바로 손에 든다. 예전 도구도 언제든 다시 들 수 있다. 맨 아래에는 Q로 부르는 필살기가 있다.
 func _fill_tools() -> void:
 	for tool in IncData.tools():
 		_card(tool.id,ModelPhoto.gear(tool.id),tool.name,func(card: Dictionary) -> void:
@@ -674,12 +701,40 @@ func _fill_tools() -> void:
 			else:
 				_price(card,tool.price),
 			func(_n: int) -> bool: return GameState.equip_tool(tool.id) or GameState.buy_tool(tool.id))
+	var last := IncData.ultimate()
+	var card := _card(last.id,ModelPhoto.gear(last.id),ULTIMATE,_show_ultimate,func(_n: int) -> bool: return GameState.buy_ultimate(),true)
+	_add_steps(card)
+	_add_gauge(card,func() -> float: return _filled_part(GameState.ultimate,IncData.ULTIMATE_MAX))
 
-## 맨손과 견주어 적는다: "비둘기 4.5배\n1.6배 빨리 던져요"
+const ULTIMATE := "[Q] 궤도 바게트"
+
+## 한 번에 쓰는 먹이, 빠르기, 먹이 하나의 힘. 빠르기와 힘은 맨손과 견주어 적는다.
 static func tool_words(tool: Dictionary) -> String:
 	if tool.id==IncData.START_TOOL:
-		return "처음부터 쓰던 손이에요"
-	return "한 번에 비둘기 %s배\n%s배 빨리 던져요"%[_short(tool.birds),_ratio(tool.rate)]
+		return "먹이를 1개씩 던져요\n처음부터 쓰던 손이에요"
+	return "먹이 %d개씩 · %s배 빨리\n하나에 비둘기 %s배"%[tool.breads,_ratio(tool.rate),_short(tool.birds)]
+
+## 필살기: 사기 전에는 무엇을 하는지, 산 뒤에는 키우면 무엇이 좋아지는지
+func _show_ultimate(card: Dictionary) -> void:
+	var level := GameState.ultimate
+	var grows := level>0 and not GameState.ultimate_maxed()
+	card.text.text = UISkin.keep("하늘에서 초대형 바게트가 떨어져요" if level==0 else "먹이 %d개로 비둘기 %s배"%[IncData.ultimate().breads,_short(_blow(level))])
+	card.now.text = "%s초마다"%_short(GameState.ultimate_cooldown(level))
+	card.next.visible = grows
+	if grows:
+		card.now.text = "%s초"%_short(GameState.ultimate_cooldown(level))
+		card.next.text = "→ %s초마다"%_short(GameState.ultimate_cooldown(level+1))
+	_badge(card,"Lv.%d"%level if level>0 else "")
+	card.gauge.visible = level>0
+	card.gauge.queue_redraw()
+	if GameState.ultimate_maxed():
+		_face(card,"done","완성")
+	else:
+		_price(card,GameState.ultimate_price(),"강화" if level>0 else "사기")
+
+## 먹이 하나의 힘이 맨손의 몇 배인지
+static func _blow(level: int) -> float:
+	return IncData.ultimate().birds*(1.+IncData.ULTIMATE_POWER*(level-1))
 
 ## 자동 살포기 넷은 사면 광장에 놓이고, 그다음부터는 한 단계씩 키운다.
 func _fill_dispensers() -> void:
@@ -687,16 +742,22 @@ func _fill_dispensers() -> void:
 		var card := _card(machine.id,ModelPhoto.gear(machine.id),machine.name,_show_dispenser.bind(machine),
 			func(_n: int) -> bool: return GameState.buy_dispenser(machine.id),true)
 		_add_steps(card)
+		card.room = _text("",13,SUB)
+		card.words.add_child(card.room)
 		_add_gauge(card,func() -> float: return _filled_part(GameState.dispenser_level(machine.id),int(machine.max)))
 
+## 한 번 뿌리면 오는 비둘기, 뿌리는 간격, 빵통에 들어가는 먹이. 키우면 간격과 빵통이 좋아진다.
 func _show_dispenser(card: Dictionary, machine: Dictionary) -> void:
 	var level := GameState.dispenser_level(machine.id)
-	card.text.text = UISkin.keep("%s초마다 오는 비둘기"%_short(machine.every))
-	card.now.text = "+"+_dispenser_birds(machine.id,maxi(level,1))
-	card.next.visible = level>0 and not GameState.dispenser_maxed(machine.id)
-	if card.next.visible:
-		card.now.text = card.now.text.trim_suffix("마리").strip_edges()
-		card.next.text = "→ +"+_dispenser_birds(machine.id,level+1)
+	var grows := level>0 and not GameState.dispenser_maxed(machine.id)
+	card.text.text = UISkin.keep("먹이 %d개로 +%s"%[machine.breads,_dispenser_birds(machine)])
+	card.now.text = "%s초%s"%[_short(GameState.dispenser_every(machine.id,level)),"" if grows else "마다 뿌려요"]
+	card.next.visible = grows
+	card.room.text = "빵통에 먹이 %s개"%IncData.comma(GameState.tank_size(machine.id,level))
+	if grows:
+		card.next.text = "→ %s초마다"%_ratio(GameState.dispenser_every(machine.id,level+1))
+		card.now.text = "%s초"%_ratio(GameState.dispenser_every(machine.id,level))
+		card.room.text = "빵통 %s → %s개"%[IncData.comma(GameState.tank_size(machine.id,level)),IncData.comma(GameState.tank_size(machine.id,level+1))]
 	_badge(card,"Lv.%d"%level if level>0 else "")
 	card.gauge.visible = level>0
 	card.gauge.queue_redraw()
@@ -705,10 +766,9 @@ func _show_dispenser(card: Dictionary, machine: Dictionary) -> void:
 	else:
 		_price(card,GameState.dispenser_price(machine.id),"강화" if level>0 else "사기")
 
-## 살포기가 한 번 뿌리면 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
-static func _dispenser_birds(id: String, level: int) -> String:
-	var ctx := GameState.dispenser_throw(id,level)
-	return IncData.fmt_birds(int(maxf(1.,GameState.birds_for(ctx.bait_def,ctx.share,ctx.power)/GameState.fever_mult())))
+## 살포기가 고른 먹이로 한 번 뿌리면 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
+static func _dispenser_birds(machine: Dictionary) -> String:
+	return IncData.fmt_birds(int(maxf(1.,GameState.birds_for(GameState.selected_def(),machine.breads,machine.birds)/GameState.fever_mult())))
 
 ## ---------------------------------------------------------------------------
 ## 3. 구구도감: 동물 친구 28 · 비둘기 8종 · 스킨
@@ -951,7 +1011,7 @@ func _fill_spec(group: String) -> void:
 	for up in IncData.upgrades():
 		if up.group!=group:
 			continue
-		var card := _card(up.id,UISkin.tex("icons/ico_"+String(up.id).replace("_stat_","_")),up.name,_show_spec.bind(up),
+		var card := _card(up.id,_spec_art(up),up.name,_show_spec.bind(up),
 			func(_n: int) -> bool: return GameState.buy_upgrade(up.id),true,46.)
 		card.name.size_flags_horizontal = SIZE_FILL
 		card.name.clip_text = false
@@ -967,6 +1027,11 @@ func _fill_spec(group: String) -> void:
 		card.first.add_child(level)
 		card.level = level
 		_add_gauge(card,func() -> float: return _filled_part(GameState.upgrade_level(up.id),int(up.max)))
+
+## 강화 그림. 기획의 그림이 아직 없으면 먹이 그림으로 대신한다.
+static func _spec_art(up: Dictionary) -> Texture2D:
+	var file := "icons/ico_"+String(up.id).replace("_stat_","_")
+	return UISkin.tex(file) if ResourceLoader.exists("res://assets/ui/%s.png"%file) else ModelPhoto.bait(IncData.START_BAIT)
 
 ## 카드에 "지금 → 다음" 줄을 붙인다.
 func _add_steps(card: Dictionary) -> void:

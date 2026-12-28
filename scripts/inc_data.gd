@@ -2,9 +2,9 @@ extends RefCounted
 class_name IncData
 
 ## ============================================================================
-## 빌리전 v6.2 데이터 (ADR-042 · 044 · 046 · 047 · 048 · 049)
+## 빌리전 v6.6 데이터 (ADR-042 · 044 · 046 · 047 · 048 · 049)
 ## 광장 한 곳에서 비둘기 10억 마리를 모은다. 숫자를 바꾸려면 이 파일과 assets/data의 CSV만 고치면 된다.
-## 비둘기 8종, 동물 동료 28종, 내 스펙 13종, 손 도구 8종, 자동 살포기 4종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
+## 비둘기 8종, 동물 동료 28종, 내 스펙 14종, 손 도구 7종과 필살기, 자동 살포기 4종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
 ## 진행 속도 확인: godot --headless --path . -s res://tools/balance_sim.gd
 ## ============================================================================
 
@@ -12,55 +12,57 @@ const GOAL := 1_000_000_000
 
 ## ----------------------------------------------------------------------------
 ## 1. 먹이 18종
-##    price = 한 묶음 값, clicks = 한 묶음으로 던지는 횟수 (size의 배수), birds = 한 번 던질 때 오는 비둘기 (배율 전)
+##    won = 하나의 값, pack = 한 묶음에 든 수, birds = 하나에 오는 비둘기 (도구의 배율 전)
 ##    동전은 따로 적지 않는다: 온 비둘기 한 마리에 WON_PER_BIRD씩 떨어진다.
-##    값은 그 단계에서 흔히 드는 도구로 버는 돈의 35%쯤, 도구가 하나 뒤처져도 60%쯤이 되게 정했다 (비싼 먹이를 사서 손해 보는 일이 없게).
-##    quick = 맨손으로 한 줌을 몇 번에 나눠 던지는지. 과자와 사료는 빵보다 몇 배 빨리 던지므로 한 줌을 다 던져야 빵 한 번과 같다.
+##    도구마다 한 번에 쓰는 수가 다르므로(1~25개), 하나의 값은 맨손으로 던져 버는 돈보다 늘 적다. 어떤 도구로 던져도 손해 보지 않는다.
+##    quick = 맨손으로 하나를 몇 번에 나눠 던지는지. 과자와 사료는 빵보다 몇 배 빨리 던지므로 한 줌을 다 던져야 빵 하나와 같다.
+##            던질 때마다 적어도 한 마리는 오게 birds보다 크지 않아야 한다.
 ##    stage = 마일스톤 몇 개를 지나면 열리는지
 ## ----------------------------------------------------------------------------
-const WON_PER_BIRD := 20
+const WON_PER_BIRD := 10
 const BAITS: Array[Dictionary] = [
-	{"id": "bread_white", "family": "bread", "size": 1, "stage": 0, "price": 400, "clicks": 10, "birds": 5, "quick": 1,
+	{"id": "bread_white", "family": "bread", "size": 1, "stage": 0, "won": 10, "pack": 20, "birds": 4, "quick": 1,
 		"name": "식빵", "unit": "봉지", "color": Color("#f3dfb5")},
-	{"id": "bread_morning", "family": "bread", "size": 1, "stage": 1, "price": 500, "clicks": 10, "birds": 6, "quick": 1,
+	{"id": "bread_morning", "family": "bread", "size": 1, "stage": 1, "won": 12, "pack": 20, "birds": 4, "quick": 1,
 		"name": "모닝빵", "unit": "봉지", "color": Color("#ffe7a8")},
-	{"id": "bread_salt", "family": "bread", "size": 2, "stage": 1, "price": 500, "clicks": 10, "birds": 6, "quick": 1,
+	{"id": "bread_salt", "family": "bread", "size": 2, "stage": 1, "won": 12, "pack": 20, "birds": 5, "quick": 1,
 		"name": "소금빵", "unit": "봉지", "color": Color("#f4b942")},
-	{"id": "bread_soboro", "family": "bread", "size": 2, "stage": 2, "price": 700, "clicks": 10, "birds": 7, "quick": 1,
+	{"id": "bread_soboro", "family": "bread", "size": 2, "stage": 2, "won": 14, "pack": 20, "birds": 5, "quick": 1,
 		"name": "소보로빵", "unit": "봉지", "color": Color("#c7813a")},
-	{"id": "snack_shrimp", "family": "snack", "size": 1, "stage": 2, "price": 700, "clicks": 10, "birds": 7, "quick": 1,
+	{"id": "snack_shrimp", "family": "snack", "size": 1, "stage": 2, "won": 14, "pack": 20, "birds": 5, "quick": 1,
 		"name": "새우깡", "unit": "상자", "color": Color("#f7a072")},
-	{"id": "bread_croissant", "family": "bread", "size": 1, "stage": 3, "price": 1300, "clicks": 10, "birds": 8, "quick": 1,
+	{"id": "bread_croissant", "family": "bread", "size": 1, "stage": 3, "won": 16, "pack": 30, "birds": 5, "quick": 1,
 		"name": "크루아상", "unit": "봉지", "color": Color("#e0a04c")},
-	{"id": "bread_garlic", "family": "bread", "size": 1, "stage": 3, "price": 1300, "clicks": 10, "birds": 8, "quick": 1,
+	{"id": "bread_garlic", "family": "bread", "size": 1, "stage": 3, "won": 16, "pack": 30, "birds": 5, "quick": 1,
 		"name": "마늘빵", "unit": "봉지", "color": Color("#d9b04a")},
-	{"id": "snack_chips", "family": "snack", "size": 2, "stage": 3, "price": 1500, "clicks": 10, "birds": 9, "quick": 6,
+	{"id": "snack_chips", "family": "snack", "size": 2, "stage": 3, "won": 16, "pack": 30, "birds": 6, "quick": 6,
 		"name": "감자칩", "unit": "상자", "color": Color("#ffe066")},
-	{"id": "bread_redbean", "family": "bread", "size": 2, "stage": 4, "price": 2700, "clicks": 10, "birds": 10, "quick": 1,
+	{"id": "bread_redbean", "family": "bread", "size": 2, "stage": 4, "won": 18, "pack": 50, "birds": 6, "quick": 1,
 		"name": "단팥빵", "unit": "봉지", "color": Color("#8a4b32")},
-	{"id": "bread_twist", "family": "bread", "size": 2, "stage": 4, "price": 3000, "clicks": 10, "birds": 11, "quick": 1,
+	{"id": "bread_twist", "family": "bread", "size": 2, "stage": 4, "won": 18, "pack": 50, "birds": 6, "quick": 1,
 		"name": "꽈배기", "unit": "봉지", "color": Color("#dfa865")},
-	{"id": "feed_cheese", "family": "feed", "size": 2, "stage": 4, "price": 3300, "clicks": 10, "birds": 12, "quick": 8,
+	{"id": "feed_cheese", "family": "feed", "size": 2, "stage": 4, "won": 20, "pack": 50, "birds": 7, "quick": 7,
 		"name": "치즈", "unit": "상자", "color": Color("#ffd166")},
-	{"id": "feed_kibble", "family": "feed", "size": 1, "stage": 5, "price": 7500, "clicks": 10, "birds": 16, "quick": 9,
+	{"id": "feed_kibble", "family": "feed", "size": 1, "stage": 5, "won": 24, "pack": 100, "birds": 7, "quick": 7,
 		"name": "길냥이 사료", "unit": "봉지", "color": Color("#b07d62")},
-	{"id": "bread_baguette", "family": "bread", "size": 3, "stage": 5, "price": 10_000, "clicks": 12, "birds": 18, "quick": 1,
+	{"id": "bread_baguette", "family": "bread", "size": 3, "stage": 5, "won": 24, "pack": 100, "birds": 7, "quick": 1,
 		"name": "바게트", "unit": "묶음", "color": Color("#d9822b")},
-	{"id": "bread_castella", "family": "bread", "size": 3, "stage": 5, "price": 12_000, "clicks": 12, "birds": 21, "quick": 1,
+	{"id": "bread_castella", "family": "bread", "size": 3, "stage": 5, "won": 26, "pack": 100, "birds": 8, "quick": 1,
 		"name": "카스테라", "unit": "상자", "color": Color("#f6d365")},
-	{"id": "snack_popcorn", "family": "snack", "size": 3, "stage": 5, "price": 13_000, "clicks": 12, "birds": 24, "quick": 6,
+	{"id": "snack_popcorn", "family": "snack", "size": 3, "stage": 5, "won": 26, "pack": 100, "birds": 8, "quick": 6,
 		"name": "강냉이", "unit": "자루", "color": Color("#fff3b0")},
-	{"id": "bread_pizza", "family": "bread", "size": 3, "stage": 6, "price": 48_000, "clicks": 12, "birds": 50, "quick": 1,
+	{"id": "bread_pizza", "family": "bread", "size": 3, "stage": 6, "won": 60, "pack": 300, "birds": 9, "quick": 1,
 		"name": "피자빵", "unit": "상자", "color": Color("#e76f51")},
-	{"id": "feed_tuna", "family": "feed", "size": 3, "stage": 6, "price": 58_000, "clicks": 12, "birds": 60, "quick": 6,
+	{"id": "feed_tuna", "family": "feed", "size": 3, "stage": 6, "won": 65, "pack": 300, "birds": 10, "quick": 6,
 		"name": "참치캔", "unit": "상자", "color": Color("#4ea8de")},
-	{"id": "bread_loaf", "family": "bread", "size": 3, "stage": 7, "price": 420_000, "clicks": 12, "birds": 160, "quick": 1,
+	{"id": "bread_loaf", "family": "bread", "size": 3, "stage": 7, "won": 120, "pack": 1000, "birds": 13, "quick": 1,
 		"name": "대왕 통식빵", "unit": "상자", "color": Color("#f0c987")},
 ]
 const START_BAIT := "bread_white"
 const START_STOCK := 10
 const BAG := 50                  # 가방에 담을 수 있는 먹이. 대용량 에코백이 한 단계마다 1.8배로 늘리고 마지막 단계는 꼭 BAG_MAX다
 const BAG_MAX := 25_000
+const REORDER_PART := .5         # 코끼리 땃쥐는 고른 먹이로 가방의 이만큼을 채운다
 
 ## ----------------------------------------------------------------------------
 ## 2. 마일스톤 9단계: 광장 변화 · 새 먹이
@@ -87,7 +89,7 @@ const MILESTONES: Array[Dictionary] = [
 ]
 
 ## ----------------------------------------------------------------------------
-## 3. 내 스펙: 플레이어가 키우는 능력 13종 (ADR-047). 표는 docs/data/player_upgrades.csv의 사본이다.
+## 3. 내 스펙: 플레이어가 키우는 능력 14종 (ADR-047). 표는 docs/data/player_upgrades.csv의 사본이다.
 ##    여기 있는 것은 하나도 키우지 않았을 때의 값이고, 셈은 모두 GameState.ability()가 한다.
 ## ----------------------------------------------------------------------------
 const UPGRADES_CSV := "res://assets/data/player_upgrades.csv"
@@ -95,10 +97,9 @@ const WALK := 4.2                # 걷는 속도와 달리는 속도(m/s)
 const RUN := 7.0
 const PICK_RADIUS := 1.35        # 동전을 줍는 거리(m)
 const PIECE := .08               # 먹이 한 조각이 더 날아가면 비둘기 +8%
-const POWER_BIRDS := 5.0         # "빵 향기" +1마리는 먹이의 비둘기 다섯 마리마다 붙는다 (식빵은 꼭 +1, 큰 먹이는 그만큼 더)
 static var _upgrades: Array[Dictionary] = []
 
-## 표 순서대로 열세 줄: group은 화면의 갈래, stat은 오르는 능력, step은 한 단계에 오르는 만큼
+## 표 순서대로 열네 줄: group은 화면의 갈래, stat은 오르는 능력, step은 한 단계에 오르는 만큼
 static func upgrades() -> Array[Dictionary]:
 	if _upgrades.is_empty():
 		for row in _read_csv(UPGRADES_CSV):
@@ -115,39 +116,77 @@ static func upgrade_for(stat: String) -> Dictionary:
 	return {}
 
 ## ----------------------------------------------------------------------------
-## 4. 손 도구 8단계(ADR-048)와 자동 살포기 4종(ADR-049). 표는 docs/data의 사본이고, 표에 없는 셈만 여기에 둔다.
-##    표의 비둘기 배율(pigeon_mult)은 한 번 쏠 때 전체에 곱한다. 조각 수는 눈에 보이는 수다.
+## 4. 손 도구 7단계와 필살기(ADR-048), 자동 살포기 4종(ADR-049). 표는 docs/data의 사본이고, 표에 없는 셈만 여기에 둔다.
+##    비둘기 = 쓴 먹이의 수 × 먹이 하나에 오는 비둘기 × 표의 배율(pigeon_mult). 먹이가 모자라면 남은 만큼만 쓰고 그만큼만 온다.
 ## ----------------------------------------------------------------------------
 const TOOLS_CSV := "res://assets/data/spreader_tools.csv"
 const DISPENSERS_CSV := "res://assets/data/auto_dispensers.csv"
 const START_TOOL := "tool_01_hand"
-## 한 번 쏘면 동전이 많아야 몇 개로 나뉘어 떨어지는지. 송풍기는 쉴 새 없이 쏘므로 하나씩, 바주카부터는 분수처럼 솟는다.
-const TOOL_COIN_COUNT := [3, 3, 3, 3, 1, 8, 6, 12]
-const DISPENSER_SHARE := .6      # 살포기가 한 번 뿌리면 맨손으로 던진 것의 60% × 표의 배율만큼 온다
-const DISPENSER_GROW := 1.4      # 한 단계 키울 때마다 1.4배
-const TANK_SECONDS := 80.0       # 빵통을 가득 채우면 이만큼 뿌린다. 고슴도치가 오면 두 배
-const TANK_LOW := .5             # 이만큼 남으면 담당 동물이 빵을 들고 온다
+const THROW_SECONDS := 2.4       # 맨손으로 한 번 던지는 데 걸리는 시간. 도구와 손목 스냅의 빠르기로 나눈다
+## 한 번 쏘면 동전이 많아야 몇 개로 나뉘어 떨어지는지. 송풍기는 쉴 새 없이 쏘므로 하나씩, 바주카부터는 분수처럼 솟는다. 끝은 필살기.
+const TOOL_COIN_COUNT := [3, 3, 3, 3, 1, 8, 6, 20]
+## 꾹 눌러 던지기: 도구가 한 번에 쓰는 만큼을 더 모으는 데 한 번 던지는 시간의 이만큼이 든다. 여러 번 던지는 것보다 훨씬 빠르다.
+const CHARGE_PART := .25
+const CHARGE_AFTER := .15        # 톡 누른 것과 꾹 누르는 것을 가르는 시간(초)
+const CHARGE_COINS := 8          # 모아 던지면 더 모은 먹이만큼 동전도 더 잘게 나뉘어 와르르 떨어진다. 많아야 이만큼 더
+const BLOWER_MOST := 1           # 송풍기는 꾹 누르고 있으면 바람이 세져 한 번에 이만큼까지 쏜다. 꾹 눌러 와르르 한 단계마다 하나 더
+const BLOWER_SPIN := .5          # 하나 더 세지는 데 걸리는 시간(초)
+## 필살기: 표에는 글로만 있는 값 (기획 v6.6). 위력이 단계마다 얼마나 커지는지는 표에 없어 여기서 정한다.
+const ULTIMATE_MAX := 5
+const ULTIMATE_GROW := 2.5       # 다음 단계의 값
+const ULTIMATE_COOLDOWN := 90.0
+const ULTIMATE_FASTER := 11.25   # 한 단계마다 줄어드는 시간
+const ULTIMATE_POWER := .5       # 한 단계마다 처음 위력의 절반씩 더 세진다
+const RUSH := 2.0                # 바게트가 떨어지고 나서 비둘기 대군 폭주: 비둘기와 동전이 이만큼
+const RUSH_SECONDS := 10.0
+const TANK_LOW := .5             # 빵통에 이만큼 남으면 담당 동물이 빵을 들고 온다
+const ERRAND_LEAST := 5          # 담당 동물은 적어도 이만큼 뿌릴 빵이 있어야 나른다
+const TANK_BONUS := 1.5          # 고슴도치가 오면 빵통이 이만큼 커진다
+const TANK_START := .8           # 비었던 빵통에 빵이 들어오고 첫 빵이 나오기까지(초)
 static var _tools: Array[Dictionary] = []
+static var _ultimate := {}
 static var _dispensers: Array[Dictionary] = []
 
-## 차례대로 여덟 줄: mode 쏘는 방식, pieces 한 번에 날아가는 조각, rate 쏘는 빠르기, birds 오는 비둘기의 배율, big 조각의 크기
+static func _read_tools() -> void:
+	for row in _read_csv(TOOLS_CSV):
+		var tool := {"id": row.tool_id, "tier": int(row.tier), "name": String(row.name_ko).trim_suffix(" (필살기)"), "price": int(row.cost), "mode": row.fire_mode,
+			"breads": int(row.bait_cost_per_shot), "pieces": int(row.pieces_per_shot), "rate": float(row.fire_rate_mult), "birds": float(row.pigeon_mult),
+			"big": float(row.visual_scale_mult), "text": row.desc_ko, "model": row.model_ref.trim_suffix(".glb")}
+		if String(tool.mode).begins_with("ultimate"):
+			_ultimate = tool
+		else:
+			_tools.append(tool)
+
+## 차례대로 일곱 줄: mode 쏘는 방식, breads 한 번에 쓰는 먹이, pieces 눈에 보이는 조각, rate 쏘는 빠르기, birds 먹이 하나마다 곱하는 배율, big 조각의 크기
 static func tools() -> Array[Dictionary]:
 	if _tools.is_empty():
-		for row in _read_csv(TOOLS_CSV):
-			_tools.append({"id": row.tool_id, "tier": int(row.tier), "name": row.name_ko, "price": int(row.cost), "mode": row.fire_mode,
-				"pieces": int(row.pieces_per_shot), "rate": float(row.fire_rate_mult), "birds": float(row.pigeon_mult),
-				"big": float(row.visual_scale_mult), "text": row.desc_ko, "model": row.model_ref.trim_suffix(".glb")})
+		_read_tools()
 	return _tools
 
-## 네 줄: every 몇 초마다, pieces 몇 조각씩, birds 비둘기 배율, pattern 뿌리는 방식, tall 광장에서의 키(m)
+## 궤도 바게트: 손에 들지 않고 Q로 부른다
+static func ultimate() -> Dictionary:
+	if _ultimate.is_empty():
+		_read_tools()
+	return _ultimate
+
+## 네 줄: slow와 fast 첫 단계와 끝 단계에 몇 초마다 뿌리는지, tank와 tank_grow 빵통 크기와 단계마다 느는 만큼, breads 한 번에 쓰는 먹이,
+## pieces 눈에 보이는 조각, birds 먹이 하나마다 곱하는 배율, pattern 뿌리는 방식, tall 광장에서의 키(m), helper 채워 주는 동물
 static func dispensers() -> Array[Dictionary]:
 	if _dispensers.is_empty():
 		for row in _read_csv(DISPENSERS_CSV):
 			_dispensers.append({"id": row.dispenser_id, "tier": int(row.tier), "name": row.name_ko, "price": int(row.base_cost),
-				"grow": float(row.cost_mult), "max": int(row.max_level), "every": float(row.interval_sec), "pieces": int(row.pieces_per_cycle),
-				"birds": float(row.pigeon_mult), "pattern": row.pattern, "tall": float(row.world_height_m), "text": row.desc_ko,
+				"grow": float(row.cost_mult), "max": int(row.max_level), "slow": float(row.interval_lv1_sec), "fast": float(row.interval_lv10_sec),
+				"tank": int(row.base_hopper_cap), "tank_grow": int(row.hopper_per_lv), "breads": int(row.bait_cost_per_cycle), "pieces": int(row.pieces_per_cycle),
+				"birds": float(row.pigeon_mult), "pattern": row.pattern, "tall": float(row.world_height_m), "helper": row.refill_animal_id, "text": row.desc_ko,
 				"model": row.model_ref.trim_suffix(".glb")})
 	return _dispensers
+
+## 이 동물이 빵을 채워 주는 살포기 ("" = 없음)
+static func machine_of(animal: String) -> String:
+	for row in dispensers():
+		if row.helper == animal:
+			return row.id
+	return ""
 
 const SKINS: Array[Dictionary] = [
 	{"id": "santa", "name": "산타 모자", "at": 100_000, "text": "광장의 모든 동물이 산타 모자를 써요"},
@@ -215,11 +254,9 @@ static func _commas(words: String) -> String:
 ## 뒤지는 곳이 정해진 여섯: 일 → 광장의 뒤질 곳
 const SEARCHES := {"auto_rummage_trash": ["trash_bin"], "auto_rummage_bench": ["bench"], "auto_rummage_vending": ["vending"],
 	"auto_rummage_bush": ["bush_cluster"], "auto_rummage_fountain": ["fountain"], "auto_rummage_stop": ["bus_stop", "mailbox"]}
-## 빵통을 채워 주는 넷: 일 → 맡은 살포기
-const REFILLS := {"refill_sprinkler": "auto_01_sprinkler", "refill_catapult": "auto_02_catapult",
-	"refill_kiosk": "auto_03_feeder_booth", "refill_turret": "auto_04_bread_turret"}
-const GIFT_HANDFUL := 3          # 참새가 한 번에 물어 오는 먹이
-const HELPER_FIND := .2          # 동물이 뒤져 찾은 동전은 사람이 뒤진 것의 1/5쯤 (쉬지 않고 찾아오므로)
+const GIFT_HANDFUL := 3          # 참새가 한 번에 물어 오는 먹이. 손에 든 도구가 더 많이 쓰면 한 번 던질 만큼
+const FIND_THROWS := 2.5         # 뒤져서 나오는 동전의 단위: 지금 한 번 던질 때 떨어지는 동전의 이만큼 (처음에는 ₩100)
+const HELPER_FIND := .08         # 동물이 뒤져 찾은 동전은 사람이 뒤진 것의 이만큼 (쉬지 않고 찾아오므로)
 const DELIVER_MID := 12.0        # 고양이는 내 자석 밖에서 이만큼(m)까지, 황구는 그보다 먼 동전을 물어 온다
 
 ## ----------------------------------------------------------------------------
@@ -322,10 +359,14 @@ static func _read_csv(path: String) -> Array[Dictionary]:
 		return out
 	var head := f.get_csv_line()
 	head[0] = head[0].trim_prefix("\ufeff")
+	var text := head.find("desc_ko")
 	while not f.eof_reached():
 		var line := f.get_csv_line()
 		if line.size() < head.size():
 			continue
+		while line.size() > head.size() and text >= 0:      # 설명 속 쉼표를 따옴표로 감싸지 않은 줄
+			line[text] += "," + line[text + 1]
+			line.remove_at(text + 1)
 		var row := {}
 		for i in head.size():
 			row[head[i]] = line[i]

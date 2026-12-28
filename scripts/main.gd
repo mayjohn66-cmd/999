@@ -1,5 +1,5 @@
 extends Node3D
-## 구포구청 앞 광장, 장면 하나 (v6.3 · ADR-042).
+## 구포구청 앞 광장, 장면 하나 (v6.6 · ADR-042).
 ## 타이틀 → 47번째 불합격 문자 → 광장을 걸어 다니며 먹이 주기. 날짜도 화면 전환도 없다.
 ## 여기서는 카메라와 입력만 나눠 준다. 규칙은 GameState, 비둘기와 먹이는 SwarmSim, 동물 동료는 friends, 화면은 PlazaHud.
 
@@ -9,6 +9,7 @@ const THOUGHT := "…47번째 탈락이네. 에라 모르겠다, 비둘기나 �
 
 const PULSE := .35                  # 휘파람을 불면 화각이 살짝 벌어졌다 돌아오는 시간
 const PULSE_DEG := 2.5
+const WINDUP_DEG := 2.6             # 꾹 눌러 모으는 동안 화각이 이만큼 좁아졌다가 놓는 순간 확 풀린다
 
 const Player = preload("res://scripts/plaza_player.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -25,6 +26,7 @@ var friends := preload("res://scripts/plaza_companions.gd").new()
 var strays := preload("res://scripts/plaza_strays.gd").new()
 var looks := preload("res://scripts/plaza_looks.gd").new()
 var feeders := preload("res://scripts/plaza_feeders.gd").new()
+var orbital := preload("res://scripts/orbital_call.gd").new()      # Q: 하늘에서 떨어지는 초대형 바게트
 var street := preload("res://scripts/plaza_street.gd").new()
 var sky := preload("res://scripts/plaza_sky.gd").new()          # 날씨, 피버의 색과 무지개
 var confetti := preload("res://scripts/confetti.gd").new()
@@ -41,11 +43,15 @@ var _stowing := false
 var _glide := 0.0
 var _glide_from := Transform3D.IDENTITY
 var _glide_fov := 46.0
-var _holding := false             # 왼쪽 단추를 누르고 있음
+var _holding := false             # 왼쪽 단추나 Space를 누르고 있음
+var _fingers := {}                # 던지려고 누르고 있는 단추들. 마지막 하나를 놓아야 던진다
+var _held := -1.0                 # 먹이를 모으며 꾹 누른 시간. 음수면 모으는 중이 아니다
+var _down := 0.                   # 손이 바쁠 때부터 누르고 있은 시간
+var _zoom := 0.0                  # 모으느라 좁아진 화각 (0 ~ 1)
 var _wanted := 0.0                # 조금 일찍 누른 클릭을 잠깐 기억한다
 var _shake := 0.0
 var _party := {}                  # 단계 축하 중: 곧 나타날 단계와 남은 시간
-var _aim := {}                    # 지금 조준한 것: {label, act}
+var _aim := {}                    # 지금 조준한 것: {label, act}. key가 있으면 그 글쇠로만 만진다
 var _pulse := 0.0                  # 휘파람 화각이 남은 만큼 (1 → 0)
 var _kick := 0.0                   # 지금 더해 둔 화각
 var _hint_left := 0.0
@@ -80,7 +86,7 @@ func _ready() -> void:
 	feeders.setup(swarm,fx)
 	feeders.landed.connect(func(id: String) -> void:
 		shake(.3)
-		hud.celebrate("새 살포기: "+IncData.get_dispenser(id).name,"가만히 두면 저절로 먹이를 뿌려요"))
+		hud.celebrate("새 살포기: "+IncData.get_dispenser(id).name,"가까이 가서 E를 누르면 먹이가 채워져요"))
 	add_child(friends)
 	friends.spots = spots
 	friends.feeders = feeders
@@ -92,8 +98,17 @@ func _ready() -> void:
 	hands.setup(camera,swarm)
 	hands.tools.fx = fx
 	hands.tools.shaken.connect(shake)
+	hands.pile.fx = fx
+	hands.pile.shaken = shake
+	add_child(orbital)
+	orbital.setup(camera,swarm,fx,hands)
+	orbital.shaken.connect(shake)
+	orbital.struck.connect(_on_struck)
 	GameState.tool_bought.connect(func(id: String) -> void:
 		hud.celebrate("새 손 도구: "+IncData.get_tool(id).name,hands.tools.TIPS[id]))
+	GameState.ultimate_grew.connect(func(level: int) -> void:
+		if level==1:
+			hud.celebrate("필살기: 궤도 바게트","Q를 누르면 하늘에서 초대형 바게트가 떨어져요"))
 	add_child(_title)
 	_title.setup(camera,hands.prep)
 	hud.name = "PlazaHud"
@@ -143,6 +158,7 @@ func _on_title_dismissed() -> void:
 	_glide_fov = camera.fov
 	swarm.clear()
 	fx.clear()
+	orbital.clear()
 	spots.reset()
 	strays.reset()
 	swarm.flock.settle(Vector3(0,0,1.2))
@@ -188,8 +204,7 @@ func _sync_mouse() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		_holding = false
-		_wanted = 0.
+		_drop()
 
 func _input(event: InputEvent) -> void:
 	if GameState.title_transitioning:
@@ -260,8 +275,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not hud.menu_open():
 			_title.toss(2.*event.position.x/get_viewport().get_visible_rect().size.x-1.)
 		return
-	if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
-		_holding = false
+	var finger := "mouse" if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT \
+		else "space" if event is InputEventKey and event.physical_keycode==KEY_SPACE else ""
+	if finger!="" and not event.pressed and _fingers.erase(finger) and _fingers.is_empty():
+		release()
 	if not can_act():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
@@ -271,6 +288,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_sync_mouse()
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
+				_fingers[finger] = true
 				click()
 			MOUSE_BUTTON_RIGHT:
 				whistle()
@@ -285,17 +303,71 @@ func _unhandled_input(event: InputEvent) -> void:
 			if key-KEY_1<list.size():
 				GameState.select_bait(list[key-KEY_1])
 		elif key==KEY_SPACE:
+			_fingers[finger] = true
 			click()
+		elif key==KEY_E:
+			touch()
+		elif key==KEY_Q:
+			ultimate()
 
 func press() -> void:
 	_holding = true
 	_wanted = .45
+	_down = 0.
 
-func _throw_if_ready(delta: float) -> void:
+## 단추를 놓았다. 모으고 있었으면 모은 만큼 와르르 던진다. 송풍기는 누르는 동안 이미 뿜었다.
+func release() -> void:
+	_holding = false
+	if _held<0.:
+		return
+	var n := int(GameState.charged(_held)+.0001)
+	_held = -1.
+	hud.cross.wind(0.,0)
+	if GameState.streams() or not can_act() or GameState.begin_throw(n).is_empty():
+		hands.unwind()
+
+## 모으던 것을 그만둔다: 폰이나 메뉴를 열었거나 다른 창으로 갔다. 먹이는 줄지 않는다.
+func _drop() -> void:
+	_fingers.clear()
+	_holding = false
+	_wanted = 0.
+	if _held>=0.:
+		_held = -1.
+		hud.cross.wind(0.,0)
+		hands.unwind()
+
+## 왼쪽 단추. 처음에는 누르고 있으면 이어서 던진다. "꾹 눌러 와르르"를 배우면 누르는 동안 모았다가 놓을 때 한꺼번에 던지고,
+## 송풍기는 누르는 동안 쉬지 않고 뿜으며 점점 세진다. 손이 바쁠 때 누른 것은 잠깐 기억했다가 손이 비면 듣는다.
+func _throw(delta: float) -> void:
 	_wanted -= delta
-	if (_holding or _wanted>0.) and hands.can_click() and GameState.can_throw():
-		_wanted = 0.
-		GameState.begin_throw()
+	var ready: bool = hands.can_click() and GameState.can_throw() and not orbital.busy()
+	var least := GameState.throw_least()
+	if not (_holding and GameState.throw_most()>least and GameState.stock_total()>0):
+		if _held>=0.:                          # 바람이 잦아들었거나 먹이가 떨어졌다
+			_held = -1.
+			hud.cross.wind(0.,0)
+			hands.unwind()
+		if (_holding or _wanted>0.) and ready:
+			_wanted = 0.
+			GameState.begin_throw()
+		return
+	if _held<0. and not ready:
+		_down += delta
+		return
+	_wanted = 0.
+	if _held<0.:                               # 던지고 나서 바로 다시 누르고 있었으면 톡 누른 것인지 볼 것 없이 곧장 모은다
+		_held = minf(_down,IncData.CHARGE_AFTER)
+	_down = 0.
+	_held += delta
+	var now := GameState.charged(_held)
+	var top := mini(GameState.throw_most(),GameState.stock_of(GameState.selected_bait))
+	var part := clampf((now-least)/(top-least),0.,1.) if top>least else 1.
+	hud.cross.wind(part,int(now+.0001))
+	if GameState.streams():
+		if ready:
+			GameState.begin_throw(int(now+.0001))
+	else:
+		hands.wind(maxi(0,int(now+.0001)-least),part)
 
 func shake(amount: float) -> void:
 	_shake = maxf(_shake,amount)
@@ -306,16 +378,38 @@ func _rock(delta: float) -> void:
 		camera.position += Vector3(randf_range(-1,1),randf_range(-1,1),0)*_shake*.12
 
 ## 조준한 것이 있으면 그것부터 만지고, 없으면 먹이를 던진다.
+## 살포기는 E로만 채운다. 곁에 서서 먹이를 던지다가 가방을 빵통에 쏟아붓지 않게 한다.
 func click() -> void:
-	if not _aim.is_empty():
+	if not _aim.is_empty() and not _aim.has("key"):
 		(_aim.act as Callable).call()
 		return
 	press()
 
-## 휘이이익~ ♪ 비둘기와 동물 동료가 모두 모여들고 피버가 터진다. 아직 숨이 차면 조준점의 링만 붉게 흔들린다.
+## E: 조준한 것을 만진다. 뒤지기 · 쓰다듬기 · 빵통 채우기
+func touch() -> void:
+	if not _aim.is_empty():
+		(_aim.act as Callable).call()
+
+## Q: 하늘에서 초대형 바게트를 부른다. 아직 쉬는 중이면 먹이 바 옆의 칸이 흔들린다.
+func ultimate() -> void:
+	if GameState.ultimate==0:
+		return
+	if not GameState.can_ultimate():
+		hud.baits.busy()
+		return
+	_drop()
+	GameState.begin_ultimate()
+
+## 콰과광! 바게트가 꽂혔다: 화면이 번쩍하고 광장의 모든 것이 들썩인다.
+func _on_struck() -> void:
+	hud.boom("콰과광!!")
+	spots.quake(orbital.strike.position,orbital.Strike.REACH,1.1)
+	friends.cheer()
+
+## 휘이이익~ ♪ 비둘기와 동물 동료가 모두 모여들고 피버가 터진다. 아직 숨이 차면 조준점의 오른쪽 반원만 붉게 흔들린다.
 func whistle() -> void:
 	if not GameState.do_whistle():
-		hud.whistle.busy()
+		hud.cross.busy()
 		return
 	Sfx.play_whistle(randf_range(.97,1.05))
 	hud.say("휘이이익~")
@@ -371,8 +465,8 @@ func _finale() -> void:
 	_pulse = 0.
 	_kick = 0.
 	_party = {}
-	_holding = false
-	_wanted = 0.
+	_drop()
+	orbital.clear()
 	ending = Ending.new()
 	add_child(ending)
 	ending.over_now.connect(func() -> void: ending = null)
@@ -405,6 +499,8 @@ func _mingle(delta: float) -> void:
 	var list: Array = friends.bodies()
 	if strays.actor and strays.state in ["come","wait","love"]:
 		list.append([strays.actor,strays.actor.girth,strays.state!="love"])
+	if not orbital.body().is_empty():
+		list.append(orbital.body())
 	for i in list.size():
 		var a: Node3D = list[i][0]
 		for k in range(i+1,list.size()):
@@ -421,7 +517,7 @@ func _mingle(delta: float) -> void:
 
 ## 처음 해 보는 조작을 때맞춰 한 줄로 알려 준다.
 func _next_hint() -> String:
-	if not can_act():
+	if not can_act() or orbital.busy():
 		return ""
 	if GameState.stock_total()==0:
 		return ""                    # 먹이 바가 직접 알려 준다
@@ -431,6 +527,12 @@ func _next_hint() -> String:
 		return "떨어진 동전에 다가가면 주워요   (WASD 걷기)"
 	if GameState.count("throws")>=5 and GameState.count("whistles")==0:
 		return "오른쪽 클릭으로 휘파람을 불면 비둘기가 모여요"
+	if GameState.count("ultimates")==0 and GameState.can_ultimate():
+		return "Q를 누르면 하늘에서 초대형 바게트가 떨어져요"
+	if GameState.count("fills")==0 and GameState.dispensers.keys().any(func(id: String) -> bool: return GameState.tank_of(id)<=0):
+		return "빈 살포기 앞에서 E를 누르면 빵을 채워요"
+	if GameState.count("charged")==0 and GameState.can_charge():
+		return "왼쪽 단추를 꾹 눌렀다 놓으면 한꺼번에 많이 던져요"
 	if GameState.count("pets")==0 and GameState.can_whistle() and strays.peeking_near():
 		return "수풀에서 누가 보고 있어요. 휘파람을 불어 보세요"
 	return ""
@@ -460,7 +562,7 @@ func _process(delta: float) -> void:
 		return
 	if GameState.paused:
 		return
-	if ending==null and GameState.stage>=IncData.MILESTONES.size() and not GameState.ending_seen and _glide<=0.:
+	if ending==null and GameState.stage>=IncData.MILESTONES.size() and not GameState.ending_seen and _glide<=0. and not orbital.falling():
 		_finale()
 	if ending:
 		ending.advance(delta)
@@ -477,15 +579,20 @@ func _process(delta: float) -> void:
 		way = bot_way if bot else Player.wish()
 		fast = bot_run if bot else Input.is_physical_key_pressed(KEY_SHIFT)
 	player.advance(delta,way,fast)
+	orbital.guide(player,delta)
 	camera.fov -= _kick
 	player.pose(camera,delta)
+	var gaze: Vector2 = orbital.gaze()
+	camera.rotate_object_local(Vector3.RIGHT,gaze.x)
 	if _glide>0.:
 		_glide = maxf(0.,_glide-delta/.8)
 		var u := 1.-smoothstep(0.,1.,_glide)
 		camera.transform = _glide_from.interpolate_with(camera.transform,u)
 		camera.fov = lerpf(_glide_fov,Player.FOV,u)
 	_pulse = maxf(0.,_pulse-delta/PULSE)
-	_kick = PULSE_DEG*_pulse*_pulse
+	var pull := clampf(GameState.charged(_held)/maxf(1.,GameState.throw_most()),0.,1.) if _held>0. and not GameState.streams() else 0.
+	_zoom = lerpf(_zoom,pull*pull,1.-exp(-(5. if pull>0. else 16.)*delta))
+	_kick = PULSE_DEG*_pulse*_pulse-WINDUP_DEG*_zoom+gaze.y
 	camera.fov += _kick
 	_rock(delta)
 	_mingle(delta)
@@ -495,13 +602,18 @@ func _process(delta: float) -> void:
 	friends.facing = player.facing()
 	friends.eye = camera.position
 	swarm.flock.guests.assign(friends.room()+strays.room()+swarm.room())
+	var loaf: Array = orbital.body()
+	if not loaf.is_empty():
+		swarm.flock.guests.append(Vector4(loaf[0].position.x,loaf[0].position.y,loaf[0].position.z,loaf[1]))
 	swarm.flock.player = player.at
 	swarm.flock.player_speed = player.speed()
 	swarm.coins.player = player.at
 	swarm.coins.pocket = camera.to_global(Vector3(0,-.34,-.62))
 	swarm.coins.eye = camera.global_position
+	if not act and (_holding or _held>=0.):
+		_drop()
 	if act:
-		_throw_if_ready(delta)
+		_throw(delta)
 		feeders.welcome(delta)
 		var last := IncData.MILESTONES.size()-1
 		if _party.is_empty() and GameState.stage>looks.stage and looks.stage<last:
@@ -521,4 +633,9 @@ func _process(delta: float) -> void:
 	hands.hidden = hud.blocking() or hud.cinematic
 	hands.look = player.turning
 	hands.step = player.sway()
+	hands.stowed = orbital.stow()
 	hands.advance(delta)
+	orbital.hidden = hands.hidden
+	orbital.look = player.turning
+	orbital.step = player.sway()
+	orbital.advance(delta)

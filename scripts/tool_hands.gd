@@ -1,5 +1,5 @@
 extends Node3D
-## 1인칭으로 쥔 손 도구 7종 (ADR-048). 맨손으로 뜯어 던지는 동작은 hands.gd에 그대로 있고,
+## 1인칭으로 쥔 손 도구 6종 (ADR-048). 필살기로 바뀐 궤도 바게트 호출기는 orbital_call.gd가 맡는다. 맨손으로 뜯어 던지는 동작은 hands.gd에 그대로 있고,
 ## 도구를 쥐면 여기서 두 손과 도구를 움직이고 도구마다 다른 모양으로 먹이를 쏜다.
 ## 몇 마리가 모이고 얼마가 떨어지는지, 다음에 언제 쏠 수 있는지는 GameState의 숫자를 따른다.
 
@@ -8,7 +8,6 @@ signal shaken(amount: float)
 const Gear = preload("res://scripts/gear_models.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Drone = preload("res://scripts/bread_drone.gd")
-const Strike = preload("res://scripts/bread_strike.gd")
 const BEAT := 2.4                 # 맨손으로 빵 한 조각을 뜯어 던지는 데 걸리는 시간. 도구의 빠르기로 나눈다
 const LOAF := .22                 # 쏘는 빵의 긴 쪽(m). 도구의 big을 곱한다
 const RAISE := .32                # 도구를 꺼내 드는 시간
@@ -23,7 +22,6 @@ const HOLD := {
 	"tool_05_blower": {"size":.80,"at":Vector3(.36,-.25,-.98),"turn":Vector3(3,16,0),"long":0.05,"punch":0.35,"fire":.03,"reach":Vector2(2.7,6.8),"loaves":[0,0.]},
 	"tool_06_bazooka": {"size":.72,"at":Vector3(.42,-.44,-.90),"turn":Vector3(3,8,0),"long":.62,"punch":-5.2,"fire":.06,"reach":Vector2(3.6,7.4),"loaves":[1,.27]},
 	"tool_07_drone": {"size":.60,"at":Vector3(0,-.36,-.88),"turn":Vector3(-34,0,0),"long":0.32,"punch":0.0,"fire":.09,"reach":Vector2(3.,6.8),"loaves":[0,0.]},
-	"tool_08_orbital": {"size":.64,"at":Vector3(-.05,-.38,-.96),"turn":Vector3(32,0,0),"long":0.56,"punch":1.4,"fire":.15,"reach":Vector2(4.4,8.),"loaves":[0,0.]},
 }
 ## 손바닥 안에서 막대가 지나는 자리와 방향 (손 뼈대에서 잰 값, 왼손 · 오른손). Y가 엄지 쪽이다.
 const PALM := [
@@ -35,14 +33,12 @@ const FIST := Vector3(30,40,30)
 const SOUND := {
 	"fan_shotgun": ["rummage_bush",-9.,1.25], "sniper_bounce": ["rat_toss",-6.,1.5], "smash_burst": ["toast_stamp_pop",-9.,1.3],
 	"hold_minigun": ["rat_toss",-13.,1.3], "giant_cannon": ["stinger_whoosh",-9.,1.5], "drone_rain": ["phone_tab_tap",-8.,1.2],
-	"orbital_baguette": ["phone_tab_tap",-5.,.8],
 }
 ## 새로 샀을 때 광장에서 보여 주는 한 줄
 const TIPS := {
 	"tool_02_basket": "한 번에 부채꼴로 와르르 뿌려요", "tool_03_slingshot": "보는 곳에 콕! 통통 튀며 떨어져요",
 	"tool_04_racket": "앞으로 산산조각 내서 퍼뜨려요", "tool_05_blower": "왼쪽 클릭을 꾹 누르고 있으면 계속 뿜어요",
 	"tool_06_bazooka": "커다란 먹이를 펑! 멀리 쏴요", "tool_07_drone": "보는 곳 위에서 먹이가 소나기처럼 쏟아져요",
-	"tool_08_orbital": "보는 곳에 초대형 바게트가 떨어져요",
 }
 
 var camera: Camera3D
@@ -63,6 +59,8 @@ var hidden := false               # 폰이나 메뉴가 화면을 덮었다
 var resting := false              # 엔딩 장면 동안에는 드론도 자리를 비운다
 var look := Vector2.ZERO          # 시선이 도는 빠르기
 var step := Vector3.ZERO          # 걸을 때 흔들리는 만큼
+var strain := 0.                  # 꾹 누르고 모은 정도 (0 ~ 1). 도구를 뒤로 당기고 부들부들 떤다
+var pile: Node3D                  # 모은 먹이 더미
 var _since := 99.                 # 방아쇠를 당긴 뒤 실제로 흐른 시간
 var _beat := 1.                   # 다음에 쏠 수 있기까지
 var _pace := 1.                   # 동작을 빨리 돌리는 배율
@@ -75,9 +73,6 @@ var _loaves: Array[MeshInstance3D] = []
 var _lamps: Array[Node3D] = []           # 조종기 안테나의 불빛
 var _food := ""
 var _clock := 0.
-var _lid := 0.                    # 호출기의 덮개. 0 닫힘 ~ 1 열림
-var _lid_v := 0.
-var _lid_up := false
 var _shove := 0.                  # 송풍기: 뿜는 힘에 밀려난 만큼
 var _wisp := 0.                   # 대포: 포구에서 연기가 한 번 더 피어오를 때까지
 
@@ -111,9 +106,6 @@ func take(tool_id: String) -> void:
 	t = 99.
 	_since = 99.
 	_up = 0.
-	_lid = 0.
-	_lid_v = 0.
-	_lid_up = false
 	_stream.clear()
 	hold.visible = id!=""
 	if _drone!=null and id!="tool_07_drone":
@@ -217,8 +209,6 @@ func advance(delta: float) -> void:
 			if t>.12 and t<.85 and _wisp<=0.:
 				_wisp = .06
 				fx.spawn(fx.PUFF,_out(Vector3(-.004,.455,-.60)),Vector3(randf_range(-.10,.10),.50,randf_range(-.10,.10)),.60,.17,Color("#fff4de"),{"drag":1.2})
-		"tool_08_orbital":
-			_swing_lid(delta)
 	pose(t)
 	_sway(delta)
 	hold.visible = not hidden
@@ -255,6 +245,7 @@ func _sway(delta: float) -> void:
 	var off := look-_lag
 	var low := pow(1.-_up,2.)
 	var shift := Vector3(-off.x*.08,sin(_clock*2.2)*.008+off.y*.07-.80*low-(0. if stocked else .07),.10*low)+step
+	shift += Vector3(.006,-.030,.055)*strain+Vector3(sin(_clock*61.),sin(_clock*73.),0)*.0026*strain
 	for node: Node3D in [hold,rig,left_rig]:
 		node.position += shift
 	for loaf in _loaves:
@@ -275,6 +266,12 @@ func _shoot() -> void:
 	var sound: Array = SOUND[mode]
 	Sfx.cue(sound[0],sound[1],sound[2]*Sfx.vary(),40)
 	call("_"+mode,shot)
+	if not GameState.streams() and shot.used>shot.tool.breads:      # 모은 먹이도 함께 와르르
+		pile.fling(shot,_aim())
+
+## 조각 수. 먹이가 모자라면 나가는 조각도 그만큼 적다.
+static func _pieces(shot: Dictionary) -> int:
+	return maxi(1,ceili(shot.pieces*minf(1.,float(shot.used)/shot.tool.breads)))
 
 func _out(at: Vector3) -> Vector3:
 	return model.to_global(at)
@@ -300,7 +297,7 @@ func _fan_shotgun(shot: Dictionary) -> void:
 	var at := _aim()
 	var way := _toward(at)
 	var from := hold.global_transform*Vector3(0,.05,-.22)
-	var n: int = shot.pieces
+	var n := _pieces(shot)
 	var shots: Array[Dictionary] = []
 	for i in n:
 		var a := (float(i)/maxi(1,n-1)-.5)*1.15
@@ -323,7 +320,7 @@ func _sniper_bounce(shot: Dictionary) -> void:
 	var last := at
 	var when: float = .10+.026*way[1]
 	var shots: Array[Dictionary] = [{"from":from,"to":at,"delay":0.,"dur":when,"arc":.06+.03*way[1],"big":big,"boom":_tick.bind(1.),"along":_streak}]
-	for i in range(1,int(shot.pieces)):
+	for i in range(1,_pieces(shot)):
 		var hop := (way[0] as Vector3).rotated(Vector3.UP,randf_range(-.55,.55))*1.3*pow(.86,i-1)
 		var next := _floor(last+hop)
 		var dur := .27*pow(.94,i-1)
@@ -345,7 +342,7 @@ func _smash_burst(shot: Dictionary) -> void:
 	var at := _aim()
 	var way := _toward(at)
 	var from := camera.global_transform*Vector3(.07,.10,-1.24)
-	var n: int = shot.pieces
+	var n := _pieces(shot)
 	var shots: Array[Dictionary] = []
 	for i in n:
 		var a := (float(i)/maxi(1,n-1)-.5)*.86+randf_range(-.05,.05)
@@ -365,7 +362,7 @@ func _smash_burst(shot: Dictionary) -> void:
 const STREAM := .06
 
 func _hold_minigun(shot: Dictionary) -> void:
-	var n: int = shot.pieces
+	var n := _pieces(shot)
 	var to := _spread()
 	var points: Array[Vector3] = [to]
 	for i in range(1,mini(n,6)):
@@ -402,7 +399,7 @@ func _giant_cannon(shot: Dictionary) -> void:
 	var from := _out(Vector3(-.004,.455,-.66))
 	var big := LOAF*float(shot.tool.big)*1.2
 	var shots: Array[Dictionary] = []
-	for i in int(shot.pieces):
+	for i in _pieces(shot):
 		var to := at if i==0 else _floor(at+Vector3(cos(i*2.4),0,sin(i*2.4))*(.75+.12*i))
 		shots.append({"from":from,"to":to,"delay":.05*i,"dur":.40+.038*way[1],"arc":.40+.10*way[1],"big":big if i==0 else big*.55,
 			"along":_smoke,"boom":_blast if i==0 else _tick.bind(1.)})
@@ -433,7 +430,7 @@ func _blast(at: Vector3) -> void:
 ## 드론: 보는 곳 위에서 빵이 소나기처럼 쏟아진다.
 func _drone_rain(shot: Dictionary) -> void:
 	var at := _aim()
-	var n: int = shot.pieces
+	var n := _pieces(shot)
 	var shots: Array[Dictionary] = []
 	var from: Vector3 = _drone.hatch() if _drone!=null else at+Vector3.UP*3.
 	if from.distance_to(at)>6.5:
@@ -447,32 +444,6 @@ func _drone_rain(shot: Dictionary) -> void:
 	if _drone!=null:
 		_drone.pour()
 	_dust(from,Vector3.DOWN*.3,14,1.6,.9)
-
-## 위성: 황금빛 기둥이 내려오고 초대형 바게트가 꽂힌다. 터져 나온 빵에 새가 모인다.
-func _orbital_baguette(shot: Dictionary) -> void:
-	var at := _aim()
-	var n: int = shot.pieces
-	var shots: Array[Dictionary] = []
-	for i in maxi(9,n):
-		var a := i*2.4+.4
-		var to := _floor(at+Vector3(cos(a),0,sin(a))*lerpf(1.1,2.6,fmod(i*.37,1.)))
-		var row := {"from":at+Vector3.UP*.35,"to":to,"delay":Strike.HIT,"dur":randf_range(.48,.62),"arc":randf_range(1.1,1.9),"big":LOAF*1.2,"small":i>0}
-		if i>=n:
-			row.cosmetic = true
-		shots.append(row)
-	var points: Array[Vector3] = []
-	for i in 6:
-		points.append(shots[i].to)
-	swarm.spray(shot,shots,points)
-	var way := _toward(at)
-	Strike.call_down(self,fx,at,atan2(-way[0].z,way[0].x)+randf_range(-.5,.5),_struck)
-	Sfx.cue("stinger_whoosh",-7.,.8,200)
-
-func _struck(at: Vector3) -> void:
-	_dust(at+Vector3.UP*.2,Vector3.UP*.9,26,5.,.9)
-	swarm.flock.startle(at,2.6,26)
-	shaken.emit(.5)
-	Sfx.play_stinger_stamp(true)
 
 # ---------------------------------------------------------------------------
 # 쥔 모습
@@ -538,7 +509,6 @@ func pose(at: float) -> void:
 		"tool_05_blower": _blower()
 		"tool_06_bazooka": _bazooka()
 		"tool_07_drone": _remote()
-		"tool_08_orbital": _button()
 
 ## 쉬는 동안 1, 쏘는 동안 0. 숨 쉬듯 흔들리는 몸짓은 쉴 때만 나온다.
 func _calm() -> float:
@@ -673,44 +643,3 @@ func _remote() -> void:
 			hand.pose(i,Vector3(12,18,12))
 	_touch(1,Vector3(.36,.02,.04),Vector3(0,0,-42))
 	_touch(0,Vector3(-.36,.02,.04),Vector3(0,0,42))
-
-## 호출 단추: 투명 덮개를 닫아 두었다가 쏠 때 딸깍 열고 손바닥으로 쾅 누른다. 이어 누르는 동안에는 열어 두고, 쉬면 닫힌다.
-func _button() -> void:
-	var how: Dictionary = HOLD[id]
-	var press := smoothstep(.10,.15,t)*(1.-smoothstep(.36,.56,t))
-	var lift := smoothstep(0.,.08,t)*(1.-smoothstep(.10,.15,t))
-	model.get_node("Move").rotation.x = deg_to_rad(lerpf(LID_SHUT,LID_OPEN,_lid))
-	Gear.morph(model,"Press",press)
-	var jolt := 0. if t<.15 else sin((t-.15)*46.)*exp(-(t-.15)*12.)
-	var tick := maxf(0.,_lid-1.)                       # 덮개가 끝까지 젖혀지며 손까지 툭 전해진다
-	hold.transform = Transform3D(_turned(how.turn+Vector3(3.*jolt-14.*tick,0,0)),how.at+Vector3(0,-.03*press+.012*jolt+.05*tick,0))
-	left_rig.visible = true
-	left_fingers.hold_bread(.2)
-	_touch(0,Vector3(-.36,-.12,.05),Vector3(-72,0,34))
-	_fist(fingers,1.1)
-	var over := hold.transform*(Vector3(0,.19-.09*press,0)*model.scale.x)
-	rig.transform = Transform3D(_turned(Vector3(-6,-16,-10)-Vector3(0,0,10)*lift),
-		over+Vector3(-.02,.155,.05)+Vector3(.33,-.03,.07)*(1.-press)*(1.-lift)+Vector3(.05,.20,.05)*lift)
-
-## 덮개의 각도(도). 0이면 받은 모델이 서 있던 각도다.
-const LID_SHUT := 71.
-const LID_OPEN := -24.
-const LID_WAIT := 1.6                    # 마지막으로 누르고 이만큼 쉬면 닫는다
-
-## 열 때는 용수철처럼 튀어 오르고, 닫힐 때는 제 무게로 떨어져 한 번 튄다.
-func _swing_lid(delta: float) -> void:
-	var open := _since<LID_WAIT
-	if open!=_lid_up:
-		_lid_up = open
-		Sfx.cue("phone_tab_tap",-8. if open else -13.,1.7 if open else 1.35,60)
-	var steps := ceili(delta/.006)
-	var dt := delta/maxi(1,steps)
-	for i in steps:
-		if open:
-			_lid_v += ((1.-_lid)*2600.-_lid_v*52.)*dt
-		else:
-			_lid_v -= (18.+30.*(1.-_lid))*dt
-		_lid += _lid_v*dt
-		if _lid<0.:
-			_lid = 0.
-			_lid_v = -_lid_v*.26 if _lid_v<-1.2 else 0.

@@ -629,12 +629,11 @@ func _move_center(to: Vector3, hurry: float) -> void:
 # ---------------------------------------------------------------------------
 ## 먹이가 떨어졌다: 가까운 새부터 달려가 조각 둘레에 선다.
 ## pull = 무리의 가운데를 먹이 쪽으로 얼마나 옮길지 (사람이 던지면 크고, 쥐나 살포기가 던지면 0)
-func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45) -> void:
+func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45, reach := 7.5) -> void:
 	var spots: Array = pieces if not pieces.is_empty() else [point]
 	var by_hand := pull>0.
 	if by_hand:
 		_move_center(_center.lerp(point,pull),1.)
-	var reach := 7.5
 	var eager: Array[Vector2] = []
 	for i in count.x:
 		if _st[i]<B.FEED or by_hand and _st[i]==B.FEED and _crumbs[i]==1:
@@ -741,6 +740,23 @@ func startle(at: Vector3, reach: float, most := 40) -> int:
 	if flown>2:
 		Sfx.play_wingbeats()
 	return flown
+
+## 비둘기 대군 폭주: 광장의 새가 모두 point로 달려들고, 지붕의 새도 우르르 날아 내려온다.
+func stampede(point: Vector3, pieces: Array, from_roof := 60) -> void:
+	_move_center(point,2.)
+	var near: Array[Vector2] = []
+	for i in count.y:
+		if not _away.has(i):
+			near.append(Vector2(_seats[i].distance_squared_to(point),i))
+	near.sort()
+	for n in mini(from_roof,near.size()):
+		if count.x>=MAX_GROUND+48:
+			break
+		var i := _leave_seat(int(near[n].y))
+		_fly(i,_home[i],.25+.025*n+_rng.randf()*.4,_rng.randf_range(1.2,1.9),1.4)
+		_mate[i] = -3
+	attract(point,pieces,260,.9,30.)
+	Sfx.play_wingbeats()
 
 ## 나무나 가로등 위에 앉은 새가 놀라 광장으로 내려온다.
 func shoo(at: Vector3, reach: float) -> int:

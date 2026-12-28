@@ -69,6 +69,10 @@ const PARTS: Array[String] = [
 	"res://scripts/title_plaza.gd",
 	"res://scripts/ui/plaza_hud.gd",
 ]
+## 처음부터 광장에 나와 있지 않은 것의 셰이더. 첫 필살기나 첫 피버에서 멈칫하지 않게 카메라 앞에 깨알만 하게 한 번 그려 둔다.
+const LATER: Array[String] = ["bread_beam","strike_target","strike_fire","strike_wave","hopper_gauge","gear","glass","rainbow"]
+const LATER_MANY: Array[String] = ["coin","fx_sprite","fx_ring"]    # 여러 개를 한 번에 그리는 것
+const LATER_FLAT: Array[String] = ["ui/discovery_veil"]            # 화면에 덧씌우는 것
 const LOADED := .72        # 파일을 다 불러왔을 때의 막대
 const BUILT := .78         # 광장을 세웠을 때의 막대
 const UNVEIL_STEPS := 14   # 광장을 처음 그리는 일을 나누는 프레임
@@ -149,7 +153,43 @@ func _unveil(game: Node) -> void:
 		for thing: Variant in things.slice(things.size()*i/UNVEIL_STEPS,things.size()*(i+1)/UNVEIL_STEPS):
 			if is_instance_valid(thing):
 				thing.layers = layers[thing]
+	var later := _samples()
+	get_viewport().get_camera_3d().add_child(later)
+	for path in LATER_FLAT:            # 값을 주지 않으면 밑에 있는 화면을 그대로 그려서 보이지 않는다
+		var dot := ColorRect.new()
+		dot.size = Vector2.ONE*2.
+		dot.material = ShaderMaterial.new()
+		dot.material.shader = load("res://scripts/%s.gdshader"%path)
+		page.add_child(dot)
 	await get_tree().process_frame
+	await get_tree().process_frame
+	later.queue_free()
+
+func _samples() -> Node3D:
+	var box := Node3D.new()
+	for i in LATER.size()+LATER_MANY.size():
+		var many := i>=LATER.size()
+		var dot := QuadMesh.new()
+		dot.size = Vector2.ONE*.003
+		var paint := ShaderMaterial.new()
+		paint.shader = load("res://scripts/%s.gdshader"%(LATER_MANY[i-LATER.size()] if many else LATER[i]))
+		dot.material = paint
+		var bit: GeometryInstance3D
+		if many:
+			bit = MultiMeshInstance3D.new()
+			bit.multimesh = MultiMesh.new()
+			bit.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			bit.multimesh.use_colors = true
+			bit.multimesh.use_custom_data = true
+			bit.multimesh.mesh = dot
+			bit.multimesh.instance_count = 1
+			bit.multimesh.set_instance_transform(0,Transform3D.IDENTITY)
+		else:
+			bit = MeshInstance3D.new()
+			bit.mesh = dot
+		bit.position = Vector3((i-5)*.01,0,-.4)
+		box.add_child(bit)
+	return box
 
 ## 불러오는 동안에는 아무것도 눌리지 않는다.
 func _input(_event: InputEvent) -> void:
