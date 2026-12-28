@@ -51,23 +51,49 @@ func _photos() -> void:
 		var model := "res://assets/models/baits/%s.glb" % bait.id
 		_check(ResourceLoader.exists(photo.BAKED_DIR + bait.id + ".png"), bait.id + ": 사진 있음")
 		_check(baits.get(bait.id, "") == FileAccess.get_md5(model), bait.id + ": 사진이 낡았다")
-	# 동료 28종과 비둘기 8종. 직접 만든 모델을 넣은 동물은 게임이 스스로 다시 찍으므로 낡아도 된다.
+	# 동물: 기획이 그려 준 그림이 먼저고, 그림이 없는 동물과 산타 스킨만 모델을 찍은 사진을 쓴다.
 	var animals := _json(photo.CREATURE_DIR + "sources.json")
 	var ids := ["santa"]
 	for tier in IncData.tiers():
-		ids.append(tier.id)
-		if ToonFactory.breed(tier.index) != "":
-			_check(animals.get(tier.id, {}).get("md5", "") == FileAccess.get_md5(ToonFactory.FLOCK_DIR + tier.model + ".res"), tier.id + ": 사진이 낡았다")
+		_check(photo.drawn(tier.id) != null, tier.id + ": 그림 있음")
 	for def in IncData.companions():
+		if photo.drawn(def.id):
+			continue
 		ids.append(def.id)
-		var from: String = Cast.source(def.id)
-		if Cast.file(def.id) == "":
-			_check(animals.get(def.id, {}).get("md5", "") == FileAccess.get_md5(from), def.id + ": 사진이 낡았다")
-			_check(photo._up_to_date(def.id), def.id + ": 구운 사진을 그대로 쓴다")
+		_check(animals.get(def.id, {}).get("md5", "") == FileAccess.get_md5(Cast.source(def.id)), def.id + ": 사진이 낡았다")
+		_check(photo._up_to_date(def.id), def.id + ": 구운 사진을 그대로 쓴다")
+	_check(ids == ["santa", "sparrow", "crow", "seagull"], "그림이 없어서 사진을 쓰는 동물: %s" % [ids])
 	for id: String in ids:
 		_check(ResourceLoader.exists(photo.CREATURE_DIR + id + ".png"), id + ": 사진 있음")
 	for file in ResourceLoader.list_directory(photo.CREATURE_DIR):
 		_check(not file.ends_with(".png") or file.get_basename() in ids, "쓰지 않는 사진: " + file)
+	_drawings(photo)
+
+## 기획이 그려 준 그림: 원본(docs/ui_assets)과 같은 파일이고, 작게 그려도 깨끗하게 밉맵을 갖고, 쓰지 않는 그림이 없다.
+func _drawings(photo: GDScript) -> void:
+	var used := {}
+	for def in IncData.companions():
+		used["ico_animal_" + def.id] = true
+	for tier in IncData.tiers():
+		used["ico_pigeon_" + String(tier.id).get_slice("_", 2)] = true
+	for tool in IncData.tools():
+		used["ico_" + tool.model] = true
+		_check(photo.drawn(tool.id) != null or tool.id == "tool_01_hand", tool.name + ": 그림 있음")
+	for machine in IncData.dispensers():
+		used["ico_" + String(machine.model).trim_prefix("prop_")] = true
+		_check(photo.drawn(machine.id) != null, machine.name + ": 그림 있음")
+	for up in IncData.upgrades():
+		var file := "ico_" + String(up.id).replace("_stat_", "_")
+		used[file] = true
+		_check(ResourceLoader.exists("res://assets/ui/icons/" + file + ".png"), up.name + ": 그림 있음")
+	var files: Array = Array(ResourceLoader.list_directory("res://assets/ui/icons/")).filter(func(f: String) -> bool: return f.ends_with(".png")).map(func(f: String) -> String: return "icons/" + f)
+	_check(files.size() == 57, "그림 57장 (%d)" % files.size())
+	for name: String in files + ["ui_hud_pigeon_count.png", "ui_hud_coin.png", "ui_hud_whistle.png", "ui_hud_rummage.png"]:
+		_check(not name.begins_with("icons/") or used.has(name.get_file().get_basename()), "쓰지 않는 그림: " + name)
+		_check(FileAccess.get_md5("res://assets/ui/" + name) == FileAccess.get_md5("res://docs/ui_assets/" + name), name + ": 기획 원본과 같다")
+		var texture: Texture2D = load("res://assets/ui/" + name)
+		var image := texture.get_image()
+		_check(image.has_mipmaps() and image.detect_alpha() != Image.ALPHA_NONE and texture.get_width() <= 192, name + ": 밉맵과 투명 바탕, 알맞은 크기")
 
 ## 동물 모델을 넣는 자리: 표와 임시 모델이 28종을 빠짐없이 덮는다.
 func _companions() -> void:

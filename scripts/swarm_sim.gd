@@ -1,6 +1,6 @@
 extends Node3D
 class_name SwarmSim
-## 먹이 투척 (v5.6): 손이나 쥐가 던진 먹이 → 착지 → 비둘기가 와서 먹는다 → 잠시 뒤 그 자리에 동전.
+## 먹이 투척: 손이나 살포기가 던진 먹이 → 착지 → 비둘기가 와서 먹는다 → 잠시 뒤 그 자리에 동전.
 ## 몇 마리가 모이고 얼마가 떨어지는지는 GameState.resolve_throw()가 정한다. 여기서는 보이는 것만 만든다.
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -20,10 +20,10 @@ const SLICE_FAN := [
 const FAN := .40                  # 걷는 눈높이에서 본 부채꼴 너비
 const REACH := Vector2(2.7,6.2)   # 발밑을 볼 때와 앞을 볼 때 먹이가 떨어지는 거리
 const MAX_VISITORS := 14
-const COIN_AFTER := 1.05          # 착지하고 동전이 튀기까지 (흰 오리가 오면 빨라진다)
+const COIN_AFTER := 1.05          # 착지하고 동전이 튀기까지 (청둥오리가 오면 바로 튄다)
 
 # Lane 4 always settles the throw. The birds gather at the first lanes of this list, one more for
-# each extra piece (내 스펙, the chipmunk and the hedgehog).
+# each extra piece (내 스펙).
 const REWARD_LANES := [PrepBait.SLICE_MIDDLE,2,6,7,1,5]
 # 조각이 늘 때마다 부스러기 하나가 더 날아간다. 이 차례의 부스러기에 짝이 붙어 조금 더 멀리 떨어진다.
 const TWIN_LANES := [4,2,6,3,5,1,7,0,8]
@@ -146,14 +146,9 @@ func launch_bait_throw(ctx: Dictionary, start: Vector3) -> void:
 		_piece(ctx,start,points,-1,randf_range(0,.07),{"end":end,"cosmetic":true,"crumb":true,
 			"dur":float(Bait.FLIGHT[k])*randf_range(.85,1.12),"arc":float(Bait.ARC[k])*randf_range(.4,.75)})
 
-## 쥐나 햄스터가 던진 먹이. 고슴도치가 오면 조각이 는다.
-func launch_helper(ctx: Dictionary, start: Vector3, at: Vector3) -> void:
-	var points: Array[Vector3] = [Ground.nearest(at,.2)+Vector3.UP*.045]
-	for i in range(1,int(ctx.pieces)):
-		var a := i*2.4+randf()
-		points.append(Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.35,.6),.12)+Vector3.UP*.045)
-	for i in points.size():
-		_piece(ctx,start,points,i,.05*i,{"dur":.5,"arc":.7,"small":true})
+## 보이기만 하는 먹이: 빵통에 던져 넣거나 물어다 준 것이 포물선을 그리고 닿는 순간 사라진다.
+func toss(id: String, from: Vector3, to: Vector3, delay := 0., seconds := .42, arc := .5, big := .16) -> void:
+	_piece({"bait_def":IncData.get_bait(id),"helper":"gift"},from,[to],-1,delay,{"cosmetic":true,"small":true,"dur":seconds,"arc":arc,"big":big,"gone":true})
 
 ## 살포기와 손 도구가 뿌리는 먹이: 조각마다 from 떠나는 곳 · to 떨어지는 곳 · delay 떠나는 때 · dur 나는 시간 · arc 솟는 높이가 다르다.
 ## big이 있으면 가장 긴 쪽이 그만한(m) 통째 먹이로 난다. 첫 조각이 바닥에 닿으면 정산하고, cosmetic은 보이기만 한다.
@@ -243,6 +238,10 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 			else:
 				_burst(bit.position,Color("#ffe5a1"),1,true)
 		return false
+	if fb.has("gone"):
+		_burst(dst,food.color,3)
+		specks.drop(bit)
+		return true
 	if not fb.landed:
 		fb.landed = true
 		if fb.has("boom"):
@@ -287,7 +286,7 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 	_invite(result.birds,points,5 if by_hand else 1)
 	if by_hand and not result.coins.is_empty():
 		Sfx.play_coo()
-	var after := COIN_AFTER/GameState.perk("coin_drop_speed")
+	var after := 0. if GameState.helps("instant_coin_drop") else COIN_AFTER
 	for i in result.coins.size():
 		var from := points[i%points.size()]
 		coins.drop(result.coins[i],from,after+.13*i,_open_side(from) if by_hand else Vector3.INF)

@@ -2,10 +2,11 @@ extends RefCounted
 class_name ModelPhoto
 ## ADR-028 "3D model photo" thumbnails: the real low-poly model is rendered once in a
 ## small studio SubViewport and the ViewportTexture is cached by kind:id.
-## Swapping a .glb automatically updates creature and gear thumbnails.
-## Baits and plaza animals use baked transparent PNGs instead: tools/bake_bait_photos.gd and
+## Swapping a .glb automatically updates gear thumbnails.
+## 기획이 그려 준 그림(assets/ui/icons/ico_animal_* · ico_pigeon_* · ico_tool_* · ico_auto_*)이 있으면 늘 그것을 쓴다.
+## 모델을 다른 동물로 바꾸면 그 그림도 새로 받아야 한다. 그림 파일을 지우면 사진관(photo_studio.gd)이 게임 안에서 모델을 찍어 쓴다.
+## Baits and the animals without a drawing use baked transparent PNGs: tools/bake_bait_photos.gd and
 ## tools/bake_creature_photos.gd (tests/v5_assets.gd fails until the photos match the models).
-## 동물 모델 파일을 바꿔 넣으면 굽지 않아도 된다. 사진관(photo_studio.gd)이 게임 안에서 새로 찍는다.
 
 const Bait = preload("res://scripts/bait_visual.gd")
 const Gear = preload("res://scripts/gear_models.gd")
@@ -26,8 +27,25 @@ const Cast = preload("res://scripts/companion_cast.gd")
 static var _baked: Dictionary = {}      # 이름 → 구울 때 쓴 모델 {from, md5, bytes}
 static var _studio: Node
 
-## 동료 28종, 비둘기 8종, 산타 스킨의 사진. 새로 찍어야 하면 빈 그림을 먼저 주고, 찍히는 대로 바뀐다.
+const ICONS := "res://assets/ui/icons/ico_%s.png"
+
+## 기획이 그려 준 그림. 없으면 null
+static func drawn(id: String) -> Texture2D:
+	var file := "animal_" + id
+	if id.begins_with("pigeon_"):
+		file = "pigeon_" + id.get_slice("_", 2)
+	elif id.begins_with("tool_"):
+		file = IncData.get_tool(id).get("model", "")
+	elif id.begins_with("auto_"):
+		file = String(IncData.get_dispenser(id).get("model", "")).trim_prefix("prop_")
+	return load(ICONS % file) if ResourceLoader.exists(ICONS % file) else null
+
+## 동료 28종, 비둘기 8종, 산타 스킨의 그림. 그림이 없는 동물은 구워 둔 사진을 쓰고, 그 사진이 지금 모델과 다르면 새로 찍는다:
+## 빈 그림을 먼저 주고, 찍히는 대로 바뀐다.
 static func creature(id: String) -> Texture2D:
+	var art := drawn(id)
+	if art:
+		return art
 	var path := CREATURE_DIR + id + ".png"
 	if _up_to_date(id) and ResourceLoader.exists(path):
 		return load(path)
@@ -57,7 +75,8 @@ static func _up_to_date(id: String) -> bool:
 
 ## 손 도구와 자동 살포기
 static func gear(id: String) -> Texture2D:
-	return _photo("gear", id)
+	var art := drawn(id)
+	return art if art else _photo("gear", id)
 
 static func _photo(kind: String, id: String) -> Texture2D:
 	var key := kind + ":" + id

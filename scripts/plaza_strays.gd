@@ -1,14 +1,14 @@
 extends Node3D
-## 캣콜링 "쭈쭈쭈~" (v5.6). 수풀이나 벤치 옆에서 길고양이·길쥐가 얼굴을 내민다.
-## 부르면 귀를 쫑긋 세우고 쪼르르 달려온다. 쓰다듬으면 동전 선물과 짧은 피버, 정이 다 들면 동료가 된다.
-## 쥐와 고양이가 둘 다 동료가 되면 이웃(요리사 쥐, 고등어, 삼색이)이 놀러 온다. 이웃은 선물만 주고 간다.
+## 놀러 오는 이웃 셋 (v6.0): 요리사 쥐, 고등어 길냥이, 삼색 길냥이. 수풀이나 벤치 옆에서 얼굴을 내민다.
+## 휘파람을 불면 귀를 쫑긋 세우고 쪼르르 달려온다. 쓰다듬으면 동전을 놓고 간다. 동료 28종에는 들어가지 않는다.
 
-signal petted(id: String, gift: Dictionary)
+signal petted(id: String, coins: Array[int])
 
 const Cast = preload("res://scripts/companion_cast.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Layout = preload("res://scripts/plaza_layout.gd")
 const PEEK_EVERY := Vector2(13.,24.)
+const STAY := 14.0                      # 부르지 않으면 이만큼 있다가 도로 들어간다
 const HEARING := 17.0
 const PEEP := .66                       # 키가 이보다 작으면 수풀에서 더 위로 올라와 얼굴을 내민다(m)
 const SCREENS := {"vending":.8,"trash_bin":.45,"lamppost":.35,"tree_round":.5,"bench":.8}      # 뒤에 있는 것을 가리는 소품의 반 너비(m)
@@ -79,28 +79,12 @@ func _send_away() -> void:
 	if actor:
 		actor.queue_free()
 		actor = null
-	fx.gauge = {}
 	state = "away"
 	_t = 0.
 	_next = randf_range(PEEK_EVERY.x,PEEK_EVERY.y)
 
 static func _cat(id: String) -> bool:
 	return id.begins_with("cat")
-
-static func name_of(id: String) -> String:
-	return IncData.NEIGHBORS[id] if IncData.NEIGHBORS.has(id) else IncData.get_companion(id).name
-
-## 나와 있던 아이가 그대로 동료가 될 때 넘겨준다. 다른 아이거나 아무도 없으면 null.
-func hand_over(id: String) -> Node3D:
-	if actor==null or actor.who!=id:
-		return null
-	var friend := actor
-	if state in ["peek","hear"]:          # 아직 수풀 속이면 앞으로 뛰어나온다
-		friend.position = _place.stand
-	actor = null
-	_send_away()
-	_next = randf_range(20.,32.)
-	return friend
 
 ## 얼굴을 내밀 자리: 사람이 볼 수 있는 가까운 수풀. 알맞은 곳이 없으면 {}
 func _hideout(id: String, quick: bool) -> Dictionary:
@@ -135,26 +119,13 @@ func _peek(quick: bool) -> bool:
 	Sfx.play_rummage()
 	return true
 
-## "쭈쭈쭈~". 부를 동물이 없으면 가까운 수풀에서 하나가 고개를 내민다.
-func call_out() -> bool:
-	if state=="wait":
-		pet()
-		return true
-	if not GameState.can_call():
-		return false
-	GameState.note_call()
-	Sfx.play_kiss_call()
-	if state=="away" or state=="leave" and actor.position.distance_to(player)>HEARING:
-		if actor:
-			actor.queue_free()
-			actor = null
-		if not _peek(true):
-			state = "away"
-			return true
-	if state in ["peek","leave"]:
+## 휘파람 소리가 들렸다. 나와 있으면 달려오고, 아무도 없으면 곧 하나가 고개를 내민다.
+func hear() -> void:
+	if state in ["peek","leave"] and actor.position.distance_to(player)<HEARING:
 		state = "hear"
-		_t = -.45 if _t<.4 else -.15
-	return true
+		_t = -.55 if _t<.4 else -.25
+	elif state=="away":
+		_next = minf(_next,randf_range(2.,5.))
 
 ## 사람 앞, 먹이 든 손에 가리지 않게 조금 왼쪽
 func _front(r: float) -> Vector3:
@@ -175,12 +146,11 @@ func _process(delta: float) -> void:
 	match state:
 		"peek":
 			# 수풀에서 쏙 나왔다가, 부르지 않으면 도로 들어간다.
-			var out := smoothstep(0.,.35,_t)*(1.-smoothstep(12.5,13.1,_t))
-			_pop(out)
+			_pop(_out())
 			if fmod(_t,3.1)<delta and _t>1.:
 				actor.hop(.06)
 			actor.perk = 1. if fmod(_t,3.1)<.7 else 0.
-			if _t>13.2:
+			if _t>STAY+.7:
 				_send_away()
 				return
 		"hear":
@@ -209,19 +179,18 @@ func _process(delta: float) -> void:
 				state = "wait"
 				_t = 0.
 				actor.hop(.12)
-				_show_hearts()
+				actor.perform()
+				fx.hearts(actor.top(),3,actor.tall)
 		"wait":
 			actor.perk = .8
 			actor.face(player,delta)
 			actor.rest(delta)
 			if gap>3.4 and not actor.moving() and _t<13.:
 				actor.go(_front(BEFORE),clampf(gap*.9,3.,5.5))
-			_place_hearts()
 			if _t>14.:
 				_leave()
 		"love":
 			actor.face(player,delta)
-			_place_hearts()
 			if _t>1.5:
 				_leave()
 		"leave":
@@ -237,39 +206,25 @@ func _process(delta: float) -> void:
 						return
 	actor.advance(delta)
 	if state in ["peek","hear"] and not actor.moving():
-		_pop(1. if state=="hear" else smoothstep(0.,.35,_t)*(1.-smoothstep(12.5,13.1,_t)))
+		_pop(1. if state=="hear" else _out())
+
+## 수풀 밖으로 나온 정도 (0 = 숨음, 1 = 다 나옴)
+func _out() -> float:
+	return smoothstep(0.,.35,_t)*(1.-smoothstep(STAY,STAY+.6,_t))
 
 func _pop(out: float) -> void:
 	actor.position = (_place.hide as Vector3).lerp(peep(_place,actor.tall),out)
 
 func _leave() -> void:
-	fx.gauge = {}
 	state = "leave"
 	_t = 0.
-
-## 아직 정을 쌓는 중인 쥐나 고양이인지 (이웃은 아니다)
-func courting() -> bool:
-	return actor!=null and actor.who in IncData.STRAYS and not GameState.has_companion(actor.who)
-
-func _show_hearts() -> void:
-	if not courting():
-		return
-	var need := IncData.STRAY_HEARTS
-	fx.gauge = {"at":Vector3.ZERO,"have":mini(need,int(GameState.hearts.get(actor.who,0))),"need":need}
-	_place_hearts()
-
-func _place_hearts() -> void:
-	if not fx.gauge.is_empty():
-		fx.gauge.at = actor.top()+Vector3.UP*.22
 
 func pet() -> void:
 	if state!="wait":
 		return
 	state = "love"
 	_t = 0.
-	friends.adopting = true          # 동료가 되는 순간 새 아이를 또 부르지 않게
-	var gift := GameState.pet_stray(actor.who)
-	friends.adopting = false
+	var gift := GameState.pet_stray()
 	fx.hearts(actor.top()+Vector3.DOWN*.15,9,actor.tall)
 	Sfx.play_heart()
 	if _cat(actor.who):
@@ -277,34 +232,22 @@ func pet() -> void:
 	else:
 		Sfx.play_squeak(1.2)
 	actor.hop(.24)
-	for i in gift.coins.size():
-		swarm.coins.drop(gift.coins[i],actor.position+Vector3.UP*.1,.25+.1*i)
+	for i in gift.size():
+		swarm.coins.drop(gift[i],actor.position+Vector3.UP*.1,.25+.1*i)
 	petted.emit(actor.who,gift)
-	if gift.joined:
-		fx.gauge = {}
-		var friend := actor
-		actor = null
-		state = "away"
-		_next = randf_range(20.,32.)
-		friend.perk = 0.
-		friends.adopt(friend)
-	else:
-		_show_hearts()
 
 func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
-	if actor==null or not state in ["wait","peek"]:
+	if actor==null or state!="wait":
 		return {}
 	var gap := Vector2(actor.position.x-feet.x,actor.position.z-feet.z).length()
 	var to: Vector3 = actor.position+Vector3.UP*actor.tall*.5-eye
 	var miss: float = look.cross(to).length()/(actor.tall*.55+.25+.02*gap)
 	if look.dot(to)<=0. or miss>1.:
 		return {}
-	if state=="wait" and gap<3.:
-		return {"miss":miss*.2,"label":name_of(actor.who)+" 쓰다듬기","act":pet}
-	if state=="peek" and gap<HEARING:
-		return {"miss":miss*.5,"label":"쭈쭈쭈~ 부르기","act":call_out}
+	if gap<3.:
+		return {"miss":miss*.2,"label":String(IncData.NEIGHBORS[actor.who])+" 쓰다듬기","act":pet}
 	return {}
 
-## 가까이에서 얼굴을 내밀고 있는지 (처음 하는 사람에게 부르는 법을 알려 줄 때)
+## 휘파람을 불면 달려올 이웃이 가까이에서 얼굴을 내밀고 있는지
 func peeking_near() -> bool:
-	return actor!=null and state=="peek" and _t>.4 and actor.position.distance_to(player)<12.
+	return actor!=null and state=="peek" and _t>.4 and _t<STAY-2. and actor.position.distance_to(player)<12.

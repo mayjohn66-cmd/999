@@ -7,7 +7,7 @@ const Layout := preload("res://scripts/plaza_layout.gd")
 const CELL := Data.CELL
 const COARSE := .5
 ## 발로 막히는 소품의 반지름(m). 나머지 소품은 화단 안이라 지도에서 이미 막혀 있다.
-const SOLID := {"tree_round": .34, "lamppost": .26, "trash_bin": .42, "bush_cluster": .5}
+const SOLID := {"tree_round": .34, "lamppost": .26, "trash_bin": .42, "bush_cluster": .5, "fountain": 1.22, "mailbox": .27, "bus_stop": .2}
 ## 네모난 소품의 (가로, 세로) 절반. 방향은 배치의 각도를 따른다.
 const BOXES := {"bench": Vector2(1.02, .42), "car_compact": Vector2(.78, 1.62), "vending": Vector2(.62, .5)}
 

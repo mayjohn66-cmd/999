@@ -40,6 +40,13 @@ static func label(text: String, px: int, color := OFFWHITE, font: Font = BOLD) -
 	l.add_theme_color_override("font_color", color)
 	return l
 
+## 그림에 숫자와 같은 검은 테두리를 둘러, 어떤 배경 위에서도 또렷하게 보이게 한다.
+static func icon(on: CanvasItem, art: Texture2D, box: Rect2, wide := 2.6) -> void:
+	for k in 12:
+		var a := TAU*k/12.
+		on.draw_texture_rect(art,Rect2(box.position+Vector2(cos(a),sin(a))*wide,box.size),false,INK)
+	on.draw_texture_rect(art,box,false)
+
 static func outline(l: Control, width: int, color := INK, shadow := 0) -> void:
 	l.add_theme_color_override("font_outline_color", color)
 	l.add_theme_constant_override("outline_size", width)

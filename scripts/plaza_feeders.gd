@@ -2,6 +2,7 @@ extends Node3D
 ## 광장에 세우는 자동 살포기 4종 (ADR-049).
 ## 사면 정해진 자리에 쿵 내려앉고, GameState.dispenser_fired가 울릴 때마다 저마다의 방식으로 먹이를 뿌린다.
 ## 몇 마리가 모이고 얼마가 떨어지는지는 첫 조각이 바닥에 닿을 때 GameState.resolve_throw()가 정한다.
+## 빵통이 비면 축 처져 멈춘다. 맡은 동물(쥐 · 햄스터 · 다람쥐 · 청솔모)이 채워 주거나, 가까이 가서 눌러 채운다.
 
 signal landed(id: String)          # 새 살포기가 바닥에 닿았다
 
@@ -28,6 +29,8 @@ const CUP := Vector3(-.025,.52,.63)       # 투석기 바가지 (팔의 축에�
 const CHUTE := Vector3(0,.33,-.50)        # 배급기 서랍
 const MUZZLE := Vector3(.15,.50,-.76)     # 포탑의 포구 (포탑의 축에서)
 const CRUMB_COLORS := [Color("#e9a63c"),Color("#ffd98a")]
+const HUNGRY := "빵이 떨어졌어요"
+const FEED_REACH := 2.9           # 이만큼 가까이 가면 빵통을 채울 수 있다
 const RELEASE := {"spin_4way":0.,"arc_lob":.085,"chute_pour":.08,"turret_360":0.}
 
 var swarm: SwarmSim
@@ -97,11 +100,27 @@ func _stand(id: String) -> Dictionary:
 	root.add_child(model)
 	var row := {"id":id,"def":def,"slot":slot,"root":root,"model":model,"move":model.find_child("Move",true,false),
 		"shade":Shadow.add(root,slot.shade,Vector3.ZERO,.46),"state":"work","t":randf_range(.4,1.),"ctx":{},
-		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"shapes":_shapes(model),"load":[],"food":""}
+		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"shapes":_shapes(model),"load":[],"food":"","meals":[],"tired":0.,"cry":_cry(root,def.tall)}
 	if def.pattern=="arc_lob":
 		_fill_cup(row)
 	rows[id] = row
 	return row
+
+## 빵통이 비었을 때 머리 위에 뜨는 말
+func _cry(root: Node3D, tall: float) -> Label3D:
+	var words := Label3D.new()
+	words.text = HUNGRY
+	words.font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
+	words.font_size = 48
+	words.outline_size = 16
+	words.modulate = Color("#ffd23b")
+	words.outline_modulate = Color("#1a1a20")
+	words.pixel_size = .0042
+	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	words.position.y = tall+.34
+	words.hide()
+	root.add_child(words)
+	return words
 
 func _shapes(model: Node3D) -> Dictionary:
 	var out := {}
@@ -156,6 +175,78 @@ func _grow(row: Dictionary) -> void:
 func _jolt(row: Dictionary, amount: float) -> void:
 	row.jolt = amount
 	row.beat = 0.
+
+# ---------------------------------------------------------------------------
+# 빵통 채우기
+# ---------------------------------------------------------------------------
+## 서 있고 쉬지 않는 살포기인지
+func at_work(id: String) -> bool:
+	return not resting and rows.has(id) and rows[id].state=="work"
+
+## 빵을 넣는 곳. 투석기는 바가지 아래 몸통, 나머지는 지붕의 깔때기.
+func mouth(id: String) -> Vector3:
+	var row: Dictionary = rows[id]
+	return row.root.to_global(Vector3(0,float(row.def.tall)*(.62 if row.def.pattern=="arc_lob" else .92),0))
+
+## 동물이 옆에 와서 설 자리: 먹이가 쏟아지는 앞쪽은 비켜서, 오는 쪽에서 가까운 데
+func beside(id: String, from: Vector3, girth: float) -> Vector3:
+	var row: Dictionary = rows[id]
+	var r: float = row.slot.block.length()*size_at(GameState.dispenser_level(id))+girth+.14
+	var best: Vector3 = row.root.position
+	var near := INF
+	for a: float in [PI*.5,PI*.72,PI,-PI*.72,-PI*.5]:
+		var way: Vector3 = Vector3.FORWARD.rotated(Vector3.UP,row.root.rotation.y+a)
+		var p: Vector3 = row.root.position+way*r
+		if not Ground.clear(p.x,p.z,.12):
+			continue
+		p.y = Ground.height(p.x,p.z)
+		if p.distance_to(from)<near:
+			near = p.distance_to(from)
+			best = p
+	return best if near<INF else Ground.nearest(best,.2)
+
+## 빵 한 조각이 from에서 빵통으로 날아 들어간다. last면 닿는 순간 가득 찬다.
+func catch_food(id: String, from: Vector3, last: bool, delay := 0.) -> void:
+	if not rows.has(id):
+		return
+	swarm.toss(GameState.best_bait("bread").id,from,mouth(id),delay,.36,.42,.17)
+	rows[id].meals.append([delay+.36,last])
+
+## 사람이 가까이에서 쳐다볼 때: 줄어든 만큼 채울 수 있다. 값은 받지 않는다.
+func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
+	var best := {}
+	for id: String in rows:
+		var row: Dictionary = rows[id]
+		if row.state!="work" or not row.meals.is_empty() or GameState.tank_of(id)>GameState.tank_size(id)*.9:
+			continue
+		var tall: float = row.def.tall
+		var to: Vector3 = row.root.position+Vector3.UP*tall*.55-eye
+		var miss: float = look.cross(to).length()/(tall*.5+.18)
+		if _far(row.root.position,feet)>FEED_REACH or look.dot(to)<=0. or miss>1. or miss>=float(best.get("miss",INF)):
+			continue
+		best = {"miss":miss,"label":"빵통 채우기","act":feed.bind(id)}
+	return best
+
+func feed(id: String) -> void:
+	if not rows.has(id) or not rows[id].meals.is_empty():
+		return
+	for i in 3:
+		catch_food(id,swarm.coins.pocket,i==2,.09*i)
+	Sfx.play_rummage()
+
+func _eat(row: Dictionary, delta: float) -> void:
+	for meal: Array in row.meals:
+		meal[0] -= delta
+	if row.meals.is_empty() or row.meals[0][0]>0.:
+		return
+	var last: bool = row.meals.pop_front()[1]
+	_jolt(row,.20 if last else .11)
+	fx.puffs(mouth(row.id),2,Color("#ffe9b8"))
+	if last:
+		GameState.fill_tank(row.id)
+		fx.stars(mouth(row.id),7)
+		if _far(player,row.root.position)<9.:
+			Sfx.cue("phone_tab_tap",-12.,1.25)
 
 # ---------------------------------------------------------------------------
 # 뿌리기
@@ -253,7 +344,13 @@ func _advance(row: Dictionary, delta: float) -> void:
 		return
 	if not row.ctx.is_empty() and row.t>=RELEASE[row.def.pattern]:
 		_release(row)
-	var a: float = row.jolt*exp(-7.5*row.beat)*cos(23.*row.beat)
+	_eat(row,delta)
+	var empty := GameState.tank_of(row.id)<=0
+	row.tired = move_toward(row.tired,1. if empty and row.t>.8 else 0.,delta*2.5)
+	row.cry.visible = empty and row.t>1.2 and _far(player,row.root.position)<14.
+	if row.cry.visible:
+		row.cry.position.y = float(row.def.tall)+.34+.03*sin(row.t*3.4)
+	var a: float = row.jolt*exp(-7.5*row.beat)*cos(23.*row.beat)+.05*row.tired
 	row.model.scale = Vector3(1.+a*.5,1.-a,1.+a*.5)
 	match String(row.def.pattern):
 		"spin_4way":

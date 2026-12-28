@@ -2,7 +2,8 @@ extends Control
 ## 가진 돈. 줍거나 쓰면 옆에 얼마인지 잠깐 뜬다. 잇달아 주우면 한 줄로 합친다.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
-const COIN := 17.0
+const ART: Texture2D = preload("res://assets/ui/ui_hud_coin.png")
+const ICON := 40.0
 
 var _text: Label
 var _change: Label
@@ -14,6 +15,7 @@ var _pop := 0.0
 func _ready() -> void:
 	name = "Money"
 	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
 	offset_left = -330
 	offset_right = -24
@@ -74,13 +76,5 @@ func _process(delta: float) -> void:
 			_change.hide()
 
 func _draw() -> void:
-	var c := Vector2(_text.position.x-COIN-9.,_text.size.y*.5+1.)
-	var r := COIN*(1.+.16*sin(PI*_pop))
-	draw_circle(c+Vector2(0,2),r+3.,Color("#1A1A20"))
-	draw_circle(c,r,Color("#f7b733"))
-	draw_circle(c,r*.78,Color("#ffd95e"))
-	var s := r*.42
-	var ink := Color("#8a5200")
-	draw_polyline(PackedVector2Array([c+Vector2(-1,-.8)*s,c+Vector2(-.5,.85)*s,c+Vector2(0,-.5)*s,c+Vector2(.5,.85)*s,c+Vector2(1,-.8)*s]),ink,2.4,true)
-	for y: float in [-.25,.18]:
-		draw_line(c+Vector2(-1.2,y)*s,c+Vector2(1.2,y)*s,ink,1.7,true)
+	var side := ICON*(1.+.16*sin(PI*_pop))
+	Ink.icon(self,ART,Rect2(Vector2(_text.position.x-ICON*.5-6.,_text.size.y*.5)-Vector2.ONE*side*.5,Vector2.ONE*side))

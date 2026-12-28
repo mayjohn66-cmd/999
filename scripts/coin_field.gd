@@ -1,6 +1,6 @@
 extends Node3D
-## 바닥의 돈 (v5.6). 비둘기가 먹은 자리에서 톡 튀어 올라 빙글 돌고,
-## 사람이 가까이 가면 챠링! 하며 빨려 온다. 고양이와 개도 여기서 하나씩 물어 간다.
+## 바닥의 돈 (v6.2). 비둘기가 먹은 자리에서 톡 튀어 올라 빙글 돌고, 사람이 가까이 가면 챠링! 하며 빨려 온다.
+## 고양이와 황구는 몇 개씩 머리에 이고 와서 건네주고(carry → bring), 래서판다는 한가운데에 모아 놓는다(tidy).
 
 signal picked(value: int, by_friend: bool, at: Vector3)
 
@@ -71,8 +71,13 @@ func drop(value: int, at: Vector3, delay := 0.0, end := Vector3.INF) -> void:
 func gap(p: Vector3) -> float:
 	var least := INF
 	for c in items:
-		least = minf(least,Vector2(c.end.x-p.x,c.end.z-p.z).length())
+		if c.state in ["pop","rest"]:
+			least = minf(least,Vector2(c.end.x-p.x,c.end.z-p.z).length())
 	return least
+
+## 동물이 멀리서 찾아낸 동전: 이미 지갑에 들어갔고, 그 자리에서 톡 솟았다가 사라진다.
+func show_found(value: int, at: Vector3) -> void:
+	items.append({"value":value,"kind":Money.kind_of(value),"from":at,"end":at,"p":at,"t":0.,"seed":randf(),"state":"show","claim":"뒤지기","count":0})
 
 ## 뒤져서 나온 돈: 이미 지갑에 들어갔고, 보이는 동전만 툭 튀어나와 손으로 들어온다.
 func gift(value: int, at: Vector3) -> void:
@@ -113,19 +118,66 @@ func _merge() -> void:
 			items.remove_at(i)
 		return
 
-## 고양이나 개가 집으러 갈 동전. 다른 동료가 맡은 것은 건너뛴다.
-func pick_for(who: String, from: Vector3) -> Dictionary:
+## 동료가 집으러 갈 동전: from에서 가장 가까운 것. 사람에게서 near보다 멀고 far보다 가까운 것만, 다른 동료가 맡은 것은 건너뛴다.
+func pick_for(who: String, from: Vector3, near := 0., far := INF, tidy := true) -> Dictionary:
 	var best := {}
 	var most := INF
 	for c in items:
-		if c.state=="rest" and c.claim in ["",who]:
-			var d: float = c.end.distance_squared_to(from)
-			if d<most:
-				most = d
-				best = c
+		if c.state!="rest" or not c.claim in ["",who] or not tidy and c.has("tidy"):
+			continue
+		var away := Vector2(c.end.x-player.x,c.end.z-player.z).length()
+		var d: float = c.end.distance_squared_to(from)
+		if d<most and away>near and away<=far:
+			most = d
+			best = c
 	if not best.is_empty():
 		best.claim = who
 	return best
+
+## 사람에게서 near보다 멀리 흩어져 있는 동전의 수 (이미 모아 둔 것은 빼고)
+func scattered(near: float) -> int:
+	var n := 0
+	for c in items:
+		if c.state=="rest" and c.claim=="" and not c.has("tidy") and Vector2(c.end.x-player.x,c.end.z-player.z).length()>near:
+			n += 1
+	return n
+
+## 동물이 집어 머리에 인다. 값은 건네줄 때까지 바닥에 있는 셈이다.
+func carry(c: Dictionary, who: Node3D, rank: int) -> void:
+	c.state = "carry"
+	c.t = 0.
+	c.from = c.p
+	c.who = who
+	c.rank = rank
+	c.erase("tidy")
+
+## 이고 온 것을 사람에게 건넨다.
+func hand_in(list: Array) -> void:
+	for i in list.size():
+		var c: Dictionary = list[i]
+		c.state = "pull"
+		c.friend = true
+		c.from = c.p
+		c.t = -.07*i
+		c.pull = .3
+
+## 이고 온 것을 그 자리에 가지런히 내려놓는다.
+func put_down(c: Dictionary, at: Vector3, delay := 0.) -> void:
+	c.state = "pop"
+	c.t = -delay
+	c.from = c.p
+	c.end = at
+	c.claim = ""
+	c.tidy = true
+
+## 들고 있던 동물이 사라지면 동전은 그 자리에 떨어진다.
+func let_go(list: Array) -> void:
+	for c: Dictionary in list:
+		c.state = "pop"
+		c.t = 0.
+		c.from = c.p
+		c.end = Ground.nearest(c.p,.22)
+		c.claim = ""
 
 func take(c: Dictionary, by_friend: bool) -> void:
 	var at := items.find(c)
@@ -163,7 +215,9 @@ func _process(delta: float) -> void:
 		c.t += delta
 		var t: float = c.t
 		if t<0.:
-			continue
+			if c.state!="pull" and not c.has("tidy"):
+				continue
+			t = 0.                 # 건네줄 차례를 기다리는 동안 이고 있던 자리에 그대로 보인다
 		var end: Vector3 = c.end
 		var p := end
 		var size := 1.
@@ -171,7 +225,7 @@ func _process(delta: float) -> void:
 		match c.state:
 			"pop":
 				# 위로 톡, 두 번 통통, 그리고 살짝 떠서 돈다.
-				if t-delta<=0.:
+				if c.t>=0. and c.t-delta<=0.:
 					Sfx.play_coin_drop()
 				var u := clampf(t/.5,0.,1.)
 				p = c.from.lerp(end,smoothstep(0.,1.,u))
@@ -181,13 +235,28 @@ func _process(delta: float) -> void:
 					var b := (t-.5)/.26
 					p.y += 1.1*b*(1.-b)
 				p.y = maxf(p.y,end.y)+HOVER*smoothstep(.62,1.,t)+.07*(1.-smoothstep(.62,1.,t))
-				size = smoothstep(0.,.12,t)
+				size = 1. if c.has("tidy") else smoothstep(0.,.12,t)
 				spin = t*13.+c.seed*TAU
 				if t>=1.:
 					c.state = "rest"
 					c.t = 0.
 			"rest":
 				p.y += HOVER+.03*sin(t*2.4+c.seed*6.)
+			"carry":
+				# 폴짝 뛰어올라 동물의 머리 위에 차곡차곡 얹힌다.
+				var u := clampf(t/.22,0.,1.)
+				var on: Vector3 = c.who.position+Vector3.UP*(c.who.tall+.13+.085*c.rank+.012*sin(_time*9.+c.rank))
+				p = (c.from as Vector3).lerp(on,u)+Vector3.UP*.35*u*(1.-u)
+				size = .8
+				spin = t*3.2+c.rank*.9
+			"show":
+				var u := t/.85
+				if u>=1.:
+					items.remove_at(i)
+					continue
+				p = end+Vector3.UP*(.75*(1.-pow(1.-minf(1.,u*1.6),3.)))
+				size = smoothstep(0.,.12,u)*(1.-smoothstep(.72,1.,u))
+				spin = t*13.
 			"gift":
 				var u := clampf(t/.52,0.,1.)
 				var hop := clampf(eye.y-.35-end.y,.2,1.1)      # 눈앞까지 솟지 않는다
@@ -207,7 +276,7 @@ func _process(delta: float) -> void:
 				spin = t*22.
 				if u>=1.:
 					c.p = p
-					take(c,false)
+					take(c,c.has("friend"))
 					continue
 		c.p = p
 		if c.state in ["pop","rest"] and t>.34:
@@ -224,7 +293,7 @@ func _process(delta: float) -> void:
 		if at<batch.instance_count:
 			batch.set_instance_transform(at,Transform3D(Basis(Vector3.UP,spin).scaled(Vector3.ONE*size*GROWN),p))
 			used[c.kind] = at+1
-		if c.state in ["pull","gift"] or shades>=_shades.instance_count:
+		if not c.state in ["pop","rest"] or shades>=_shades.instance_count:
 			continue
 		_shades.set_instance_transform(shades,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*clampf(1.3-(p.y-end.y),.35,1.)),end+Vector3.UP*.012))
 		shades += 1

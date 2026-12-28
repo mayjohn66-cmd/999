@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name PlazaHud
-## 광장 화면 (v5.6). 늘 떠 있는 정보는 셋뿐이다: 모은 비둘기 / 10억, 가진 돈, 남은 먹이.
-## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 새 손님, 축하.
+## 광장 화면 (v6.2). 늘 떠 있는 정보: 모은 비둘기 / 10억, 가진 돈, 남은 먹이, 그리고 휘파람을 다시 불 수 있을 때까지 남은 초.
+## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 새 손님, 선물, 축하.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
@@ -12,6 +12,9 @@ const BaitBar = preload("res://scripts/ui/bait_bar.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const MilestoneCard = preload("res://scripts/ui/milestone_card.gd")
 const Toast = preload("res://scripts/ui/discovery_toast.gd")
+const Whistle = preload("res://scripts/ui/whistle_gauge.gd")
+const SideNote = preload("res://scripts/ui/side_note.gd")
+const LENS: Texture2D = preload("res://assets/ui/ui_hud_rummage.png")
 
 signal phone_toggled(open: bool)
 
@@ -23,6 +26,8 @@ var goal: Control
 var money: Control
 var baits: Control
 var hints: Control
+var whistle: Control
+var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문)
 var settings_panel: SettingsPanel
 var phone_open := false
 var cinematic := false            # 엔딩과 인트로: 정보를 모두 감춘다
@@ -46,6 +51,7 @@ var toast: Control                # 새 동물 발견 알림
 var _phone_tween: Tween
 var _opening_sms := false
 var _aim := ""
+var _lens := false                # 조준한 것이 뒤질 곳이면 돋보기를 보인다
 
 func _ready() -> void:
 	_root = Control.new()
@@ -79,15 +85,24 @@ func _build_play() -> void:
 	hints = KeyHints.new()
 	hints.market = market
 	_play.add_child(hints)
+	whistle = Whistle.new()
+	_play.add_child(whistle)
+	notes = SideNote.new()
+	_play.add_child(notes)
+	GameState.bait_reordered.connect(func(id: String, n: int) -> void:
+		notes.add(ModelPhoto.bait(id),"자동 재주문","%s +%s"%[IncData.get_bait(id).name,IncData.comma(n)]))
 
 	_dot = Control.new()
 	_dot.name = "Aim"
 	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dot.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_dot.draw.connect(func() -> void:
 		if _aim=="":
 			_dot.draw_circle(Vector2.ZERO,3.6,Color(Ink.INK,.55))
 			_dot.draw_circle(Vector2.ZERO,2.1,Color(1,1,1,.92))
+		elif _lens:                    # 돋보기의 유리알이 화면 가운데에 온다
+			_dot.draw_texture_rect(LENS,Rect2(-37,-23,60,60),false)
 		else:
 			_dot.draw_arc(Vector2.ZERO,11.,0,TAU,28,Color(Ink.INK,.8),6.,true)
 			_dot.draw_arc(Vector2.ZERO,11.,0,TAU,28,Ink.YELLOW,3.,true))
@@ -144,11 +159,12 @@ func _put(l: Control, y: float) -> void:
 	l.reset_size()
 	l.position = Vector2((full.x-l.size.x)*.5,y if y>=0. else full.y+y-l.size.y)
 
-## 가까이 있는 것에 조준했을 때: "뒤지기" "쓰다듬기"
-func aim(words: String) -> void:
-	if words==_aim:
+## 가까이 있는 것에 조준했을 때: "뒤지기" "쓰다듬기" "빵통 채우기"
+func aim(words: String, lens := false) -> void:
+	if words==_aim and lens==_lens:
 		return
 	_aim = words
+	_lens = lens
 	_dot.queue_redraw()
 	_prompt.visible = words!=""
 	if words!="":
@@ -164,7 +180,15 @@ func guide(words: String) -> void:
 	if words!="":
 		_put(_guide,-128.)
 
-## 입으로 내는 소리: "쭈쭈쭈~" "휘이이익~". 아래에서 떠올랐다 사라진다.
+## 동물 친구가 선물을 물어다 주었다.
+func gift(id: String, what: Dictionary) -> void:
+	var from: String = IncData.get_companion(id).name+"의 선물"
+	if what.has("coins"):
+		notes.add(ModelPhoto.creature(id),from,"+"+IncData.fmt_won_short(what.coins.reduce(func(a: int, b: int) -> int: return a+b,0)))
+	else:
+		notes.add(ModelPhoto.creature(id),from,"%s +%s"%[IncData.get_bait(what.bait).name,IncData.comma(what.n)])
+
+## 입으로 내는 소리: "휘이이익~". 아래에서 떠올랐다 사라진다.
 func say(words: String) -> void:
 	var l := Ink.label(words,34,Color("#fff7dd"))
 	Ink.outline(l,10,Ink.INK,3)
@@ -440,6 +464,8 @@ func _on_title_dismissed() -> void:
 	toast.clear()
 	_banner_queue.clear()
 	_banner_left = 0.
+	notes.clear()
+	whistle.snap()
 	goal.snap()
 	money.snap()
 	baits.refresh()

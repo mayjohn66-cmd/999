@@ -5,13 +5,15 @@ extends Node3D
 enum {NOTE, NOTES, HEART, LEAF, STAR, PUFF, BANG, FEATHER}
 const MOST := 220
 const RINGS := 12
+const PRICES := 6                 # 한꺼번에 뜨는 "+₩" 글씨
 const NOTE_COLORS := ["#ffd23f","#ff8fa3","#7ee0c0","#8fc7ff","#ffffff"]
 
 var _items: Array[Dictionary] = []
 var _rings: Array[Dictionary] = []
 var _sprites: MultiMesh
 var _circles: MultiMesh
-var gauge := {}                   # 정이 든 만큼 채워지는 하트 줄: {at, have, need}
+var _prices: Array[Label3D] = []
+var _next_price := 0
 
 func _ready() -> void:
 	var quad := QuadMesh.new()
@@ -29,6 +31,20 @@ func _ready() -> void:
 	ring.render_priority = 2
 	disc.material = ring
 	_circles = _batch(disc,RINGS)
+	for i in PRICES:
+		var words := Label3D.new()
+		words.font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
+		words.font_size = 56
+		words.outline_size = 18
+		words.modulate = Color("#ffe16a")
+		words.outline_modulate = Color("#1a1a20")
+		words.pixel_size = .0042
+		words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		words.render_priority = 4
+		words.outline_render_priority = 3
+		words.hide()
+		add_child(words)
+		_prices.append(words)
 
 func _batch(mesh: Mesh, capacity: int) -> MultiMesh:
 	var node := MultiMeshInstance3D.new()
@@ -83,6 +99,21 @@ func hearts(at: Vector3, count := 6, tall := 1.) -> void:
 			Vector3(randf_range(-.35,.35),randf_range(.7,1.25),randf_range(-.35,.35))*big,randf_range(.9,1.35),randf_range(.13,.21)*big,
 			Color("#ff5a76") if i%3 else Color("#ffa0b4"),{"delay":i*.07,"drag":.8,"sway":.25})
 
+## 분수대에서 물이 참방 튄다
+func splash(at: Vector3, count := 8) -> void:
+	for i in count:
+		var a := TAU*i/count+randf_range(-.3,.3)
+		spawn(PUFF,at,Vector3(cos(a)*.9,randf_range(1.6,2.8),sin(a)*.9),randf_range(.45,.65),randf_range(.07,.13),Color("#d4f3fb") if i%2 else Color.WHITE,{"fall":7.5,"drag":.6})
+
+## 동물이 찾아낸 돈이 그 자리에 잠깐 뜬다.
+func price(at: Vector3, value: int) -> void:
+	var words := _prices[_next_price]
+	_next_price = (_next_price+1)%PRICES
+	words.text = "+"+(IncData.fmt_won(value) if value<10_000_000 else IncData.fmt_won_short(value))
+	words.position = at
+	words.set_meta("t",0.)
+	words.show()
+
 func leaves(at: Vector3, count := 9, color := Color("#7cc242")) -> void:
 	for i in count:
 		spawn(LEAF,at+Vector3(randf_range(-.5,.5),randf_range(0,.4),randf_range(-.5,.5)),
@@ -120,7 +151,8 @@ func bang(at: Vector3) -> void:
 func clear() -> void:
 	_items.clear()
 	_rings.clear()
-	gauge = {}
+	for words in _prices:
+		words.hide()
 
 func _process(delta: float) -> void:
 	if GameState.paused:
@@ -151,19 +183,15 @@ func _process(delta: float) -> void:
 		_sprites.set_instance_custom_data(used,Color(size,c.turn+(.18*sin(c.t*5.+c.seed) if c.cell<=NOTES else 0.),
 			1.-smoothstep(.66,1.,u),c.cell))
 		used += 1
-	if not gauge.is_empty():
-		var right := get_viewport().get_camera_3d().global_basis.x
-		var n: int = gauge.need
-		var gap := minf(.22,1.5/n)
-		for i in n:
-			var full: bool = i<gauge.have
-			var size := gap*(1.02 if full else .84)
-			if i==gauge.have-1:            # 방금 찬 하트는 콩닥거린다
-				size *= 1.+.16*maxf(0.,sin(Time.get_ticks_msec()*.012))
-			_sprites.set_instance_transform(used,Transform3D(Basis.IDENTITY,gauge.at+right*(i-(n-1)*.5)*gap))
-			_sprites.set_instance_color(used,Color("#ff4d6d") if full else Color("#a9a3b0"))
-			_sprites.set_instance_custom_data(used,Color(size,0,1,HEART))
-			used += 1
+	for words in _prices:
+		if words.visible:
+			var t: float = words.get_meta("t")+delta
+			words.set_meta("t",t)
+			words.position.y += delta*.55*maxf(0.,1.-t)
+			words.scale = Vector3.ONE*(1.+.35*sin(PI*clampf(t/.22,0.,1.)))
+			words.modulate.a = 1.-smoothstep(.95,1.35,t)
+			words.outline_modulate.a = words.modulate.a
+			words.visible = t<1.35
 	_sprites.visible_instance_count = used
 	used = 0
 	for i in range(_rings.size()-1,-1,-1):

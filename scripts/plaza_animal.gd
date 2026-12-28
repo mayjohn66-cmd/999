@@ -97,6 +97,10 @@ func perform() -> void:
 	if act_t<0.:
 		act_t = 0.
 
+## 일할 때의 몸짓 하나 (companion_action.gd의 이름). 그런 몸짓이 없는 몸은 고개를 숙여 쫀다.
+func gesture(_clip: String) -> void:
+	munch()
+
 ## 할 일이 없을 때 한 프레임. 저마다 딴짓을 한다.
 func rest(delta: float) -> void:
 	if not _look_layer or moving() or act_t>=0.:

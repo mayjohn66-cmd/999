@@ -6,7 +6,8 @@ const FLOOR := .16
 const PARK := "res://assets/models/park/"
 const ITEMS := {
 	"bench": 1.16, "tree_round": 3.72, "lamppost": 3.6, "bush_cluster": .85,
-	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "vending": 1.86
+	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "vending": 1.86,
+	"fountain": 1.43, "mailbox": 1.115, "bus_stop": 2.42
 }
 
 static func placements(include_street := true) -> Dictionary:
@@ -52,6 +53,10 @@ static func placements(include_street := true) -> Dictionary:
 		for p in [Vector3(5.62,FLOOR,8.9),Vector3(5.5,FLOOR,-5.6),Vector3(5.5,FLOOR,-14.6)]:
 			points.bench.append([p,-90])
 		points.vending.append([Vector3(5.70,FLOOR,3.62),-90])
+		# 동상과 마주 보는 분수대, 큰길 쪽 입구 양옆의 우체통과 버스 표지판 (수달과 여우가 뒤진다)
+		points.fountain.append([Vector3(3.4,FLOOR,-12.0),-90])
+		points.mailbox.append([Vector3(-4.25,FLOOR,13.35),150])
+		points.bus_stop.append([Vector3(4.3,FLOOR,13.45),-160])
 		for p in [Vector3(-5.72,FLOOR,2.62),Vector3(-5.55,FLOOR,-13.9),Vector3(5.72,FLOOR,-10.0)]:
 			points.trash_bin.append([p,90 if p.x<0 else -90])
 		# 큰길 건너 상점가의 가로수와 등. 간판 사이에 세운다.

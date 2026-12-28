@@ -1,10 +1,10 @@
 extends Control
-## 오른쪽 아래 조작 안내. 몇 번 써 본 조작은 사라지고, 구구마켓만 늘 남는다.
+## 오른쪽 아래 조작 안내: 구구마켓. 왼쪽 클릭은 처음에 한 줄로 알려 주고, 휘파람은 whistle_gauge.gd에 있다.
 ## 살 수 있는 것이나 새로 온 친구가 있으면 마켓 옆에 빨간 점이 켜진다.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 ## [보여 줄 글쇠, 하는 일, 세는 이름, 이만큼 써 보면 감춘다]
-const ROWS := [["C","쭈쭈쭈","calls",3],["우클릭","휘파람","whistles",3],["Tab","구구마켓","",0]]
+const ROWS := [["Tab","구구마켓","",0]]
 
 var market: GuguMarket
 var _news := false

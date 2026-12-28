@@ -1,11 +1,14 @@
 extends Control
-## 남은 먹이. 숫자 키나 휠로 고른다. 비면 다시 채우는 방법을 한 줄로 알려 준다.
+## 남은 먹이. 숫자 키나 휠로 고른다. 옆에는 가방에 든 것과 담을 수 있는 수.
+## 얼마 안 남으면 가방 숫자가 붉어지고, 비면 다시 채우는 방법을 한 줄로 알려 준다.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const SLOT := 66.0
 const BIG := 82.0
 const GAP := 8.0
 const MOST := 9
+const LOW := 5                    # 이만큼 남으면 곧 떨어진다고 알려 준다
+const BAG: Texture2D = preload("res://assets/ui/icons/ico_upg_bait_bag_bonus.png")
 
 var _name: Label
 var _empty: Label
@@ -17,6 +20,7 @@ var _icons := {}
 func _ready() -> void:
 	name = "Baits"
 	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
 	offset_left = -400
 	offset_right = 400
@@ -40,6 +44,7 @@ func _ready() -> void:
 		if GameState.stock_total()==0:
 			refresh())
 	GameState.bait_throw_started.connect(func(_ctx: Dictionary) -> void: _bump = 1.)
+	GameState.upgrade_changed.connect(func(_id: String, _level: int) -> void: queue_redraw())
 	refresh()
 
 func _photo(id: String) -> Texture2D:
@@ -54,6 +59,10 @@ func window() -> Array[String]:
 		return list
 	var at := clampi(list.find(GameState.selected_bait)-MOST/2,0,list.size()-MOST)
 	return list.slice(at,at+MOST)
+
+## 먹이가 곧 떨어지는지. 알아서 다시 주문해 주는 동안에는 걱정할 것이 없다.
+static func low() -> bool:
+	return GameState.stock_total()<=LOW and not (GameState.auto_reorder and GameState.helps("auto_reorder_bait"))
 
 func refresh() -> void:
 	var none := GameState.stock_total()==0
@@ -114,7 +123,26 @@ func _draw() -> void:
 			draw_string_outline(Ink.BOLD,cap,str(key),HORIZONTAL_ALIGNMENT_LEFT,-1,14,5,ink)
 			draw_string(Ink.BOLD,cap,str(key),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color(1,1,1,.85))
 		if on:
-			_name.text = str(GameState.selected_def().name)
+			_name.text = str(GameState.selected_def().name)+("  곧 떨어져요" if low() else "")
+			_name.add_theme_color_override("font_color",Color("#ffb09a") if low() else Ink.OFFWHITE)
 			_name.reset_size()
 			_name.position = Vector2(box.get_center().x-_name.size.x*.5,box.position.y-_name.size.y-6.)
 		x += (BIG if on else SLOT)+GAP
+	_draw_bag(Vector2(x+4.,size.y-36.))
+
+## 가방 그림과 "40 / 50". 가득 차면 주황, 얼마 안 남으면 붉은 글씨
+func _draw_bag(at: Vector2) -> void:
+	var have := GameState.stock_total()
+	var most := GameState.bag_size()
+	var full := have>=most
+	Ink.icon(self,BAG,Rect2(at-Vector2(0,21),Vector2.ONE*42.),2.)
+	var words := IncData.comma(have)
+	var color := Color("#ffb03b") if full else Color("#ff8f78") if low() else Color.WHITE
+	var ink := Color("#14161d")
+	at += Vector2(46,8)
+	draw_string_outline(Ink.NUMBER,at,words,HORIZONTAL_ALIGNMENT_LEFT,-1,22,8,ink)
+	draw_string(Ink.NUMBER,at,words,HORIZONTAL_ALIGNMENT_LEFT,-1,22,color)
+	at.x += Ink.NUMBER.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+5.
+	words = "/ "+IncData.comma(most)
+	draw_string_outline(Ink.NUMBER,at,words,HORIZONTAL_ALIGNMENT_LEFT,-1,16,7,ink)
+	draw_string(Ink.NUMBER,at,words,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#ffb03b") if full else Color("#e3e5ea"))
