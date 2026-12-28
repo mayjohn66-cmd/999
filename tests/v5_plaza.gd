@@ -179,6 +179,18 @@ func _part_walk() -> void:
 	m.bot_way = Vector2.ZERO
 	await _seconds(.5)
 	_check(m.player.speed()<.05,"멈추면 선다")
+	# 소품이 새로 서면 길찾기 표에서 그 둘레만 고친다
+	Ground.path(Vector3.ZERO,Vector3.ZERO)
+	for k in 24:
+		Ground.block_box(Vector3(randf_range(-20.,20.),0,randf_range(-18.,14.)),Vector2(randf_range(.2,1.4),randf_range(.2,1.4)),randf()*TAU,0. if k%2 else randf_range(.2,1.4))
+	var quick: AStarGrid2D = Ground._grid
+	Ground._grid = null
+	Ground.path(Vector3.ZERO,Vector3.ZERO)
+	var wrong := 0
+	for i in quick.region.size.x:
+		for j in quick.region.size.y:
+			wrong += int(quick.is_point_solid(Vector2i(i,j))!=Ground._grid.is_point_solid(Vector2i(i,j)))
+	_check(wrong==0,"둘레만 고친 길찾기 표가 통째로 다시 만든 표와 같다 (다른 칸 %d)"%wrong)
 
 # ---------------------------------------------------------------------------
 # 새 떼의 모델: 멀리 있어도, 지붕에 있어도, 하늘을 날아도 같은 새다
@@ -2161,6 +2173,7 @@ func _part_title() -> void:
 	m.bot = true
 	_check(GS.title_active and not m.can_act(),"처음에는 타이틀")
 	await _seconds(1.)
+	_check(not m.swarm.warm(),"시작 화면 뒤에서 먹이 모습을 모두 만들어 둔다")
 	var menu: Control = m.hud._title
 	var art: TextureRect = menu.wordmark.get_node("Logo")
 	var spot := art.get_global_rect()

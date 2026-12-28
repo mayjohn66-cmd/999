@@ -184,14 +184,27 @@ func _paint_art(art: Control) -> void:
 		art.draw_colored_polygon(_slab(minf(edge,outer),maxf(edge,outer)),InkUI.INK)
 		edge += side*5.
 		art.draw_colored_polygon(_slab(minf(edge,outer),maxf(edge,outer)),InkUI.YELLOW)
-		for row in int(_size.y/14.)+2:          # 다크 판에 가까울수록 큰 망점
-			var y := row*14.
-			for col in 6:
-				var x := edge+side*(9.+col*13.+(row%2)*6.5)
-				art.draw_circle(Vector2(x+LEAN*(_size.y*.5-y),y),6.-col*.95,Color("#E39A1E"))
+		_paint_dots(art,edge,side)
 	# 맞닿는 모서리의 먹선: 다 맞물리면 두 줄이 겹쳐 가는 이음매로 남는다
 	var top := LEAN*(_size.y*.5+8.)
 	art.draw_line(Vector2(_size.x*.5+top,-8),Vector2(_size.x*.5-top,_size.y+8),InkUI.INK,6.)
+
+## 다크 판에 가까울수록 큰 망점. 하나씩 그리면 셔터가 도는 동안 그리기가 천 번을 넘어서, 한 그물로 모아 한 번에 그린다.
+func _paint_dots(art: Control, edge: float, side: float) -> void:
+	const ROUND := 24
+	var points := PackedVector2Array()
+	var index := PackedInt32Array()
+	for row in int(_size.y/14.)+2:
+		var y := row*14.
+		for col in 6:
+			var x := edge+side*(9.+col*13.+(row%2)*6.5)
+			var at := Vector2(x+LEAN*(_size.y*.5-y),y)
+			var first := points.size()
+			for k in ROUND:
+				points.append(at+Vector2.from_angle(TAU*k/ROUND)*(6.-col*.95))
+			for k in range(1,ROUND-1):
+				index.append_array([first,first+k,first+k+1])
+	RenderingServer.canvas_item_add_triangle_array(art.get_canvas_item(),index,points,[Color("#E39A1E")])
 
 func _paint_mark(art: Control) -> void:
 	art.draw_set_transform(_size*.5,deg_to_rad(-12.))

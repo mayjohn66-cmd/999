@@ -82,6 +82,7 @@ func settle() -> void:
 	_late.clear()
 	_homing.clear()
 	_follow = 0.
+	Ground.path(Vector3.ZERO,Vector3.ZERO)      # 길찾기 표를 화면이 가려진 지금 만들어 둔다
 	for id: String in GameState.companions:
 		if Cast.ready(id):
 			_put_home(id)
@@ -342,7 +343,8 @@ func head(row: Dictionary, to: Vector3, pace: float) -> void:
 
 func _process(delta: float) -> void:
 	if GameState.title_active:
-		Cast.warm()
+		if not SwarmSim.warm():
+			Cast.warm()
 		return
 	if GameState.paused:
 		return

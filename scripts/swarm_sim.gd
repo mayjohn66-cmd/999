@@ -38,6 +38,7 @@ var _visitors: Array[Dictionary] = []
 var _points: Array[Vector3] = []
 var _turn := Basis.IDENTITY
 var _crumb_size := {}             # 부스러기 모양 → 그 그물을 제 크기로 만드는 배율
+static var _warm := 0             # 미리 만들어 둔 먹이의 수
 var _debut := -1                  # 방금 처음 나온 색. 이번에 먹으러 오는 첫 새가 입고 온다
 
 func _ready() -> void:
@@ -178,6 +179,16 @@ static func dress_piece(node: MeshInstance3D, id: String, piece := true) -> void
 ## 도구로 쏘는 먹이의 모습: 빵과 치즈는 통째로, 봉지나 깡통에 든 것은 꺼낸 조각으로.
 static func dress_thrown(node: MeshInstance3D, id: String) -> void:
 	dress_piece(node,id,IncData.get_bait(id).family!="bread" and id!="feed_cheese")
+
+## 먹이 모습을 하나씩 미리 만든다. 처음 던지는 순간에 만들면 화면이 20ms쯤 멈칫한다. 남은 것이 없으면 false.
+static func warm() -> bool:
+	if _warm>=IncData.BAITS.size():
+		return false
+	var bit := MeshInstance3D.new()
+	dress_piece(bit,IncData.BAITS[_warm].id)
+	bit.free()
+	_warm += 1
+	return true
 
 ## 도구로 쏘는 먹이의 배율. size는 둥근 빵의 지름(m)이고, 길쭉한 빵은 실처럼 가늘어지지 않게 그만큼 더 길다.
 static func thrown_scale(box: AABB, size: float) -> float:

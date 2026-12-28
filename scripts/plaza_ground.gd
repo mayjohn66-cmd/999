@@ -39,7 +39,10 @@ static func block_box(at: Vector3, half: Vector2, yaw := 0.0, round := 0.0) -> v
 			var local := d.rotated(yaw)
 			if d.length() < round + .09 if round > 0.0 else absf(local.x) < half.x and absf(local.y) < half.y:
 				_cells[i * Data.SIZE.y + j] = 0
-	_grid = null
+	if _grid:
+		var near := Vector2.ONE * (reach + COARSE)
+		var from := Vector2i(((Vector2(at.x, at.z) - near - Data.ORIGIN) / COARSE).floor())
+		_mark(Rect2i(from, Vector2i((near * 2.0 / COARSE).ceil()) + Vector2i.ONE).intersection(_grid.region))
 
 ## 처음 지도로 되돌린다 (입간판이나 비둘기상이 막던 자리를 다시 연다).
 static func reset() -> void:
@@ -137,11 +140,7 @@ static func path(a: Vector3, b: Vector3) -> PackedVector3Array:
 		_grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 		_grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 		_grid.update()
-		for i in _grid.region.size.x:
-			for j in _grid.region.size.y:
-				var c := _grid.get_point_position(Vector2i(i, j))
-				if not clear(c.x, c.y, .17):
-					_grid.set_point_solid(Vector2i(i, j))
+		_mark(_grid.region)
 	var out := PackedVector3Array()
 	if straight(a, b):
 		out.append(b)
@@ -168,6 +167,14 @@ static func path(a: Vector3, b: Vector3) -> PackedVector3Array:
 	if straight(at, b):
 		out.append(b)
 	return out
+
+## 길찾기 표에 막힌 자리를 옮긴다. 소품이 새로 서면 그 둘레만 고친다 (통째로 다시 만들면 20ms쯤 화면이 멈칫한다).
+static func _mark(cells: Rect2i) -> void:
+	for i in range(cells.position.x, cells.end.x):
+		for j in range(cells.position.y, cells.end.y):
+			var c := _grid.get_point_position(Vector2i(i, j))
+			if not clear(c.x, c.y, .17):
+				_grid.set_point_solid(Vector2i(i, j))
 
 static func _free_cell(p: Vector3) -> Vector2i:
 	var c := Vector2i(floori((p.x - Data.ORIGIN.x) / COARSE), floori((p.z - Data.ORIGIN.y) / COARSE))
