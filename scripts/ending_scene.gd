@@ -390,7 +390,7 @@ func _finale() -> void:
 	pile.crown_at = _crown
 	pile.finish()
 	_m.looks.open_doors(1.)
-	_m.golden(1.)
+	_m.sky.gold = 1.
 	_m.swarm.flock.settle(Vector3(0,0,-6.))
 	_m.swarm.flock.guests.assign([Vector4(SPOT.x,0,SPOT.z,2.4)])
 	_m.looks.reach(IncData.MILESTONES.size())
@@ -432,7 +432,7 @@ func leave() -> void:
 	_m.end_finale()
 
 func _day(_delta: float) -> void:
-	_m.golden(1.-smoothstep(.1,2.4,_after))
+	_m.sky.gold = 1.-smoothstep(.1,2.4,_after)
 
 ## 동물 동료와 이웃, 떨어진 동전은 장면 뒤로 물러난다.
 func _hide_others(gone: bool) -> void:

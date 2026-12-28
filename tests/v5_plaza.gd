@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v6.2). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 휘파람을 불고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins helpers feeders tools neighbors friends whistle toast looks street phone title ending skip load
+## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins helpers feeders tools neighbors friends whistle sky toast looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -1215,6 +1215,97 @@ func _part_neighbors() -> void:
 	_check(await _until(func() -> bool: return m.strays.state=="away",18.)>=0.,"부르지 않으면 도로 숨는다")
 
 # ---------------------------------------------------------------------------
+# 하늘과 색: 마릿수의 날씨, 휘파람 피버의 팝아트와 무지개, 10억 뒤의 축제
+# ---------------------------------------------------------------------------
+func _part_sky() -> void:
+	await _open(func() -> void: GS.ending_seen = false)
+	var sky: Node3D = m.sky
+	var env: Environment = sky.environment
+	_check(env.adjustment_enabled and not sky.clear,"광장에 들어오면 마릿수의 날씨가 된다")
+	for row: Array in [[0,.68,.85,"흐림"],[600,.68,.85,"흐림"],[50_000,.85,1.,"구름 사이로 갬"],[7_000_000,1.02,1.12,"맑음"]]:
+		GS.pigeons = row[0]
+		sky.snap()
+		_check(absf(env.adjustment_saturation-row[1])<.005 and absf(sky.sun.light_energy-row[2])<.005,
+			"%d마리는 %s: 채도 %.2f, 햇빛 %.2f (%.2f, %.2f)"%[row[0],row[3],row[1],row[2],env.adjustment_saturation,sky.sun.light_energy])
+		_check(is_equal_approx(env.adjustment_contrast,1.) and not sky._rainbow.visible and not sky._dots.visible,"여느 때에는 무지개도 망점도 없다")
+	var last := 0.
+	var fell := false
+	var leap := 0.
+	for k in 181:
+		GS.pigeons = int(pow(10.,k*.05))
+		sky.snap()
+		fell = fell or env.adjustment_saturation<last-.0001
+		if k>0:
+			leap = maxf(leap,env.adjustment_saturation-last)
+		last = env.adjustment_saturation
+	_check(not fell and leap<.02,"마릿수가 늘수록 조금씩 밝아지고 뒤로 가지 않는다 (가장 큰 걸음 %.3f)"%leap)
+	# 한꺼번에 늘어도 하늘은 천천히 갠다
+	GS.pigeons = 300
+	sky.snap()
+	GS.pigeons = 8_000_000
+	last = env.adjustment_saturation
+	leap = 0.
+	for i in int(6.*FPS):
+		await process_frame
+		leap = maxf(leap,env.adjustment_saturation-last)
+		last = env.adjustment_saturation
+	_check(leap<.02 and last>1.01,"갑자기 많아져도 몇 초에 걸쳐 갠다 (한 장면에 %.3f, 끝 %.2f)"%[leap,last])
+	# 피버: .35초에 켜지고 .8초에 걸쳐 돌아온다
+	GS.pigeons = 300
+	GS.stage = 0
+	sky.snap()
+	var tint: Color = m.landmarks.mapo_office.get_node("../Plaza/ParkProps")._paint.get_shader_parameter("tint")
+	m.whistle()
+	await _seconds(.1)
+	_check(env.adjustment_saturation>1.,"휘파람을 불자마자 색이 확 달라진다 (0.1초에 %.2f)"%env.adjustment_saturation)
+	await _seconds(.28)
+	_check(absf(env.adjustment_saturation-1.35)<.005 and absf(env.adjustment_contrast-1.12)<.005,"0.35초면 팝아트가 된다: 채도 1.35, 대비 1.12 (%.2f, %.2f)"%[env.adjustment_saturation,env.adjustment_contrast])
+	_check(sky._rainbow.visible and sky._dots.visible and sky._dots.get_parent().layer<m.hud.layer,"무지개가 뜨고, 망점은 화면 글씨 뒤에 깔린다")
+	_check(m.confetti.visible and m.fx._rings.size()>=5,"색종이가 터지고 무지갯빛 소리 고리가 퍼진다 (%d겹)"%m.fx._rings.size())
+	var notes := {}
+	for i in int(2.5*FPS):
+		await process_frame
+		for item: Dictionary in m.fx._items:
+			if item.cell<=m.fx.NOTES:
+				notes[item.seed] = true
+	_check(notes.size()>=14,"피버 내내 음표가 피어오른다 (%d개)"%notes.size())
+	for z: float in [12.,7.4,0.,-6.,-12.]:
+		var eye := Vector3(0,1.71,z)
+		var top: Vector3 = sky.HEART+Vector3.UP*sky.FEET-eye
+		var roof := Vector3(0,16.,-28.)-eye
+		_check(top.y/-top.z>roof.y/-roof.z+.05,"z %.0f에서도 무지개가 구청 지붕 위로 보인다"%z)
+	_check(await _until(func() -> bool: return GS.fever_left<=0.,3.)>=0.,"피버가 끝난다")
+	await process_frame
+	_check(m.hud.goal._fever_left<=0.,"피버 표시도 함께 사라진다")
+	await _seconds(.3)
+	_check(env.adjustment_saturation>.75 and env.adjustment_saturation<1.34,"색이 부드럽게 빠진다 (%.2f)"%env.adjustment_saturation)
+	await _seconds(.55)
+	_check(absf(env.adjustment_saturation-.68)<.005 and is_equal_approx(env.adjustment_contrast,1.) and not sky._rainbow.visible and not sky._dots.visible,
+		"0.8초면 원래 날씨로 돌아온다 (%.2f)"%env.adjustment_saturation)
+	_check(tint.is_equal_approx(m.landmarks.mapo_office.get_node("../Plaza/ParkProps")._paint.get_shader_parameter("tint")),"광장의 칠도 그대로 돌아온다")
+	# 피버가 길게 이어지면 눈이 쉬게 조금 옅어지고, 새로 불면 다시 또렷해진다
+	GS._whistle_fever()
+	GS.fever_left = 30.
+	await _seconds(8.)
+	_check(absf(sky.fever-sky.CALM)<.01,"길게 이어지면 조금 옅어진다 (%.2f)"%sky.fever)
+	GS._whistle_fever()
+	await _seconds(.4)
+	_check(sky.fever>.97,"새로 불면 다시 또렷하다 (%.2f)"%sky.fever)
+	# 10억 뒤: 늘 맑은 하늘에 무지개
+	GS.fever_left = 0.
+	GS.pigeons = IncData.GOAL
+	GS.stage = IncData.MILESTONES.size()
+	GS.ending_seen = true
+	await _seconds(8.)
+	_check(absf(env.adjustment_saturation-1.18)<.005 and absf(sky.sun.light_energy-1.22)<.005 and sky._rainbow.visible and not sky._dots.visible,
+		"항복한 뒤에는 맑은 하늘에 무지개가 늘 떠 있다: 채도 1.18, 햇빛 1.22 (%.2f, %.2f)"%[env.adjustment_saturation,sky.sun.light_energy])
+	GS.paused = true
+	GS._whistle_fever()
+	await _seconds(.5)
+	_check(sky.fever<.01,"멈춰 두면 하늘도 멈춘다")
+	GS.paused = false
+
+# ---------------------------------------------------------------------------
 # 동물 동료 28종
 # ---------------------------------------------------------------------------
 ## 28종을 모두 불러 제자리에 앉힌다.
@@ -2062,7 +2153,7 @@ func _part_skip() -> void:
 	m.ending.card.done.emit()
 	await _until(func() -> bool: return m.ending==null,5.)
 	_check(m.can_act(),"단추를 눌러 광장으로 돌아온다")
-	_check(m.looks.stage==9 and is_equal_approx(m._gold,0.),"노을이 걷히고 낮으로 돌아온다")
+	_check(m.looks.stage==9 and is_equal_approx(m.sky.gold,0.),"노을이 걷히고 낮으로 돌아온다")
 
 ## 저장: 엔딩 직전에 끈 것, 엔딩을 본 것
 func _part_load() -> void:

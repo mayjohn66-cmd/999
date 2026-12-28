@@ -14,8 +14,6 @@ const Player = preload("res://scripts/plaza_player.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Santa = preload("res://scripts/santa.gd")
 const Ending = preload("res://scripts/ending_scene.gd")
-## [낮, 황금빛] 하늘 위, 지평선, 땅 지평선, 둘레 빛, 햇빛, 광장 칠
-const LIGHTS := [["#48a9e6","#ff9a70"],["#d8f3ff","#fff2c0"],["#b7e4c7","#ffe6b4"],["#fff6e8","#fff2dc"],["#fff5df","#ffe4b8"],["#ffffff","#fff3dc"]]
 
 var camera: Camera3D
 var player := Player.new()
@@ -28,6 +26,7 @@ var strays := preload("res://scripts/plaza_strays.gd").new()
 var looks := preload("res://scripts/plaza_looks.gd").new()
 var feeders := preload("res://scripts/plaza_feeders.gd").new()
 var street := preload("res://scripts/plaza_street.gd").new()
+var sky := preload("res://scripts/plaza_sky.gd").new()          # 날씨, 피버의 색과 무지개
 var confetti := preload("res://scripts/confetti.gd").new()
 var hud := PlazaHud.new()
 var landmarks := {}
@@ -37,10 +36,6 @@ var bot_way := Vector2.ZERO
 var bot_run := false
 
 var _title := preload("res://scripts/title_plaza.gd").new()
-var _sky := ProceduralSkyMaterial.new()
-var _env := Environment.new()
-var _sun := DirectionalLight3D.new()
-var _gold := 0.0
 var _intro := 0.0
 var _stowing := false
 var _glide := 0.0
@@ -56,7 +51,6 @@ var _kick := 0.0                   # 지금 더해 둔 화각
 var _hint_left := 0.0
 
 func _ready() -> void:
-	_setup_environment()
 	landmarks = DioramaBuilder.build_plaza(self)
 	camera = Camera3D.new()
 	camera.near = .06
@@ -70,6 +64,12 @@ func _ready() -> void:
 	add_child(spots)
 	spots.setup(landmarks.mapo_office.get_node("../Plaza/ParkProps"),swarm,fx)
 	add_child(confetti)
+	sky.fx = fx
+	sky.confetti = confetti
+	sky.eye = camera
+	sky.props = landmarks.mapo_office.get_node("../Plaza/ParkProps")
+	sky.clear = GameState.title_active
+	add_child(sky)
 	add_child(looks)
 	looks.setup(landmarks.mapo_office.get_node("../Plaza"),fx)
 	looks.flock = swarm.flock
@@ -113,44 +113,6 @@ func _ready() -> void:
 	else:
 		_on_title_dismissed()
 
-func _setup_environment() -> void:
-	_sky.sky_top_color = Color(LIGHTS[0][0])
-	_sky.sky_horizon_color = Color(LIGHTS[1][0])
-	_sky.ground_bottom_color = Color("#6ba368")
-	_sky.ground_horizon_color = Color(LIGHTS[2][0])
-	_env.background_mode = Environment.BG_SKY
-	_env.sky = Sky.new()
-	_env.sky.sky_material = _sky
-	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color(LIGHTS[3][0])
-	_env.ambient_light_energy = .70
-	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var world := WorldEnvironment.new()
-	world.environment = _env
-	add_child(world)
-	# 바닥과 건물은 빛을 받지 않고(그늘은 색에 굽거나 soft_shadow로 깐다) 햇빛은 동물과 동전만 비춘다.
-	# 그림자를 켜면 같은 동물을 여러 번 더 그리고 밝은 털이 하얗게 날아가므로 켜지 않는다.
-	_sun.light_color = Color(LIGHTS[4][0])
-	_sun.light_energy = 1.3
-	_sun.rotation_degrees = Vector3(-42,-28,0)
-	add_child(_sun)
-
-## 광장을 황금빛으로 물들인다. 0 낮, 1 엔딩의 노을
-func golden(amount: float) -> void:
-	if is_equal_approx(amount,_gold):
-		return
-	_gold = amount
-	var c: Array[Color] = []
-	for row: Array in LIGHTS:
-		c.append(Color(row[0]).lerp(Color(row[1]),amount))
-	_sky.sky_top_color = c[0]
-	_sky.sky_horizon_color = c[1]
-	_sky.ground_horizon_color = c[2]
-	_sky.sky_curve = lerpf(.15,.60,amount)
-	_env.ambient_light_color = c[3]
-	_sun.light_color = c[4]
-	landmarks.mapo_office.get_node("../Plaza/ParkProps").set_light(c[5])
-
 ## ============================================================================
 ## 타이틀 · 문자 인트로
 ## ============================================================================
@@ -165,7 +127,7 @@ func _on_title_pickup() -> void:
 
 func _on_title_dismissed() -> void:
 	Sfx.cue("stinger_whoosh", -9.)
-	golden(0.)
+	sky.clear = false
 	Sfx.set_sms_focus(false)
 	_title.cancel()
 	_title.knees.hide()
@@ -336,14 +298,15 @@ func whistle() -> void:
 	Sfx.play_whistle(randf_range(.97,1.05))
 	hud.say("휘이이익~")
 	_pulse = 1.
-	fx.whistle(camera.global_position,player.look(),player.at,GameState.whistle_radius(),true)
+	fx.whistle(camera.global_position,player.look(),player.at,GameState.whistle_radius())
+	sky.celebrate(player.at,player.facing())
 	_gather()
 
 ## 앵무새가 휘파람을 한 번 더 따라 분다. 피버는 규칙이 이미 다시 켰다.
 func _on_echo() -> void:
 	var from := friends.echo()
 	Sfx.play_whistle(1.32)
-	fx.whistle(from,(player.at-from).normalized(),Vector3(from.x,player.at.y,from.z),GameState.whistle_radius(),true)
+	fx.whistle(from,(player.at-from).normalized(),Vector3(from.x,player.at.y,from.z),GameState.whistle_radius())
 	_gather()
 
 func _gather() -> void:
@@ -458,6 +421,8 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	Sfx.plaza_ambience(GameState.in_play() and not GameState.paused and ending == null)
+	if not GameState.paused:
+		sky.advance(delta)
 	if GameState.title_active:
 		camera.position = TITLE_EYE
 		camera.fov = 46.

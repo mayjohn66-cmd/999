@@ -6,6 +6,7 @@ enum {NOTE, NOTES, HEART, LEAF, STAR, PUFF, BANG, FEATHER}
 const MOST := 220
 const RINGS := 12
 const PRICES := 6                 # 한꺼번에 뜨는 "+₩" 글씨
+const RING_COLORS := ["#ff7f9e","#ffb35c","#ffdf52","#5fd6a0","#4fb4ff","#a58bff"]
 const NOTE_COLORS := ["#ffd23f","#ff8fa3","#7ee0c0","#8fc7ff","#ffffff"]
 
 var _items: Array[Dictionary] = []
@@ -74,9 +75,8 @@ func ring(at: Vector3, reach: float, seconds: float, color: Color, delay := 0.) 
 	if _rings.size()<RINGS:
 		_rings.append({"at":at,"reach":reach,"life":seconds,"color":color,"t":-delay})
 
-## 휘이이익~ ♪ : 입 앞에서 음표가 흩어지고, 발밑에서 소리 고리가 들리는 데까지(reach) 퍼진다.
-## 피버가 터지면 금빛 고리가 하나 더 따라간다.
-func whistle(eye: Vector3, forward: Vector3, feet: Vector3, reach: float, fever: bool) -> void:
+## 휘이이익~ ♪ : 입 앞에서 음표가 흩어지고, 발밑에서 무지갯빛 소리 고리가 들리는 데까지(reach) 차례로 퍼진다.
+func whistle(eye: Vector3, forward: Vector3, feet: Vector3, reach: float) -> void:
 	var flat := Vector3(forward.x,0,forward.z).normalized()
 	var right := flat.cross(Vector3.UP)
 	for i in 8:
@@ -86,10 +86,8 @@ func whistle(eye: Vector3, forward: Vector3, feet: Vector3, reach: float, fever:
 			randf_range(1.1,1.6),randf_range(.17,.25),Color(NOTE_COLORS[i%NOTE_COLORS.size()]),{"delay":i*.055,"drag":.9,"sway":.35})
 	reach = minf(reach,46.)
 	var seconds := 1.2*pow(reach/13.,.45)
-	for i in 3:
-		ring(feet+Vector3.UP*.05,reach*1.15,seconds,Color("#2fa8e6"),i*.17)
-	if fever:
-		ring(feet+Vector3.UP*.05,reach,seconds*.9,Color("#ffcf4a"),.12)
+	for i in RING_COLORS.size():
+		ring(feet+Vector3.UP*(.05+.004*i),reach*1.15,seconds,Color(RING_COLORS[i]),i*.09)
 
 ## tall: 하트를 피우는 동물의 키(m). 작은 동물에게서는 작은 하트가 난다.
 func hearts(at: Vector3, count := 6, tall := 1.) -> void:

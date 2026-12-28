@@ -54,6 +54,7 @@ func _on_fever(mult: float, seconds: float) -> void:
 	_fever = mult
 	_fever_left = seconds
 	_fever_full = maxf(seconds,.1)
+	queue_redraw()                   # 끝났다는 소식이면 표시를 지운다
 
 func _text() -> void:
 	_count.text = IncData.comma(int(_shown))
