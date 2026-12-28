@@ -1,0 +1,13 @@
+mod_id,skill_group,skill_group_ko,name_ko,unlock_req,upside_ko,downside_ko,quip_ko,icon_ref,exclusive_group
+mod_throw_minigun,throw,좌클릭 투척 개조,기관총 손목,none,기본 투척 속도 ×2.2배 & 좌클릭 홀드 자동 연사,좌클릭 빵 차징 기능 완전 삭제,모을 시간에 열 번 더 뿌린다!,ico_upg_bait_rate.png,throw_style
+mod_throw_megaloaf,throw,좌클릭 투척 개조,거대 압축빵,upg_bait_charge,풀차징 시 빵 여러 개가 거대 1덩어리로 합쳐져 광역 폭발 (×2.2배 유입),일반 단발 투척 쿨타임 +35%,한 방에 광장을 뒤집어 놓는 묵직한 식빵 포격!,ico_upg_bait_pieces.png,throw_style
+mod_throw_firework,throw,좌클릭 투척 개조,산탄 폭죽 차징,upg_bait_charge,풀차징 투척 착지 시 사방으로 2차 빵가루 폭죽 분산,차징 완료 소요 시간 +25%,터지는 순간 광장 사방으로 빵가루가 쏟아진다!,ico_tool_basket.png,throw_style
+mod_orbital_heavy,orbital,궤도 바게트 필살기 개조,헤비 바게트 운석,tool_08_orbital,바게트 크기 · 충격파 · 비둘기 분량 ×2.5배 초대형 폭격!,궤도 호출 쿨타임 ×2.0배 증가,기다린 만큼 구포구청이 흔들리는 초대형 한 방!,ico_tool_orbital_btn.png,orbital_style
+mod_orbital_aura,orbital,궤도 바게트 필살기 개조,잔향 빵가루 오오라,tool_08_orbital,폭격 후 15초간 거대 바게트가 광장에 꽂혀 황금 오오라 버프 발산,직격 폭발 순간 유입량 -30%,떨어진 초대형 바게트가 광장을 황금빛으로 물들인다!,ico_tool_orbital_btn.png,orbital_style
+mod_orbital_triple,orbital,궤도 바게트 필살기 개조,3연타 융단 바게트,tool_08_orbital,궤도 호출 쿨타임 -35% & 중형 바게트 3발 연속 낙하!,단발 충격파 범위 -35%,구름 위에서 바게트가 세 번 연달아 떨어진다!,ico_tool_drone_remote.png,orbital_style
+mod_whistle_symphony,whistle,우클릭 휘파람 개조,장기전 교향곡,none,피버 & 팝아트 무지개 지속시간 ×2.0배,휘파람 쿨타임 +50% 증가,한 번 불면 광장이 한참 동안 무지개 축제!,ico_upg_whistle_duration.png,whistle_style
+mod_whistle_snap,whistle,우클릭 휘파람 개조,즉발 기습 휘파람,none,휘파람 쿨타임 -65% & 부는 순간 즉발 대량 소집 폭발,휘파람 피버 지속시간 삭제 (0초),길게 끌지 않고 쉴 새 없이 불어댄다!,ui_hud_whistle.png,whistle_style
+mod_whistle_coinrain,whistle,우클릭 휘파람 개조,황금 음표 샤워,none,피버 동안 광장 하늘에서 500원 황금 동전이 비처럼 쏟아짐,피버 중 비둘기 유입 보너스 절반 감소,휘파람 한 번에 구포광장이 동전 밭이 된다!,ico_upg_whistle_coin_drop.png,whistle_style
+mod_disp_overclock,dispenser,자동 살포기 개조,오버클럭 폭주 가동,any_dispenser,모든 자동 살포기 배급 속도 ×1.8배 대폭 가속,호퍼 빵 소모량 ×1.4배 가속,연기가 나도 멈추지 않는 구포구청 자동화 기계!,ico_auto_turret.png,dispenser_style
+mod_disp_eco,dispenser,자동 살포기 개조,알뜰 압축 배급,any_dispenser,살포기 빵 1개당 유입 비둘기 ×1.8배 (빵 절약 효율 극대화),자동 살포기 배급 속도 -30%,빵 한 조각도 허투루 쓰지 않는 알뜰 배급!,ico_auto_kiosk.png,dispenser_style
+mod_disp_idleking,dispenser,자동 살포기 개조,방치형 완전 자동화,any_dispenser,모든 자동 살포기 & 일하는 동물 작업 속도 ×1.6배,플레이어 직접 투척 비둘기 유입 -20%,가만히 구경만 해도 광장이 알아서 굴러간다!,ico_auto_sprinkler.png,dispenser_style
