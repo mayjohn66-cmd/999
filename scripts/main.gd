@@ -432,9 +432,10 @@ func _gather() -> void:
 	strays.hear()
 
 ## 처음 온 동물과 처음 온 종류의 비둘기는 광장을 멈추고 화면 가운데에 소개한다.
+## 살포기를 채워서 온 동물은 부은 빵이 빵통에 다 들어간 뒤에 소개한다.
 func _on_companion(id: String) -> void:
 	if not GameState.title_active:
-		hud.discover(id)
+		hud.discover(id,feeders.POUR if IncData.get_companion(id).by=="hopper_filled" else 0.)
 
 func _on_tier(index: int) -> void:
 	if not GameState.title_active:

@@ -27,7 +27,7 @@ var money: Control
 var baits: Control
 var hints: Control
 var cross: Control                # 조준점: 왼쪽 반원은 모아 던지기, 오른쪽 반원은 휘파람
-var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문)
+var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문 · 살포기를 채우면 새 친구까지 남은 먹이)
 var settings_panel: SettingsPanel
 var phone_open := false
 var cinematic := false            # 엔딩과 인트로: 정보를 모두 감춘다
@@ -48,6 +48,7 @@ var _cheered := 0                 # 마지막으로 축하한 단계
 var _banner_left := 0.0
 var _card: Control
 var toast: Control                # 새 동물 발견. 떠 있는 동안 광장이 멈춘다
+var _after := 0.0                 # 던져 넣은 빵이 다 들어갈 때까지 소개를 미루는 초
 var _phone_tween: Tween
 var _opening_sms := false
 var _aim := ""
@@ -91,6 +92,7 @@ func _build_play() -> void:
 	_play.add_child(notes)
 	GameState.bait_reordered.connect(func(id: String, n: int) -> void:
 		notes.add(ModelPhoto.bait(id),"자동 재주문","%s +%s"%[IncData.get_bait(id).name,IncData.comma(n)]))
+	GameState.tank_fed.connect(_on_fed)
 
 	_prompt = _build_prompt()
 	_play.add_child(_prompt)
@@ -192,6 +194,13 @@ func gift(id: String, what: Dictionary) -> void:
 	else:
 		notes.add(ModelPhoto.creature(id),from,"%s +%s"%[IncData.get_bait(what.bait).name,IncData.comma(what.n)])
 
+## 살포기를 손으로 채웠다: 대신 채워 줄 친구가 올 때까지 얼마나 더 넣으면 되는지 알려 준다.
+func _on_fed(id: String, _n: int) -> void:
+	var friend := IncData.get_companion(IncData.get_dispenser(id).helper)
+	var left: int = friend.need-GameState.companion_progress(friend.id)
+	if friend.by=="hopper_filled" and left>0 and not GameState.has_companion(friend.id):
+		notes.add(ModelPhoto.gear(id),"새 친구까지","먹이 %s개 더"%IncData.comma(left))
+
 ## 입으로 내는 소리: "휘이이익~". 아래에서 떠올랐다 사라진다.
 func say(words: String) -> void:
 	var l := Ink.label(words,34,Color("#fff7dd"))
@@ -247,9 +256,10 @@ func subtitle(words: String) -> void:
 func celebrate(title: String, text: String, seconds := 4.2) -> void:
 	_banner_queue.append([title,text,seconds])
 
-## 처음 온 동물이나 처음 온 종류의 비둘기를 알린다.
-func discover(id: String) -> void:
+## 처음 온 동물이나 처음 온 종류의 비둘기를 알린다. after초 동안은 하던 일이 끝나기를 기다린다.
+func discover(id: String, after := 0.) -> void:
 	toast.add(id)
+	_after = maxf(_after,after)
 
 ## 단계 축하: 큰 카드 다음에 새로 열린 것을 알린다.
 func milestone(stage: int) -> void:
@@ -304,11 +314,12 @@ func _process(delta: float) -> void:
 		if _banner_left>0.:
 			return
 		_banner.hide()
+	_after = maxf(0.,_after-delta)
 	# 곧 나올 단계 카드나 엔딩이 있으면 새 손님은 그 뒤에 소개한다.
 	var last := IncData.MILESTONES.size()
 	var due := mini(GameState.stage,last-1)>_cheered or GameState.stage>=last and not GameState.ending_seen
 	var next: Array = _banner_queue[0] if not _banner_queue.is_empty() else []
-	if next.size()>3 or not next.is_empty() and next[0]=="" or due or not toast.start():
+	if next.size()>3 or not next.is_empty() and next[0]=="" or due or _after>0. or not toast.start():
 		_next_banner()
 
 ## ---------------------------------------------------------------------------
@@ -497,6 +508,7 @@ func _on_title_dismissed() -> void:
 	rejection(0.)
 	subtitle("")
 	toast.clear()
+	_after = 0.
 	_banner_queue.clear()
 	_banner_left = 0.
 	_cheered = GameState.stage

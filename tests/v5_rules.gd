@@ -45,6 +45,7 @@ func _run() -> void:
 	_test_milestones()
 	_test_tiers()
 	_test_companions()
+	_test_hand_fed()
 	_test_helpers()
 	_test_gifts()
 	_test_spec()
@@ -102,10 +103,15 @@ func _test_tables() -> void:
 	var groups := {}
 	for def in IncData.companions():
 		groups[def.group] = int(groups.get(def.group, 0)) + 1
-		_check(def.by == "pigeons_total" or GS.PROGRESS.has(def.by), def.id + ": 아는 조건 " + def.by)
+		_check(def.by in ["pigeons_total", "hopper_filled"] or GS.PROGRESS.has(def.by), def.id + ": 아는 조건 " + def.by)
 		_check(def.need > 0 and (def.value > 0.0) == (def.kind != "collection_friend") and def.name != "" and def.hint != "" and def.perk != "" and def.quip != "", def.id + ": 빈칸 없음")
 	_check(groups == {"rummage_auto": 6, "dispenser_support": 5, "gift_bringer": 5, "coin_delivery": 3, "utility_qol": 4, "plaza_friend": 5}, "동료 28종 (뒤지기 6, 살포기 5, 선물 5, 배달 3, 편의 4, 친구 5) %s" % groups)
 	_check(IncData.get_companion("chicken").hint == "비둘기 5,000마리 달성", "큰 수에 쉼표")
+	for machine in IncData.dispensers():      # 살포기를 맡는 넷: 그 살포기를 사서 빵통을 손으로 몇 번 채워 줘야 온다
+		var def := IncData.get_companion(machine.helper)
+		_check(IncData.machine_of(def.id) == machine.id and def.by == "hopper_filled" and def.need >= 4 * machine.tank and def.need <= 8 * machine.tank, "%s: 빵통 %.1f번 분량" % [def.name, float(def.need) / machine.tank])
+		var where: String = def.hint.get_slice("에 먹이", 0)       # "무인 배급기"처럼 짧게 부른 이름
+		_check(def.hint == "%s에 먹이 %s개 채우기" % [where, IncData.comma(def.need)] and machine.name.ends_with(where.split(" ")[-1]), "%s: %s" % [def.name, def.hint])
 	var seller := {}                  # 한 가지 일은 한 마리만 맡는다 (모으는 친구 다섯은 빼고)
 	for def in IncData.companions():
 		if def.kind != "collection_friend":
@@ -271,11 +277,15 @@ func _test_companions() -> void:
 	for def in IncData.companions():
 		_fresh()
 		order.clear()
-		if def.by == "pigeons_total":
-			GS.add_pigeons(def.need - 1)
-		else:
-			GS.counts[GS.PROGRESS[def.by]] = def.need - 1
-			GS._check_companions()
+		var machine := IncData.machine_of(def.id)
+		match def.by:
+			"pigeons_total": GS.add_pigeons(def.need - 1)
+			"hopper_filled":
+				GS.dispensers = {machine: 1}
+				GS.stock = {"bread_white": 1}
+				GS.counts["fed_" + machine] = def.need - 1
+			_: GS.counts[GS.PROGRESS[def.by]] = def.need - 1
+		GS._check_companions()
 		_check(not GS.has_companion(def.id) and GS.companion_progress(def.id) == def.need - 1, def.id + ": 하나 모자라면 오지 않는다")
 		match def.by:
 			"pigeons_total": GS.add_pigeons(1)
@@ -283,6 +293,7 @@ func _test_companions() -> void:
 			"coins_picked": GS.collect(100)
 			"whistle_count": GS.do_whistle()
 			"rummage_count": GS.rummage()
+			"hopper_filled": GS.fill_tank(machine)
 			_: _check(false, "모르는 조건 " + def.by)
 		_check(GS.has_companion(def.id) and order.count(def.id) == 1, def.id + ": 조건을 채우면 온다")
 		GS.add_pigeons(1)
@@ -293,7 +304,7 @@ func _test_companions() -> void:
 	_check(GS.count("picked") == 0 and GS.money == 100, "동료가 물어 온 동전은 손수 주운 수가 아니다")
 	GS.add_pigeons(2_000_000)
 	var due := IncData.companions().filter(func(def: Dictionary) -> bool: return def.by == "pigeons_total" and def.need <= 2_000_000).size()
-	_check(GS.companions.size() == due and due == 13, "비둘기 200만: 마릿수로 오는 13종 (%d)" % GS.companions.size())
+	_check(GS.companions.size() == due and due == 10, "비둘기 200만: 마릿수로 오는 10종 (%d)" % GS.companions.size())
 	var gate := [0]
 	var on_skin := func(_id: String) -> void: gate[0] += 1
 	GS.companion_unlocked.disconnect(on_visit)
@@ -308,6 +319,70 @@ func _test_companions() -> void:
 	GS.set_skin("santa", true)
 	_check(GS.skin_on("santa"), "산타 모자 켜기")
 	GS.skin_unlocked.disconnect(on_skin)
+
+## 살포기를 맡는 넷: 비둘기가 아무리 많아도 자기 살포기를 사서 손으로 채워 주기 전에는 오지 않는다. 채우면 그 살포기의 동물만 온다.
+func _test_hand_fed() -> void:
+	var crew: Array = IncData.dispensers().map(func(def: Dictionary) -> String: return def.helper)
+	var order: Array = []
+	var poured := [0, 0]                    # 부은 수, 부은 횟수
+	var on_visit := func(id: String) -> void: order.append(id)
+	var on_fed := func(_id: String, n: int) -> void:
+		poured[0] += n
+		poured[1] += 1
+	GS.companion_unlocked.connect(on_visit)
+	GS.tank_fed.connect(on_fed)
+	_fresh()
+	GS.add_pigeons(2_900_000)            # 고슴도치(300만)가 오면 빵통이 커지므로 그 앞까지만
+	GS.counts = {"throws": 9000, "picked": 9000, "whistles": 900, "rummages": 900}
+	GS.stock = {"bread_white": 9000}
+	GS._check_companions()
+	_check(GS.companions.size() == 16 and not crew.any(GS.has_companion), "살포기가 없으면 넷은 오지 않는다 (%d종)" % GS.companions.size())
+	_check(GS.fill_tank("auto_01_sprinkler") == 0 and GS.hand_fed("auto_01_sprinkler") == 0 and GS.companion_progress("rat") == 0, "없는 살포기에 넣은 셈 치지 않는다")
+	for machine in IncData.dispensers():
+		var friend := IncData.get_companion(machine.helper)
+		var one: int = GS.tank_size(machine.id, 1)
+		GS.dispensers[machine.id] = 1
+		GS.selected_bait = "bread_white"
+		order.clear()
+		poured[0] = 0
+		poured[1] = 0
+		# 조금 비었을 때마다 눌러도 들어간 만큼만 센다
+		GS.stock = {"bread_white": one - 1}
+		_check(GS.fill_tank(machine.id) == one - 1 and GS.hand_fed(machine.id) == one - 1, machine.name + ": 넣은 만큼만 센다")
+		GS.stock = {"bread_white": 9000}
+		_check(GS.fill_tank(machine.id) == 1 and GS.fill_tank(machine.id) == 0 and GS.hand_fed(machine.id) == one and poured == [one, 2], machine.name + ": 가득 차면 눌러도 늘지 않는다")
+		while not GS.has_companion(friend.id) and poured[1] < 20:
+			GS.tanks.erase(machine.id)          # 다 뿌렸다
+			GS.fill_tank(machine.id)
+		_check(order == [friend.id] and poured[0] == friend.need and poured[1] == friend.need / one + 1, "%s: 손으로 %d개를 채우면 %s 온다 %s" % [machine.name, poured[0], friend.name, order])
+		# 동물이 채운 것은 손으로 채운 것이 아니다
+		GS.tanks.erase(machine.id)
+		GS.pack_errand(machine.id)
+		GS.deliver_errand(machine.id)
+		_check(GS.tank_of(machine.id) == one and GS.hand_fed(machine.id) == friend.need and poured[0] == friend.need, machine.name + ": 동물이 채운 것은 세지 않는다")
+	# 채우다 만 것도 저장된다
+	_fresh()
+	GS.dispensers = {"auto_02_catapult": 1}
+	GS.stock = {"bread_white": 35}
+	GS.fill_tank("auto_02_catapult")
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(GS.to_save()))
+	_fresh()
+	_check(GS.hand_fed("auto_02_catapult") == 0, "새 게임은 처음부터 센다")
+	GS.from_save(kept)
+	_check(GS.hand_fed("auto_02_catapult") == 35 and GS.companion_progress("hamster") == 35 and not GS.has_companion("hamster"), "저장하면 이어서 센다 (%d)" % GS.hand_fed("auto_02_catapult"))
+	# 끝까지 키운 스프링클러는 빵통이 커서 한 번에 찬다
+	_fresh()
+	GS.dispensers = {"auto_01_sprinkler": 10}
+	GS.stock = {"bread_white": 500}
+	_check(GS.fill_tank("auto_01_sprinkler") >= 100 and GS.has_companion("rat"), "빵통이 크면 더 적게 채워도 온다")
+	# 예전 규칙으로 이미 만난 동물은 살포기가 없어도 그대로 있다
+	_fresh()
+	order.clear()
+	GS.from_save({"version": 8, "pigeons": "400000", "money": "0", "earned": "9000000", "stage": 4, "stock": {"bread_white": 30}, "selected": "bread_white",
+		"companions": {"rat": 1, "hamster": 2, "chipmunk": 3, "korean_squirrel": 4}, "upgrades": {}, "tools": [], "equipped_tool_id": "tool_01_hand", "dispensers": {}, "tanks": {}, "skins": {}, "liked": [], "counts": {}, "ground": "0"})
+	_check(crew.all(GS.has_companion) and order.is_empty(), "이미 만난 동물은 떠나지 않는다")
+	GS.companion_unlocked.disconnect(on_visit)
+	GS.tank_fed.disconnect(on_fed)
 
 ## 지금 값들: 먹이 하나에 오는 비둘기와 동전, 내 스펙, 도구, 살포기, 필살기, 휘파람 피버
 func _worth() -> Dictionary:
@@ -988,7 +1063,7 @@ func _test_save() -> void:
 	GS.advance(.05)
 	_check(fired[0] == 0, "자리를 비운 동안 밀린 살포는 없다")
 	GS.dispenser_fired.disconnect(on_fire)
-	var here := IncData.companions().filter(func(def: Dictionary) -> bool: return def.by == "pigeons_total" or def.id == "cat")
+	var here := IncData.companions().filter(func(def: Dictionary) -> bool: return def.by == "pigeons_total" or def.id in ["cat", "rat"])
 	_check(GS.companions.size() == here.size(), "이미 조건을 채운 동료는 알리지 않고 와 있다 (%d)" % GS.companions.size())
 	_check(GS.ground_value == 700 and GS.liked.has("a") and GS.stage == 9, "바닥 동전과 단계")
 	_check(not GS.ending_seen, "엔딩을 못 보고 껐으면 다시 켰을 때 볼 수 있다")
@@ -1021,7 +1096,7 @@ func _test_old_save() -> void:
 	_check(GS.pigeons == 100_000 and GS.stage == 4, "새 네 종은 모두 비둘기가 된다")
 	_check(GS.money == 500 + 419_192 + 17_460 + 12_000_000, "도우미를 키우고 없어진 강화와 장비를 사는 데 쓴 돈은 돌려준다 (%d)" % GS.money)
 	_check(GS.upgrades == {"upg_stat_coin_magnet": 4, "upg_bait_pieces": 5, "upg_bait_rate": 2}, "키우던 자석 · 한 움큼 · 빠른 손은 같은 능력으로 이어진다")
-	_check(["cat", "rat", "hamster", "rabbit", "chick", "white_duck"].all(GS.has_companion) and not ["chipmunk", "raccoon", "dog", "mallard_duck"].any(GS.has_companion), "조건을 채운 동료가 와 있다")
+	_check(["cat", "rat", "rabbit", "chick", "white_duck"].all(GS.has_companion) and not ["hamster", "chipmunk", "raccoon", "dog", "mallard_duck"].any(GS.has_companion), "키우던 도우미와 조건을 채운 동료가 와 있다")
 	_check(GS.skin_on("santa") and GS.tools.is_empty() and GS.equipped_tool_id == "tool_01_hand" and GS.stock_of("bread_garlic") == 7, "스킨 · 맨손 · 먹이")
 	_check(noisy[0] == 0, "불러오면서 알림이 쏟아지지 않는다")
 	_check(int(GS.to_save().version) == GS.SAVE_VERSION, "다시 저장하면 새 형식")

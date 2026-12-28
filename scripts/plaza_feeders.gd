@@ -3,7 +3,7 @@ extends Node3D
 ## 사면 정해진 자리에 쿵 내려앉고, GameState.dispenser_fired가 울릴 때마다 저마다의 방식으로 먹이를 뿌린다.
 ## 몇 마리가 모이고 얼마가 떨어지는지는 첫 조각이 바닥에 닿을 때 GameState.resolve_throw()가 정한다.
 ## 빵통에 든 먹이를 쓴다. 비면 축 처져 멈추고 "충전 필요 [E]"를 띄운다. 가까이 가서 E로 가방의 먹이를 붓거나,
-## 맡은 동물(쥐 · 햄스터 · 다람쥐 · 청솔모)이 와 있으면 알아서 채워 준다. 머리 위 막대가 남은 빵이다.
+## 맡은 동물(쥐 · 햄스터 · 다람쥐 · 청솔모)이 와 있으면 알아서 채워 준다. 그 동물은 손으로 몇 번 채워 줘야 찾아온다. 머리 위 막대가 남은 빵이다.
 
 signal landed(id: String)          # 새 살포기가 바닥에 닿았다
 
@@ -32,6 +32,7 @@ const MUZZLE := Vector3(.15,.50,-.76)     # 포탑의 포구 (포탑의 축에�
 const CRUMB_COLORS := [Color("#e9a63c"),Color("#ffd98a")]
 const HUNGRY := "충전 필요 [E]"
 const FEED_REACH := 2.9           # 이만큼 가까이 가면 빵통을 채울 수 있다
+const POUR := 1.15                # 부은 빵이 빵통에 다 들어가고 별이 튀기까지
 const RELEASE := {"spin_4way":0.,"arc_lob":.15,"chute_pour":.08,"turret_360":0.}
 const LONG := {"spin_4way":0.,"arc_lob":2.12,"chute_pour":.82,"turret_360":.42}      # 한 번 뿌리는 동작의 길이. 더 자주 뿌리면 그만큼 빨리 움직인다
 const GAUGE := Vector2(.66,.13)   # 빵통 게이지의 크기(m)

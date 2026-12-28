@@ -12,7 +12,7 @@ extends Node
 ##   휘파람: do_whistle() → 피버와 쿨타임. 앵무새가 있으면 잠시 뒤 whistle_echoed
 ##   동물 동료 28종은 배수를 올리지 않는다. 뒤지기 · 빵통 채우기 · 배달 · 선물처럼 귀찮은 일을 대신 한다.
 ##     helper_interval(id)마다 광장의 동물이 일하고, 다 하면 helper_find · helper_gift를 부른다.
-##     빵통을 맡은 동물은 pack_errand(id)로 가방에서 빵을 챙겨 deliver_errand(id)로 붓는다.
+##     빵통은 처음에 손으로 채운다. 채운 먹이가 어느 만큼 쌓이면 담당 동물이 찾아와, pack_errand(id)로 가방에서 빵을 챙겨 deliver_errand(id)로 붓는다.
 ##
 ## 연출은 시그널만 듣는다. 규칙과 숫자는 IncData와 이 파일에만 있다.
 ## 상태를 바꾸는 일은 던지기 · 휘파람 · 줍기 · 사기마다 함수 하나다 (나중에 함께하기를 붙일 때 그대로 감싼다).
@@ -46,6 +46,7 @@ signal tool_bought(id: String)
 signal dispenser_grew(id: String, level: int)          # 살포기를 세우거나(1) 키움
 signal dispenser_fired(id: String, ctx: Dictionary)    # 살포기가 빵통의 먹이를 뿌림
 signal tank_changed(id: String)                        # 살포기의 빵통이 비었거나 빵이 들어왔음
+signal tank_fed(id: String, n: int)                    # 손으로 빵통에 먹이를 부었음
 signal ultimate_grew(level: int)                       # 필살기를 사거나(1) 키움
 signal ultimate_started(ctx: Dictionary)
 signal ultimate_ready                                  # 필살기를 다시 쓸 수 있음
@@ -78,7 +79,7 @@ var dispensers := {}            # 광장에 세운 살포기 → 단계 (세우�
 var tanks := {}                 # 살포기 → 빵통에 든 것 [[먹이, 수], …]. 먼저 넣은 것부터 나온다
 var skins := {}                 # 스킨 → 켜짐
 var auto_reorder := true        # 고른 먹이가 떨어지면 바로 주문 (코끼리 땃쥐가 온 뒤부터)
-var counts := {}                # throws · charged(모아 던지기) · picked(손수 주운 동전) · fills(손수 채운 빵통) · ultimates · rummages · whistles · pets · buys
+var counts := {}                # throws · charged(모아 던지기) · picked(손수 주운 동전) · fills(손수 채운 빵통) · fed_살포기(거기에 손으로 넣은 먹이) · ultimates · rummages · whistles · pets · buys
 var liked := {}
 var ending_seen := false
 var play_seconds := 0.0
@@ -766,9 +767,16 @@ func fill_tank(id: String) -> int:
 	var n := mini(tank_room(id), stock_of(bait)) if dispenser_level(id) > 0 else 0
 	if n > 0:
 		_tally("fills")
+		_tally("fed_" + id, n)
 		_use(bait, n)
 		_pour(id, bait, n)
+		tank_fed.emit(id, n)
+		_check_companions()
 	return n
+
+## 지금까지 손으로 이 살포기에 넣은 먹이 수. 이만큼 채워 주면 담당 동물이 찾아와 대신 채운다.
+func hand_fed(id: String) -> int:
+	return count("fed_" + id)
 
 func _pour(id: String, bait: String, n: int) -> void:
 	var rows: Array = tanks.get(id, [])
@@ -968,9 +976,13 @@ func set_skin(id: String, on: bool) -> void:
 ## ============================================================================
 const PROGRESS := {"throws_total": "throws", "coins_picked": "picked", "whistle_count": "whistles", "rummage_count": "rummages"}
 
+## 오는 조건이 지금 얼마나 찼는지. hopper_filled는 그 동물이 맡을 살포기에 손으로 넣은 먹이 수다 (살포기를 사야 셀 수 있다).
 func companion_progress(id: String) -> int:
 	var by: String = IncData.get_companion(id).by
-	return pigeons if by == "pigeons_total" else count(PROGRESS[by])
+	match by:
+		"pigeons_total": return pigeons
+		"hopper_filled": return hand_fed(IncData.machine_of(id))
+	return count(PROGRESS[by])
 
 func _check_companions() -> void:
 	for def in IncData.companions():

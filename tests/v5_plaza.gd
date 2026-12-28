@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v6.6). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 휘파람을 불고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins helpers feeders tools charge ultimate neighbors friends whistle sky toast looks street phone title ending skip load
+## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins helpers feeders refill tools charge ultimate neighbors friends whistle sky toast looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -32,7 +32,7 @@ func _run() -> void:
 	GS.title_transition_failsafe_sec = 8.      # 화면 없이 돌려도 연출이 정산하는지 본다
 	GS.throw_failsafe_sec = 5.
 	seed(11)
-	if part!="toast":
+	if part not in ["toast","refill"]:
 		process_frame.connect(_greet)
 	await call("_part_"+part)
 	print("%s: %d개 확인, %d개 실패" % [part,_checks,_fails])
@@ -47,7 +47,7 @@ func _seconds(t: float) -> void:
 		await process_frame
 
 ## 새 손님을 소개하는 동안에는 광장이 멈춘다. 시험은 중간부터 시작해 수십 명이 한꺼번에 오므로,
-## 소개를 살피는 갈래(toast)가 아니면 바로 넘긴다.
+## 소개를 살피는 갈래(toast, refill)가 아니면 바로 넘긴다.
 func _greet() -> void:
 	if is_instance_valid(m) and m.is_inside_tree() and (m.hud.toast.holding() or m.hud.toast.waiting()>0):
 		m.hud.toast.clear()
@@ -1201,7 +1201,6 @@ func _part_manners() -> void:
 	var nods := 0
 	var pecks := 0
 	var turned := [0.,0.]
-	var pace := [[],[]]            # 여느 비둘기와 황금 제왕이 거니는 빠르기
 	for i in int(14*FPS):
 		await process_frame
 		for k in flock.count.x:
@@ -1214,15 +1213,34 @@ func _part_manners() -> void:
 				pecks += int(dip>.9)
 				turned[0] = minf(turned[0],flock._look[k])
 				turned[1] = maxf(turned[1],flock._look[k])
-			elif flock._st[k]==flock.B.WANDER and _at_ease(flock,k):
-				(pace[int(flock._tier[k]==flock.EMPEROR)] as Array).append(Vector2(flock._vel[k].x,flock._vel[k].z).length())
 	_check(low>.81 and low<.86,"뛰었다 내려앉은 새가 납작해진다 (%.2f)"%low)
 	_check(nods>30 and pecks>10 and turned[0]<-.2 and turned[1]>.2,"서 있을 때 까딱이고, 두리번거리고, 바닥을 쫀다 (%d, %d, %s)"%[nods,pecks,turned])
-	for list: Array in pace:
-		list.sort()
-	var usual: float = pace[0][pace[0].size()*3/4] if pace[0].size()>50 else 0.
-	var proud: float = pace[1][pace[1].size()*3/4] if pace[1].size()>50 else 9.
-	_check(proud<usual*.75 and proud>.1,"황금 제왕은 거만하게 천천히 걷는다 (%.2f, 여느 비둘기 %.2fm/초)"%[proud,usual])
+	var pace: Array = await _stroll(flock)
+	_check(pace[1]<pace[0]*.75 and pace[1]>.1,"황금 제왕은 거만하게 천천히 걷는다 (%.2f, 여느 비둘기 %.2fm/초)"%[pace[1],pace[0]])
+
+## 모두에게 같은 길(1.9m)을 걷게 하고, 걸음이 붙은 뒤 1초 동안 간 거리를 잰다: [여느 비둘기, 황금 제왕]의 가운뎃값
+func _stroll(flock: Node3D) -> Array[float]:
+	var walkers := {}
+	var roam: float = 1.-smoothstep(40.,360.,float(flock.count.x))*.75      # 새가 많으면 자리를 좁혀 거니는 만큼
+	for k in flock.count.x:
+		if flock._level[k]<=1 and flock._st[k]<=flock.B.LOOK and flock._air[k]==0 and _at_ease(flock,k):
+			var way: Vector3 = (flock.positions[k]-m.player.at)*Vector3(1,0,1)
+			flock._set_state(k,flock.B.WANDER,3.,(flock.positions[k]+way.normalized()*1.9-flock._home[k])/roam)
+			walkers[k] = Vector3.ZERO
+	await _seconds(.5)
+	for k: int in walkers:
+		walkers[k] = flock.positions[k]
+	await _seconds(1.)
+	var gone := [[],[]]
+	for k: int in walkers:
+		if flock._st[k]==flock.B.WANDER:             # 그새 다투거나 폴짝 뛴 새는 뺀다
+			(gone[int(flock._tier[k]==flock.EMPEROR)] as Array).append(Vector2(flock.positions[k].x-walkers[k].x,flock.positions[k].z-walkers[k].z).length())
+	var out: Array[float] = [0.,9.]
+	for g in 2:
+		if not gone[g].is_empty():
+			gone[g].sort()
+			out[g] = gone[g][gone[g].size()/2]
+	return out
 
 ## 사람에게 밀리지 않을 만큼 떨어져 있는 새
 func _at_ease(flock: Node3D, i: int) -> bool:
@@ -1493,6 +1511,59 @@ func _part_feeders() -> void:
 	for id: String in ids:
 		_check(not Ground.open(slots[id].at.x,slots[id].at.z),id+": 이어해도 지나갈 수 없다")
 		_check(is_equal_approx(f.rows[id].root.scale.x,f.size_at(GS.dispenser_level(id))),id+": 키운 만큼 크다")
+
+# ---------------------------------------------------------------------------
+# 담당 동물: 살포기를 사서 손으로 몇 번 채우면 찾아오고, 그 뒤로는 대신 채운다
+# ---------------------------------------------------------------------------
+func _part_refill() -> void:
+	var id := "auto_01_sprinkler"
+	var rat := IncData.get_companion("rat")
+	await _open(func() -> void:
+		_flock(60_000)
+		for def in IncData.companions():       # 이미 만난 동물들
+			if def.by=="pigeons_total" and def.need<=70_000:
+				GS._join(def.id)
+		GS.counts = {"throws":30,"picked":30,"whistles":10,"charged":5,"pets":5}      # 처음 하는 조작의 안내도, 다른 동물도 끼어들지 않게
+		GS.dispensers = {id:1}
+		GS.stock = {"bread_white":400}
+		GS.stock_changed.emit())
+	var toast: Control = m.hud.toast
+	var row: Dictionary = m.feeders.rows[id]
+	var at: Vector3 = row.root.position
+	var ready_to_feed := func() -> bool:
+		_stand(Ground.nearest(at+Vector3(1.1,0,1.7),.32),at+Vector3.UP*row.def.tall*.55)
+		return m._aim.get("label","")=="빵통 채우기"
+	_check(not GS.has_companion("rat") and m.friends.rows.size()>5 and not m.friends.rows.has("rat"),"스프링클러를 막 샀을 때 시궁쥐는 아직 없다")
+	_check(await _until(func() -> bool: return m.hud._guide.visible and "E를 누르면" in m.hud._guide.text,2.)>=0.,"처음에는 채우는 법을 알려 준다 (%s)"%m.hud._guide.text)
+	var one: int = GS.tank_size(id)
+	for k in rat.need/one-1:
+		GS.tanks.erase(id)                         # 다 뿌렸다
+		_check(await _until(ready_to_feed,2.)>=0.,"%d번째: 비면 채울 수 있다"%(k+1))
+		_key(KEY_E)
+		var left: int = rat.need-one*(k+1)
+		_check("새 친구까지 먹이 %d개 더"%left in m.hud.notes.texts() and not GS.has_companion("rat"),"%d번째: 얼마나 남았는지 알려 준다 %s"%[k+1,m.hud.notes.texts()])
+		await _until(func() -> bool: return row.meals.is_empty(),2.)
+		await _seconds(.3)
+	_check(not m.hud._guide.visible or not "E를 누르면" in m.hud._guide.text,"한 번 채워 본 뒤에는 채우는 법을 더 알려 주지 않는다")
+	GS.tanks.erase(id)
+	await _until(ready_to_feed,2.)
+	m.hud.notes.clear()
+	_key(KEY_E)
+	_check(GS.has_companion("rat") and not m.hud.notes.texts().any(func(words: String) -> bool: return "새 친구까지" in words),"다 채우면 시궁쥐가 온다 %s"%[m.hud.notes.texts()])
+	var early := [false]
+	var poured: float = await _until(func() -> bool:
+		early[0] = early[0] or toast.holding()
+		return row.meals.is_empty(),2.)
+	_check(poured>.2 and not early[0],"부은 빵이 빵통에 다 들어갈 때까지 소개를 기다린다 (%.2f초)"%poured)
+	var shown: float = await _until(func() -> bool: return toast.holding(),2.)
+	_check(shown>.1 and shown<1. and toast.row.id=="rat" and toast.row.does=="스프링클러에 빵을 채워 줘요" and row.level>.8,"그다음에 시궁쥐를 소개한다 (%.2f초 뒤, %s)"%[shown,toast.row.get("does","")])
+	await _seconds(.7)
+	toast.close()
+	# 빵통이 줄면 이제는 시궁쥐가 채운다
+	_stand(Ground.nearest(at+Vector3(2.4,0,4.4),.32),at+Vector3.UP*.4)
+	GS.tanks[id] = [["bread_white",4]]
+	var helped: float = await _until(func() -> bool: return GS.tank_of(id)>=one-2,40.)
+	_check(helped>1. and GS.hand_fed(id)==rat.need and GS.count("fills")==rat.need/one,"그 뒤로는 시궁쥐가 대신 채운다 (%.1f초 뒤, 빵통 %d, 손으로 %d번 %d개)"%[helped,GS.tank_of(id),GS.count("fills"),GS.hand_fed(id)])
 
 # ---------------------------------------------------------------------------
 # 꾹 눌러 와르르: 누르는 동안 모이고, 놓으면 모은 만큼 한꺼번에 날아간다. 조준점의 왼쪽 반원이 따라 찬다
