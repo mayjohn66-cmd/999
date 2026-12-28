@@ -40,6 +40,25 @@ static func label(text: String, px: int, color := OFFWHITE, font: Font = BOLD) -
 	l.add_theme_color_override("font_color", color)
 	return l
 
+## 그림에 숫자와 같은 검은 테두리를 둘러, 어떤 배경 위에서도 또렷하게 보이게 한다.
+static func icon(on: CanvasItem, art: Texture2D, box: Rect2, wide := 2.6) -> void:
+	for k in 12:
+		var a := TAU*k/12.
+		on.draw_texture_rect(art,Rect2(box.position+Vector2(cos(a),sin(a))*wide,box.size),false,INK)
+	on.draw_texture_rect(art,box,false)
+
+## 글쇠 그림: 흰 종이에 검은 글씨. 차지한 너비를 돌려준다.
+static func key(on: CanvasItem, at: Vector2, words: String, a := 1.) -> float:
+	var cap := Rect2(at,Vector2(key_wide(words),24.))
+	on.draw_rect(Rect2(cap.position+Vector2(0,3),cap.size).grow(2.),Color(INK,a))
+	on.draw_rect(cap.grow(2.),Color(INK,a))
+	on.draw_rect(cap,Color(OFFWHITE,a))
+	on.draw_string(BOLD,cap.position+Vector2(8,17),words,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color(INK,a))
+	return cap.size.x
+
+static func key_wide(words: String) -> float:
+	return BOLD.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+16.
+
 static func outline(l: Control, width: int, color := INK, shadow := 0) -> void:
 	l.add_theme_color_override("font_outline_color", color)
 	l.add_theme_constant_override("outline_size", width)

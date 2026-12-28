@@ -9,7 +9,8 @@ const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4"),Color("#f3d9
 const CONTACT := {
 	"bench": Vector2(2.9,1.54), "car_compact": Vector2(2.20,3.28),
 	"lamppost": Vector2(.84,.72), "tree_round": Vector2(1.61,1.64),
-	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "vending": Vector2(1.5,1.24)
+	"bush_cluster": Vector2(1.44,1.39), "trash_bin": Vector2(.91,.86), "vending": Vector2(1.5,1.24),
+	"fountain": Vector2(3.3,3.3), "mailbox": Vector2(.98,.88), "bus_stop": Vector2(.86,.82)
 }
 
 var _paint: ShaderMaterial
@@ -36,6 +37,11 @@ func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 			parts = [[mesh.mesh,mesh.transform,[]]]
 		_parts[id] = parts
 		_place(self,id,parts,points[id])
+	for spot: Array in points.fountain:
+		var water := preload("res://scripts/plaza_fountain.gd").new()
+		water.position = spot[0]
+		_painted.append_array(water.materials())
+		add_child(water)
 	defaults.free()
 
 func _collect(node: Node, parent: Transform3D, parts: Array) -> void:

@@ -1,11 +1,12 @@
 extends Node3D
-## 광장의 비둘기 떼 (v5.6 · ADR-046). 비둘기 8종이 섞여 산다 (지금은 같은 모델을 여덟 색으로 칠한다).
+## 광장의 비둘기 떼 (v5.6 · ADR-046). 비둘기 8종이 저마다 제 모델로 섞여 산다.
 ## 10억 마리를 많아야 150마리로 보여 준다: 색이 하나 오를 때마다 열 배를 대표하고(flock_mix),
 ## 군단이 커지면 낮은 색이 날아가고 높은 색이 날아와 자리를 바꾼다.
 ##   바닥  제자리(_home) 둘레에서 놀다가 먹이(attract) · 휘파람(rally) · 사람(player)에 반응한다
 ##   지붕  plaza_layout의 자리. 휘파람을 불면 몇 마리가 내려온다
 ##   하늘  셰이더가 움직이는 새 띠
 ## 거리에 따라 면 수가 다른 다섯 모델(flock_lod)을 쓴다. 모두 같은 새를 줄인 것이고 재질과 색도 같다.
+## 품종마다 모델이 다르니 [품종 × 모델]마다 MultiMesh를 하나씩 두고, 새가 없는 것은 숨겨 그리기 비용을 없앤다.
 ## 여기의 난수는 화면에만 쓰여 규칙을 바꾸지 않는다.
 
 const Layout = preload("res://scripts/plaza_layout.gd")
@@ -22,15 +23,18 @@ const REACH := [[4.4,1.8,40],[6.6,3.2,120],[8.8,6.4,300]]
 const SPECK_AT := 16.0            # 지붕의 새는 이 너머에서 모델 4를 쓴다
 const HIDDEN := Lod.LEVELS        # 화면 밖에 있어 그리지 않는 새
 const ROW := 20                   # MultiMesh.buffer에서 새 한 마리가 차지하는 칸
+const NEAR := 4                   # 바닥의 새가 쓰는 모델 수 (0~3)
+const FIRST := 32                 # MultiMesh를 처음 만들 때의 칸 수. 모자라면 배로 늘린다
 const GOLDEN := 2.39996323
 const MARCH_LENGTH := 3.6
 # ADR-032 개체별 행동. 상태는 CPU, 자세는 셰이더가 맡는다
 # (INSTANCE_CUSTOM.y 음수 = 웅크림, COLOR.a = 고개 좌우 0.5 정면).
-const GIRTH := .32                   # 몸 반지름 (키를 1로 볼 때)
 const ROOMY := Vector2(.80,.44)      # 서로 벌리는 거리(m): 몇 마리 없을 때와 붐빌 때
 const RING := Vector2(.5,1.7)        # 무리 가운데와 휘파람을 분 사람 둘레에 비워 두는 반지름(m)
 const PACE := {"stroll":.68,"catch_up":2.0,"flee":2.4,"feed":4.0,"follow":4.6}      # 걷고 뛰는 빠르기(m/초)
 const ROAM := 1.25                   # 제자리에서 멀어져도 되는 거리(m)
+const EMPEROR := 6                   # 황금 제왕은 가슴을 펴고 천천히 걷는다
+const SWAGGER := .55
 enum B { WANDER, IDLE, PREEN, NAP, LOOK, SQUABBLE, FLEE, HOP, FEED, FLY, LEAVE }
 const B_WEIGHTS := [[B.WANDER,40.0],[B.IDLE,16.0],[B.PREEN,7.0],[B.NAP,3.5],[B.LOOK,11.0],[B.SQUABBLE,12.0],[B.HOP,9.0]]
 
@@ -39,7 +43,7 @@ var positions := PackedVector3Array()
 var player := Vector3(0,.16,6)    # 사람이 선 자리 (main이 매 프레임 알려 준다)
 var player_speed := 0.0
 var guests: Array[Vector4] = []      # 쥐·고양이가 선 자리(x, y, z)와 비워 둘 둘레(w)
-var march := -1.0                 # 10억 마리 장면: 모두 떠올라 구청 앞을 돈다
+var march := -1.0                 # 10억 마리 장면: 모두 떠올라 소용돌이친다
 var aloft := false                # 부를 때까지 내려오지 않는다
 
 var _rng := RandomNumberGenerator.new()
@@ -100,40 +104,56 @@ var _pose := PackedColorArray()
 var _mate := PackedInt32Array()
 var _slot := PackedInt32Array()
 var _level := PackedByteArray()
+var _crumbs := PackedByteArray()  # 1 = 쥐나 살포기의 먹이를 먹는 중. 사람이 던지면 두고 달려간다
+var _landed := PackedFloat32Array()           # 내려앉은 지 몇 초인지
 var _all: Array = []
 
 var _skins: Array[ShaderMaterial] = []        # 바닥 새의 재질
 var _airy: Array[ShaderMaterial] = []         # 지붕과 하늘 새의 재질: 늘 시계를 본다
+var _wound: Array = []                        # 지붕과 하늘의 [MultiMesh, 그 재질들]
 var _contact := Lod.contact_material(true)
-var _meshes: Array[MultiMesh] = []            # 바닥의 새 [모델 0, 1, 2, 3]
-var _ids: Array[PackedInt32Array] = []        # [모델] = 칸 → 새 번호
-var _roof: Array[MultiMesh] = []              # 지붕의 새 [모델 1, 2, 3, 4]
+var _meshes: Array[MultiMesh] = []            # 바닥의 새 [품종 * NEAR + 모델 0~3]
+var _ids: Array[PackedInt32Array] = []        # 위와 같은 차례로: 칸 → 새 번호
+var _roof: Array[MultiMesh] = []              # 지붕의 새 [품종 * NEAR + 모델 1~4]
 var _rows: Array[PackedFloat32Array] = []     # 지붕 자리마다 MultiMesh에 넣을 값
 var _seat_tier := PackedByteArray()
 var _sky_tier := PackedByteArray()
 var _roof_due := true
 var _roof_from := Vector3.INF                 # 지붕의 새를 나눌 때 카메라가 있던 자리
-var _sky: MultiMesh
-var _sky_birds: Array[ArrayMesh] = []         # [멀리 띠로 날 때, 가까이 와서 고리를 돌 때]
+var _sky: Array[MultiMesh] = []               # 하늘의 새 [품종]
+var _sky_rows: Array[PackedFloat32Array] = []
+var _sky_due := true
+var _sky_birds: Array[ArrayMesh] = []         # 품종마다 [멀리 띠로 날 때, 가까이 와서 소용돌이칠 때]
+var _holder := {}                             # MultiMesh → 그리는 노드
+var _stride := PackedFloat32Array()           # 품종마다 한 걸음의 길이, 부리가 닿는 거리, 몸 반지름 (키를 1로 볼 때)
+var _beak := PackedFloat32Array()
+var _belly := PackedFloat32Array()
 
 func _ready() -> void:
 	_rng.seed = 2032
 	_have.resize(Mix.TIERS)
 	_held.resize(Mix.TIERS)
 	_all = [positions,_home,_off,_goal,_from,_focus,_vel,_st,_tier,_air,_bt,_bdur,_seed,_cycle,_yaw,_look,_look_to,
-		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level]
+		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level,_crumbs,_landed]
 	for list in _all:
 		list.resize(MAX_GROUND+64)
-	for level in 4:
-		_meshes.append(_batch("Ground_%d" % level,MAX_GROUND+64))
-		_ids.append(PackedInt32Array())
-	for level in range(1,Lod.LEVELS):
-		_roof.append(_batch("Perches_%d" % level,MAX_PERCH))
-	_sky = _batch("Sky",MAX_SKY)
+	for t in Mix.TIERS:
+		var body := ToonFactory.joints(t)
+		_stride.append(body.gait[0])
+		_beak.append(body.reach-.04)           # 부리 끝이 조각 가운데를 살짝 지나게 선다
+		_belly.append(body.girth)
+		for level in NEAR:
+			_meshes.append(_batch("Ground_%d_%d" % [t,level]))
+			_ids.append(PackedInt32Array())
+		for level in NEAR:
+			_roof.append(_batch("Perches_%d_%d" % [t,level+1]))
+		_sky.append(_batch("Sky_%d" % t))
 	_seat_tier.resize(MAX_PERCH)
 	_sky_tier.resize(MAX_SKY)
 	for i in MAX_PERCH:
 		_rows.append(_perch_row(i))
+	for i in MAX_SKY:
+		_sky_rows.append(PackedFloat32Array())
 	_dress()
 	GameState.settings_changed.connect(func(key: String, _value: Variant) -> void:
 		if key=="swarm_density":
@@ -142,37 +162,64 @@ func _ready() -> void:
 	GameState.skin_changed.connect(func(_id: String, _on: bool) -> void: _dress())
 	sync()
 
-func _batch(id: String, capacity: int) -> MultiMesh:
+func _batch(id: String) -> MultiMesh:
 	var instance := MultiMeshInstance3D.new()
 	instance.name = id
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.use_colors = true
 	batch.use_custom_data = true
-	batch.instance_count = capacity
+	batch.instance_count = FIRST
 	batch.visible_instance_count = 0
 	batch.custom_aabb = AABB(Vector3(-58,-2,-70),Vector3(116,56,110))
 	instance.multimesh = batch
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.visible = false
 	add_child(instance)
+	_holder[batch] = instance
 	return batch
+
+## 그릴 마릿수를 정한다. 하나도 없는 것은 숨긴다.
+func _use(batch: MultiMesh, used: int) -> void:
+	if batch.visible_instance_count!=used:
+		batch.visible_instance_count = used
+		(_holder[batch] as Node3D).visible = used>0
+
+## 지붕과 하늘처럼 줄을 통째로 새로 적는 것
+func _refill(batch: MultiMesh, rows: PackedFloat32Array) -> void:
+	var used := rows.size()/ROW
+	if used>0:
+		var room := batch.instance_count
+		while room<used:
+			room *= 2
+		if room!=batch.instance_count:
+			batch.instance_count = room
+		rows.resize(room*ROW)
+		batch.buffer = rows
+	_use(batch,used)
 
 ## 모자를 쓴 모델과 벗은 모델을 갈아 끼운다.
 func _dress() -> void:
 	var hat := GameState.skin_on("santa")
 	_skins.clear()
 	_airy.clear()
-	for level in _meshes.size():
-		_meshes[level].mesh = _bird(level,hat,0)
-	for k in _roof.size():
-		_roof[k].mesh = _bird(k+1,hat,1)
-	_sky_birds = [_bird(Lod.SPECK,hat,2),_bird(Lod.FAR,hat,2)]
+	_wound.clear()
+	_sky_birds.clear()
+	for t in Mix.TIERS:
+		for level in NEAR:
+			_meshes[t*NEAR+level].mesh = _bird(t,level,hat,0)
+			var from := _airy.size()
+			_roof[t*NEAR+level].mesh = _bird(t,level+1,hat,1)
+			_wound.append([_roof[t*NEAR+level],_airy.slice(from)])
+		var first := _airy.size()
+		_sky_birds.append_array([_bird(t,Lod.SPECK,hat,2),_bird(t,Lod.FAR,hat,2)])
+		_wound.append([_sky[t],_airy.slice(first)])
 	_rim = 0.
 	_wave()
 
 ## layer 1(지붕)과 2(하늘)는 셰이더가 시계를 보고 움직인다.
-func _bird(level: int, hat: bool, layer: int) -> ArrayMesh:
-	var mesh := Lod.bird(level,hat,_contact if layer==0 else null)
+func _bird(tier: int, level: int, hat: bool, layer: int) -> ArrayMesh:
+	var mesh := Lod.bird(level,hat,_contact if layer==0 else null,tier)
 	var skin := mesh.surface_get_material(0) as ShaderMaterial
 	while skin:
 		skin.set_shader_parameter("layer",layer)
@@ -180,13 +227,21 @@ func _bird(level: int, hat: bool, layer: int) -> ArrayMesh:
 		skin = skin.next_pass as ShaderMaterial
 	return mesh
 
-## 10억 마리가 도는 고리의 때를 모든 재질에 알린다.
+## 10억 마리의 소용돌이가 몇 초째인지 모든 재질에 알린다.
 func _wave() -> void:
 	for skin in _skins+_airy:
 		skin.set_shader_parameter("clock",_time)
 		skin.set_shader_parameter("march",march)
 	_contact.set_shader_parameter("march",march)
-	_sky.mesh = _sky_birds[1 if march>=0. else 0]
+	for t in _sky.size():
+		_sky[t].mesh = _sky_birds[t*2+int(march>=0.)]
+
+## 지붕과 하늘의 새는 셰이더가 시계를 보고 움직인다. 지금 그리는 것만 시계를 맞춘다.
+func _wind() -> void:
+	for pair: Array in _wound:
+		if pair[0].visible_instance_count>0:
+			for skin: ShaderMaterial in pair[1]:
+				skin.set_shader_parameter("clock",_time)
 
 ## 외곽선이 없는 모델로 바뀌는 거리에서 선이 다 사라지게 맞춘다.
 func _fade_rim() -> void:
@@ -229,7 +284,6 @@ func settle(center: Vector3) -> void:
 	_rally = 0.
 	march = -1.
 	aloft = false
-	lift_ring(0.)
 	_center = Vector3(center.x,.16,center.z)
 	_wanted = _center
 	while count.x>0:
@@ -276,6 +330,8 @@ func _add(tier: int, at: Vector3, yaw: float) -> int:
 	_radius[i] = girth(tier)
 	_pose[i] = Color(0,0,0,0)
 	_level[i] = HIDDEN
+	_crumbs[i] = 0
+	_landed[i] = 9.
 	_home[i] = Ground.nearest(_center+_spiral(i),0.)
 	_plan_due = true
 	return i
@@ -289,7 +345,7 @@ func _drop(i: int) -> void:
 		for list in _all:
 			list[i] = list[last]
 		if _level[i]!=HIDDEN:
-			_ids[_level[i]][_slot[i]] = i
+			_ids[_tier[i]*NEAR+_level[i]][_slot[i]] = i
 		for k in count.x:
 			if _mate[k]==last:
 				_mate[k] = i
@@ -297,25 +353,32 @@ func _drop(i: int) -> void:
 
 ## 새를 모델 하나의 목록에 넣는다. 빠진 칸은 마지막 새로 메운다.
 func _join(i: int, level: int) -> void:
+	var k := _tier[i]*NEAR+level
+	var batch := _meshes[k]
 	_level[i] = level
 	_drawn[level] += 1
-	_slot[i] = _ids[level].size()
-	_ids[level].append(i)
-	_meshes[level].visible_instance_count = _ids[level].size()
+	_slot[i] = _ids[k].size()
+	_ids[k].append(i)
+	if _slot[i]>=batch.instance_count:
+		batch.instance_count *= 2          # 칸을 늘리면 적어 둔 것이 지워진다
+		for other in _ids[k]:
+			_write(other)
+	_use(batch,_ids[k].size())
 	_look_sent[i] = 9.
 
 func _quit(i: int) -> void:
 	var level := _level[i]
 	if level==HIDDEN:
 		return
-	var last := _ids[level][_ids[level].size()-1]
+	var k := _tier[i]*NEAR+level
+	var last := _ids[k][_ids[k].size()-1]
 	_level[i] = HIDDEN
 	_drawn[level] -= 1
-	_ids[level].resize(_ids[level].size()-1)
+	_ids[k].resize(_ids[k].size()-1)
 	if last!=i:
-		_ids[level][_slot[i]] = last
+		_ids[k][_slot[i]] = last
 		_slot[last] = _slot[i]
-	_meshes[level].visible_instance_count = _ids[level].size()
+	_use(_meshes[k],_ids[k].size())
 	if last!=i:
 		_write(last)
 
@@ -329,13 +392,19 @@ static func height(tier: int, seed_value: float) -> float:
 func _write(i: int) -> void:
 	if _level[i]==HIDDEN:
 		return
-	var batch := _meshes[_level[i]]
-	batch.set_instance_transform(_slot[i],Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3.ONE*_scale(i)),positions[i]))
+	var batch := _meshes[_tier[i]*NEAR+_level[i]]
+	batch.set_instance_transform(_slot[i],_frame(i))
 	batch.set_instance_custom_data(_slot[i],_pose[i])
 	batch.set_instance_color(_slot[i],_tint(i))
 	_look_sent[i] = _look[i]
 
-## 색과 고개 방향. 고리를 돌 때는 고개 자리에 새마다 다른 씨앗을 넣어 서로 다른 길로 난다.
+## 새가 선 자리. 내려앉은 순간에는 납작하게 눌렸다가 펴진다.
+func _frame(i: int) -> Transform3D:
+	var tall := ToonFactory.squash(_landed[i])
+	var wide := 1.5-.5*tall
+	return Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3(wide,tall,wide)*_scale(i)),positions[i])
+
+## 색과 고개 방향. 소용돌이칠 때는 고개 자리에 새마다 다른 씨앗을 넣어 서로 다른 길로 난다.
 func _tint(i: int) -> Color:
 	return Lod.dress(_tier[i],_seed[i],_seed[i] if march>=0. else clampf(.5+.5*_look[i],0,1))
 
@@ -388,20 +457,32 @@ func _fill_layers(instant := false) -> void:
 	for i in mini(count.z,sky):
 		have[_sky_tier[i]] += 1
 	for i in range(count.z,sky):
-		var r := fposmod((i+1)*.61803399,1.)
 		_sky_tier[i] = maxi(0,Mix.neediest(_want[2],have))
 		have[_sky_tier[i]] += 1
-		_paint_sky(i)
-		_sky.set_instance_custom_data(i,Color(r*2.-1.,sin(i*1.736),0,_time-5. if instant else _time+r*1.4))
+		_sky_rows[i] = _sky_row(i,_time-5. if instant else _time+fposmod((i+1)*.61803399,1.)*1.4)
 	count.y = seats
 	count.z = sky
-	_sky.visible_instance_count = count.z
+	_sky_due = true
 	_roof_due = true
 
-func _paint_sky(i: int) -> void:
+## 하늘 새 한 마리의 크기, 색, 셰이더에 넘길 값 [흔들림 둘, 번호(나는 길), 내려오는 때]
+func _sky_row(i: int, birth: float) -> PackedFloat32Array:
 	var r := fposmod((i+1)*.61803399,1.)
-	_sky.set_instance_color(i,Lod.dress(_sky_tier[i],r))
-	_sky.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*height(_sky_tier[i],r)),Vector3.ZERO))
+	var size := height(_sky_tier[i],r)
+	var coat := Lod.dress(_sky_tier[i],r)
+	return PackedFloat32Array([size,0,0,0,0,size,0,0,0,0,size,0,coat.r,coat.g,coat.b,coat.a,r*2.-1.,sin(i*1.736),i,birth])
+
+func _sort_sky() -> void:
+	if not _sky_due:
+		return
+	_sky_due = false
+	var rows: Array[PackedFloat32Array] = []
+	for t in Mix.TIERS:
+		rows.append(PackedFloat32Array())
+	for i in count.z:
+		rows[_sky_tier[i]].append_array(_sky_rows[i])
+	for t in Mix.TIERS:
+		_refill(_sky[t],rows[t])
 
 ## 지붕과 하늘의 새는 멀리 있다. 색 구성이 바뀌면 보이지 않거나 먼 새부터 한 마리씩 옷을 갈아입힌다.
 func _recolor(delta: float) -> void:
@@ -431,7 +512,8 @@ func _recolor(delta: float) -> void:
 				_seat(i,_time-5.)
 			else:
 				_sky_tier = list
-				_paint_sky(i)
+				_sky_rows[i] = _sky_row(i,_sky_rows[i][ROW-1])
+				_sky_due = true
 			break
 
 func _in_view(p: Vector3) -> bool:
@@ -463,16 +545,16 @@ func _sort_roof() -> void:
 		return
 	_roof_due = false
 	_roof_from = _cam
-	var rows: Array[PackedFloat32Array] = [PackedFloat32Array(),PackedFloat32Array(),PackedFloat32Array(),PackedFloat32Array()]
+	var rows: Array[PackedFloat32Array] = []
+	for k in _roof.size():
+		rows.append(PackedFloat32Array())
 	for i in count.y:
 		if not _away.has(i):
 			var away := _seats[i].distance_to(_cam)
-			rows[0 if away<REACH[1][0] else 1 if away<REACH[2][0] else 2 if away<SPECK_AT or march>=0. else 3].append_array(_rows[i])
+			var level := 0 if away<REACH[1][0] else 1 if away<REACH[2][0] else 2 if away<SPECK_AT or march>=0. else 3
+			rows[_seat_tier[i]*NEAR+level].append_array(_rows[i])
 	for k in _roof.size():
-		var used := rows[k].size()/ROW
-		rows[k].resize(MAX_PERCH*ROW)
-		_roof[k].buffer = rows[k]
-		_roof[k].visible_instance_count = used
+		_refill(_roof[k],rows[k])
 
 ## 동물 동료가 앉을 자리를 비운다.
 func vacate(at: Vector3, reach: float) -> void:
@@ -496,7 +578,7 @@ func elbow(p: Vector3) -> float:
 	return least
 
 func girth(tier: int) -> float:
-	return GIRTH*float(_tiers[tier].tall)
+	return _belly[tier]*float(_tiers[tier].tall)
 
 func _gap() -> float:
 	return lerpf(ROOMY.x,ROOMY.y,smoothstep(8,480,count.x))
@@ -546,15 +628,16 @@ func _move_center(to: Vector3, hurry: float) -> void:
 # 부르기
 # ---------------------------------------------------------------------------
 ## 먹이가 떨어졌다: 가까운 새부터 달려가 조각 둘레에 선다.
-## pull = 무리의 가운데를 먹이 쪽으로 얼마나 옮길지 (사람이 던지면 크고, 쥐가 던지면 거의 0)
+## pull = 무리의 가운데를 먹이 쪽으로 얼마나 옮길지 (사람이 던지면 크고, 쥐나 살포기가 던지면 0)
 func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45) -> void:
 	var spots: Array = pieces if not pieces.is_empty() else [point]
-	if pull>0.:
+	var by_hand := pull>0.
+	if by_hand:
 		_move_center(_center.lerp(point,pull),1.)
 	var reach := 7.5
 	var eager: Array[Vector2] = []
 	for i in count.x:
-		if _st[i]<B.FEED:
+		if _st[i]<B.FEED or by_hand and _st[i]==B.FEED and _crumbs[i]==1:
 			var d := positions[i].distance_squared_to(point)
 			if d<reach*reach:
 				eager.append(Vector2(d,i))
@@ -563,6 +646,7 @@ func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45) -> void:
 	ranks.resize(spots.size())
 	for n in mini(crowd,eager.size()):
 		_feed(int(eager[n].y),spots,ranks,0.)
+		_crumbs[int(eager[n].y)] = int(not by_hand)
 	# 가까운 새가 적으면 멀리 있던 새도 날아온다.
 	if pull>.2 and eager.size()<12:
 		var more := 0
@@ -573,6 +657,7 @@ func attract(point: Vector3, pieces: Array, crowd := 46, pull := .45) -> void:
 			if _st[i]<B.FEED and positions[i].distance_squared_to(point)>=reach*reach:
 				more += 1
 				_feed(i,spots,ranks,.1+.07*more)
+				_crumbs[i] = 0
 
 func _feed(i: int, spots: Array, ranks: PackedInt32Array, fly_delay: float) -> void:
 	var at := positions[i]
@@ -582,7 +667,7 @@ func _feed(i: int, spots: Array, ranks: PackedInt32Array, fly_delay: float) -> v
 			near = k
 	var piece: Vector3 = spots[near]
 	var body := _scale(i)
-	var r := body*.62+_gap()*.5*sqrt(ranks[near]+.3)
+	var r := body*_beak[_tier[i]]+_gap()*.5*sqrt(ranks[near]+.3)
 	ranks[near] += 1
 	var out := Vector3(at.x-piece.x,0,at.z-piece.z).normalized()
 	if out.is_zero_approx():
@@ -683,14 +768,16 @@ func cheer(at := Vector3.ZERO, reach := INF) -> void:
 func rallying() -> bool:
 	return _rally>0.
 
-## 10억 마리: 모두 떠올라 구청 앞에서 큰 고리를 그린다.
-func launch(stay := false) -> void:
+## 10억 마리: 모두 떠올라 under의 머리 위에서 큰 소용돌이를 그린다.
+func launch(stay := false, under := Vector3(0,.16,-8.5)) -> void:
+	for skin in _skins+_airy:
+		skin.set_shader_parameter("storm",under)
 	aloft = stay
 	_rally = 0.
 	_set_march(0.)
 	Sfx.play_wingbeats()
 
-## 고리를 돌기 시작하거나 끝낼 때. 그리지 않던 새도 함께 난다.
+## 소용돌이치기 시작하거나 끝낼 때. 그리지 않던 새도 함께 난다.
 func _set_march(at: float) -> void:
 	march = at
 	_roof_due = true
@@ -699,11 +786,6 @@ func _set_march(at: float) -> void:
 		if march>=0. and _level[i]==HIDDEN:
 			_join(i,Lod.FAR)
 		_write(i)
-
-## 도는 새 떼를 위로 띄운다. 사람 키에서 찍는 장면에서 카메라를 스치지 않게 한다.
-func lift_ring(height: float) -> void:
-	for skin in _skins+_airy:
-		skin.set_shader_parameter("ring_up",height)
 
 # ---------------------------------------------------------------------------
 # 매 프레임
@@ -718,9 +800,6 @@ func _process(delta: float) -> void:
 		_wave()
 		if march>MARCH_LENGTH and not aloft:
 			_set_march(-1.)
-	else:
-		for skin in _airy:
-			skin.set_shader_parameter("clock",_time)
 	if count.y!=Mix.count(_want[1]) or count.z!=Mix.count(_want[2]):
 		_fill_layers()
 	var camera := get_viewport().get_camera_3d()
@@ -732,12 +811,13 @@ func _process(delta: float) -> void:
 		_wide = _tall*get_viewport().get_visible_rect().size.aspect()
 	_grow(delta)
 	_recolor(delta)
-	if march>=.56:
-		return
-	_step += delta
-	if _step+1e-6>=1./60.:
-		_simulate(minf(.05,_step))
-		_step = 0.
+	if march<.56:
+		_step += delta
+		if _step+1e-6>=1./60.:
+			_simulate(minf(.05,_step))
+			_step = 0.
+	if march<0.:
+		_wind()
 
 ## 모자란 색은 하늘에서 날아오고, 남는 색은 한 마리씩 자리를 비켜 준다. 높은 색부터 온다.
 ## 색을 바꾸는 동안에도 바닥의 새가 정해진 수보다 많이 불어나지 않는다.
@@ -888,6 +968,7 @@ func _simulate(dt: float) -> void:
 						gone.append(i)
 						continue
 					_air[i] = 0
+					_landed[i] = 0.
 					v = Vector3.ZERO
 					if _mate[i]==-4:
 						_st[i] = B.FEED
@@ -936,10 +1017,12 @@ func _simulate(dt: float) -> void:
 				else:
 					speed = PACE.stroll if far<5. else PACE.catch_up
 					pull = 1.1
+					if _tier[i]==EMPEROR:
+						speed = PACE.stroll*(SWAGGER if far<5. else 1.)
 			var d := Vector3(goal.x-p.x,0.,goal.z-p.z)
 			v = v.lerp((d*pull).limit_length(speed),minf(1.,h*(8. if speed>3. else 4.)))
 			if st==B.FEED and d.length_squared()<.2:
-				peck = ToonFactory.peck_pulse(fposmod(_time+seed_value,.62))
+				peck = ToonFactory.pecking(_time+seed_value)
 				face = true
 			elif st<B.FLEE:
 				var pose := _idle_pose(i,seed_value)
@@ -979,7 +1062,8 @@ func _simulate(dt: float) -> void:
 		if level==HIDDEN:
 			continue
 		var sc := _scale(i)
-		_cycle[i] = fposmod(_cycle[i]+minf(5.7,pace/(sc*.61))*h*(1.-fly),1.)
+		_landed[i] += h
+		_cycle[i] = fposmod(_cycle[i]+minf(5.7,pace/(sc*_stride[_tier[i]]))*h*(1.-fly),1.)
 		_crouch[i] = move_toward(_crouch[i],crouch_to,h*2.)
 		_look[i] = move_toward(_look[i],_look_to[i],h*(9. if st==B.LOOK else 2.5))
 		if fly>.02:
@@ -987,9 +1071,9 @@ func _simulate(dt: float) -> void:
 		var walking := smoothstep(.04,.38,pace)*(1.-fly)
 		var pose_now := Color(_cycle[i],walking if _crouch[i]<.02 else -_crouch[i],peck,fly)
 		_pose[i] = pose_now
-		var batch := _meshes[level]
+		var batch := _meshes[_tier[i]*NEAR+level]
 		var at := _slot[i]
-		batch.set_instance_transform(at,Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3(sc,sc,sc)),p))
+		batch.set_instance_transform(at,_frame(i))
 		batch.set_instance_custom_data(at,pose_now)
 		if absf(_look[i]-_look_sent[i])>.008:
 			_look_sent[i] = _look[i]
@@ -1003,6 +1087,7 @@ func _simulate(dt: float) -> void:
 			_seat(-10-_mate[i],_time-5.)
 		_drop(i)
 	_sort_roof()
+	_sort_sky()
 	_fade_rim()
 
 # ---------------------------------------------------------------------------
@@ -1016,6 +1101,8 @@ func _think(dt: float) -> void:
 		_bt[i] -= dt
 		if _bt[i]>0.:
 			continue
+		if st==B.HOP:
+			_landed[i] = 0.
 		if st==B.SQUABBLE:
 			var j := _mate[i]
 			if _rng.randf()<.5 and j>=0 and j<count.x:
@@ -1112,8 +1199,11 @@ func _nearest_free(i: int, radius: float) -> int:
 func _idle_pose(i: int, seed_value: float) -> Vector3:
 	var ph := seed_value*TAU
 	match _st[i]:
-		B.IDLE:
-			return Vector3(ToonFactory.peck_pulse(fposmod(_time*.8+ph,1.3)),0,-1)
+		B.IDLE:      # 까딱까딱, 왼쪽 보고 오른쪽 보고, 바닥을 콕콕
+			var t := fposmod(_time+ph,3.2)
+			_look_to[i] = -.30 if t>.8 and t<1.4 else .30 if t>1.4 and t<2. else 0.
+			var nod := maxf(0.,sin(t*PI/.17))*float(t<.51 and fposmod(t,.34)<.17)
+			return Vector3(maxf(.20*nod,ToonFactory.peck_pulse(t-2.35)+ToonFactory.peck_pulse(t-2.6)),0,-1)
 		B.PREEN:
 			_look_to[i] = signf(_look_to[i] if _look_to[i]!=0 else 1.)*(.82+.08*sin(_time*7.+ph))
 			return Vector3(.25+.2*sin(_time*11.+ph),.25,-1)

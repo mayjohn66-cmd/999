@@ -1,6 +1,6 @@
 extends RefCounted
 ## 비둘기 떼의 모델. 가까운 새와 먼 새는 면 수만 다른 같은 새다: 원래 모델에서 면을 줄인 것이라 멀어져도
-## 윤곽, 색, 그림이 그대로다(tools/build_flock_lod.py). 종류마다 다른 색은 셰이더가 칠한다(ToonFactory.PLUMAGE).
+## 윤곽, 색, 그림이 그대로다(tools/build_flock_lod.py). 품종마다 제 모델이 있고, 아직 없는 종은 길비둘기를 그 색으로 칠한다(ToonFactory.PLUMAGE).
 ## 발밑 그림자와 산타 모자도 여기서 만든다.
 
 const LEVELS := 5                 # 0 원래 모델, 1~4 멀수록 면이 적다
@@ -9,10 +9,15 @@ const SPECK := 4                  # 키가 16화소도 안 되는 새 (먼 지�
 
 ## 무리(MultiMesh) 하나에 넣을 비둘기. 새마다 COLOR에 dress()를 적어 색을 정한다.
 ## contact를 주면 발밑 그림자를 면 하나로 더해 같은 자리에 그린다.
-static func bird(level: int, hat := false, contact: Material = null) -> ArrayMesh:
-	var data := ToonFactory.flock_mesh("pigeon",hat,level)
+static func bird(level: int, hat := false, contact: Material = null, tier := 0) -> ArrayMesh:
+	var breed := ToonFactory.breed(tier)
+	var data := ToonFactory.flock_mesh(breed if breed else "pigeon",hat,level)
 	var mesh := data.mesh.duplicate() as ArrayMesh
-	mesh.surface_set_material(0,ToonFactory.create_pigeon_flap_material(data.albedo_tex,ToonFactory.BIRD_LINE if level<FAR else 0.,-1. if level>0 else 0.))
+	var line := ToonFactory.BIRD_LINE if level<FAR else 0.
+	if breed:
+		mesh.surface_set_material(0,ToonFactory.breed_material(tier,line,-1. if level>0 else -.5))
+	else:
+		mesh.surface_set_material(0,ToonFactory.create_pigeon_flap_material(data.albedo_tex,line,-1. if level>0 else 0.))
 	if contact:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,footprint().get_mesh_arrays())
 		mesh.surface_set_material(1,contact)
@@ -95,10 +100,10 @@ static func _santa(st: SurfaceTool, center: Vector3, size: float, sides: int) ->
 const HAT_AT := Vector3(0,.92,-.21)     # 산타 모자가 얹히는 자리
 
 ## 비둘기의 산타 모자. UV.x가 -3이면 빨강, -4이면 흰 털로 칠한다(toon_factory의 셰이더).
-static func hat_arrays(sides: int) -> Array:
+static func hat_arrays(sides: int, at := HAT_AT, size := 1.) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_santa(st,HAT_AT,1.,sides)
+	_santa(st,at,size,sides)
 	var arrays := st.commit_to_arrays()
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]

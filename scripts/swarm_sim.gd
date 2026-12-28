@@ -1,6 +1,6 @@
 extends Node3D
 class_name SwarmSim
-## 먹이 투척 (v5.6): 손이나 쥐가 던진 먹이 → 착지 → 비둘기가 와서 먹는다 → 잠시 뒤 그 자리에 동전.
+## 먹이 투척: 손이나 살포기가 던진 먹이 → 착지 → 비둘기가 와서 먹는다 → 잠시 뒤 그 자리에 동전.
 ## 몇 마리가 모이고 얼마가 떨어지는지는 GameState.resolve_throw()가 정한다. 여기서는 보이는 것만 만든다.
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -20,10 +20,10 @@ const SLICE_FAN := [
 const FAN := .40                  # 걷는 눈높이에서 본 부채꼴 너비
 const REACH := Vector2(2.7,6.2)   # 발밑을 볼 때와 앞을 볼 때 먹이가 떨어지는 거리
 const MAX_VISITORS := 14
-const COIN_AFTER := 1.05          # 착지하고 동전이 튀기까지 (흰 오리가 오면 빨라진다)
+const COIN_AFTER := 1.05          # 착지하고 동전이 튀기까지 (청둥오리가 오면 바로 튄다)
 
 # Lane 4 always settles the throw. The birds gather at the first lanes of this list, one more for
-# each extra piece (내 스펙, the chipmunk and the hedgehog).
+# each extra piece (내 스펙).
 const REWARD_LANES := [PrepBait.SLICE_MIDDLE,2,6,7,1,5]
 # 조각이 늘 때마다 부스러기 하나가 더 날아간다. 이 차례의 부스러기에 짝이 붙어 조금 더 멀리 떨어진다.
 const TWIN_LANES := [4,2,6,3,5,1,7,0,8]
@@ -38,6 +38,7 @@ var _visitors: Array[Dictionary] = []
 var _points: Array[Vector3] = []
 var _turn := Basis.IDENTITY
 var _crumb_size := {}             # 부스러기 모양 → 그 그물을 제 크기로 만드는 배율
+static var _warm := 0             # 미리 만들어 둔 먹이의 수
 var _debut := -1                  # 방금 처음 나온 색. 이번에 먹으러 오는 첫 새가 입고 온다
 
 func _ready() -> void:
@@ -54,7 +55,8 @@ func _ready() -> void:
 	GameState.tier_unlocked.connect(func(index: int) -> void: _debut = index)
 
 ## 보고 있는 바닥. 화단이나 벽이면 던진 방향으로 가장 가까운 빈자리를 쓴다.
-func landing(near := 1.0) -> Vector3:
+## 손 도구는 저마다 닿는 거리(range_m)가 다르다.
+func landing(near := 1.0, range_m := REACH) -> Vector3:
 	var camera := get_viewport().get_camera_3d()
 	if camera==null:
 		return Ground.nearest(Vector3(0,0,1))
@@ -63,7 +65,7 @@ func landing(near := 1.0) -> Vector3:
 	_turn = Basis(Vector3.UP,atan2(-flat.x,-flat.z))
 	var eye := camera.global_position
 	var height := eye.y-Ground.height(eye.x,eye.z)
-	var reach := clampf(height*Vector2(look.x,look.z).length()/maxf(.02,-look.y),REACH.x,REACH.y)*near
+	var reach := clampf(height*Vector2(look.x,look.z).length()/maxf(.02,-look.y),range_m.x,range_m.y)*near
 	var d := reach
 	while d>1.2:
 		var p := eye+flat*d
@@ -105,16 +107,15 @@ func launch_slice_crumb(ctx: Dictionary, index: int, origin: Vector3, targets: A
 		extra.size = size
 		_flying.append({
 			"bit":extra,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
-			"dur":.49+.03*k,"arc":.78+.09*k,"index":-1,"points":targets,"trail":0.0,"gold":false,"cosmetic":true,"crumb":true,
+			"dur":.49+.03*k,"arc":.78+.09*k,"index":-1,"points":targets,"trail":0.0,"cosmetic":true,"crumb":true,
 			"end":_spot(targets[0],(SLICE_FAN[index]+Vector3(randf_range(-.6,.6),0,randf_range(-2.4,-1.5)))*FAN),
 		})
 	var flight := {
 		"bit":bit,"start":origin,"t":age,"ctx":ctx,"landed":false,"crumb_scale":size,
-		"dur":.42+.03*k,"arc":.62+.09*k,"index":slot,"points":targets,"trail":0.0,"gold":false,
+		"dur":.42+.03*k,"arc":.62+.09*k,"index":slot,"points":targets,"trail":0.0,
 	}
 	if slot>=0:
 		flight.end = targets[slot]
-		flight.gold = slot==0 and bool(ctx.tank)
 	else:
 		var lane := float(index-PrepBait.SLICE_MIDDLE)/PrepBait.SLICE_MIDDLE
 		var fan: Vector3 = SLICE_FAN[index] if index<SLICE_FAN.size() else Vector3(3.9,0,1.25)
@@ -140,36 +141,79 @@ func launch_bait_throw(ctx: Dictionary, start: Vector3) -> void:
 		var fan := (float(i)/(count-1)-.5)*2 if count>1 else 0.0
 		points.append(_spot(center,Vector3(fan*wide,0,absf(fan)*.35+randf_range(-.1,.1)-(.34 if count>4 and i%2 else 0.))))
 	for i in count:
-		_piece(ctx,start,points,i,i*.05,{"gold":i==0 and bool(ctx.tank)})
+		_piece(ctx,start,points,i,i*.05,{})
 	for j in 5+2*k:
 		var end := _spot(center,Vector3(randf_range(-1,1)*(spread+.35),0,randf_range(-.55,.75)))
 		_piece(ctx,start,points,-1,randf_range(0,.07),{"end":end,"cosmetic":true,"crumb":true,
 			"dur":float(Bait.FLIGHT[k])*randf_range(.85,1.12),"arc":float(Bait.ARC[k])*randf_range(.4,.75)})
 
-## 쥐나 햄스터가 던진 먹이. 고슴도치가 오면 조각이 는다.
-func launch_helper(ctx: Dictionary, start: Vector3, at: Vector3) -> void:
-	var points: Array[Vector3] = [Ground.nearest(at,.2)+Vector3.UP*.045]
-	for i in range(1,int(ctx.pieces)):
-		var a := i*2.4+randf()
-		points.append(Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.35,.6),.12)+Vector3.UP*.045)
-	for i in points.size():
-		_piece(ctx,start,points,i,.05*i,{"dur":.5,"arc":.7,"small":true})
+## 보이기만 하는 먹이: 빵통에 던져 넣거나 물어다 준 것이 포물선을 그리고 닿는 순간 사라진다.
+func toss(id: String, from: Vector3, to: Vector3, delay := 0., seconds := .42, arc := .5, big := .16) -> void:
+	_piece({"bait_def":IncData.get_bait(id),"helper":"gift"},from,[to],-1,delay,{"cosmetic":true,"small":true,"dur":seconds,"arc":arc,"big":big,"gone":true})
+
+## 살포기와 손 도구가 뿌리는 먹이: 조각마다 from 떠나는 곳 · to 떨어지는 곳 · delay 떠나는 때 · dur 나는 시간 · arc 솟는 높이가 다르다.
+## big이 있으면 가장 긴 쪽이 그만한(m) 통째 먹이로 난다. 첫 조각이 바닥에 닿으면 정산하고, cosmetic은 보이기만 한다.
+## along은 날아가는 동안 자리를 알려 주고 boom은 바닥에 닿는 순간 부른다. points를 주면 새와 동전은 그 자리들을 쓴다.
+func spray(ctx: Dictionary, shots: Array[Dictionary], points: Array[Vector3] = []) -> void:
+	if points.is_empty():
+		for shot in shots:
+			if not shot.has("cosmetic"):
+				points.append(shot.to)
+	var n := 0
+	for shot in shots:
+		if shot.has("cosmetic"):
+			shot.end = shot.to
+			_piece(ctx,shot.from,points,-1,shot.delay,shot)
+		else:
+			shot.end = shot.to
+			_piece(ctx,shot.from,points,n,shot.delay,shot)
+			n += 1
+
+## 먹이의 모습을 입힌다. piece면 베어 낸 한 조각, 아니면 통째.
+static func dress_piece(node: MeshInstance3D, id: String, piece := true) -> void:
+	if id=="snack_shrimp" or PrepBait.BREADS.has(id):
+		PrepBait.apply(node,id,piece)
+	else:
+		Bait.apply(node,id,piece)
+
+## 도구로 쏘는 먹이의 모습: 빵과 치즈는 통째로, 봉지나 깡통에 든 것은 꺼낸 조각으로.
+static func dress_thrown(node: MeshInstance3D, id: String) -> void:
+	dress_piece(node,id,IncData.get_bait(id).family!="bread" and id!="feed_cheese")
+
+## 먹이 모습을 하나씩 미리 만든다. 처음 던지는 순간에 만들면 화면이 20ms쯤 멈칫한다. 남은 것이 없으면 false.
+static func warm() -> bool:
+	if _warm>=IncData.BAITS.size():
+		return false
+	var bit := MeshInstance3D.new()
+	dress_piece(bit,IncData.BAITS[_warm].id)
+	bit.free()
+	_warm += 1
+	return true
+
+## 도구로 쏘는 먹이의 배율. size는 둥근 빵의 지름(m)이고, 길쭉한 빵은 실처럼 가늘어지지 않게 그만큼 더 길다.
+static func thrown_scale(box: AABB, size: float) -> float:
+	var side := [box.size.x,box.size.y,box.size.z]
+	side.sort()
+	return size*clampf(sqrt(side[2]/maxf(.001,side[1])),1.,2.4)/maxf(.01,side[2])
 
 func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int, delay: float, extra: Dictionary) -> void:
 	var food: Dictionary = ctx.bait_def
 	var k := int(food.size)-1
-	var bit := specks.add(food.id,func(node: MeshInstance3D) -> void:
-		if food.id=="snack_shrimp" or PrepBait.BREADS.has(food.id):
-			PrepBait.apply(node,food.id,true)
-		else:
-			Bait.apply(node,food.id,true),start)
+	var big: float = extra.get("big",0.)
+	var look: String = food.id if big<=0. else food.id+"통째"
+	var bit := specks.add(look,dress_piece.bind(food.id) if big<=0. else dress_thrown.bind(food.id),start)
 	bit.visible = false
 	var fb := {
-		"bit":bit,"start":start,"end":points[maxi(0,index)],"t":-delay,"dur":Bait.FLIGHT[k],
+		"bit":bit,"start":start,"end":points[clampi(index,0,points.size()-1)],"t":-delay,"dur":Bait.FLIGHT[k],
 		"arc":Bait.ARC[k]*(.3 if food.family=="feed" else .62),"index":index,"ctx":ctx,"points":points,
-		"landed":false,"trail":0.0,"gold":false,
+		"landed":false,"trail":0.0,
 	}
 	fb.merge(extra,true)
+	if big>0.:
+		var box := specks.box(look)
+		fb.whole = thrown_scale(box,big)
+		fb.lift = -box.position.y*fb.whole-.035        # 바닥에 놓였을 때 밑면이 바닥에 닿는 높이
+		fb.yaw = randf()*TAU
 	_flying.append(fb)
 
 func _advance_bait(fb: Dictionary, delta: float) -> bool:
@@ -192,18 +236,31 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 		scale_end = 3.3 if fb.get("crumb",false) else 3.9
 	bit.size = float(fb.get("crumb_scale",1.0))*lerpf(1.0,scale_end,smoothstep(0,.7,u))
 	bit.rotation = Vector3(u*TAU*(.75 if feed else 1.65),u*TAU,fb.index+u*3)
+	if fb.has("whole"):                   # 통째 먹이는 빙글빙글 돌다가 바닥에 반듯이 놓인다
+		bit.size = fb.whole*lerpf(.55,1.,smoothstep(0,.25,u))
+		bit.rotation = Vector3((1.-u)*TAU*1.5,fb.yaw+u*TAU,(1.-u)*2.2)
+		dst.y += fb.lift
 	if u<1:
 		bit.position = start.lerp(dst,u)+Vector3.UP*(4*u*(1-u)*fb.arc)
-		if (fb.gold or food.family=="bread") and age>=fb.trail and not quiet:
+		if age>=fb.trail and (fb.has("along") or food.family=="bread" and not quiet):
 			fb.trail = age+.035
-			_burst(bit.position,Color("#ffba17") if fb.gold else Color("#ffe5a1"),2 if fb.gold else 1,true)
+			if fb.has("along"):
+				(fb.along as Callable).call(bit.position)
+			else:
+				_burst(bit.position,Color("#ffe5a1"),1,true)
 		return false
+	if fb.has("gone"):
+		_burst(dst,food.color,3)
+		specks.drop(bit)
+		return true
 	if not fb.landed:
 		fb.landed = true
+		if fb.has("boom"):
+			(fb.boom as Callable).call(dst)
 		if quiet:
-			_burst(dst,food.color,1)
+			_burst(dst,food.color,4 if fb.has("whole") else 1)
 		else:
-			_burst(dst,Color("#ffd144") if fb.gold else food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
+			_burst(dst,food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
 		if fb.index==0:
 			if not fb.get("small",false):
 				Sfx.play_bait_land(food.family,k)
@@ -236,11 +293,11 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 	var points := _points
 	if points.is_empty():
 		points = [landing()+Vector3.UP*.045]
-	flock.attract(points[0],points,46 if by_hand else 12,.42 if by_hand else 0.)
+	flock.attract(points[0],points,ctx.get("crowd",46 if by_hand else 12),.42 if by_hand else 0.)
 	_invite(result.birds,points,5 if by_hand else 1)
 	if by_hand and not result.coins.is_empty():
 		Sfx.play_coo()
-	var after := COIN_AFTER/GameState.perk("coin_drop_speed")
+	var after := 0. if GameState.helps("instant_coin_drop") else COIN_AFTER
 	for i in result.coins.size():
 		var from := points[i%points.size()]
 		coins.drop(result.coins[i],from,after+.13*i,_open_side(from) if by_hand else Vector3.INF)
@@ -293,7 +350,7 @@ func _visit(tier: int, piece: Vector3, n: int) -> void:
 	var body := tall/ToonFactory.BIRD_TALL
 	var stand := Vector3.INF
 	var outward := Vector3.ZERO
-	var reach := float(ToonFactory.ACTIONS.pigeon[1])*tall
+	var reach := ToonFactory.strike(tier)*tall
 	# 얼굴이 보이게 먹이 너머부터, 다른 새와 겹치지 않는 자리를 찾는다. 자리가 없으면 조금씩 물러난다.
 	var side := 1. if n%2 else -1.
 	var room_best := -INF
@@ -362,14 +419,14 @@ func _advance_visitor(v: Dictionary, delta: float) -> bool:
 		return false
 	t -= v.dur
 	if t<.93:
-		if t>=.375 and not v.popped:
+		if t>=.25+ToonFactory.STRIKE and not v.popped:
 			v.popped = true
 			_burst(morsel.position,Color("#ffd98a"),5)
 			Sfx.play_coo()
 		node.position = v.stand
 		node.rotation.y = v.yaw
-		morsel.visible = t<.375
-		morsel.scale = Vector3.ONE*(.55 if t>=.105 else 1.)
+		morsel.visible = t<.25+ToonFactory.STRIKE
+		morsel.scale = Vector3.ONE*(.55 if t>=ToonFactory.STRIKE else 1.)
 		ToonFactory.feed_bird(node,t)
 		return false
 	if v.stay:
@@ -391,17 +448,21 @@ func _advance_visitor(v: Dictionary, delta: float) -> bool:
 
 func _burst(pos: Vector3, col: Color, count: int, trail := false) -> void:
 	for _i in count:
-		var dot := specks.add("알갱이"+col.to_html(false),func(node: MeshInstance3D) -> void:
-			var mesh := SphereMesh.new()
-			mesh.radius = .022
-			mesh.height = .044
-			mesh.radial_segments = 6
-			mesh.rings = 3
-			node.mesh = mesh
-			node.material_override = ToonFactory.make_toon_mat(col,.004),pos)
-		dot.size = .87 if trail else 1.
-		_crumbs.append({"bit":dot,"size":dot.size,"life":.22 if trail else .5,
-			"vel":Vector3.ZERO if trail else Vector3(randf_range(-2.1,2.1),randf_range(1.8,3.7),randf_range(-2.1,2.1))})
+		sprinkle(pos,Vector3.ZERO if trail else Vector3(randf_range(-2.1,2.1),randf_range(1.8,3.7),randf_range(-2.1,2.1)),
+			col,.22 if trail else .5,.87 if trail else 1.)
+
+## 빵가루 한 톨을 vel로 튀긴다.
+func sprinkle(pos: Vector3, vel: Vector3, col: Color, life := .5, size := 1.) -> void:
+	var dot := specks.add("알갱이"+col.to_html(false),func(node: MeshInstance3D) -> void:
+		var mesh := SphereMesh.new()
+		mesh.radius = .022
+		mesh.height = .044
+		mesh.radial_segments = 6
+		mesh.rings = 3
+		node.mesh = mesh
+		node.material_override = ToonFactory.make_toon_mat(col,.004),pos)
+	dot.size = size
+	_crumbs.append({"bit":dot,"size":size,"life":life,"vel":vel})
 
 ## 엔딩: 먹던 새와 부스러기만 치운다. 던진 먹이는 셈이 끝날 때까지, 동전은 그대로 둔다.
 func tidy() -> void:

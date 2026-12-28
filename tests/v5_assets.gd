@@ -27,12 +27,15 @@ func _run() -> void:
 	_fitting()
 	await _statures()
 	_models()
+	await _mayor()
 	_lean_models()
 	_flock_models()
+	_gear()
 	_ground()
 	_words()
 	_splash()
 	_scripts()
+	_shaders()
 	print("%d개 확인, %d개 실패" % [_checks, _fails])
 	print("V5_ASSETS_OK" if _fails == 0 else "V5_ASSETS_FAIL")
 	quit(0 if _fails == 0 else 1)
@@ -49,21 +52,49 @@ func _photos() -> void:
 		var model := "res://assets/models/baits/%s.glb" % bait.id
 		_check(ResourceLoader.exists(photo.BAKED_DIR + bait.id + ".png"), bait.id + ": 사진 있음")
 		_check(baits.get(bait.id, "") == FileAccess.get_md5(model), bait.id + ": 사진이 낡았다")
-	# 동료 28종과 비둘기 8종. 직접 만든 모델을 넣은 동물은 게임이 스스로 다시 찍으므로 낡아도 된다.
+	# 동물: 기획이 그려 준 그림이 먼저고, 그림이 없는 동물과 산타 스킨만 모델을 찍은 사진을 쓴다.
 	var animals := _json(photo.CREATURE_DIR + "sources.json")
 	var ids := ["santa"]
 	for tier in IncData.tiers():
-		ids.append(tier.id)
+		_check(photo.drawn(tier.id) != null, tier.id + ": 그림 있음")
 	for def in IncData.companions():
+		if photo.drawn(def.id):
+			continue
 		ids.append(def.id)
-		var from: String = Cast.source(def.id)
-		if Cast.file(def.id) == "":
-			_check(animals.get(def.id, {}).get("md5", "") == FileAccess.get_md5(from), def.id + ": 사진이 낡았다")
-			_check(photo._up_to_date(def.id), def.id + ": 구운 사진을 그대로 쓴다")
+		_check(animals.get(def.id, {}).get("md5", "") == FileAccess.get_md5(Cast.source(def.id)), def.id + ": 사진이 낡았다")
+		_check(photo._up_to_date(def.id), def.id + ": 구운 사진을 그대로 쓴다")
+	_check(ids == ["santa", "sparrow", "crow", "seagull"], "그림이 없어서 사진을 쓰는 동물: %s" % [ids])
 	for id: String in ids:
 		_check(ResourceLoader.exists(photo.CREATURE_DIR + id + ".png"), id + ": 사진 있음")
 	for file in ResourceLoader.list_directory(photo.CREATURE_DIR):
 		_check(not file.ends_with(".png") or file.get_basename() in ids, "쓰지 않는 사진: " + file)
+	_drawings(photo)
+
+## 기획이 그려 준 그림: 원본(docs/ui_assets)과 같은 파일이고, 작게 그려도 깨끗하게 밉맵을 갖고, 쓰지 않는 그림이 없다.
+func _drawings(photo: GDScript) -> void:
+	var used := {}
+	for def in IncData.companions():
+		used["ico_animal_" + def.id] = true
+	for tier in IncData.tiers():
+		used["ico_pigeon_" + String(tier.id).get_slice("_", 2)] = true
+	for tool in IncData.tools():
+		used["ico_" + tool.model] = true
+		_check(photo.drawn(tool.id) != null or tool.id == "tool_01_hand", tool.name + ": 그림 있음")
+	for machine in IncData.dispensers():
+		used["ico_" + String(machine.model).trim_prefix("prop_")] = true
+		_check(photo.drawn(machine.id) != null, machine.name + ": 그림 있음")
+	for up in IncData.upgrades():
+		var file := "ico_" + String(up.id).replace("_stat_", "_")
+		used[file] = true
+		_check(ResourceLoader.exists("res://assets/ui/icons/" + file + ".png"), up.name + ": 그림 있음")
+	var files: Array = Array(ResourceLoader.list_directory("res://assets/ui/icons/")).filter(func(f: String) -> bool: return f.ends_with(".png")).map(func(f: String) -> String: return "icons/" + f)
+	_check(files.size() == 57, "그림 57장 (%d)" % files.size())
+	for name: String in files + ["ui_hud_pigeon_count.png", "ui_hud_coin.png", "ui_hud_whistle.png", "ui_hud_rummage.png"]:
+		_check(not name.begins_with("icons/") or used.has(name.get_file().get_basename()), "쓰지 않는 그림: " + name)
+		_check(FileAccess.get_md5("res://assets/ui/" + name) == FileAccess.get_md5("res://docs/ui_assets/" + name), name + ": 기획 원본과 같다")
+		var texture: Texture2D = load("res://assets/ui/" + name)
+		var image := texture.get_image()
+		_check(image.has_mipmaps() and image.detect_alpha() != Image.ALPHA_NONE and texture.get_width() <= 192, name + ": 밉맵과 투명 바탕, 알맞은 크기")
 
 ## 동물 모델을 넣는 자리: 표와 임시 모델이 28종을 빠짐없이 덮는다.
 func _companions() -> void:
@@ -90,13 +121,32 @@ func _companions() -> void:
 			_check(absf(kit.crown.x) < row.tall * .14 and kit.crown.z < kit.box.get_center().z, "%s: 얼굴이 앞을 본다 (정수리 %s)" % [def.id, kit.crown])
 	# 기획 폴더에 온 모델은 모두 게임에 들어와 있어야 한다
 	var packed := _json(Cast.FOLDER + "packed.json")
-	const DELIVERED := "res://docs/models/creatures/"
+	var flock := _json(ToonFactory.FLOCK_DIR + "sources.json")
+	var breeds := IncData.tiers().slice(1).map(func(tier: Dictionary) -> String: return tier.model)
 	for file in DirAccess.get_files_at(DELIVERED):
-		if file.get_extension() == "glb":
+		if file.get_basename() in breeds:
+			_check(flock.get(file.get_basename(), "") == _flock_stamp(file.get_basename()), file + ": 새 모델이 왔다. python3 tools/build_flock_lod.py 를 돌린다")
+		elif file.get_extension() == "glb":
 			var id := file.get_basename()
 			_check(sheet.has(id), "기획 폴더의 모델 이름을 알아본다: " + file)
 			var own: bool = Cast.file(id) != "" and FileAccess.get_md5(Cast.file(id)) != packed.get(id, {}).get("packed", "")
 			_check(own or packed.get(id, {}).get("source", "") == FileAccess.get_md5(DELIVERED + file), file + ": 새 모델이 왔다. python3 tools/pack_companions.py 를 돌린다")
+
+const DELIVERED := "res://docs/models/creatures/"
+
+## 떼의 모델을 구운 파일의 도장 (tools/build_flock_lod.py의 stamp와 같은 셈). 품종은 길비둘기의 날개를 빌려서 둘 다 본다.
+func _flock_stamp(id: String) -> String:
+	var home := HashingContext.new()
+	home.start(HashingContext.HASH_MD5)
+	home.update(FileAccess.get_file_as_bytes("res://assets/models/pigeon2_rig.glb"))
+	var first := home.finish()
+	if id == "pigeon":
+		return first.hex_encode()
+	var both := HashingContext.new()
+	both.start(HashingContext.HASH_MD5)
+	both.update(FileAccess.get_file_as_bytes(DELIVERED + id + ".glb"))
+	both.update(first)
+	return both.finish().hex_encode()
 
 ## 넣은 파일의 방향, 세우기, 키, 정수리: 있던 모델을 넣은 것처럼 손질해 본다.
 func _fitting() -> void:
@@ -148,14 +198,23 @@ func _height(who: Node3D) -> float:
 ## 광장의 동물은 기획 표에 적힌 키(m)대로 선다. 모델이 바뀌어도 게임이 아는 크기와 어긋나면 안 된다.
 func _statures() -> void:
 	var lod: GDScript = load("res://scripts/flock_lod.gd")
-	for level: int in lod.LEVELS:
-		var box: AABB = lod.bird(level).get_aabb()
-		_check(absf(box.end.y - 1.) < .02 and absf(box.position.y) < .02, "떼의 비둘기 모델 %d: 배율 1에서 키가 1m다 %s" % [level, box])
-	var bird: Node3D = ToonFactory.pigeon(0)
-	root.add_child(bird)
-	await process_frame
-	_check(absf(_height(bird) - ToonFactory.BIRD_TALL) < .02, "관절 비둘기의 키 %.3f (ToonFactory.BIRD_TALL %.2f)" % [_height(bird), ToonFactory.BIRD_TALL])
-	bird.free()
+	for tier in IncData.tiers():
+		_check(tier.index == 0 or ToonFactory.breed(tier.index) == tier.model, "%s: 전용 모델이 있다" % tier.name)
+		for level: int in lod.LEVELS:
+			var box: AABB = lod.bird(level, false, null, tier.index).get_aabb()
+			_check(absf(box.end.y - 1.) < (.035 if level < 3 else .06) and absf(box.position.y) < .02, "%s 모델 %d: 배율 1에서 키가 1m다 %s" % [tier.name, level, box])
+			_check(absf(box.get_center().x) < .05, "%s 모델 %d: 좌우 한가운데에 선다 %s" % [tier.name, level, box])
+		var bird: Node3D = ToonFactory.pigeon(tier.index)
+		root.add_child(bird)
+		await process_frame
+		_check(absf(_height(bird) - ToonFactory.BIRD_TALL) < .02, "%s: 혼자 움직이는 새의 키 %.3f (ToonFactory.BIRD_TALL %.2f)" % [tier.name, _height(bird), ToonFactory.BIRD_TALL])
+		# 관절이 있든 없든 같은 이름의 동작을 그대로 부릴 수 있어야 한다
+		for clip: StringName in [&"Idle", &"Walk", &"Peck", &"Flap", &"Takeoff", &"Flight", &"Landing"]:
+			ToonFactory.sample_rigged_bird(bird, clip, .1)
+		ToonFactory.pose_bird(bird, .3, 1.)
+		ToonFactory.feed_bird(bird, .1)
+		_check(ToonFactory.strike(tier.index) > .3 and ToonFactory.strike(tier.index) < .8, "%s: 부리가 닿는 거리 %.2f" % [tier.name, ToonFactory.strike(tier.index)])
+		bird.free()
 	var wrong := []
 	for def in IncData.companions():
 		var actor: Node3D = Cast.add(root, def.id)
@@ -183,8 +242,7 @@ func _triangles(path: String) -> Array[int]:
 
 ## 움직이는 모델이 너무 무거워지지 않게 지킨다.
 func _models() -> void:
-	var clay: GDScript = load("res://scripts/clay_actor.gd")
-	var paths: Array[String] = [clay.LOOKS.mayor.file, "res://assets/models/park/billigeon_statue.glb"]
+	var paths: Array[String] = ["res://assets/models/park/billigeon_statue.glb"]
 	for id: String in Cast.STAND_INS:
 		var own: String = Cast.source(id)
 		if Cast.file(id) == "" and not own.ends_with("2_rig.glb") and not own in paths:      # 새는 flock_lod가 따로 줄인다
@@ -197,6 +255,108 @@ func _models() -> void:
 		var path := "res://assets/models/park/%s.glb" % piece
 		_check(ResourceLoader.exists(path), piece + ": 모델 있음")
 	print("광장 삼각형 ", _triangles("res://assets/models/park/gupo_plaza.glb")[0])
+
+## 구청장: 납품 파일에 tools/rig_mayor.py가 관절과 표정 자리를 넣은 것. 눈동자와 입은 셰이더가 그린다.
+func _mayor() -> void:
+	var path: String = load("res://scripts/clay_actor.gd").LOOKS.mayor.file
+	var file := FileAccess.open(path, FileAccess.READ)
+	file.seek(12)
+	var long := file.get_32()
+	file.seek(20)
+	var doc: Dictionary = JSON.parse_string(file.get_buffer(long).get_string_from_utf8())
+	_check(doc.asset.get("extras", {}).get("source", "") == FileAccess.get_md5("res://docs/models/characters/mayor_bald.glb"),
+		"구청장: 새 모델이 왔다. python3 tools/rig_mayor.py 를 돌린다")
+	var mayor: Node3D = load("res://scripts/mayor_actor.gd").new()
+	root.add_child(mayor)
+	mayor.setup()
+	var rig: Skeleton3D = mayor._skeleton
+	var skin: MeshInstance3D = rig.find_children("*", "MeshInstance3D", true, false)[0]
+	var a := skin.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	_check(index.size() / 3 > 5900 and index.size() / 3 <= 5994, "구청장 삼각형 %d" % (index.size() / 3))
+	var loose := 0
+	for i in points.size():
+		if absf(weights[i * 4] + weights[i * 4 + 1] + weights[i * 4 + 2] + weights[i * 4 + 3] - 1.) > .01:
+			loose += 1
+	_check(loose == 0, "구청장: 관절을 덜 따르는 점 %d개" % loose)
+	# 그려져 있던 눈동자와 다문 입은 지웠다 (안 지우면 셰이더가 그린 것과 겹쳐 두 벌로 보인다)
+	var art: Image = (mayor.ART as Texture2D).get_image()
+	art.decompress()
+	for spot: Array in [[Vector2(.0761, 1.4098), .80], [Vector2(-.0779, 1.4098), .80], [Vector2(0, 1.2880), .45], [Vector2(.035, 1.2845), .45], [Vector2(-.035, 1.2845), .45]]:
+		var tone := _face_tone(a, art, spot[0])
+		_check(tone.a > 0. and tone.v > spot[1] and tone.get_luminance() > spot[1], "구청장 얼굴 %s에 그려진 것이 남았다 %s" % [spot[0], tone])
+	# 달릴 때: 딛는 발이 땅에 닿는다
+	var joint := func(k: int) -> int:         # 그물에 적힌 번호는 스킨의 차례다
+		return rig.find_bone(skin.skin.get_bind_name(k)) if skin.skin.get_bind_name(k) != &"" else skin.skin.get_bind_bone(k)
+	var shoes: Array[int] = []
+	for i in points.size():
+		if weights[i * 4] > .9 and rig.get_bone_name(joint.call(bones[i * 4])).begins_with("Foot"):
+			shoes.append(i)
+	_check(shoes.size() > 200, "구청장 신발의 점 %d개" % shoes.size())
+	var lowest := 9.
+	var highest := -9.
+	for i in 90:
+		mayor.position.z -= 3.9 / 60.
+		mayor.advance(1. / 60.)
+		if i < 30 or i % 3 > 0:
+			continue
+		var low := 9.
+		for v in shoes:
+			var b: int = joint.call(bones[v * 4])
+			low = minf(low, (rig.get_bone_global_pose(b) * rig.get_bone_global_rest(b).affine_inverse() * points[v]).y)
+		lowest = minf(lowest, low)
+		highest = maxf(highest, low)
+	_check(lowest > -.02 and highest < .05, "구청장이 달릴 때 발이 땅에 닿는다 (%.3f ~ %.3f)" % [lowest, highest])
+	# 확성기는 어디를 보든 입에 붙어 있다
+	mayor.megaphone = 1.
+	for look: Vector3 in [Vector3(0, 1.4, -4), Vector3(0, -3.4, -8), Vector3(-3, 1.4, -3), Vector3(3, 2.4, -3)]:
+		mayor.gaze_at = mayor.position + look
+		for i in 60:
+			mayor.advance(1. / 60.)
+		await process_frame                # 손에 든 것은 한 프레임 뒤에 손을 따라간다
+		var lips: Vector3 = rig.get_bone_global_pose(rig.find_bone("Head")) * mayor.LIPS
+		var pipe: Vector3 = rig.global_transform.affine_inverse() * (mayor._horn.global_transform * mayor.PIPE)
+		_check(lips.distance_to(pipe) < .02 and mayor._horn.visible, "확성기가 입에서 %.3fm 떨어졌다 (보는 곳 %s)" % [lips.distance_to(pipe), look])
+	mayor.megaphone = 0.
+	mayor.surrender = 1.
+	for i in 60:
+		mayor.advance(1. / 60.)
+	await process_frame
+	var ground: float = mayor.position.y
+	_check(mayor._flag.visible and not mayor._horn.visible and mayor._flag.global_position.y - ground > 1.25, "백기를 머리 옆까지 든다 (%.2f)" % (mayor._flag.global_position.y - ground))
+	_check(absf(mayor.crown().y - ground - 1.64) < .04, "첫 새가 앉을 정수리 %.2f" % (mayor.crown().y - ground))
+	mayor.free()
+
+## 얼굴의 자리(UV2, m)를 앞에서 본 색. 덮는 면이 없으면 알파가 0이다.
+func _face_tone(a: Array, art: Image, at: Vector2) -> Color:
+	var points: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var tone := Color(0, 0, 0, 0)
+	var front := 9.
+	for t in range(0, index.size(), 3):
+		var p := [points[index[t]], points[index[t + 1]], points[index[t + 2]]]
+		if p[0].y < 1.2 or p[0].z > -.1:
+			continue
+		var ab := Vector2(p[1].x - p[0].x, p[1].y - p[0].y)
+		var ac := Vector2(p[2].x - p[0].x, p[2].y - p[0].y)
+		var d := ab.cross(ac)
+		if absf(d) < 1e-9:
+			continue
+		var r := at - Vector2(p[0].x, p[0].y)
+		var u := r.cross(ac) / d
+		var v := ab.cross(r) / d
+		if u < 0. or v < 0. or u + v > 1.:
+			continue
+		var z: float = p[0].z * (1. - u - v) + p[1].z * u + p[2].z * v
+		if z < front:
+			front = z
+			var uv := uvs[index[t]] * (1. - u - v) + uvs[index[t + 1]] * u + uvs[index[t + 2]] * v
+			tone = art.get_pixelv(Vector2i(uv * Vector2(art.get_size())))
+	return tone
 
 ## 게임을 켤 때 불러오는 모델은 그림이 가벼워야 한다. 큰 그림이 든 모델은 assets/models/lean_import.gd로 들인다
 ## (.import의 import_script/path). 2048 그림을 그대로 들이면 모델 하나가 48~64MB를 쓴다.
@@ -217,8 +377,10 @@ func _lean_models() -> void:
 		var weight: float = pictures.values().reduce(func(a: float, b: float) -> float: return a + b, 0.)
 		_check(weight > 1. and weight < 4., "%s: 그림이 1~4MB여야 하는데 %.1fMB다" % [path.get_file(), weight])
 
-## 새를 한쪽에서 본 작은 그림(36 x 36). 새가 없는 칸은 알파가 0이다. pose 0은 선 자세, 1~3은 나는 자세.
+## 새를 한쪽에서 본 작은 그림(36 x 36). 한 칸은 네 자리의 평균이라 화면에서 멀리 볼 때처럼 잔무늬가 섞인다.
+## 새가 없는 칸은 알파가 0이다. pose 0은 선 자세, 1~3은 나는 자세.
 const TINY := 36
+const FINE := TINY * 2
 
 func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 	var a: Array = (data.mesh as ArrayMesh).surface_get_arrays(0)
@@ -239,12 +401,12 @@ func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 		var p := points[i]
 		if pose > 0:
 			p += Vector3(moves[i*3], moves[i*3+1], moves[i*3+2])
-		flat.append(view * (p - Vector3(0, .55, 0)) * TINY / 2.3 + Vector3(TINY, TINY, 0) * .5)
+		flat.append(view * (p - Vector3(0, .55, 0)) * FINE / 2.3 + Vector3(FINE, FINE, 0) * .5)
 	var out := PackedColorArray()
-	out.resize(TINY * TINY)
+	out.resize(FINE * FINE)
 	out.fill(Color(0, 0, 0, 0))
 	var depth := PackedFloat32Array()
-	depth.resize(TINY * TINY)
+	depth.resize(FINE * FINE)
 	depth.fill(-INF)
 	for t in range(0, index.size(), 3):
 		var p := flat[index[t]]
@@ -255,8 +417,8 @@ func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 			continue                     # 뒤를 보는 면
 		var low := p.min(p + u).min(p + v)
 		var high := p.max(p + u).max(p + v)
-		for y in range(maxi(0, floori(low.y)), mini(TINY, ceili(high.y))):
-			for x in range(maxi(0, floori(low.x)), mini(TINY, ceili(high.x))):
+		for y in range(maxi(0, floori(low.y)), mini(FINE, ceili(high.y))):
+			for x in range(maxi(0, floori(low.x)), mini(FINE, ceili(high.x))):
 				var dx := x + .5 - p.x
 				var dy := y + .5 - p.y
 				var j := (dx * v.y - dy * v.x) / det
@@ -264,27 +426,37 @@ func _glimpse(data: Dictionary, pose: int, view: Basis) -> PackedColorArray:
 				if j < 0. or k < 0. or j + k > 1.:
 					continue
 				var z := p.z + u.z * j + v.z * k
-				if z <= depth[y * TINY + x]:
+				if z <= depth[y * FINE + x]:
 					continue
-				depth[y * TINY + x] = z
+				depth[y * FINE + x] = z
 				var tone := tones[index[t]] * (1. - j - k) + tones[index[t+1]] * j + tones[index[t+2]] * k
 				var at := uvs[index[t]] * (1. - j - k) + uvs[index[t+1]] * j + uvs[index[t+2]] * k
 				if at.x > -1.5:
 					tone *= picture.get_pixel(int(fposmod(at.x, 1.) * side) % side, int(fposmod(at.y, 1.) * side) % side)
-				out[y * TINY + x] = Color(tone.r, tone.g, tone.b, 1.)
-	return out
+				out[y * FINE + x] = Color(tone.r, tone.g, tone.b, 1.)
+	var small := PackedColorArray()
+	for y in range(0, FINE, 2):
+		for x in range(0, FINE, 2):
+			var sum := Color(0, 0, 0, 0)
+			for k in [y * FINE + x, y * FINE + x + 1, (y + 1) * FINE + x, (y + 1) * FINE + x + 1]:
+				sum += out[k]
+			small.append(Color(sum.r / sum.a, sum.g / sum.a, sum.b / sum.a, 1.) if sum.a >= 2. else Color(0, 0, 0, 0))
+	return small
 
 ## 멀리 있는 새는 가까운 새에서 면만 줄인 모델이다. 윤곽과 색이 같아야 멀어질 때 다른 새로 바뀌어 보이지 않는다.
 ## 단계마다 [가장 많은 면, 원래 모델과 겹치는 윤곽, 색의 차]
 const FLOCK := [[], [900, .94, .04], [340, .87, .05], [160, .82, .07], [120, .77, .08]]
+const BREEDS := [[], [1250, .90, .06], [500, .84, .065], [240, .77, .085], [160, .75, .085]]     # 볏, 왕관, 고리, 빌린 날개가 있어 면이 더 많고 무늬가 잘다
 
 func _flock_models() -> void:
 	var toon: GDScript = load("res://scripts/toon_factory.gd")
 	var made := _json(toon.FLOCK_DIR + "sources.json")
 	var views := {"옆": Basis(Vector3.UP, PI * .5), "앞": Basis(Vector3.UP, PI * .9), "뒤 위": Basis(Vector3.RIGHT, .5) * Basis(Vector3.UP, .4)}
 	_check(FLOCK.size() == load("res://scripts/flock_lod.gd").LEVELS, "단계의 수")
-	for species: String in ["pigeon"]:
-		_check(made.get(species, "") == FileAccess.get_md5("res://assets/models/%s2_rig.glb" % species), species + ": 먼 모델이 낡았다 (tools/build_flock_lod.py)")
+	for tier in IncData.tiers():
+		var species: String = tier.model
+		var limits: Array = FLOCK if tier.index == 0 else BREEDS
+		_check(made.get(species, "") == _flock_stamp(species), species + ": 먼 모델이 낡았다 (tools/build_flock_lod.py)")
 		var least := PackedFloat32Array([1, 1, 1, 1, 1])
 		var worst := PackedFloat32Array([0, 0, 0, 0, 0])
 		for name: String in views:
@@ -314,21 +486,74 @@ func _flock_models() -> void:
 					tip = i
 				if points[i].y > points[crown].y:
 					crown = i
-			_check(a[Mesh.ARRAY_TEX_UV2][tip].x > .9 and a[Mesh.ARRAY_TEX_UV2][crown].x < .1, "%s 모델 %d: 고개를 돌릴 때 날개는 돌지 않는다" % [species, level])
+			if tier.index == 0:
+				_check(a[Mesh.ARRAY_TEX_UV2][tip].x > .9 and a[Mesh.ARRAY_TEX_UV2][crown].x < .1, "%s 모델 %d: 고개를 돌릴 때 날개는 돌지 않는다" % [species, level])
+				continue
+			var joint: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM3]
+			crown = -1
+			var beak := 0
+			var toe := -1
+			for i in points.size():
+				if joint[i*4+2] > .99 and (crown < 0 or points[i].y > points[crown].y):
+					crown = i
+				if points[i].z < points[beak].z and points[i].y > .45 and absf(points[i].x) < .1:
+					beak = i
+				if joint[i*4] > .9 and (toe < 0 or points[i].y < points[toe].y):
+					toe = i
+			_check(joint[tip*4+3] < .1 and joint[tip*4+2] < .1, "%s 모델 %d: 고개를 돌릴 때 날개는 돌지 않는다" % [species, level])
+			_check(joint[beak*4+3] > .9 and joint[crown*4+3] > .9 and points[toe].y < .03 and joint[toe*4+3] < .01, "%s 모델 %d: 머리는 돌고 발은 그 자리다" % [species, level])
 		for level in range(1, FLOCK.size()):
 			var faces: int = toon.flock_mesh(species, false, level).mesh.surface_get_array_index_len(0) / 3
 			rows.append("%d면 %.2f %.3f" % [faces, least[level], worst[level]])
-			_check(faces <= FLOCK[level][0], "%s 모델 %d의 면 %d" % [species, level, faces])
-			_check(least[level] >= FLOCK[level][1], "%s 모델 %d의 윤곽이 원래와 다르다 (%.2f)" % [species, level, least[level]])
-			_check(worst[level] <= FLOCK[level][2], "%s 모델 %d의 색이 원래와 다르다 (%.3f)" % [species, level, worst[level]])
+			_check(faces <= limits[level][0], "%s 모델 %d의 면 %d" % [species, level, faces])
+			_check(least[level] >= limits[level][1], "%s 모델 %d의 윤곽이 원래와 다르다 (%.2f)" % [species, level, least[level]])
+			_check(worst[level] <= limits[level][2], "%s 모델 %d의 색이 원래와 다르다 (%.3f)" % [species, level, worst[level]])
 			_check(toon.flock_mesh(species, true, level).mesh.get_surface_count() == 1, "%s 모델 %d에 산타 모자를 얹는다" % [species, level])
 		print("%s 먼 모델 (면, 겹치는 윤곽, 색의 차): %s" % [species, " / ".join(rows)])
+
+## 손 도구와 자동 살포기: 받은 모델이 바뀌면 다시 싸야 하고, 움직일 부분이 들어 있어야 한다.
+const MOVES := {"prop_auto_sprinkler": ["Move"], "prop_auto_catapult": ["Move"], "prop_auto_turret": ["Move", "KickL", "KickR"], "prop_auto_kiosk": ["Open"],
+	"tool_slingshot": ["Pull"], "tool_orbital_btn": ["Press", "Move", "Glass"]}
+
+func _gear() -> void:
+	var gear: GDScript = load("res://scripts/gear_models.gd")
+	var packed := _json(gear.DIR + "packed.json")
+	var rows := IncData.tools().slice(1) + IncData.dispensers()
+	_check(packed.size() == rows.size(), "도구와 살포기 모델 %d개" % packed.size())
+	for row: Dictionary in rows:
+		var hand: bool = row.id.begins_with("tool")
+		var from := "res://docs/models/%s/%s.glb" % ["tools" if hand else "props", row.model]
+		_check(packed.get(row.model, "") == FileAccess.get_md5(from), row.name + ": 새 모델이 왔다. python3 tools/pack_gear.py 를 돌린다")
+		var node: Node3D = gear.make(row.model, hand)
+		var parts := {}
+		var box := AABB()
+		var faces := 0
+		for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			parts[String(part.name)] = true
+			for i in part.mesh.get_blend_shape_count():
+				parts[String(part.mesh.get_blend_shape_name(i))] = true
+			box = part.transform * part.get_aabb() if faces == 0 else box.merge(part.transform * part.get_aabb())
+			faces += part.mesh.surface_get_array_index_len(0) / 3
+			if part.name == "Glass":      # 투명 덮개는 그림이 없다
+				_check(part.get_parent().name == "Move" and part.material_override.shader == gear.CLEAR, row.name + ": 투명 창이 덮개와 함께 열린다")
+				continue
+			var art: Image = part.material_override.get_shader_parameter("paint").get_image()
+			_check(art.get_size() == Vector2i(1024, 1024) and art.is_compressed() and art.has_mipmaps(), row.name + ": 그림을 압축해 들였다")
+		for move: String in MOVES.get(row.model, []):
+			_check(parts.has(move), "%s: 움직이는 부분 %s (%s)" % [row.name, move, parts.keys()])
+		_check(faces > 3000 and faces < 7000, "%s: 면 %d" % [row.name, faces])
+		if hand:
+			_check(box.get_longest_axis_size() > .7 and box.get_longest_axis_size() < 1.4 and box.grow(.02).has_point(Vector3.ZERO), "%s: 쥐는 자리가 도구 안에 있다 %s" % [row.name, box])
+		else:
+			_check(absf(box.size.y - row.tall) < .02 and absf(box.position.y) < .01, "%s: 표의 키대로 바닥에 선다 %.2fm" % [row.name, box.size.y])
+		_check(gear.PHOTO_TURN.has(row.id), row.name + ": 상품 사진의 각도")
+		node.free()
 
 ## 화면에 쓰는 글꼴에 없는 글자가 섞이면 네모로 보인다.
 func _words() -> void:
 	var font: Font = load("res://scripts/ui_skin.gd").BODY      # 기호는 이 스크립트가 다른 글꼴로 이어 준다
 	var bad := {}
-	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.upgrades() + IncData.EQUIPMENTS + IncData.SKINS + IncData.MILESTONES:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.upgrades() + IncData.tools() + IncData.dispensers() + IncData.SKINS + IncData.MILESTONES:
 		for key: String in row:
 			if row[key] is String:
 				for c: String in row[key]:
@@ -336,7 +561,7 @@ func _words() -> void:
 						bad[c] = row.get("id", row.get("title", ""))
 	_check(bad.is_empty(), "글꼴에 없는 글자 %s" % bad)
 	var blank := []
-	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.EQUIPMENTS:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.tools() + IncData.dispensers():
 		if String(row.get("name", "")) == "":
 			blank.append(row.id)
 	_check(blank.is_empty(), "이름 없는 것 %s" % [blank])
@@ -349,7 +574,6 @@ func _ground() -> void:
 	_check(ground.open(18.05, -1.6), "정자 밑에 들어갈 수 있다")
 	_check(not ground.open(0., -30.), "청사 안에는 들어가지 못한다")
 
-## 모든 스크립트가 읽힌다.
 ## 게임을 켤 때의 화면: 엔진이 먼저 그리고 첫 장면이 이어받으므로 그림이 같아야 하고, 가장자리는 바탕색이어야 한다.
 func _splash() -> void:
 	var path: String = ProjectSettings.get_setting("application/boot_splash/image")
@@ -376,6 +600,7 @@ func _splash() -> void:
 	_check(words.status >= 2 and words.tip >= 1, "불러오기 문구 %s" % words)
 	boot.free()
 
+## 모든 스크립트가 읽힌다.
 func _scripts() -> void:
 	var folders := ["res://scripts", "res://scripts/ui", "res://tools"]
 	for folder: String in folders:
@@ -383,3 +608,13 @@ func _scripts() -> void:
 			if file.ends_with(".gd"):
 				var script: Resource = load(folder + "/" + file)
 				_check(script is GDScript and (script as GDScript).can_instantiate(), "읽히지 않는 스크립트: " + file)
+
+## 광장이 멈추면(메뉴, 발견 카드) 셰이더로 움직이는 것도 멈춰야 한다. 그래서 TIME 대신 main.gd가 돌리는 plaza_time을 쓴다.
+## 하늘만 예외다. 구름이 아주 천천히 흐르고, 하늘빛을 다시 굽는 때가 TIME에 걸려 있다.
+func _shaders() -> void:
+	_check(ProjectSettings.has_setting("shader_globals/plaza_time"), "광장 시계 plaza_time이 프로젝트에 있다")
+	var clock := RegEx.create_from_string("\\bTIME\\b")
+	for folder: String in ["res://scripts", "res://scripts/ui"]:
+		for file in DirAccess.get_files_at(folder):
+			if (file.ends_with(".gdshader") or file.ends_with(".gd")) and file != "plaza_sky.gdshader":
+				_check(clock.search(FileAccess.get_file_as_string(folder + "/" + file)) == null, "TIME 대신 plaza_time을 쓴다: " + file)

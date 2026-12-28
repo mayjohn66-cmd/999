@@ -230,6 +230,12 @@ func perform() -> void:
 	elif not moving() and not _tricks.is_empty():
 		_play_clip(_tricks.pick_random())
 
+func gesture(clip: String) -> void:
+	if _pose_rig and clip!="":
+		_pose_rig.action._begin(clip)
+	else:
+		munch()
+
 func munch() -> void:
 	if _munch_t<0.:
 		_munch_t = 0.

@@ -14,8 +14,7 @@ const LOOKS := {
 	"owl": {"high":1.0,"eye":.108,"step":.267,"lid":.12,"act":3.4,"lid_color":"#c9a57a","iris":"#ffc21f","iris_size":.84,"pupil":.50},
 	"capybara": {"high":.98,"eye":.050,"step":.389,"lid":.42,"act":2.6,"lid_color":"#a97a50"},
 	"penguin": {"high":1.0,"eye":.068,"step":.200,"lid":0.,"act":1.6,"lid_color":"#fffdf6"},
-	"mayor": {"file":"res://assets/models/npcs/mayor_clay.glb","high":1.44,"eye":.074,"step":.386,"lid":.16,"act":1.5,"lid_color":"#eba98f",
-		"iris":"#a01c34","iris_size":.74,"pupil":.44},      # 엔딩의 구청장 (mayor_actor.gd)
+	"mayor": {"file":"res://assets/models/npcs/mayor_bald.glb","high":1.65,"eye":0.,"step":.62,"lid":0.,"act":1.5,"wide":.70},      # 엔딩의 구청장 (mayor_actor.gd)
 }
 static var _eye_mats := {}
 static var _clays := {}           # 물들인 색 → 재질
@@ -114,8 +113,9 @@ func setup(kind: String, at := Vector3.ZERO, facing := 0.0, height := 1.0, wash 
 	var box: AABB = (_skeleton.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D).mesh.get_aabb()
 	if Santa.FIT.has(kind):
 		Santa.attach(_skeleton,kind,"Yuzu" if kind=="capybara" else "Head")
-	Shadow.add(self,Vector2(maxf(.5,box.size.x*.95),maxf(.55,box.size.z*.95))*size,Vector3(0,.012,box.get_center().z*size*.6),.46)
-	girth = clampf(maxf(box.size.x,box.size.z)*size*.42,.10,.62)
+	var wide: float = look.get("wide",box.size.x)      # 팔을 벌린 채 온 모델은 선 너비를 따로 적는다
+	Shadow.add(self,Vector2(maxf(.5,wide*.95),maxf(.55,box.size.z*.95))*size,Vector3(0,.012,box.get_center().z*size*.6),.46)
+	girth = clampf(maxf(wide,box.size.z)*size*.42,.10,.62)
 	_place(at,facing)
 	if who=="parrot":
 		_add_look(_skeleton)

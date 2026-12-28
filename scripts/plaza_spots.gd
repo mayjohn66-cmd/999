@@ -1,5 +1,5 @@
 extends Node3D
-## 광장 뒤지기 (ADR-044): 벤치 밑, 분리수거함, 화단 수풀, 자판기 반환구에서 동전이 나온다.
+## 광장 뒤지기 (ADR-044): 벤치 밑, 분리수거함, 화단 수풀, 자판기 반환구, 분수대, 우체통, 버스 표지판에서 동전이 나온다.
 ## 돈과 먹이가 모두 떨어져도 여기서 식빵 값을 모을 수 있다.
 ## 차, 나무, 가로등은 동전 없이 반응만 한다: 경적, 떨어지는 잎, 댕~ 소리와 푸드덕 날아가는 새.
 
@@ -12,6 +12,9 @@ const KINDS := {
 	"trash_bin": [.62,.55,2.2,"쓰레기통 뒤지기"],
 	"bush_cluster": [.40,.72,2.7,"수풀 뒤지기"],
 	"vending": [.90,.62,2.3,"동전 반환구 뒤지기"],
+	"fountain": [.42,1.15,2.9,"분수대 동전 건지기"],
+	"mailbox": [.30,.60,2.2,"우체통 밑 뒤지기"],
+	"bus_stop": [.45,.62,2.2,"버스 표지판 밑 뒤지기"],
 	"car_compact": [.72,1.10,2.9,"빵빵"],
 	"tree_round": [1.05,.34,2.15,"나무 흔들기"],
 	"lamppost": [1.55,.26,1.8,"가로등 두드리기"],
@@ -42,8 +45,8 @@ func setup(plaza_props: Node3D, sim: SwarmSim, effects: Node3D) -> void:
 			var turn := deg_to_rad(placed[kind][i][1])
 			if kind=="vending":    # 반환구는 앞면 오른쪽에 있다
 				point += Vector3(.375,0,.40).rotated(Vector3.UP,turn)
-			if kind in ["vending","bench"]:   # 앞쪽에서 다가선다
-				stand = Ground.nearest(at+Vector3(0,0,.75).rotated(Vector3.UP,turn),.16)
+			if kind in ["vending","bench","mailbox","bus_stop","fountain"]:   # 앞쪽에서 다가선다
+				stand = Ground.nearest(at+Vector3(0,0,1.55 if kind=="fountain" else .75).rotated(Vector3.UP,turn),.16)
 			spots.append({"kind":kind,"index":i,"at":at,"aim":point,"stand":stand,"wait":0.,"seed":randf()})
 	var node := MultiMeshInstance3D.new()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -70,7 +73,7 @@ func find(_eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 		var to: Vector3 = spot.aim-_eye
 		var miss: float = look.cross(to).length()/rule[1]
 		if look.dot(to)>0. and miss<1. and miss<best.get("miss",9.):
-			best = {"miss":miss,"label":rule[3] if spot.wait<=0. or spot.kind in NO_COINS else "비었어요. 조금 뒤에 다시","act":_touch.bind(spot),"spot":spot}
+			best = {"miss":miss,"label":rule[3] if spot.wait<=0. or spot.kind in NO_COINS else "비었어요. 조금 뒤에 다시","act":_touch.bind(spot),"spot":spot,"lens":not spot.kind in NO_COINS}
 	return best
 
 func _touch(spot: Dictionary) -> void:
@@ -98,19 +101,23 @@ func _touch(spot: Dictionary) -> void:
 			swarm.flock.shoo(spot.at+Vector3.UP*3.6,.7)
 			swarm.flock.startle(spot.at,2.2)
 			return
-	props.nudge(spot.kind,spot.index)
 	Sfx.play_rummage()
-	if spot.kind=="bush_cluster":
-		fx.leaves(spot.aim+Vector3.UP*.25,8)
-	else:
-		fx.puffs(spot.aim,4)
+	rustle(spot)
 	if spot.wait>0.:
 		return
 	spot.wait = GameState.ability("rummage_cooldown_mult")*randf_range(.85,1.2)
 	var value := GameState.rummage()
 	if value > 0:
 		Sfx.cue("rummage_coin_find", -9.)
-	swarm.coins.gift(value,spot.aim+(spot.stand-spot.at).normalized()*.25)
+	swarm.coins.gift(value,spot.aim+(spot.stand-spot.at).normalized()*(.85 if spot.kind=="fountain" else .25))
+
+## 뒤지는 자리가 들썩인다. 동물이 뒤질 때도 부른다 (동전은 저마다 따로 찾는다).
+func rustle(spot: Dictionary, amount := 1.) -> void:
+	props.nudge(spot.kind,spot.index,amount if spot.kind!="fountain" else 0.)
+	match spot.kind:
+		"bush_cluster": fx.leaves(spot.aim+Vector3.UP*.25,ceili(8*amount))
+		"fountain": fx.splash(spot.aim+(spot.stand-spot.at).normalized()*.85,ceili(9*amount))
+		_: fx.puffs(spot.aim,ceili(4*amount))
 
 func _process(delta: float) -> void:
 	if GameState.paused or GameState.title_active or _glints==null:
@@ -130,7 +137,7 @@ func _process(delta: float) -> void:
 		if u>.34:
 			continue
 		var s := sin(PI*u/.34)*(2.3 if broke else 1.35)
-		var side: Vector3 = (spot.stand-spot.at).normalized()*(.45 if spot.kind=="bush_cluster" else .30)
+		var side: Vector3 = (spot.stand-spot.at).normalized()*(.45 if spot.kind=="bush_cluster" else .95 if spot.kind=="fountain" else .30)
 		_glints.set_instance_transform(used,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*s),spot.aim+side+Vector3(.12*sin(spot.seed*40.),.10,0)))
 		used += 1
 	_glints.visible_instance_count = used

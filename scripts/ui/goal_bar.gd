@@ -4,6 +4,8 @@ extends Control
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const WIDTH := 560.0
 const BAR := Rect2(0,54,WIDTH,16)
+const ART: Texture2D = preload("res://assets/ui/ui_hud_pigeon_count.png")
+const ICON := 50.0
 
 var _count: Label
 var _goal: Label
@@ -18,6 +20,7 @@ var _fever_full := 1.0
 func _ready() -> void:
 	name = "Goal"
 	mouse_filter = MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
 	offset_left = -WIDTH*.5
 	offset_right = WIDTH*.5
@@ -38,7 +41,7 @@ func snap() -> void:
 	_total = GameState.pigeons
 	_shown = _total
 	_fever = GameState.fever_mult()
-	_fever_left = GameState.fever_seconds() if _fever>1. else 0.
+	_fever_left = GameState.fever_left
 	_fever_full = maxf(_fever_left,.1)
 	_text()
 
@@ -51,13 +54,14 @@ func _on_fever(mult: float, seconds: float) -> void:
 	_fever = mult
 	_fever_left = seconds
 	_fever_full = maxf(seconds,.1)
+	queue_redraw()                   # 끝났다는 소식이면 표시를 지운다
 
 func _text() -> void:
 	_count.text = IncData.comma(int(_shown))
 	_count.reset_size()
 	_goal.reset_size()
-	var w := _count.size.x+10.+_goal.size.x
-	_count.position = Vector2((WIDTH-w)*.5,0)
+	var w := ICON+4.+_count.size.x+10.+_goal.size.x
+	_count.position = Vector2((WIDTH-w)*.5+ICON+4.,0)
 	_goal.position = Vector2(_count.position.x+_count.size.x+10.,_count.size.y-_goal.size.y-6.)
 	_count.pivot_offset = Vector2(_count.size.x*.5,_count.size.y*.6)
 	queue_redraw()
@@ -82,6 +86,7 @@ func _process(delta: float) -> void:
 	if _pop>0.:
 		_pop = maxf(0.,_pop-delta*4.5)
 		_count.scale = Vector2.ONE*(1.+.13*sin(PI*_pop))
+		queue_redraw()
 	if _flash>0.:
 		_flash = maxf(0.,_flash-delta*.8)
 		queue_redraw()
@@ -90,6 +95,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
+	var side := ICON*(1.+.12*sin(PI*_pop))
+	Ink.icon(self,ART,Rect2(Vector2(_count.position.x-4.-ICON*.5,27.)-Vector2.ONE*side*.5,Vector2.ONE*side))
 	var ink := Color("#18181E")
 	var body := StyleBoxFlat.new()
 	body.bg_color = ink

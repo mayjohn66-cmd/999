@@ -1,9 +1,9 @@
 extends Control
 class_name GuguMarket
-## 구구마켓 (v5.6 · ADR-046 · 047). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
-## 카드 한 장에는 이름, 효과 한 줄, 값만 적는다. 값 단추를 누르고 있으면 계속 산다.
+## 구구마켓 (v6.2 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
+## 연회색 바탕에 흰 카드를 얹는다 (docs/references/phone_upgrade_ui_spec.png). 카드 한 장에는 이름, 효과 한 줄, 값만 적는다.
+## 값 단추를 누르고 있으면 계속 산다. 먹이 마트 위에는 가방에 든 수와, 코끼리 땃쥐가 오면 자동 재주문 단추가 있다.
 ## 구구도감은 그림 칸을 눌러 본다. 아직 오지 않은 친구는 그림자와 ???로 두고, 오는 조건과 얼마나 찼는지를 보여 준다.
-## 일하는 동료 넷은 도감의 자기 카드에서 키운다.
 ## MarketPhone.app(350×626) 안에 산다. 숫자는 모두 GameState에서 읽는다.
 
 const UISkin = preload("res://scripts/ui_skin.gd")
@@ -15,27 +15,33 @@ const SOFT := Color("#f2f3f6")
 const GREEN := Color("#12a150")
 const RED := Color("#e03131")
 const PAPER := Color("#f6f2ea")
+const NAVY := Color("#0f172a")
+const BACK := Color("#f3f5f8")
+const SLOT := Color("#f4f6f9")
+const TEAL := Color("#0d9488")
+const MINT := Color("#dcf5ee")
 const TABS := [
 	{"id": "mart", "label": "먹이 마트", "icon": "mart", "chips": [["food", "먹이"]]},
-	{"id": "home", "label": "장비 거래", "icon": "gear", "chips": [["hat", "모자"], ["top", "옷"], ["bag", "가방"], ["acc", "소지품"]]},
+	{"id": "home", "label": "장비 거래", "icon": "gear", "chips": [["hand", "손 도구"], ["auto", "자동 살포기"]]},
 	{"id": "dex", "label": "구구도감", "icon": "book", "chips": [["friend", "동물 친구"], ["color", "비둘기 종류"], ["skin", "스킨"]]},
 	{"id": "comm", "label": "동네생활", "icon": "comm", "chips": [["feed", "동네생활"]]},
 	{"id": "upgrade", "label": "내 스펙", "icon": "my", "chips": [["stat", "스텟"], ["bait", "먹이"], ["whistle", "휘파람"]]},
 ]
-## 내 스펙 카드에 적는 말: 무엇이 오르는지, 값을 읽는 법
+## 내 스펙 카드에 적는 말: [무엇이 오르는지, 값 앞에 붙는 말, 값 뒤에 붙는 말]
 const SPEC := {
-	"player_move_speed": ["걷는 속도", "초속 %sm"],
-	"coin_pickup_radius": ["동전을 줍는 거리", "%sm"],
-	"rummage_coin_mult": ["뒤져서 나오는 동전", "%s배"],
-	"rummage_cooldown_mult": ["뒤진 곳이 다시 차는 시간", "%s초"],
-	"extra_throw_pieces": ["한 번에 던지는 먹이", "%s조각"],
-	"throw_cooldown_mult": ["먹이를 던지는 속도", "%s배"],
-	"pigeons_per_piece_bonus": ["던질 때 더 오는 비둘기", "+%s마리"],
-	"bait_stack_bonus": ["먹이를 사면 얹어 주는 덤", "%s개"],
-	"whistle_radius": ["휘파람이 들리는 거리", "%sm"],
-	"whistle_fever_mult": ["휘파람 불면 오는 비둘기", "%s배"],
-	"whistle_fever_duration": ["휘파람 효과가 가는 시간", "%s초"],
-	"whistle_coin_mult": ["휘파람 부는 동안 동전", "%s배"],
+	"player_move_speed": ["걷는 속도","","m/s"],
+	"coin_pickup_radius": ["동전 줍는 거리","","m"],
+	"rummage_coin_mult": ["뒤지기 동전","","배"],
+	"rummage_cooldown_mult": ["다시 차는 시간","","초"],
+	"extra_throw_pieces": ["더 날아가는 조각","+",""],
+	"throw_cooldown_mult": ["던지는 속도","","배"],
+	"pigeons_per_piece_bonus": ["더 오는 비둘기","+","마리"],
+	"bait_bag_capacity_mult": ["가방","","개"],
+	"whistle_radius": ["들리는 거리","","m"],
+	"whistle_fever_mult": ["피버 비둘기","","배"],
+	"whistle_fever_duration": ["피버 시간","","초"],
+	"whistle_coin_mult": ["피버 동전","","배"],
+	"whistle_cooldown_mult": ["다시 불 때까지","","초"],
 }
 const SHADOW := Color(.05, .05, .08, .42)     # 아직 오지 않은 친구의 그림자
 ## 사진이 어울리는 동네생활 글
@@ -44,12 +50,15 @@ const HOLD := .42                 # 이만큼 누르고 있으면 연달아 산�
 
 var status_draw: Callable
 var tab := "mart"
-var chip := {"mart": "food", "home": "hat", "dex": "friend", "comm": "feed", "upgrade": "stat"}
+var chip := {"mart": "food", "home": "hand", "dex": "friend", "comm": "feed", "upgrade": "stat"}
 var nav := {}                     # 탭 → Button
 var chips := {}                   # 칩 → Button
 var cards := {}                   # 카드 id → {root, name, text, button, badge, refresh}
+var _title: Label
 var _balance: Label
 var _note: Label
+var _bag: Control                 # 먹이 마트 위: 가방에 든 수와 자동 재주문
+var _bag_card := {}
 var _note_left := 0.0
 var _chip_row: HBoxContainer
 var _list: VBoxContainer
@@ -67,7 +76,7 @@ var _dirty := true
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var bg := ColorRect.new()
-	bg.color = Color.WHITE
+	bg.color = BACK
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	bg.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -76,6 +85,14 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation",0)
 	add_child(col)
 
+	var top := PanelContainer.new()
+	top.mouse_filter = MOUSE_FILTER_IGNORE
+	top.add_theme_stylebox_override("panel",UISkin.flat(Color.WHITE,0,0))
+	col.add_child(top)
+	var head_col := VBoxContainer.new()
+	head_col.mouse_filter = MOUSE_FILTER_IGNORE
+	head_col.add_theme_constant_override("separation",0)
+	top.add_child(head_col)
 	var bar := Control.new()
 	bar.custom_minimum_size.y = 32
 	bar.mouse_filter = MOUSE_FILTER_IGNORE
@@ -84,28 +101,43 @@ func _ready() -> void:
 		if status_draw.is_valid():
 			bar.draw_set_transform(Vector2(0,7))
 			status_draw.call(bar))
-	col.add_child(bar)
+	head_col.add_child(bar)
 
+	# 왼쪽에는 탭 이름, 오른쪽에는 가진 돈
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation",8)
-	head.custom_minimum_size.y = 46
-	head.add_child(UISkin.image("ui_ico_gugubank",Vector2(28,28)))
-	_balance = _text("₩0",21,INK,true)
-	_balance.size_flags_horizontal = SIZE_EXPAND_FILL
-	_balance.clip_text = true
-	head.add_child(_balance)
+	head.add_theme_constant_override("separation",7)
+	head.custom_minimum_size.y = 42
+	_title = _text("",20,NAVY,true)
+	_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(_title)
 	_note = _text("",13,GREEN,true)
 	head.add_child(_note)
-	col.add_child(_pad(head,16,2,16,4))
+	_balance = _text("₩0",15,Color("#ea580c"),true)
+	var pill := UISkin.flat(Color("#fff4e6"),16,0,Color("#fed7aa"),1)
+	pill.content_margin_left = 12
+	pill.content_margin_right = 12
+	pill.content_margin_top = 5
+	pill.content_margin_bottom = 5
+	_balance.add_theme_stylebox_override("normal",pill)
+	_balance.size_flags_vertical = SIZE_SHRINK_CENTER
+	head.add_child(_balance)
+	head_col.add_child(_pad(head,20,2,14,4))
 
 	_chip_row = HBoxContainer.new()
-	_chip_row.add_theme_constant_override("separation",6)
-	col.add_child(_pad(_chip_row,14,2,10,9))
-	col.add_child(_line())
+	_chip_row.add_theme_constant_override("separation",7)
+	head_col.add_child(_pad(_chip_row,16,3,10,10))
+	head_col.add_child(_line())
 
+	_bag = _build_bag()
+	_bag.hide()
+	col.add_child(_bag)
 	_about = _pad(_build_about(),14,11,14,11)
 	_about.hide()
-	col.add_child(_about)
+	var about_back := PanelContainer.new()
+	about_back.mouse_filter = MOUSE_FILTER_IGNORE
+	about_back.add_theme_stylebox_override("panel",UISkin.flat(Color.WHITE,0,0))
+	about_back.add_child(_about)
+	col.add_child(about_back)
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = SIZE_EXPAND_FILL
@@ -121,11 +153,15 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation",0)
 	_scroll.add_child(_list)
 
-	col.add_child(_line())
+	var foot := PanelContainer.new()
+	foot.mouse_filter = MOUSE_FILTER_IGNORE
+	foot.add_theme_stylebox_override("panel",UISkin.flat(Color.WHITE,0,0,LINE,0))
+	(foot.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 1
+	col.add_child(foot)
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.y = 68
 	row.add_theme_constant_override("separation",0)
-	col.add_child(row)
+	foot.add_child(row)
 	for t: Dictionary in TABS:
 		row.add_child(_nav_button(t))
 	FontScope.phone(self)
@@ -202,11 +238,6 @@ func show_tab(id: String, which := "", click := true) -> void:
 			if news(id,c[0]):
 				chip[id] = c[0]
 				break
-	if id!=tab and id=="dex" and not _unseen(chip.dex):
-		for worker in IncData.WORKERS:
-			if can_grow(worker.id):
-				pick.friend = worker.id
-				break
 	tab = id
 	for c in _chip_row.get_children():
 		_chip_row.remove_child(c)
@@ -215,7 +246,7 @@ func show_tab(id: String, which := "", click := true) -> void:
 	for c: Array in _tab(id).chips:
 		var b := Button.new()
 		b.text = c[1]
-		b.custom_minimum_size.y = 31
+		b.custom_minimum_size.y = 32
 		b.pressed.connect(show_tab.bind(id,c[0]))
 		chips[c[0]] = b
 		_dot(b,PRESET_TOP_RIGHT,Vector2(-4,3))
@@ -223,10 +254,22 @@ func show_tab(id: String, which := "", click := true) -> void:
 	_chip_row.get_parent().visible = chips.size()>1
 	for c: String in chips:
 		var on: bool = c==chip[id]
-		_paint(chips[c],INK if on else SOFT,Color.WHITE if on else INK,15,13)
+		_paint(chips[c],NAVY if on else Color("#eef2f6"),Color.WHITE if on else Color("#64748b"),16,14,true)
+		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+			var box := chips[c].get_theme_stylebox(state) as StyleBoxFlat
+			box.content_margin_left = 13
+			box.content_margin_right = 13
 	_fill()
 	_scroll.scroll_vertical = 0
 	refresh()
+	if tab=="home" and chip.home=="hand":
+		_scroll_to(GameState.equipped_tool_id)
+
+## 이 카드가 맨 위에 오게 목록을 내린다. 카드의 자리는 다음 프레임에 정해진다.
+func _scroll_to(id: String) -> void:
+	await get_tree().process_frame
+	if cards.has(id):
+		_scroll.scroll_vertical = int(cards[id].root.position.y)
 
 func _nav_button(t: Dictionary) -> Button:
 	var b := Button.new()
@@ -273,18 +316,16 @@ func news(id: String, which := "") -> bool:
 		"mart":
 			return GameState.stock_total()==0 and GameState.money>=GameState.bait_price(IncData.START_BAIT)
 		"home":
-			return IncData.EQUIPMENTS.any(func(e: Dictionary) -> bool:
-				return which in ["",e.slot] and not GameState.has_equip(e.id) and GameState.money>=int(e.price))
+			return which!="auto" and IncData.tools().any(func(t: Dictionary) -> bool:
+					return not GameState.has_tool(t.id) and GameState.money>=t.price) \
+				or which!="hand" and IncData.dispensers().any(func(d: Dictionary) -> bool:
+					return not GameState.dispenser_maxed(d.id) and GameState.money>=GameState.dispenser_price(d.id))
 		"dex":
-			return _unseen(which) or which in ["","friend"] and IncData.WORKERS.any(func(w: Dictionary) -> bool: return can_grow(w.id))
+			return _unseen(which)
 		"upgrade":
 			return IncData.upgrades().any(func(u: Dictionary) -> bool:
 				return which in ["",u.group] and not GameState.upgrade_maxed(u.id) and GameState.money>=GameState.upgrade_price(u.id))
 	return false
-
-## 지금 돈으로 키울 수 있는 일꾼인지
-static func can_grow(id: String) -> bool:
-	return GameState.worker_level(id)>0 and not GameState.worker_maxed(id) and GameState.money>=GameState.worker_price(id)
 
 ## 새로 온 친구나 비둘기가 도감에서 기다리는지
 func _unseen(which := "") -> bool:
@@ -308,7 +349,8 @@ static func _tier(id: String) -> Dictionary:
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	_balance.text = IncData.fmt_won(GameState.money) if GameState.money<100_000_000_000 else IncData.fmt_won_short(GameState.money)
+	_title.text = _tab(tab).label
+	_balance.text = IncData.fmt_won(GameState.money) if GameState.money<10_000_000_000 else IncData.fmt_won_short(GameState.money)
 	for id: String in nav:
 		var on := id==tab
 		(nav[id].find_child("Icon",true,false) as TextureRect).texture = UISkin.tex("ui_nav_%s_%s"%[_tab(id).icon,"on" if on else "off"])
@@ -320,6 +362,8 @@ func refresh() -> void:
 		_fill()
 	for id: String in cards:
 		cards[id].refresh.call(cards[id])
+	if tab=="mart":
+		_show_bag()
 	if tab=="dex":
 		chips.friend.text = "동물 친구 %d/%d"%[GameState.companions.size(),IncData.companions().size()]
 		chips.color.text = "비둘기 종류 %d/%d"%[IncData.top_tier(GameState.pigeons)+1,IncData.tiers().size()]
@@ -336,41 +380,49 @@ func _fill() -> void:
 	cards.clear()
 	cells.clear()
 	_about.visible = tab=="dex" and chip.dex!="skin"
+	_about.get_parent().visible = _about.visible
+	_bag.visible = tab=="mart"
 	for c in _list.get_children():
 		_list.remove_child(c)
 		c.queue_free()
+	if tab!="dex" or chip.dex=="skin":
+		_gap(5.)
 	match tab:
 		"mart": _fill_baits()
-		"home": _fill_gear(chip.home)
+		"home" when chip.home=="hand": _fill_tools()
+		"home": _fill_dispensers()
 		"dex" when chip.dex=="skin": _fill_skins()
 		"dex": _fill_book(chip.dex)
 		"comm": _fill_comm()
 		"upgrade": _fill_spec(chip.upgrade)
+	_gap(7.)
+
+func _gap(tall: float) -> void:
+	var space := Control.new()
+	space.custom_minimum_size.y = tall
+	space.mouse_filter = MOUSE_FILTER_PASS
+	_list.add_child(space)
 
 ## ---------------------------------------------------------------------------
 ## 카드
 ## ---------------------------------------------------------------------------
-## 사진 / 이름 + 한 줄 / 값 단추. refresh(card)가 글과 단추를 새로 맞춘다.
-func _card(id: String, art: Texture2D, title: String, refresh_card: Callable, act: Callable, repeat := false) -> Dictionary:
-	var box := MarginContainer.new()
-	box.name = "Card_"+id
-	box.mouse_filter = MOUSE_FILTER_PASS
-	for side in ["left","right"]:
-		box.add_theme_constant_override("margin_"+side,14)
-	for side in ["top","bottom"]:
-		box.add_theme_constant_override("margin_"+side,10)
+## 흰 카드: 그림 / 이름 + 한 줄 / 값 단추. refresh(card)가 글과 단추를 새로 맞춘다.
+func _card(id: String, art: Texture2D, title: String, refresh_card: Callable, act: Callable, repeat := false, slot := 58.) -> Dictionary:
+	var sheet := _sheet()
+	sheet.name = "Card_"+id
 	var row := HBoxContainer.new()
 	row.mouse_filter = MOUSE_FILTER_PASS
-	row.add_theme_constant_override("separation",11)
-	box.add_child(row)
+	row.add_theme_constant_override("separation",10)
+	sheet.add_child(row)
 	var frame := Panel.new()
-	frame.custom_minimum_size = Vector2(62,62)
+	frame.custom_minimum_size = Vector2(slot,slot)
 	frame.size_flags_vertical = SIZE_SHRINK_CENTER
 	frame.mouse_filter = MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override("panel",UISkin.flat(PAPER,12,0))
+	frame.add_theme_stylebox_override("panel",UISkin.flat(SLOT,12,0))
 	row.add_child(frame)
 	var picture := TextureRect.new()
 	picture.texture = art
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT,PRESET_MODE_MINSIZE,3)
@@ -386,24 +438,52 @@ func _card(id: String, art: Texture2D, title: String, refresh_card: Callable, ac
 	words.mouse_filter = MOUSE_FILTER_IGNORE
 	words.add_theme_constant_override("separation",3)
 	row.add_child(words)
-	var name_label := _text(title,16,INK,true)
+	var first := HBoxContainer.new()
+	first.mouse_filter = MOUSE_FILTER_IGNORE
+	first.add_theme_constant_override("separation",5)
+	words.add_child(first)
+	var name_label := _text(title,_fit(title,150.,16,13),INK,true)
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	words.add_child(name_label)
+	name_label.size_flags_horizontal = SIZE_EXPAND_FILL
+	first.add_child(name_label)
 	var line := _text("",13,SUB)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.add_child(line)
 	var button := Button.new()
-	button.custom_minimum_size = Vector2(88,40)
+	button.custom_minimum_size = Vector2(74,46)
 	button.size_flags_vertical = SIZE_SHRINK_CENTER
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	row.add_child(button)
-	var card := {"id":id,"root":box,"photo":picture,"badge":badge,"name":name_label,"text":line,"words":words,"button":button,"refresh":refresh_card,"look":""}
+	var stack := VBoxContainer.new()
+	stack.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	stack.alignment = BoxContainer.ALIGNMENT_CENTER
+	stack.mouse_filter = MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation",-1)
+	button.add_child(stack)
+	var big := _text("",14,Color.WHITE,true)
+	var small := _text("",11,Color.WHITE,true)
+	for l: Label in [big,small]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stack.add_child(l)
+	var card := {"id":id,"root":sheet.get_parent(),"photo":picture,"badge":badge,"frame":slot,"first":first,"name":name_label,"text":line,"words":words,
+		"button":button,"big":big,"small":small,"refresh":refresh_card,"look":"","face":""}
 	_wire(card,act,repeat)
 	cards[id] = card
-	_list.add_child(box)
-	_list.add_child(_line())
+	_list.add_child(sheet.get_parent())
 	return card
+
+## 연회색 바탕 위의 흰 카드 한 장
+func _sheet() -> PanelContainer:
+	var sheet := PanelContainer.new()
+	sheet.mouse_filter = MOUSE_FILTER_PASS
+	var paper := UISkin.flat(Color.WHITE,15,11)
+	paper.shadow_color = Color(.06,.09,.16,.07)
+	paper.shadow_size = 3
+	paper.shadow_offset = Vector2(0,1.5)
+	sheet.add_theme_stylebox_override("panel",paper)
+	_pad(sheet,12,5,12,5)
+	return sheet
 
 ## 누르면 사고, repeat이면 누르고 있는 동안 점점 빨리 산다. act(n)은 n개를 샀는지 돌려준다.
 func _wire(card: Dictionary, act: Callable, repeat: bool) -> void:
@@ -434,17 +514,23 @@ func _pop(card: Dictionary) -> void:
 	tween.tween_property(picture,"scale",Vector2.ONE,.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_dirty = true
 
-## 단추 모양: "buy" 살 수 있음, "poor" 돈이 모자람, "done" 다 삼, "lock" 아직
-func _face(card: Dictionary, look: String, words: String) -> void:
+## 단추 모양: "buy" 살 수 있음, "poor" 돈이나 자리가 모자람, "done" 다 삼, "lock" 아직, "on" 켜짐. small은 아랫줄의 작은 글씨.
+func _face(card: Dictionary, look: String, words: String, small := "") -> void:
 	var b: Button = card.button
-	b.text = words
+	card.face = words
+	card.big.text = words
+	card.big.add_theme_font_size_override("font_size",_fit(words,64.,14,11))
+	card.small.text = small
+	card.small.visible = small!=""
 	b.disabled = look!="buy" and look!="on"
 	if card.look==look:
 		return
 	card.look = look
-	var bg: Color = {"buy":ORANGE,"poor":SOFT,"done":Color("#e7f8ee"),"lock":SOFT,"on":INK}[look]
-	var fg: Color = {"buy":Color.WHITE,"poor":Color("#a4a9b1"),"done":GREEN,"lock":Color("#a4a9b1"),"on":Color.WHITE}[look]
-	_paint(b,bg,fg,11,15,look!="lock")
+	var bg: Color = {"buy":ORANGE,"poor":Color("#eceff3"),"done":MINT,"lock":Color("#eceff3"),"on":NAVY}[look]
+	var fg: Color = {"buy":Color.WHITE,"poor":Color("#9aa1ac"),"done":TEAL,"lock":Color("#9aa1ac"),"on":Color.WHITE}[look]
+	_paint(b,bg,fg,11,14,true)
+	card.big.add_theme_color_override("font_color",fg)
+	card.small.add_theme_color_override("font_color",fg)
 
 func _badge(card: Dictionary, words: String) -> void:
 	var l: Label = card.badge
@@ -454,8 +540,8 @@ func _badge(card: Dictionary, words: String) -> void:
 		l.reset_size()
 	l.position = Vector2.ONE*(float(card.get("frame",62.))+5.)-l.size
 
-func _price(card: Dictionary, price: int) -> void:
-	_face(card,"buy" if GameState.money>=price else "poor",IncData.fmt_won_short(price))
+func _price(card: Dictionary, price: int, verb := "사기") -> void:
+	_face(card,"buy" if GameState.money>=price else "poor",IncData.fmt_won_short(price),verb)
 
 func _lock(card: Dictionary, stage: int) -> void:
 	_hide(card,IncData.MILESTONES[stage-1].at)
@@ -482,35 +568,147 @@ func _fill_baits() -> void:
 	for bait in open:
 		_card(bait.id,ModelPhoto.bait(bait.id),bait.name,func(card: Dictionary) -> void:
 			var n := GameState.stock_of(bait.id)
-			card.text.text = UISkin.keep("%s\n%d번 던져요"%[_who(bait),GameState.bait_clicks(bait.id)])
+			card.text.text = UISkin.keep("%s\n%d개 묶음"%[_who(bait),GameState.bait_clicks(bait.id)])
 			_badge(card,IncData.comma(n) if n>0 else "")
-			_price(card,GameState.bait_price(bait.id)),
+			if GameState.buy_block(bait.id)=="bag":
+				var room := GameState.bag_room()
+				_face(card,"poor","자리 부족" if room>0 else "가방 가득","%s칸 남음"%IncData.comma(room) if room>0 else "")
+			else:
+				_price(card,GameState.bait_price(bait.id),"담기"),
 			func(n: int) -> bool: return GameState.buy_bait(bait.id,n),true)
 	for bait in locked:
 		_card(bait.id,ModelPhoto.bait(bait.id),bait.name,_lock.bind(int(bait.stage)),func(_n: int) -> bool: return false)
 
-## 한 번 던지면 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
+## 마트 맨 위: 가방에 든 수 / 담을 수 있는 수. 가득 차면 에코백 키우는 곳으로 데려다준다.
+func _build_bag() -> Control:
+	var sheet := _sheet()
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation",9)
+	sheet.add_child(row)
+	var icon := UISkin.image("icons/ico_upg_bait_bag_bonus",Vector2(38,38))
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	row.add_child(icon)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.mouse_filter = MOUSE_FILTER_IGNORE
+	words.add_theme_constant_override("separation",4)
+	row.add_child(words)
+	var count := _text("",15,INK,true)
+	words.add_child(count)
+	var gauge := _gauge(func() -> float: return _filled_part(GameState.stock_total(),GameState.bag_size()),func() -> Color: return ORANGE if _bag_card.full else TEAL)
+	words.add_child(gauge)
+	var grow := Button.new()
+	grow.text = "가득 찼어요  에코백 키우기"
+	grow.custom_minimum_size.y = 26
+	grow.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	_paint(grow,Color("#fff1e4"),Color("#ea580c"),9,12,true)
+	grow.pressed.connect(func() -> void:
+		show_tab("upgrade","bait")
+		_scroll_to(IncData.upgrade_for("bait_bag_capacity_mult").id))
+	words.add_child(grow)
+	var side := VBoxContainer.new()
+	side.alignment = BoxContainer.ALIGNMENT_CENTER
+	side.mouse_filter = MOUSE_FILTER_IGNORE
+	side.add_theme_constant_override("separation",3)
+	row.add_child(side)
+	var label := _text("자동 재주문",11,SUB,true)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	side.add_child(label)
+	var toggle := Button.new()
+	toggle.name = "AutoReorder"
+	toggle.custom_minimum_size = Vector2(62,28)
+	toggle.size_flags_horizontal = SIZE_SHRINK_CENTER
+	toggle.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	for state in ["normal","hover","pressed","hover_pressed","focus"]:
+		toggle.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	toggle.draw.connect(func() -> void:
+		var on: bool = GameState.auto_reorder
+		toggle.draw_style_box(UISkin.flat(TEAL if on else Color("#c3c9d2"),14,0),Rect2(Vector2.ZERO,toggle.size))
+		toggle.draw_circle(Vector2(toggle.size.x-14. if on else 14.,14.),11.,Color.WHITE,true,-1,true)
+		toggle.draw_string(FontScope.PHONE_BOLD,Vector2(8. if on else 27.,18.),"ON" if on else "OFF",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color.WHITE))
+	toggle.pressed.connect(func() -> void:
+		Sfx.play_ui_click()
+		GameState.set_auto_reorder(not GameState.auto_reorder)
+		toggle.queue_redraw())
+	side.add_child(toggle)
+	_bag_card = {"count":count,"gauge":gauge,"grow":grow,"side":side,"toggle":toggle,"full":false}
+	return sheet.get_parent()
+
+func _show_bag() -> void:
+	var have := GameState.stock_total()
+	var most := GameState.bag_size()
+	_bag_card.full = have>=most
+	_bag_card.count.text = "가방 %s / %s개"%[IncData.comma(have),IncData.comma(most)]
+	_bag_card.gauge.visible = not _bag_card.full
+	_bag_card.gauge.queue_redraw()
+	_bag_card.grow.visible = _bag_card.full
+	_bag_card.side.visible = GameState.helps("auto_reorder_bait")
+	_bag_card.toggle.queue_redraw()
+
+## 먹이 하나로 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
 static func _who(bait: Dictionary) -> String:
-	return "비둘기 +%s"%IncData.fmt_birds(int(GameState.birds_for(bait,GameState.hand_share())/GameState.fever_mult()))
+	return "하나에 비둘기 +%s"%IncData.fmt_birds(int(GameState.birds_for(bait,1.,GameState.hand_power())/GameState.fever_mult()))
 
 ## 3.0 → "3", 2.22 → "2.2"
 static func _short(v: float) -> String:
 	return ("%.1f"%v).trim_suffix(".0")
 
+## 1.15 → "1.15", 1.60 → "1.6"
+static func _ratio(v: float) -> String:
+	return ("%.2f"%v).rstrip("0").trim_suffix(".")
+
 ## ---------------------------------------------------------------------------
 ## 2. 장비 거래
 ## ---------------------------------------------------------------------------
-func _fill_gear(slot: String) -> void:
-	for equip in IncData.EQUIPMENTS:
-		if equip.slot!=slot:
-			continue
-		_card(equip.id,ModelPhoto.equip(equip.id),equip.name,func(card: Dictionary) -> void:
-			card.text.text = UISkin.keep(equip.text)
-			if GameState.has_equip(equip.id):
-				_face(card,"done","착용 중")
+## 손 도구 여덟은 사면 바로 손에 든다. 예전 도구도 언제든 다시 들 수 있다.
+func _fill_tools() -> void:
+	for tool in IncData.tools():
+		_card(tool.id,ModelPhoto.gear(tool.id),tool.name,func(card: Dictionary) -> void:
+			card.text.text = UISkin.keep(tool_words(tool))
+			if GameState.equipped_tool_id==tool.id:
+				_face(card,"done","사용 중")
+			elif GameState.has_tool(tool.id):
+				_face(card,"on","들기")
 			else:
-				_price(card,int(equip.price)),
-			func(_n: int) -> bool: return GameState.buy_equip(equip.id))
+				_price(card,tool.price),
+			func(_n: int) -> bool: return GameState.equip_tool(tool.id) or GameState.buy_tool(tool.id))
+
+## 맨손과 견주어 적는다: "비둘기 4.5배\n1.6배 빨리 던져요"
+static func tool_words(tool: Dictionary) -> String:
+	if tool.id==IncData.START_TOOL:
+		return "처음부터 쓰던 손이에요"
+	return "한 번에 비둘기 %s배\n%s배 빨리 던져요"%[_short(tool.birds),_ratio(tool.rate)]
+
+## 자동 살포기 넷은 사면 광장에 놓이고, 그다음부터는 한 단계씩 키운다.
+func _fill_dispensers() -> void:
+	for machine in IncData.dispensers():
+		var card := _card(machine.id,ModelPhoto.gear(machine.id),machine.name,_show_dispenser.bind(machine),
+			func(_n: int) -> bool: return GameState.buy_dispenser(machine.id),true)
+		_add_steps(card)
+		_add_gauge(card,func() -> float: return _filled_part(GameState.dispenser_level(machine.id),int(machine.max)))
+
+func _show_dispenser(card: Dictionary, machine: Dictionary) -> void:
+	var level := GameState.dispenser_level(machine.id)
+	card.text.text = UISkin.keep("%s초마다 오는 비둘기"%_short(machine.every))
+	card.now.text = "+"+_dispenser_birds(machine.id,maxi(level,1))
+	card.next.visible = level>0 and not GameState.dispenser_maxed(machine.id)
+	if card.next.visible:
+		card.now.text = card.now.text.trim_suffix("마리").strip_edges()
+		card.next.text = "→ +"+_dispenser_birds(machine.id,level+1)
+	_badge(card,"Lv.%d"%level if level>0 else "")
+	card.gauge.visible = level>0
+	card.gauge.queue_redraw()
+	if GameState.dispenser_maxed(machine.id):
+		_face(card,"done","완성")
+	else:
+		_price(card,GameState.dispenser_price(machine.id),"강화" if level>0 else "사기")
+
+## 살포기가 한 번 뿌리면 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
+static func _dispenser_birds(id: String, level: int) -> String:
+	var ctx := GameState.dispenser_throw(id,level)
+	return IncData.fmt_birds(int(maxf(1.,GameState.birds_for(ctx.bait_def,ctx.share,ctx.power)/GameState.fever_mult())))
 
 ## ---------------------------------------------------------------------------
 ## 3. 구구도감: 동물 친구 28 · 비둘기 8종 · 스킨
@@ -541,14 +739,7 @@ func _entry(which: String, id: String) -> Dictionary:
 
 func _fill_book(which: String) -> void:
 	var ids: Array = (IncData.companions() if which=="friend" else IncData.tiers()).map(func(row: Dictionary) -> String: return row.id)
-	if which=="friend":
-		var workers: Array = IncData.WORKERS.map(func(row: Dictionary) -> String: return row.id)
-		_heading("일하는 동료","눌러서 키워요")
-		_grid(which,workers)
-		_heading("광장 친구")
-		_grid(which,ids.filter(func(id: String) -> bool: return not id in workers))
-	else:
-		_grid(which,ids)
+	_grid(which,ids)
 	# 새로 온 친구 → 보던 칸 → 곧 올 친구 차례로 펼쳐 둔다
 	var fresh := _fresh.keys().filter(func(id: String) -> bool: return id in ids and _entry(which,id).here)
 	if not fresh.is_empty() and not _fresh.has(pick[which]):
@@ -556,26 +747,19 @@ func _fill_book(which: String) -> void:
 	elif not pick[which] in ids:
 		pick[which] = _nearest(which,ids)
 
-func _heading(words: String, more := "") -> void:
-	var row := HBoxContainer.new()
-	row.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation",7)
-	row.add_child(_text(words,14,INK,true))
-	row.add_child(_text(more,12,SUB))
-	_list.add_child(_pad(row,14,12,14,0))
-
 func _grid(which: String, ids: Array) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 4 if which=="friend" else 3
 	grid.mouse_filter = MOUSE_FILTER_PASS
 	grid.add_theme_constant_override("h_separation",7)
 	grid.add_theme_constant_override("v_separation",7)
-	_list.add_child(_pad(grid,12,9 if which=="friend" else 12,12,4 if which=="friend" else 14))
+	_list.add_child(_pad(grid,12,12,12,14))
 	for id: String in ids:
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(76,92) if which=="friend" else Vector2(104,112)
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		b.mouse_filter = MOUSE_FILTER_PASS
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		for state in ["normal","hover","pressed","hover_pressed","focus"]:
 			b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
@@ -605,16 +789,16 @@ func _nearest(which: String, ids: Array) -> String:
 			best = id
 	return best
 
-## 도감 칸의 너비를 넘지 않는 가장 큰 글씨
-static func _fit(words: String, wide: float) -> int:
-	var px := 12
-	while px>9 and FontScope.PHONE_BOLD.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>wide:
+## 이 너비를 넘지 않는 가장 큰 글씨
+static func _fit(words: String, wide: float, from := 12, least := 9) -> int:
+	var px := from
+	while px>least and FontScope.PHONE_BOLD.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>wide:
 		px -= 1
 	return px
 
 func _draw_cell(b: Button, which: String, id: String, photo: Texture2D) -> void:
 	var row := _entry(which,id)
-	var box := UISkin.flat(PAPER if row.here else SOFT,12,0)
+	var box := UISkin.flat(Color.WHITE if row.here else Color("#e9ecf1"),12,0)
 	if pick[which]==id:
 		box.border_color = INK
 		box.set_border_width_all(2)
@@ -629,22 +813,23 @@ func _draw_cell(b: Button, which: String, id: String, photo: Texture2D) -> void:
 	if _fresh.has(id):
 		b.draw_circle(Vector2(b.size.x-9.,9.),6.,Color.WHITE,true,-1,true)
 		b.draw_circle(Vector2(b.size.x-9.,9.),4.6,RED,true,-1,true)
-	elif can_grow(id):
-		# 지금 키울 수 있는 일꾼: 위로 향한 화살표
-		var at := Vector2(b.size.x-12.,12.)
-		b.draw_circle(at,9.,Color.WHITE,true,-1,true)
-		b.draw_circle(at,7.6,ORANGE,true,-1,true)
-		b.draw_polyline([at+Vector2(-3.4,1.6),at+Vector2(0,-2.),at+Vector2(3.4,1.6)],Color.WHITE,2.2,true)
-	if GameState.worker_level(id)>0:
-		var level := "%d단계"%GameState.worker_level(id)
-		var wide := FontScope.PHONE_BOLD.get_string_size(level,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x+9.
-		b.draw_style_box(UISkin.flat(INK,7,0),Rect2(5,5,wide,15))
-		b.draw_string(FontScope.PHONE_BOLD,Vector2(5,16),level,HORIZONTAL_ALIGNMENT_CENTER,wide,10,Color.WHITE)
 
-static func _draw_bar(on: CanvasItem, at: Rect2, part: float, back := LINE) -> void:
+static func _draw_bar(on: CanvasItem, at: Rect2, part: float, back := LINE, ink := ORANGE) -> void:
 	on.draw_style_box(UISkin.flat(back,int(at.size.y*.5),0),at)
 	if part>0.:
-		on.draw_style_box(UISkin.flat(ORANGE,int(at.size.y*.5),0),Rect2(at.position,Vector2(maxf(at.size.y,at.size.x*part),at.size.y)))
+		on.draw_style_box(UISkin.flat(ink,int(at.size.y*.5),0),Rect2(at.position,Vector2(maxf(at.size.y,at.size.x*part),at.size.y)))
+
+## 얇은 막대: 얼마나 키웠는지, 가방이 얼마나 찼는지
+static func _gauge(part: Callable, ink: Callable) -> Control:
+	var bar := Control.new()
+	bar.custom_minimum_size.y = 8
+	bar.mouse_filter = MOUSE_FILTER_IGNORE
+	bar.draw.connect(func() -> void: _draw_bar(bar,Rect2(0,2,bar.size.x,5),part.call(),Color("#e8ecf1"),ink.call()))
+	return bar
+
+func _add_gauge(card: Dictionary, part: Callable) -> void:
+	card.gauge = _gauge(part,func() -> Color: return TEAL)
+	card.words.add_child(card.gauge)
 
 func _bar(part: Callable) -> Control:
 	var bar := Control.new()
@@ -653,8 +838,7 @@ func _bar(part: Callable) -> Control:
 	bar.draw.connect(func() -> void: _draw_bar(bar,Rect2(0,2,bar.size.x,8),part.call()))
 	return bar
 
-## 도감 위쪽에 붙어 있는 설명: 큰 사진, 이름, 좋은 점(또는 오는 조건), 한마디(또는 얼마나 찼는지).
-## 와 있는 일꾼이면 한마디 대신 키우기 단추가 놓인다.
+## 도감 위쪽에 붙어 있는 설명: 큰 그림, 이름, 해 주는 일(또는 오는 조건), 한마디(또는 얼마나 찼는지).
 func _build_about() -> Control:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.y = 96
@@ -664,18 +848,15 @@ func _build_about() -> Control:
 	frame.custom_minimum_size = Vector2(88,88)
 	frame.size_flags_vertical = SIZE_SHRINK_CENTER
 	frame.mouse_filter = MOUSE_FILTER_IGNORE
-	frame.add_theme_stylebox_override("panel",UISkin.flat(PAPER,14,0))
+	frame.add_theme_stylebox_override("panel",UISkin.flat(SLOT,14,0))
 	row.add_child(frame)
 	var photo := TextureRect.new()
+	photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	photo.set_anchors_and_offsets_preset(PRESET_FULL_RECT,PRESET_MODE_MINSIZE,4)
 	photo.mouse_filter = MOUSE_FILTER_IGNORE
 	frame.add_child(photo)
-	var badge := _text("",12,Color.WHITE,true)
-	badge.add_theme_stylebox_override("normal",UISkin.flat(INK,8,5))
-	badge.hide()
-	frame.add_child(badge)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = SIZE_EXPAND_FILL
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -690,12 +871,7 @@ func _build_about() -> Control:
 		words.add_child(l)
 	var bar := _bar(func() -> float: return _about_card.part)
 	words.add_child(bar)
-	var button := Button.new()
-	button.custom_minimum_size.y = 38
-	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	words.add_child(button)
-	_about_card = {"photo":photo,"badge":badge,"frame":88.,"name":title,"line":line,"tail":tail,"bar":bar,"part":0.,"button":button,"look":""}
-	_wire(_about_card,func(_n: int) -> bool: return GameState.grow_worker(pick.friend),true)
+	_about_card = {"photo":photo,"name":title,"line":line,"tail":tail,"bar":bar,"part":0.}
 	return row
 
 func _show_about() -> void:
@@ -713,27 +889,8 @@ func _show_about() -> void:
 	_about_card.part = _filled_part(row.have,row.need)
 	_about_card.bar.visible = not row.here
 	_about_card.bar.queue_redraw()
-	var works: bool = chip.dex=="friend" and GameState.worker_level(id)>0
-	_about_card.tail.visible = not works
-	_about_card.button.visible = works
-	_badge(_about_card,"%d단계"%GameState.worker_level(id) if works else "")
-	if works:
-		_show_work(id)
 	for cell: Button in cells.values():
 		cell.queue_redraw()
-
-## 일꾼의 카드: 지금 하는 일과, 다음 단계의 값
-func _show_work(id: String) -> void:
-	var ctx := GameState.worker_throw(id)
-	if not ctx.is_empty():
-		var birds := maxf(1.,GameState.birds_for(ctx.bait_def,ctx.share,ctx.power)/GameState.fever_mult())
-		_about_card.line.text = UISkin.keep("%s초마다 비둘기 +%s"%[_short(GameState.worker_interval(id)),IncData.fmt_birds(int(birds))])
-	if GameState.worker_maxed(id):
-		_face(_about_card,"done","다 컸어요")
-		return
-	var words := "%d%% %s"%[roundi((IncData.THROW_LEVEL if not ctx.is_empty() else IncData.FETCH_LEVEL)*100),"더 데려오게" if not ctx.is_empty() else "더 빠르게"]
-	var price := GameState.worker_price(id)
-	_face(_about_card,"buy" if GameState.money>=price else "poor","%s  %s"%[words,IncData.fmt_won_short(price)])
 
 ## ---------------------------------------------------------------------------
 ## 4. 동네생활
@@ -773,8 +930,9 @@ func _fill_comm() -> void:
 		like.expand_icon = true
 		like.add_theme_constant_override("icon_max_width",17)
 		v.add_child(like)
-		_list.add_child(_pad(v,16,13,16,12))
-		_list.add_child(_line())
+		var sheet := _sheet()
+		sheet.add_child(_pad(v,4,2,4,1))
+		_list.add_child(sheet.get_parent())
 		var likes: int = 3+absi(hash(post.id))%37
 		var face := func() -> void:
 			var on: bool = GameState.liked.has(post.id)
@@ -787,57 +945,64 @@ func _fill_comm() -> void:
 			face.call())
 
 ## ---------------------------------------------------------------------------
-## 5. 내 스펙: 갈래마다 능력 넷. 무엇이 오르는지, 지금 → 다음, 값. 칸이 다 차면 끝이다.
+## 5. 내 스펙: 이름과 단계, 무엇이 얼마에서 얼마로 오르는지, 값. 막대가 다 차면 끝이다.
 ## ---------------------------------------------------------------------------
 func _fill_spec(group: String) -> void:
 	for up in IncData.upgrades():
 		if up.group!=group:
 			continue
-		var card := _card(up.id,UISkin.tex("ui_spec_"+up.stat),up.name,_show_spec.bind(up),
-			func(_n: int) -> bool: return GameState.buy_upgrade(up.id),true)
-		var steps := HBoxContainer.new()
-		steps.mouse_filter = MOUSE_FILTER_IGNORE
-		steps.add_theme_constant_override("separation",4)
-		card.now = _text("",14,INK,true)
-		card.next = _text("",14,GREEN,true)
-		steps.add_child(card.now)
-		steps.add_child(card.next)
-		card.words.add_child(steps)
-		var pips := Control.new()
-		pips.custom_minimum_size.y = 7
-		pips.mouse_filter = MOUSE_FILTER_IGNORE
-		pips.draw.connect(_draw_pips.bind(pips,up))
-		card.words.add_child(pips)
-		card.pips = pips
+		var card := _card(up.id,UISkin.tex("icons/ico_"+String(up.id).replace("_stat_","_")),up.name,_show_spec.bind(up),
+			func(_n: int) -> bool: return GameState.buy_upgrade(up.id),true,46.)
+		card.name.size_flags_horizontal = SIZE_FILL
+		card.name.clip_text = false
+		card.name.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		var level := _text("",11,TEAL,true)
+		level.add_theme_stylebox_override("normal",UISkin.flat(MINT,7,0))
+		var box := level.get_theme_stylebox("normal") as StyleBoxFlat
+		box.content_margin_left = 5
+		box.content_margin_right = 5
+		box.content_margin_top = 1
+		box.content_margin_bottom = 2
+		level.size_flags_vertical = SIZE_SHRINK_CENTER
+		card.first.add_child(level)
+		card.level = level
+		_add_gauge(card,func() -> float: return _filled_part(GameState.upgrade_level(up.id),int(up.max)))
+
+## 카드에 "지금 → 다음" 줄을 붙인다.
+func _add_steps(card: Dictionary) -> void:
+	var steps := HBoxContainer.new()
+	steps.mouse_filter = MOUSE_FILTER_IGNORE
+	steps.add_theme_constant_override("separation",4)
+	card.now = _text("",14,INK,true)
+	card.next = _text("",14,GREEN,true)
+	steps.add_child(card.now)
+	steps.add_child(card.next)
+	card.words.add_child(steps)
 
 func _show_spec(card: Dictionary, up: Dictionary) -> void:
 	var level := GameState.upgrade_level(up.id)
-	card.text.text = UISkin.keep(SPEC[up.stat][0])
-	card.now.text = spec_value(up.stat,level)
-	card.next.visible = level<up.max
-	card.next.text = "→ "+spec_value(up.stat,level+1).trim_prefix("초속 ")
-	card.pips.queue_redraw()
+	card.level.text = "Lv.%d/%d"%[level,up.max]
+	card.name.add_theme_font_size_override("font_size",_fit(up.name,156.-FontScope.PHONE_BOLD.get_string_size(card.level.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x-15.,16,13))
+	var words := "%s %s"%[SPEC[up.stat][0],spec_value(up.stat,level)]
+	if level<up.max:
+		words = "%s %s%s → %s"%[SPEC[up.stat][0],SPEC[up.stat][1],_amount(up.stat,level),spec_value(up.stat,level+1)]
+	card.text.text = words
+	card.text.add_theme_font_size_override("font_size",_fit(words,156.,13,11))
+	card.gauge.queue_redraw()
 	if level>=up.max:
 		_face(card,"done","완성")
 	else:
-		_price(card,GameState.upgrade_price(up.id))
+		_price(card,GameState.upgrade_price(up.id),"강화")
 
-## 이 단계일 때의 능력을 읽기 좋게: "초속 4.7m", "6조각", "1.25배"
-static func spec_value(stat: String, level: int) -> String:
+static func _amount(stat: String, level: int) -> String:
 	var v := GameState.ability(stat,level)
-	match stat:
-		"throw_cooldown_mult":
-			v = 1./v                              # 걸리는 시간이 줄어든 만큼 빨라진다
-		"extra_throw_pieces":
-			v += 1./IncData.PIECE+GameState.extra_pieces(true)-GameState.ability(stat)      # 처음 한 줌과 동료가 보태는 조각까지
-	return SPEC[stat][1]%("%.2f"%v).rstrip("0").trim_suffix(".")
+	if stat=="throw_cooldown_mult":
+		v = 1./v                                  # 걸리는 시간이 줄어든 만큼 빨라진다
+	return IncData.comma(int(v)) if v>=1000. else _ratio(v)
 
-## 단계만큼 칸이 찬다
-func _draw_pips(on: Control, up: Dictionary) -> void:
-	var n: int = up.max
-	var w := (on.size.x-3.*(n-1))/n
-	for i in n:
-		on.draw_style_box(UISkin.flat(ORANGE if i<GameState.upgrade_level(up.id) else Color("#dfe2e7"),2,0),Rect2(i*(w+3.),2.,w,5.))
+## 이 단계일 때의 능력을 읽기 좋게: "4.7m/s", "+3", "1.25배"
+static func spec_value(stat: String, level: int) -> String:
+	return SPEC[stat][1]+_amount(stat,level)+SPEC[stat][2]
 
 ## ---------------------------------------------------------------------------
 ## 조각

@@ -114,7 +114,6 @@ func hands(lower: float) -> void:
 	var offset := VIEW_OFFSET + Vector3.UP*(sin(breath*1.8)*.004-.79*lower)
 	if elapsed < sweep_at:
 		var t := HOLD + maxf(0,elapsed)/Bait.prep_duration(SLICE.id)
-		prep.with_clip = false
 		prep.animate(SLICE,Vector3.ZERO,Vector3.ZERO,t)
 		prep.stage.position = offset
 		prep.right.position += offset
@@ -129,7 +128,7 @@ func hands(lower: float) -> void:
 		if age < at:
 			break
 		if released == 0:
-			Sfx.play_slice_sweep(Bait.SLICE_BONUS-Bait.SLICE_FIRST)
+			Sfx.play_slice_sweep(Bait.SLICE_TAIL-Bait.SLICE_FIRST)
 		origins[released] = prep.drop_slice_piece(released,at) + _camera.global_basis*offset
 		released += 1
 	var recovery := clampf((age-Bait.SLICE_SWING)/.22,0,1)

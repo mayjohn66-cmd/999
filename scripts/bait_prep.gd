@@ -19,7 +19,6 @@ var portion := 0
 var split_count := 0
 var sounded := false
 var torn_count := 0
-var with_clip := false
 
 func setup(camera: Camera3D, rig: Dictionary) -> void:
 	right = rig.root
@@ -37,7 +36,7 @@ func setup(camera: Camera3D, rig: Dictionary) -> void:
 		stage.add_child(strip)
 		strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	right.add_child(bits)
-	for j in Bait.SLICE_COUNT+1:
+	for j in Bait.SLICE_COUNT:
 		var piece := MeshInstance3D.new()
 		var r := .018*sqrt(j)
 		piece.position = Vector3(r*cos(j*2.4),.026-r*.4,r*sin(j*2.4))
@@ -142,8 +141,6 @@ func sweep_slice(u: float, recovery: float, base: Vector3, rot: Vector3, last: b
 	var angles := READY_ANGLE.lerp(Vector3(24,-39,10),across)
 	var wrist := LOADED_WRIST.lerp(DRAWN_WRIST,lag).lerp(OPEN_WRIST,whip)
 	wrist = wrist.lerp(Vector3(5,-15,-8),settle)
-	if with_clip:
-		angles.z += 12*sin(PI*settle)
 	right.position = pos.lerp(base,smoothstep(0,1,recovery))
 	right.position.y -= .63*relax if last else .54*sin(PI*recovery)
 	right.rotation_degrees = angles.lerp(rot,relax)
@@ -332,7 +329,7 @@ func _divide(id: String, slots: int, base: Vector3, t: float) -> void:
 	for piece: MeshInstance3D in bits.get_children():
 		var j := piece.get_index()
 		var beat := mini(beats-1,floori(j*float(beats)/Bait.SLICE_COUNT))
-		piece.visible = step-beat>=.75 and j<Bait.SLICE_COUNT+int(with_clip)
+		piece.visible = step-beat>=.75
 		if piece.visible:
 			Bait.apply_crumb(piece,id,j)
 

@@ -20,6 +20,9 @@ const GAITS := {
 	"seagull": Vector4(0.68, 0.077, 0.025, 0.053),
 }
 
+# 광장이 멈추면 같이 멈추는 시계 (main.gd가 돌린다)
+const CLOCK := " global uniform float plaza_time; "
+
 # Both passes must deform the same vertices, including during foot contact.
 # 무리의 모든 거리(원래 모델과 줄인 모델)가 이 한 코드를 쓴다. 그래서 멀어져도 자세와 색이 같다.
 const BIRD_VERTEX := """
@@ -30,15 +33,27 @@ uniform float peck = 0.0;
 uniform float beak_angle = 1.02;
 uniform float outline_grow = 0.0;
 uniform bool flock = false;
+// 무리가 아닌 한 마리(손님, 사진): 나는 정도, 고개를 돌리는 정도, [종 번호, 밝기, 씨앗]
+uniform float flight = 0.0;
+uniform float glance = 0.0;
+uniform vec3 dress = vec3(0.0, 1.0, 0.0);
+// 전용 모델이 있는 품종: 관절에 붙은 정도가 점마다 CUSTOM3에 있다 [다리, 숙이는 몸통, 머리, 돌리는 고개]
+uniform bool jointed = false;
+uniform vec4 joint = vec4(0.2, -0.02, 0.6, -0.2);    // 몸통을 숙이는 자리와 고개를 끄덕이는 자리 (y, z)
+uniform vec3 bend = vec3(0.4, 0.2, 0.08);            // 쪼을 때 고개와 꽁지의 각도, 졸 때 내려앉는 깊이
+// 종마다의 버릇 (animation_spec 3장): 1 부채 꼬리 살랑, 4 제자리에서 박자 타기, 6 가슴 펴고 걷기, 7 떠다니기와 도는 고리
+uniform int habit = 0;
 uniform vec2 rim = vec2(9.0, 14.0);    // 외곽선이 옅어지기 시작하는 거리와 다 사라지는 거리
-// 무리가 셰이더로 움직이는 장면: 지붕에 내려앉기(layer 1), 하늘 띠(layer 2), 10억 마리가 도는 고리(march)
+// 무리가 셰이더로 움직이는 장면: 지붕에 내려앉기(layer 1), 하늘 띠(layer 2), 10억 마리의 소용돌이(march)
 uniform int layer = 0;
 uniform float clock = 0.0;
 uniform float march = -1.0;
-uniform float ring_up = 0.0;
+uniform vec3 storm = vec3(0.0, 0.0, -8.5);           // 소용돌이의 눈 아래 땅
 varying flat vec3 coat;       // [비둘기 색 번호, 밝기, 새마다 다른 씨앗]
 varying flat vec3 feather;    // 그림이 없는 깃의 색 (UV2.y에 접어 넣은 것)
 varying vec3 skin_at;         // 몸에서의 자리: 반짝임과 무지개가 흐르는 길
+varying float shine;          // 품종의 반짝이는 깃 1, 천사의 고리 2
+const vec3 HALO = vec3(-0.025, 0.963, -0.184);       // 고리의 가운데
 
 // 하늘 띠: 세 줄이 서로 엇갈려 돈다. 새가 늘어도 번호가 그대로라 자리가 튀지 않는다.
 vec3 ribbon(float id, float time, vec2 noise) {
@@ -49,20 +64,24 @@ vec3 ribbon(float id, float time, vec2 noise) {
 		-27.0 + 6.5 * sin(t) + 3.25 * band + noise.y * 1.8);
 }
 
-// 파도처럼 떠올라 앞줄의 머리 위를 지나, 구청 앞에서 기울어진 고리를 돈다.
+// 파도처럼 떠올라, 한 사람의 머리 위에서 깔때기 모양의 큰 소용돌이를 그린다. 안쪽은 낮고 빠르게, 바깥은 높고 느리게 돈다.
 vec3 ring(vec3 spot, float f, float seed) {
-	float a = seed * TAU + f * (1.08 + 0.23 * float(layer));
 	float stripe = fract(seed * 613.7);
-	float radius = 7.75 + stripe * 5.8 + 1.45 * sin(3.0 * a + stripe * 18.0 + f);
-	vec3 round = vec3(radius * cos(a),
-		7.6 + ring_up + 5.85 * sin(a + 0.39 * stripe) + 2.15 * stripe + 1.25 * cos(a * 4.0 + 7.0 * stripe + f),
-		-18.8 + 2.1 * sin(3.0 * a) + 3.25 * stripe);
+	float rim_ = pow(stripe, 0.62);              // 0 소용돌이의 눈 … 1 바깥
+	float a = seed * TAU + 0.28 * sin(3.0 * seed * TAU) + 2.6 * rim_ + f * mix(2.0, 0.5, rim_);
+	float radius = mix(1.6, 16.0, rim_) * (1.0 + 0.06 * sin(5.0 * a + stripe * 18.0));
+	float high = mix(5.2, 11.5, pow(rim_, 0.75)) + 1.5 * sin(seed * 211.0 + f * 1.1);
+	vec3 round = storm + vec3(radius * cos(a), high, radius * sin(a));
 	float charge = smoothstep(0.12, 2.3, f);
 	spot.y += (layer == 2 ? 0.0 : 3.4 + 1.8 * stripe) * smoothstep(0.0, 0.45, f);
 	spot = mix(spot, round, charge);
 	spot.x += sin(PI * charge) * sin(seed * TAU + stripe * 23.0) * 5.0;
 	spot.y += 1.6 * sin(PI * charge) * cos(seed * TAU * 3.0);
 	return spot;
+}
+
+mat2 rotor(float a) {
+	return mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 }
 
 // 부리(-Z)가 가는 쪽을 보게 세운다.
@@ -74,14 +93,14 @@ mat3 heading(vec3 way) {
 
 void vertex() {
 	vec2 state = flock ? INSTANCE_CUSTOM.xy : step_state;
-	// ADR-032 군집: COLOR.a = 고개 좌우(0.5 정면). 고리를 돌 때는 새마다 다른 씨앗이 들어온다.
-	float look = flock && march < 0.0 ? COLOR.a * 2.0 - 1.0 : 0.0;
+	// ADR-032 군집: COLOR.a = 고개 좌우(0.5 정면). 소용돌이칠 때는 새마다 다른 씨앗이 들어온다.
+	float look = !flock ? glance : march < 0.0 ? COLOR.a * 2.0 - 1.0 : 0.0;
 	float dip = flock ? INSTANCE_CUSTOM.z : peck;
-	float fly = flock ? INSTANCE_CUSTOM.w : 0.0;
+	float fly = flock ? INSTANCE_CUSTOM.w : flight;
 	float bob = 0.0;
 	mat4 place = MODEL_MATRIX;
 	if (flock && (layer > 0 || march >= 0.0)) {
-		float id = float(INSTANCE_ID);
+		float id = INSTANCE_CUSTOM.z;           // 하늘의 새는 종마다 따로 그려도 번호는 이어진다
 		float seed = layer == 0 ? COLOR.a : layer == 1 ? INSTANCE_CUSTOM.x : fract((id + 1.0) * 0.61803399);
 		float size = length(place[0].xyz);
 		vec3 spot = place[3].xyz;
@@ -119,8 +138,29 @@ void vertex() {
 	float crouch = flock ? clamp(-state.y, 0.0, 1.0) : 0.0;
 	vec3 p = VERTEX;
 	skin_at = VERTEX;
-	float leg = (1.0 - smoothstep(0.085, 0.235, p.y)) * (1.0 - smoothstep(0.29, 0.45, p.z));
-	float head = smoothstep(0.54, 0.82, p.y);
+	float own = (flock ? COLOR.b : dress.z) * TAU;      // 새마다 버릇의 때가 다르다
+	float calm = (1.0 - fly) * (1.0 - dip) * (1.0 - crouch);
+	float pump = 0.0;
+	float roll = 0.0;
+	float proud = 0.0;
+	if (habit == 7) {
+		// 다리를 젓지 않고 땅에서 12cm까지 떠다닌다. 고리는 접시처럼 기우뚱거리며 돈다.
+		weight *= fly;
+		if (UV2.y > 1.5) {
+			float spin = plaza_time * 2.6 + own;
+			p.y += 0.22 * dot(p.xz - HALO.xz, vec2(cos(spin), sin(spin)));
+			p.y += 0.012 * sin(plaza_time * 1.9 + own);
+		}
+	} else if (habit == 6) {
+		proud = 0.17 * calm;
+	} else if (habit == 4) {
+		// 모두 한 박자(분당 105)에 맞춰 꾹 눌렸다 펴지고, 한 번은 왼쪽 한 번은 오른쪽으로 기운다.
+		float still = calm * (1.0 - weight);
+		pump = still * pow(abs(cos(PI * 1.75 * plaza_time)), 1.6);
+		roll = 0.08 * still * sin(PI * 1.75 * plaza_time);
+	}
+	float leg = jointed ? CUSTOM3.x : (1.0 - smoothstep(0.085, 0.235, p.y)) * (1.0 - smoothstep(0.29, 0.45, p.z));
+	float head = jointed ? CUSTOM3.z : smoothstep(0.54, 0.82, p.y);
 	float phase = fract(cycle + (p.x < 0.0 ? 0.5 : 0.0));
 	// Stance travels backward at ground speed. Swing returns over a raised arc.
 	float swing = clamp((phase - 0.55) / 0.45, 0.0, 1.0);
@@ -132,23 +172,55 @@ void vertex() {
 	p.x += sin(TAU * cycle) * gait.w * body;
 	p.y += (0.5 - 0.5 * cos(2.0 * TAU * cycle)) * 0.032 * body;
 	p.z -= sin(2.0 * TAU * cycle) * gait.z * head * weight;
-	p.y += bob * smoothstep(0.55, 0.82, p.y);
+	p.y += bob * (jointed ? head : smoothstep(0.55, 0.82, p.y));
+	if (habit == 1) {
+		// 부채 꼬리를 살랑살랑
+		float fan = smoothstep(0.12, 0.36, VERTEX.z) * (1.0 - fly);
+		float sway = sin(plaza_time * 5.4 + own) * fan;
+		p.xy = vec2(0.0, 0.30) + rotor(sway * 0.21) * (p.xy - vec2(0.0, 0.30));
+		p.x += sway * 0.035;
+	}
+	// 뒤뚱뒤뚱: 걸을 때 디딘 발 쪽으로 8도씩 기운다.
+	roll -= sin(TAU * cycle) * 0.14 * weight;
+	mat2 tip = rotor(roll * (1.0 - leg));
+	p.xy = vec2(0.0, 0.12) + tip * (p.xy - vec2(0.0, 0.12));
+	NORMAL.xy = tip * NORMAL.xy;
+	if (jointed) {
+		// 목을 축으로 두리번거리고(뒤로는 80도까지) 고개를 끄덕인다. 왕관, 고리, 안경도 머리와 함께 돈다.
+		float way = look * 2.6;
+		mat2 turn2 = rotor(-1.5 * sign(way) * (1.0 - exp(-abs(way))) * CUSTOM3.w);
+		p.xz = vec2(0.0, joint.w) + turn2 * (p.xz - vec2(0.0, joint.w));
+		NORMAL.xz = turn2 * NORMAL.xz;
+		mat2 nod = rotor(-(dip * bend.x + 0.32 * pump + 0.12 * weight * sin(2.0 * TAU * cycle)) * head);
+		p.yz = joint.zw + nod * (p.yz - joint.zw);
+		NORMAL.yz = nod * NORMAL.yz;
+	}
 	// 나는 새: Flight 동작의 든 자세(CUSTOM0) · 편 자세(CUSTOM2) · 내린 자세(CUSTOM1)를 곡선으로 잇는다.
 	float beat = sin(TAU * cycle);
 	p += fly * (CUSTOM2.xyz + beat * 0.5 * (CUSTOM0.xyz - CUSTOM1.xyz) + beat * beat * (0.5 * (CUSTOM0.xyz + CUSTOM1.xyz) - CUSTOM2.xyz));
-	float neck = smoothstep(0.32, 0.66, p.y);
-	float angle = -dip * mix(0.27 * smoothstep(0.10, 0.30, p.y), beak_angle, neck);
-	mat2 pitch = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
-	vec2 pivot = vec2(0.24, 0.0);
+	p.y -= 0.05 * beat * fly;       // 날개를 내려치면 몸이 떠오른다
+	float neck = jointed ? CUSTOM3.y : smoothstep(0.32, 0.66, p.y);
+	float rump = jointed ? bend.y * (1.0 - leg) : 0.27 * smoothstep(0.10, 0.30, p.y);
+	mat2 pitch = rotor(proud * (1.0 - leg) - dip * mix(rump, beak_angle, neck));
+	vec2 pivot = jointed ? joint.xy : vec2(0.24, 0.0);
 	p.yz = pivot + pitch * (p.yz - pivot);
 	NORMAL.yz = pitch * NORMAL.yz;
-	// 두리번 · 깃털 고르기: 목부터 위를 세로축으로 비튼다 (등 뒤까지 ~150°). 날개(UV2.x)는 따라 돌지 않는다.
-	float twist = look * 2.6 * smoothstep(0.44, 0.66, VERTEX.y) * (1.0 - UV2.x);
-	mat2 yawm = mat2(vec2(cos(twist), -sin(twist)), vec2(sin(twist), cos(twist)));
-	p.xz = yawm * p.xz;
-	NORMAL.xz = yawm * NORMAL.xz;
-	// 웅크려 졸기: 다리를 몸 속으로 접고 고개를 묻는다
-	p.y = p.y * (1.0 - 0.32 * crouch) - crouch * 0.05 * smoothstep(0.44, 0.7, VERTEX.y);
+	if (jointed) {
+		// 웅크려 졸기: 배를 깔고 앉는다. 다리가 짧아 몸을 누르지 않고 내려앉기만 한다.
+		p.y -= crouch * (bend.z * (1.0 - leg) + 0.05 * p.y);
+	} else {
+		// 두리번 · 깃털 고르기: 목부터 위를 세로축으로 비튼다 (등 뒤까지 ~150°). 날개(UV2.x)는 따라 돌지 않는다.
+		float twist = look * 2.6 * smoothstep(0.44, 0.66, VERTEX.y) * (1.0 - UV2.x);
+		mat2 yawm = mat2(vec2(cos(twist), -sin(twist)), vec2(sin(twist), cos(twist)));
+		p.xz = yawm * p.xz;
+		NORMAL.xz = yawm * NORMAL.xz;
+		// 웅크려 졸기: 다리를 몸 속으로 접고 고개를 묻는다
+		p.y = p.y * (1.0 - 0.32 * crouch) - crouch * 0.05 * smoothstep(0.44, 0.7, VERTEX.y);
+	}
+	p *= vec3(1.0 + 0.06 * pump * (1.0 - leg), 1.0 - 0.13 * pump, 1.0 + 0.06 * pump * (1.0 - leg));
+	if (habit == 7) {
+		p.y += calm * (0.075 + 0.045 * sin(plaza_time * 2.2 + own)) / length(place[1].xyz);
+	}
 	if (outline_grow > 0.0) {
 		vec3 eye = CAMERA_POSITION_WORLD - place[3].xyz;
 		// 멀리서는 선이 화소보다 가늘다. 선이 없는 먼 모델로 바뀌기 전에 서서히 지운다.
@@ -159,7 +231,8 @@ void vertex() {
 		p += normalize(p - eye) * max(0.03 * fly, 0.012 * fade);
 	}
 	VERTEX = p;
-	coat = flock ? COLOR.rgb : vec3(0.0, 1.0, 0.0);
+	coat = flock ? COLOR.rgb : dress;
+	shine = UV2.y;
 	vec3 folded = mod(floor(vec3(UV2.y) / vec3(65536.0, 256.0, 1.0)), 256.0) / 255.0;
 	feather = folded * folded;
 }
@@ -218,6 +291,38 @@ vec3 plumage(vec3 raw, int tier, float seed, vec3 at, vec3 normal, vec3 view, ma
 }
 """
 
+# 전용 모델이 있는 품종의 빛깔. 넣은 그림을 그대로 쓰되, 광장의 화면 보정을 거꾸로 셈해 파일에서 보던 색으로 보이게 한다
+# (동료 동물의 model_actor.gd와 같은 식). 황금 깃에는 빛줄기가 흐르고, 무지개 깃은 색이 천천히 돌고, 천사의 고리는 스스로 빛난다.
+const BREED_COAT := """
+uniform int breed_fx = 0;     // 3 황금, 4 무지개 (coat_fx와 같은 번호)
+uniform float flow = 1.0;     // 0이면 빛과 색이 흐르지 않는다 (사진)
+vec3 breed_coat(vec3 raw, float seed, vec3 at, vec3 normal, vec3 view, mat4 to_view, float now, out vec3 glow) {
+	glow = vec3(0.0);
+	now *= flow;
+	float halo = smoothstep(1.2, 1.8, shine);
+	float plume = clamp(shine, 0.0, 1.0) * (1.0 - halo);
+	if (breed_fx == 4) {
+		vec3 axis = vec3(0.57735);
+		float turn = now * 0.55 + seed * TAU;
+		vec3 spun = raw * cos(turn) + cross(axis, raw) * sin(turn) + axis * dot(axis, raw) * (1.0 - cos(turn));
+		raw = mix(raw, clamp(spun, 0.0, 1.0), plume);
+	}
+	vec3 done = 1.08 * (0.56 * raw + 0.12 * raw * raw * raw * raw);
+	if (breed_fx == 3) {
+		vec3 sun = normalize((to_view * vec4(-0.35, 0.67, 0.655, 0.0)).xyz);
+		done += plume * vec3(0.30, 0.25, 0.12) * smoothstep(0.80, 0.985, dot(normal, normalize(sun + view)));
+		float sweep = abs(fract(at.y * 0.42 + at.z * 0.55 + seed - now * 0.32) - 0.5);
+		glow = plume * vec3(0.29, 0.24, 0.13) * smoothstep(0.05, 0.0, sweep);
+	}
+	// 고리를 따라 밝은 빛이 돈다
+	vec2 around = normalize(at.xz - HALO.xz + vec2(1e-5));
+	float spin = now * 2.6 + seed * TAU;
+	glow += halo * raw * (0.30 + 0.75 * pow(max(0.0, dot(around, vec2(cos(spin), sin(spin)))), 6.0));
+	return done;
+}
+"""
+
+const FX := ["matte","matte_tint","soft_gloss","metallic_gold","rainbow_cycle"]     # pigeon_tiers.csv의 shader_fx
 static var _coats := []
 
 ## 광장의 화면 보정(filmic, 흰색 1)을 거꾸로 셈한 물감 색. 햇빛을 정면으로 받으면 화면에서 바로 그 색이 된다.
@@ -234,7 +339,7 @@ static func set_coats(mat: ShaderMaterial) -> void:
 		var kinds := PackedInt32Array()
 		for tier in IncData.tiers():
 			colors.append(paint(tier.color))
-			kinds.append(["matte","matte_tint","soft_gloss","metallic_gold","rainbow_cycle"].find(tier.fx))
+			kinds.append(FX.find(tier.fx))
 		_coats = [colors,kinds]
 	mat.set_shader_parameter("coat_color",_coats[0])
 	mat.set_shader_parameter("coat_fx",_coats[1])
@@ -243,9 +348,9 @@ static var _flap_shaders := {}
 
 ## 무리의 비둘기 재질. sharp는 줄인 모델이 그림을 한 단계 선명하게 읽는 정도다. 눈동자가 원래 모델처럼 검게 남는다.
 static func create_pigeon_flap_material(albedo_tex: Texture2D, outline_grow: float, sharp := 0.) -> ShaderMaterial:
-	if _flap_shaders.is_empty():
+	if not _flap_shaders.has("body"):
 		var body := Shader.new()
-		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + BIRD_VERTEX + PLUMAGE + """
+		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + CLOCK + BIRD_VERTEX + PLUMAGE + """
 uniform float sharp = 0.0;
 void fragment() {
 	if (UV.x < -2.5) {
@@ -253,14 +358,14 @@ void fragment() {
 	} else {
 		vec3 glow;
 		vec3 raw = UV.x < -1.5 ? feather : texture(albedo_tex, UV, sharp).rgb;
-		ALBEDO = plumage(raw, int(coat.x + 0.5), coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, TIME, glow) * coat.y;
+		ALBEDO = plumage(raw, int(coat.x + 0.5), coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, plaza_time, glow) * coat.y;
 		EMISSION = glow * coat.y;
 	}
 }
 """
 		_flap_shaders["body"] = body
 		var line := Shader.new()
-		line.code = "shader_type spatial; render_mode cull_front, unshaded;" + BIRD_VERTEX + """
+		line.code = "shader_type spatial; render_mode cull_front, unshaded;" + CLOCK + BIRD_VERTEX + """
 void fragment() {
 	ALBEDO = vec3(0.013, 0.013, 0.018);
 }
@@ -280,6 +385,48 @@ void fragment() {
 		mat.next_pass = outline
 	return mat
 
+## 전용 모델이 있는 품종의 재질. flock이 아니면 손님이나 사진의 한 마리다 (pose_puppet).
+static func breed_material(tier: int, outline_grow: float, sharp: float, flock := true) -> ShaderMaterial:
+	if not _flap_shaders.has("breed"):
+		var body := Shader.new()
+		body.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + CLOCK + BIRD_VERTEX + BREED_COAT + """
+uniform float sharp = 0.0;
+void fragment() {
+	if (UV.x < -2.5) {
+		ALBEDO = UV.x < -3.5 ? vec3(1.,.91,.75) : vec3(.83,.018,.027);
+	} else {
+		vec3 glow;
+		ALBEDO = breed_coat(texture(albedo_tex, UV, sharp).rgb, coat.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, plaza_time, glow) * coat.y;
+		EMISSION = glow * coat.y;
+	}
+}
+"""
+		_flap_shaders["breed"] = body
+	if not _flap_shaders.has("outline"):
+		create_pigeon_flap_material(null,0.)
+	var data := joints(tier)
+	var mat := ShaderMaterial.new()
+	mat.shader = _flap_shaders["breed"]
+	mat.set_shader_parameter("albedo_tex",load(FLOCK_DIR+breed(tier)+".png"))
+	mat.set_shader_parameter("sharp",sharp)
+	mat.set_shader_parameter("breed_fx",FX.find(IncData.tiers()[tier].fx))
+	if outline_grow>0.:
+		var line := ShaderMaterial.new()
+		line.shader = _flap_shaders["outline"]
+		line.set_shader_parameter("outline_grow",outline_grow)
+		mat.next_pass = line
+	var layer := mat
+	while layer:
+		layer.set_shader_parameter("flock",flock)
+		layer.set_shader_parameter("jointed",true)
+		layer.set_shader_parameter("habit",tier if tier in [1,4,6,7] else 0)
+		layer.set_shader_parameter("joint",Vector4(data.hip[0],data.hip[1],data.neck[0],data.neck[1]))
+		layer.set_shader_parameter("beak_angle",data.bend[0])
+		layer.set_shader_parameter("bend",Vector3(data.bend[1],data.tilt,data.sink))
+		layer.set_shader_parameter("gait",Vector4(data.gait[0],data.gait[1],data.gait[2],data.gait[3]))
+		layer = layer.next_pass as ShaderMaterial
+	return mat
+
 # Beak pitch at ground contact and reach per GLB.
 const ACTIONS := {
 	"pigeon": [1.02, 0.715],
@@ -287,9 +434,21 @@ const ACTIONS := {
 	"crow": [0.91, 0.771],
 	"seagull": [0.88, 0.760],
 }
+## 한 번 쪼고 고개를 드는 데 0.14초 (animation_spec 3장). STRIKE에 부리가 먹이에 닿는다.
+const PECK := .14
+const STRIKE := .054
+
 static func peck_pulse(t: float) -> float:
-	# Short strike, tiny contact hold and a slower recovery.
-	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
+	return smoothstep(0.,STRIKE,t)*(1.-smoothstep(.07,PECK,t))
+
+## 먹을 때의 박자: 콕, 콕, 고개 들고 삼키기
+static func pecking(t: float) -> float:
+	t = fposmod(t,.66)
+	return peck_pulse(t)+peck_pulse(t-.23)
+
+## 내려앉은 뒤 t초의 키: 0.82로 눌렸다가 살짝 넘쳐 1로 돌아온다 (animation_spec 3장)
+static func squash(t: float) -> float:
+	return 1.-.18*exp(-t*9.)*cos(t*13.) if t<.5 else 1.
 
 const Santa := preload("res://scripts/santa.gd")
 const RIGS := {
@@ -299,9 +458,77 @@ const RIGS := {
 	"crow": preload("res://assets/models/crow2_rig.glb"),
 }
 
-## 관절이 있는 비둘기. 무리의 새와 같은 색, 같은 음영이다.
+## 가까이서 혼자 움직이는 비둘기. 무리의 새와 같은 모델, 같은 색이다.
 static func pigeon(tier := 0) -> Node3D:
-	return rigged_bird("pigeon",tier)
+	return rigged_bird("pigeon",tier) if breed(tier)=="" else _puppet(tier)
+
+static var _breeds := {}
+static var _joints := {}
+
+## 그 종의 전용 모델(pigeon_fantail …). 구워 둔 파일(tools/build_flock_lod.py)이 없으면 빈 글자: 길비둘기를 그 색으로 칠해 쓴다.
+static func breed(tier: int) -> String:
+	if not _breeds.has(tier):
+		var id := String(IncData.tiers()[tier].model)
+		_breeds[tier] = id if tier>0 and ResourceLoader.exists(FLOCK_DIR+id+".res") and ResourceLoader.exists(FLOCK_DIR+id+".png") else ""
+	return _breeds[tier]
+
+## 품종마다 다른 몸: 숙이는 자리와 각도, 걸음, 부리가 닿는 거리(reach), 몸 반지름(girth) … 모두 키를 1로 볼 때의 값이다.
+static func joints(tier: int) -> Dictionary:
+	if breed(tier)=="":
+		return HOMELY
+	if not _joints.has(tier):
+		_joints[tier] = (load(FLOCK_DIR+breed(tier)+".res") as ArrayMesh).get_meta("joints")
+	return _joints[tier]
+
+const HOMELY := {"gait": [.61,.085,.062,.035], "reach": .66, "girth": .32}     # 길비둘기
+
+## 가까이서 혼자 움직이는 비둘기의 부리가 닿는 거리 (키를 1로 볼 때)
+static func strike(tier: int) -> float:
+	return ACTIONS.pigeon[1] if breed(tier)=="" else joints(tier).reach
+
+## 뼈대가 없는 품종 한 마리. 무리와 같은 셰이더로 움직여서 관절이 있는 새(rigged_bird)와 똑같이 부릴 수 있다.
+static func _puppet(tier: int) -> Node3D:
+	var root := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = flock_mesh(breed(tier),Santa.enabled,0).mesh
+	body.scale = Vector3.ONE*BIRD_TALL
+	body.extra_cull_margin = 1.
+	var coat := breed_material(tier,BIRD_LINE,-.5,false)
+	body.material_override = coat
+	root.add_child(body)
+	var gait: Array = joints(tier).gait
+	root.set_meta("species","pigeon")
+	root.set_meta("gait",Vector4(gait[0],gait[1],gait[2],gait[3]))
+	root.set_meta("coats",[coat] as Array[ShaderMaterial])
+	root.set_meta("puppet",coat)
+	set_tier(root,tier)
+	return root
+
+## step = [걸음이나 날갯짓의 자리 0~1, 걷는 정도], dip 쪼는 정도, fly 나는 정도, look 고개를 돌리는 정도(-1~1)
+static func pose_puppet(bird: Node3D, step := Vector2.ZERO, dip := 0., fly := 0., look := 0.) -> void:
+	var layer: ShaderMaterial = bird.get_meta("puppet")
+	while layer:
+		layer.set_shader_parameter("step_state",step)
+		layer.set_shader_parameter("peck",dip)
+		layer.set_shader_parameter("flight",fly)
+		layer.set_shader_parameter("glance",look)
+		layer = layer.next_pass as ShaderMaterial
+
+## 관절이 있는 새의 동작 이름을 같은 길이의 자세로 바꾼다.
+static func _act(bird: Node3D, clip: StringName, t: float) -> void:
+	match clip:
+		&"Peck":
+			pose_puppet(bird,Vector2.ZERO,peck_pulse(t))
+		&"Flap":        # 신이 나서 파닥인다
+			pose_puppet(bird,Vector2(fposmod(t/.14,1.),0),0.,.5*smoothstep(0.,.08,t)*(1.-smoothstep(.27,.42,t)))
+		&"Takeoff":
+			pose_puppet(bird,Vector2(fposmod(t/.16,1.),0),0.,smoothstep(0.,.30,t))
+		&"Flight":
+			pose_puppet(bird,Vector2(t/.25,0),0.,1.)
+		&"Landing":
+			pose_puppet(bird,Vector2(fposmod(t/.20,1.),0),0.,1.-smoothstep(.12,.5,t))
+		_:
+			pose_puppet(bird)
 
 # Each visitor gets its own player, sampled on the gameplay clock.
 const BIRD_TALL := 1.30          # 관절이 있는 새는 배율이 1일 때 키가 1.30m다. 무리로 그리는 새(flock_mesh)는 1m
@@ -350,7 +577,7 @@ static var _coat_shader: Shader
 static func _coat_material(picture: Texture2D) -> ShaderMaterial:
 	if _coat_shader==null:
 		_coat_shader = Shader.new()
-		_coat_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + PLUMAGE + """
+		_coat_shader.code = "shader_type spatial; render_mode diffuse_lambert, specular_disabled;" + CLOCK + PLUMAGE + """
 uniform sampler2D albedo_tex : source_color;
 uniform bool painted = false;
 uniform vec3 dress = vec3(0.0, 1.0, 0.0);
@@ -361,7 +588,7 @@ void vertex() {
 void fragment() {
 	vec3 glow;
 	vec3 raw = painted ? COLOR.rgb : texture(albedo_tex, UV).rgb;
-	ALBEDO = plumage(raw, int(dress.x + 0.5), dress.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, TIME, glow) * dress.y;
+	ALBEDO = plumage(raw, int(dress.x + 0.5), dress.z, skin_at, NORMAL, VIEW, VIEW_MATRIX, plaza_time, glow) * dress.y;
 	EMISSION = glow * dress.y;
 }
 """
@@ -375,15 +602,20 @@ void fragment() {
 	return mat
 
 static func sample_rigged_bird(bird: Node3D, clip: StringName, seconds: float) -> void:
+	if bird.has_meta("puppet"):
+		_act(bird,clip,seconds)
+		return
 	var player: AnimationPlayer = bird.get_meta("rig_player")
 	if player.assigned_animation != clip:
 		player.play(clip)
 		player.pause()
 	player.seek(clampf(seconds, 0.0, player.get_animation(clip).length), true)
 
+## 콕, 콕, 신이 나서 파닥. 관절이 있는 새의 Peck은 0.27초짜리라 그만큼 빨리 넘긴다.
 static func feed_bird(node: Node3D, t: float) -> void:
 	if t < 0.51:
-		sample_rigged_bird(node, &"Peck", t if t < 0.27 else t - 0.27)
+		var beat := t if t<.25 else t-.25
+		sample_rigged_bird(node, &"Peck", beat if node.has_meta("puppet") else beat*.27/PECK)
 	else:
 		sample_rigged_bird(node, &"Flap", t - 0.51)
 
@@ -391,6 +623,9 @@ static func pose_bird(node: Node3D, distance: float, weight: float) -> void:
 	var gait: Vector4 = node.get_meta("gait")
 	var stride_scale: float = node.get_meta("stride_scale", node.scale.x)
 	var cycle := fposmod(distance / (gait.x * BIRD_TALL * stride_scale), 1.0)
+	if node.has_meta("puppet"):
+		pose_puppet(node,Vector2(cycle,weight))
+		return
 	var player: AnimationPlayer = node.get_meta("rig_player")
 	sample_rigged_bird(node, &"Walk" if weight > 0.01 else &"Idle", cycle * player.get_animation(&"Walk").length)
 
@@ -484,22 +719,31 @@ static func unfold_color(v: float) -> Color:
 
 ## 무리에 쓰는 비둘기. level 0은 관절 모델을 선 자세로 굳힌 원래 모델이고, 1~4는 거기서 면만 줄인 모델이다
 ## (tools/build_flock_lod.py). 어느 단계든 점마다 나는 자세 셋(CUSTOM0~2)과 날개 뼈에 붙은 정도(UV2.x)가
-## 들어 있어 같은 셰이더로 움직인다.
+## 들어 있어 같은 셰이더로 움직인다. 품종(pigeon_fantail …)은 다섯 단계를 모두 구워 두었고, 관절에 붙은 정도가 CUSTOM3에 더 있다.
 static func flock_mesh(species: String, hat := false, level := 0) -> Dictionary:
 	var key := "%s%d%s" % [species,level,"+" if hat else ""]
 	if _flock_data.has(key):
 		return _flock_data[key]
 	var data := {}
-	if level==0:
+	if species.begins_with("pigeon_"):
+		var baked: ArrayMesh = load(FLOCK_DIR+species+".res")
+		data = {"arrays":baked.surface_get_arrays(level),"albedo_tex":load(FLOCK_DIR+species+".png")}
+		var fit: Array = baked.get_meta("joints").hat
+		hat = hat and fit[3]>0.                # 볏, 왕관, 고리를 이미 쓴 새는 그대로 둔다
+		if hat:
+			_put_hat(data.arrays,preload("res://scripts/flock_lod.gd").hat_arrays([9,8,6,5,4][level],Vector3(fit[0],fit[1],fit[2]),fit[3]))
+			hat = false
+	elif level==0:
 		data = _close_bird(species)
 	else:
 		data = {"arrays":(load(FLOCK_DIR+species+".res") as ArrayMesh).surface_get_arrays(level-1),"albedo_tex":load(FLOCK_DIR+species+".png")}
 	if hat:
 		_put_hat(data.arrays,preload("res://scripts/flock_lod.gd").hat_arrays([9,8,6,5,4][level]))
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data.arrays,[],{},
-		(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
-		|(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT))
+	var format := (Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)|(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)|(Mesh.ARRAY_CUSTOM_RGB_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
+	if data.arrays[Mesh.ARRAY_CUSTOM3]!=null:
+		format |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data.arrays,[],{},format)
 	_flock_data[key] = {"mesh":mesh,"albedo_tex":data.albedo_tex}
 	return _flock_data[key]
 
@@ -508,9 +752,10 @@ static func _put_hat(arrays: Array, extra: Array) -> void:
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var base := points.size()
 	var more: int = extra[Mesh.ARRAY_VERTEX].size()
+	var joint: Variant = arrays[Mesh.ARRAY_CUSTOM3]
 	var crown := 0
 	for i in base:
-		if points[i].y>points[crown].y:
+		if points[i].y>points[crown].y and (joint==null or joint[i*4+2]>.98):
 			crown = i
 	for slot: int in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TEX_UV]:
 		arrays[slot].append_array(extra[slot])
@@ -525,6 +770,10 @@ static func _put_hat(arrays: Array, extra: Array) -> void:
 	for i in more:
 		arrays[Mesh.ARRAY_COLOR].append(Color.WHITE)
 		arrays[Mesh.ARRAY_INDEX].append(base+i+2-2*(i%3))
+		if joint!=null:                   # 모자는 머리와 함께 움직인다
+			joint.append_array(PackedFloat32Array([0.,1.,1.,1.]))
+	if joint!=null:
+		arrays[Mesh.ARRAY_CUSTOM3] = joint
 
 static func _close_bird(species: String) -> Dictionary:
 	var bird: Node = RIGS[species].instantiate()
