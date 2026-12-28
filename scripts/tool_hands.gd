@@ -17,13 +17,13 @@ const RAISE := .32                # 도구를 꺼내 드는 시간
 ## long 한 번 쏘고 다시 채우는 동작의 길이. 도구가 빨라져 다음 차례가 더 일찍 오면 그만큼 빨리 돌린다 · punch 쏠 때 화면이 숙는(−는 들리는) 각도
 ## loaves 손과 도구에 얹어 보여 주는 먹이의 수와 크기
 const HOLD := {
-	"tool_02_basket": {"size":.76,"at":Vector3(0,-.45,-1.02),"turn":Vector3(32,0,0),"long":1.42,"punch":2.2,"fire":.18,"reach":Vector2(2.4,5.4),"loaves":[9,.17]},
-	"tool_03_slingshot": {"size":.54,"at":Vector3(-.13,-.40,-1.08),"turn":Vector3(-4,-6,7),"long":1.32,"punch":1.3,"fire":.17,"reach":Vector2(3.,9.),"loaves":[1,.13]},
-	"tool_04_racket": {"size":.80,"at":Vector3(.50,-.40,-.98),"turn":Vector3(-8,-24,-15),"long":1.04,"punch":2.6,"fire":.24,"reach":Vector2(2.7,7.),"loaves":[1,.19]},
+	"tool_02_basket": {"size":.76,"at":Vector3(.13,-.46,-1.02),"turn":Vector3(32,-5,-4),"long":1.42,"punch":2.2,"fire":.18,"reach":Vector2(2.4,5.4),"loaves":[9,.17]},
+	"tool_03_slingshot": {"size":.54,"at":Vector3(-.13,-.40,-1.08),"turn":Vector3(-4,-6,7),"long":1.28,"punch":1.3,"fire":.13,"reach":Vector2(3.,9.),"loaves":[1,.13]},
+	"tool_04_racket": {"size":.80,"at":Vector3(.50,-.40,-.98),"turn":Vector3(-8,-24,-15),"long":.98,"punch":2.6,"fire":.18,"reach":Vector2(2.7,7.),"loaves":[1,.19]},
 	"tool_05_blower": {"size":.80,"at":Vector3(.36,-.25,-.98),"turn":Vector3(3,16,0),"long":0.05,"punch":0.35,"fire":.03,"reach":Vector2(2.7,6.8),"loaves":[0,0.]},
-	"tool_06_bazooka": {"size":.72,"at":Vector3(.42,-.44,-.90),"turn":Vector3(3,8,0),"long":1.06,"punch":-5.2,"fire":.06,"reach":Vector2(3.6,7.4),"loaves":[1,.27]},
-	"tool_07_drone": {"size":.60,"at":Vector3(0,-.36,-.88),"turn":Vector3(-34,0,0),"long":0.32,"punch":0.0,"fire":.10,"reach":Vector2(3.,6.8),"loaves":[0,0.]},
-	"tool_08_orbital": {"size":.64,"at":Vector3(-.05,-.38,-.96),"turn":Vector3(32,0,0),"long":0.52,"punch":1.4,"fire":.12,"reach":Vector2(4.4,8.),"loaves":[0,0.]},
+	"tool_06_bazooka": {"size":.72,"at":Vector3(.42,-.44,-.90),"turn":Vector3(3,8,0),"long":.62,"punch":-5.2,"fire":.06,"reach":Vector2(3.6,7.4),"loaves":[1,.27]},
+	"tool_07_drone": {"size":.60,"at":Vector3(0,-.36,-.88),"turn":Vector3(-34,0,0),"long":0.32,"punch":0.0,"fire":.09,"reach":Vector2(3.,6.8),"loaves":[0,0.]},
+	"tool_08_orbital": {"size":.64,"at":Vector3(-.05,-.38,-.96),"turn":Vector3(32,0,0),"long":0.56,"punch":1.4,"fire":.15,"reach":Vector2(4.4,8.),"loaves":[0,0.]},
 }
 ## 손바닥 안에서 막대가 지나는 자리와 방향 (손 뼈대에서 잰 값, 왼손 · 오른손). Y가 엄지 쪽이다.
 const PALM := [
@@ -72,8 +72,14 @@ var _lag := Vector2.ZERO
 var _stream: Array[Dictionary] = []      # 송풍기: 뒤따라 나갈 조각
 var _drone: Node3D
 var _loaves: Array[MeshInstance3D] = []
+var _lamps: Array[Node3D] = []           # 조종기 안테나의 불빛
 var _food := ""
 var _clock := 0.
+var _lid := 0.                    # 호출기의 덮개. 0 닫힘 ~ 1 열림
+var _lid_v := 0.
+var _lid_up := false
+var _shove := 0.                  # 송풍기: 뿜는 힘에 밀려난 만큼
+var _wisp := 0.                   # 대포: 포구에서 연기가 한 번 더 피어오를 때까지
 
 func setup(eye: Camera3D, sim: SwarmSim, right: Dictionary, left: Dictionary) -> void:
 	camera = eye
@@ -105,6 +111,9 @@ func take(tool_id: String) -> void:
 	t = 99.
 	_since = 99.
 	_up = 0.
+	_lid = 0.
+	_lid_v = 0.
+	_lid_up = false
 	_stream.clear()
 	hold.visible = id!=""
 	if _drone!=null and id!="tool_07_drone":
@@ -114,12 +123,42 @@ func take(tool_id: String) -> void:
 	model = Gear.make(IncData.get_tool(id).model,true)
 	model.scale = Vector3.ONE*float(HOLD[id].size)
 	hold.add_child(model)
+	_lamps.clear()
+	if id=="tool_07_drone":
+		for tip in ANTENNAS:
+			_lamps.append(_lamp(tip))
 	for i in int(HOLD[id].loaves[0]):
 		var loaf := MeshInstance3D.new()
 		loaf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		camera.add_child(loaf)
 		_loaves.append(loaf)
 	load_food(GameState.selected_def())
+
+## 조종기 안테나 끝에서 깜빡이는 작은 불빛
+const ANTENNAS := [Vector3(-.179,.566,-.012),Vector3(.236,.551,-.027)]
+const LAMPS := [Color("#35e06a"),Color("#ffb300")]        # 기다릴 때, 드론을 부를 때
+
+func _lamp(at: Vector3) -> Node3D:
+	var lamp := Node3D.new()
+	lamp.position = at
+	for size: Array in [[.042,1.],[.095,.42]]:
+		var ball := SphereMesh.new()
+		ball.radius = size[0]
+		ball.height = size[0]*2.
+		ball.radial_segments = 12
+		ball.rings = 6
+		var glow := MeshInstance3D.new()
+		glow.mesh = ball
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var paint := StandardMaterial3D.new()
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.albedo_color = Color(LAMPS[0],size[1])
+		if size[1]<1.:
+			paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glow.material_override = paint
+		lamp.add_child(glow)
+	model.add_child(lamp)
+	return lamp
 
 ## 지금 고른 먹이를 바구니·주머니·포신에 담는다.
 func load_food(food: Dictionary) -> void:
@@ -170,6 +209,16 @@ func advance(delta: float) -> void:
 	stocked = GameState.stock_total()>0 or not ctx.is_empty()
 	if ctx.is_empty():
 		load_food(GameState.selected_def())
+	match id:
+		"tool_05_blower":
+			_shove = lerpf(_shove,float(_since<maxf(_beat*1.3,.12)),1.-exp(-13.*delta))
+		"tool_06_bazooka":
+			_wisp -= delta
+			if t>.12 and t<.85 and _wisp<=0.:
+				_wisp = .06
+				fx.spawn(fx.PUFF,_out(Vector3(-.004,.455,-.60)),Vector3(randf_range(-.10,.10),.50,randf_range(-.10,.10)),.60,.17,Color("#fff4de"),{"drag":1.2})
+		"tool_08_orbital":
+			_swing_lid(delta)
 	pose(t)
 	_sway(delta)
 	hold.visible = not hidden
@@ -491,13 +540,22 @@ func pose(at: float) -> void:
 		"tool_07_drone": _remote()
 		"tool_08_orbital": _button()
 
-## 바구니: 움츠렸다가 두 손으로 확 끼얹는다. 빈 바구니에 빵이 후두둑 다시 담긴다.
+## 쉬는 동안 1, 쏘는 동안 0. 숨 쉬듯 흔들리는 몸짓은 쉴 때만 나온다.
+func _calm() -> float:
+	return smoothstep(.55,1.2,_since)
+
+## 바구니: 움츠렸다가 두 손으로 확 끼얹고, 손목을 채어 되돌린다. 빈 바구니에 빵이 후두둑 다시 담긴다.
+## 쉴 때는 살랑살랑 흔들다가 이따금 툭 까불러 빵을 고른다.
 func _basket() -> void:
-	var wind := _bump(t,0.,.10,.17)
-	var fling := _bump(t,.10,.22,.62)
 	var how: Dictionary = HOLD[id]
-	hold.transform = Transform3D(_turned(how.turn+Vector3(13.*wind-84.*fling,0,0)),
-		how.at+Vector3(0,-.07*wind+.20*fling,.09*wind-.20*fling))
+	var wind := _bump(t,0.,.10,.17)
+	var fling := _bump(t,.10,.22,.50)
+	var snap := 0. if t<.44 else sin((t-.44)*25.)*exp(-(t-.44)*8.)
+	var calm := _calm()
+	var beat := fposmod(_clock,4.4)
+	var toss := _bump(beat,.0,.10,.30)*calm
+	hold.transform = Transform3D(_turned(how.turn+Vector3(13.*wind-84.*fling+4.*snap+1.4*calm*sin(_clock*1.9)-4.*toss,0,2.4*calm*sin(_clock*1.35))),
+		how.at+Vector3(.010*calm*sin(_clock*1.35),-.07*wind+.20*fling-.028*snap+.035*toss,.09*wind-.20*fling))
 	left_rig.visible = true
 	_fist(fingers)
 	_fist(left_fingers)
@@ -507,22 +565,25 @@ func _basket() -> void:
 		var a := i*2.4
 		var r := .30*sqrt((i+.5)/_loaves.size())
 		var at := Vector3(cos(a)*r,-.20+.10*float(i>5),sin(a)*r)*model.scale.x
-		var back := clampf((t-.72-.055*i)/.20,0.,1.)
+		var back := clampf((t-.60-.055*i)/.20,0.,1.)
 		var size := 1. if t<float(how.fire) else float(back>0.)
-		var turn := _turned(Vector3(20*sin(i*2.),i*67,18*cos(i*3.)))
-		_lay(i,hold.transform*at+Vector3.UP*(.55*(1.-back)*(1.-back) if t>.3 else 0.),hold.transform.basis*turn,size)
+		var hop := calm*maxf(0.,sin(PI*clampf((beat-.05-.012*i)/.34,0.,1.)))*(.05+.022*(i%3))
+		var turn := _turned(Vector3(20*sin(i*2.)+hop*260.,i*67,18*cos(i*3.)+calm*3.*sin(_clock*1.35-.5)))
+		_lay(i,hold.transform*at+Vector3.UP*((.55*(1.-back)*(1.-back) if t>.3 else 0.)+hop),hold.transform.basis*turn,size)
 
 ## 새총: 고무줄을 쭉 당겼다가 놓는다. 오른손이 내려가 새 먹이를 집어 와 다시 건다.
 func _slingshot() -> void:
 	var how: Dictionary = HOLD[id]
-	var pull := lerpf(.12,1.,1.-pow(1.-clampf(t/.13,0.,1.),3.))
+	var pull := lerpf(.12+.03*_calm()*sin(_clock*1.8),1.,1.-pow(1.-clampf(t/.10,0.,1.),3.))
 	if t>float(how.fire):
 		var after: float = t-how.fire
 		pull = .02+.55*cos(after*44.)*exp(-after*8.)
 		pull = lerpf(pull,.12,smoothstep(1.16,1.30,t))
 	Gear.morph(model,"Pull",pull)
 	var kick: float = _bump(t,how.fire,how.fire+.04,how.fire+.28)
-	hold.transform = Transform3D(_turned(how.turn+Vector3(-7.*kick+3.*pull,0,2.*kick)),how.at+Vector3(.02*pull,.015*kick-.05*pull,-.05*kick-.15*pull))
+	var bob: float = 0. if t<float(how.fire) else sin((t-how.fire)*36.)*exp(-(t-how.fire)*8.)          # 팅, 하고 틀이 위아래로 떤다
+	hold.transform = Transform3D(_turned(how.turn+Vector3(-7.*kick+3.*pull+3.5*bob,0,2.*kick+1.2*_calm()*sin(_clock*1.2))),
+		how.at+Vector3(.02*pull,.015*kick-.05*pull+.020*bob,-.05*kick-.15*pull))
 	left_rig.visible = true
 	_fist(left_fingers)
 	_grip(0,Vector3(.005,-.03,0),Vector3.UP,18.)
@@ -543,73 +604,113 @@ func _slingshot() -> void:
 ## 라켓: 왼손이 먹이를 톡 띄우면 오른손이 스매시로 부순다.
 func _racket() -> void:
 	var how: Dictionary = HOLD[id]
-	hold.transform = _keys(t,[[0.,how.at,how.turn],[.12,Vector3(.62,-.24,-.80),Vector3(16,-46,-50)],[.24,Vector3(.22,-.37,-1.00),Vector3(-24,4,8)],
-		[.35,Vector3(-.10,-.66,-.92),Vector3(-40,20,44)],[.50,Vector3(.10,-1.02,-.88),Vector3(-34,4,14)],[.96,how.at,how.turn]])
+	var calm := _calm()
+	var ready: Vector3 = how.turn+Vector3(2.*sin(_clock*2.3),0,3.*sin(_clock*1.15))*calm           # 발끝으로 리듬을 타며 기다린다
+	hold.transform = _keys(t,[[0.,how.at,ready],[.08,Vector3(.62,-.24,-.80),Vector3(16,-46,-50)],[.18,Vector3(.22,-.37,-1.00),Vector3(-24,4,8)],
+		[.29,Vector3(-.10,-.66,-.92),Vector3(-40,20,44)],[.45,Vector3(.10,-1.02,-.88),Vector3(-34,4,14)],[.90,how.at,ready]])
+	hold.position.y += .012*calm*absf(sin(_clock*2.3))
 	_fist(fingers)
-	_grip(1,Vector3.ZERO,Vector3.UP,-12.*_bump(t,.12,.30,.60),Vector3(0,0,46.*_bump(t,.12,.30,.80)))
+	_grip(1,Vector3.ZERO,Vector3.UP,-12.*_bump(t,.08,.24,.54),Vector3(0,0,46.*_bump(t,.08,.24,.74)))
 	left_rig.visible = true
-	var toss := _bump(t,.04,.12,.34)
-	var dip := _bump(t,.36,.66,1.02)
+	var toss := _bump(t,.0,.08,.28)
+	var dip := _bump(t,.30,.60,.96)
 	left_rig.transform = Transform3D(_turned(Vector3(-8,8,16)+Vector3(-14,0,-10)*toss),Vector3(-.44,-.40,-.98)+Vector3(.03,.13,-.03)*toss+Vector3(-.05,-.55,.06)*dip)
 	left_fingers.hold_bread(.55*(1.-toss)+.1*dip)
 	var rest := left_rig.transform*Vector3(.01,.035,.0)
-	var u := clampf((t-.07)/.17,0.,1.)
+	var u := clampf((t-.04)/.14,0.,1.)
 	var hit := Vector3(.07,.10,-1.24)
 	var flying := t<float(how.fire)
-	_lay(0,rest.lerp(hit,u)+Vector3.UP*.20*u*(1.-u) if flying else rest,_turned(Vector3(20-200*u*float(flying),30,10)),1. if flying or t>.62 else 0.)
+	_lay(0,rest.lerp(hit,u)+Vector3.UP*.20*u*(1.-u) if flying else rest,_turned(Vector3(20-200*u*float(flying),30,10)),1. if flying or t>.56 else 0.)
 
-## 송풍기: 누르고 있는 동안 부르르 떨며 끝없이 뿜는다.
+## 송풍기: 누르고 있는 동안 노즐이 부르르 떨고, 뿜는 힘에 밀려 뒤로 물러난 채로 버틴다.
 func _blower() -> void:
 	var how: Dictionary = HOLD[id]
 	var push := exp(-5.*maxf(0.,t-.02)) if t<3. else 0.
 	var buzz := Vector3(sin(_clock*91.),sin(_clock*113.+1.),sin(_clock*77.+2.))*push
-	hold.transform = Transform3D(_turned(how.turn+Vector3(2.4*push,0,0)+buzz*.9),how.at+Vector3(0,.012,.035)*push+buzz*.0045)
+	var calm := _calm()
+	hold.transform = Transform3D(_turned(how.turn+Vector3(3.2*_shove,0,0)+buzz*1.35+Vector3(1.1*sin(_clock*1.2),.5*sin(_clock*.8),0)*calm),
+		how.at+Vector3(.006,.014,.060)*_shove+buzz*.0055+Vector3(0,.007*calm*sin(_clock*1.2-.5),0))
 	_fist(fingers)
 	fingers.pose(0,Vector3(26,38,28),-10.)
 	_grip(1,Vector3(0,.0,-.03),Vector3(0,.12,-1),50.)
 
-## 대포: 펑, 하고 크게 밀려났다가 천천히 돌아온다. 포구에 다음 빵이 쑥 올라온다.
+## 대포: 펑, 하고 크게 밀려나 버티다가 .45초에 묵직하게 제자리로 떨어진다. 그사이 포구에 다음 빵이 쑥 올라온다.
+## 쉴 때는 어깨에 얹은 채 숨을 쉰다.
 func _bazooka() -> void:
 	var how: Dictionary = HOLD[id]
 	var after: float = t-how.fire
-	var kick := 0. if after<0. else minf(1.,after/.035)*exp(-5.2*after)
-	var settle := 0. if after<0. else sin(after*13.)*exp(-4.5*after)
-	hold.transform = Transform3D(_turned(how.turn+Vector3(17.*kick-3.*settle,0,-4.*kick)),how.at+Vector3(.02*kick,.05*kick,.20*kick))
+	var kick := 0. if after<0. else minf(1.,after/.035)*(1.-smoothstep(.10,.45,after))
+	var thud := 0. if after<.43 else sin((after-.43)*23.)*exp(-(after-.43)*8.5)
+	var breath := sin(_clock*1.55)*_calm()
+	hold.transform = Transform3D(_turned(how.turn+Vector3(17.*kick-4.*thud+.9*breath,0,-4.*kick)),how.at+Vector3(.02*kick,.05*kick-.026*thud+.010*breath,.22*kick+.012*thud))
 	_fist(fingers)
 	fingers.pose(1,FIST*(.55+.35*_bump(t,0.,.05,.30)))
 	_grip(1,Vector3(0,-.03,.02),Vector3(0,1,.18),-42.)
-	var load := smoothstep(.72,1.02,t)
+	var load := smoothstep(.26,.45,after)
 	var pop := load+.25*sin(PI*load)
 	var ready := t<float(how.fire)
 	_lay(0,hold.transform*(Vector3(-.004,.455,-.30 if not ready else -.62).lerp(Vector3(-.004,.455,-.62),pop if not ready else 1.)*model.scale.x),
-		hold.basis*_turned(Vector3(0,90,0) if _loaves[0].get_meta("long") else Vector3(90,0,20)),1. if ready or t>.72 else 0.)
+		hold.basis*_turned(Vector3(0,90,0) if _loaves[0].get_meta("long") else Vector3(90,0,20)),1. if ready or after>.26 else 0.)
 
 ## 드론 조종기: 두 엄지로 막대를 밀고, 단추를 누를 때마다 까딱한다.
 func _remote() -> void:
 	var how: Dictionary = HOLD[id]
-	var tap := _bump(t,0.,.08,.30)
+	var tap := _bump(t,0.,.05,.26)
 	hold.transform = Transform3D(_turned(how.turn+Vector3(-5.*tap,2.*sin(_clock*1.7),0)),how.at+Vector3(0,-.012,.01)*tap)
+	# 안테나 끝의 불빛: 평소에는 초록이 천천히, 부를 때는 노랑이 다다닥 깜빡인다
+	var call := t<.62
+	for i in _lamps.size():
+		var on: bool = fposmod(_clock*8.+i*.5,1.)<.5 if call else fposmod(_clock*.8+i*.5,1.)<.22
+		_lamps[i].visible = on
+		for glow: MeshInstance3D in _lamps[i].get_children():
+			var paint: StandardMaterial3D = glow.material_override
+			paint.albedo_color = Color(LAMPS[int(call)],paint.albedo_color.a)
 	left_rig.visible = true
 	for hand: DioramaBuilder.Fingers in [fingers,left_fingers]:
 		var right := hand==fingers
-		hand.pose(0,Vector3(-2,4,6)+Vector3(4,8,8)*(tap if right else .3*sin(_clock*2.3)))
+		hand.pose(0,Vector3(-2,4,6)+Vector3(7,14,12)*(tap if right else .22*sin(_clock*2.3)))
 		for i in range(1,5):
 			hand.pose(i,Vector3(12,18,12))
 	_touch(1,Vector3(.36,.02,.04),Vector3(0,0,-42))
 	_touch(0,Vector3(-.36,.02,.04),Vector3(0,0,42))
 
-## 호출 단추: 손바닥으로 쾅 누른다.
+## 호출 단추: 투명 덮개를 닫아 두었다가 쏠 때 딸깍 열고 손바닥으로 쾅 누른다. 이어 누르는 동안에는 열어 두고, 쉬면 닫힌다.
 func _button() -> void:
 	var how: Dictionary = HOLD[id]
-	var press := smoothstep(.055,.115,t)*(1.-smoothstep(.34,.56,t))
-	var lift := smoothstep(0.,.055,t)*(1.-smoothstep(.055,.115,t))
+	var press := smoothstep(.10,.15,t)*(1.-smoothstep(.36,.56,t))
+	var lift := smoothstep(0.,.08,t)*(1.-smoothstep(.10,.15,t))
+	model.get_node("Move").rotation.x = deg_to_rad(lerpf(LID_SHUT,LID_OPEN,_lid))
 	Gear.morph(model,"Press",press)
-	var jolt := 0. if t<.11 else sin((t-.11)*46.)*exp(-(t-.11)*12.)
-	hold.transform = Transform3D(_turned(how.turn+Vector3(3.*jolt,0,0)),how.at+Vector3(0,-.03*press+.012*jolt,0))
+	var jolt := 0. if t<.15 else sin((t-.15)*46.)*exp(-(t-.15)*12.)
+	var tick := maxf(0.,_lid-1.)                       # 덮개가 끝까지 젖혀지며 손까지 툭 전해진다
+	hold.transform = Transform3D(_turned(how.turn+Vector3(3.*jolt-14.*tick,0,0)),how.at+Vector3(0,-.03*press+.012*jolt+.05*tick,0))
 	left_rig.visible = true
 	left_fingers.hold_bread(.2)
 	_touch(0,Vector3(-.36,-.12,.05),Vector3(-72,0,34))
 	_fist(fingers,1.1)
 	var over := hold.transform*(Vector3(0,.19-.09*press,0)*model.scale.x)
 	rig.transform = Transform3D(_turned(Vector3(-6,-16,-10)-Vector3(0,0,10)*lift),
-		over+Vector3(-.02,.155,.05)+Vector3(.33,-.03,.07)*(1.-press)*(1.-lift)+Vector3(.05,.16,.03)*lift)
+		over+Vector3(-.02,.155,.05)+Vector3(.33,-.03,.07)*(1.-press)*(1.-lift)+Vector3(.05,.20,.05)*lift)
+
+## 덮개의 각도(도). 0이면 받은 모델이 서 있던 각도다.
+const LID_SHUT := 71.
+const LID_OPEN := -24.
+const LID_WAIT := 1.6                    # 마지막으로 누르고 이만큼 쉬면 닫는다
+
+## 열 때는 용수철처럼 튀어 오르고, 닫힐 때는 제 무게로 떨어져 한 번 튄다.
+func _swing_lid(delta: float) -> void:
+	var open := _since<LID_WAIT
+	if open!=_lid_up:
+		_lid_up = open
+		Sfx.cue("phone_tab_tap",-8. if open else -13.,1.7 if open else 1.35,60)
+	var steps := ceili(delta/.006)
+	var dt := delta/maxi(1,steps)
+	for i in steps:
+		if open:
+			_lid_v += ((1.-_lid)*2600.-_lid_v*52.)*dt
+		else:
+			_lid_v -= (18.+30.*(1.-_lid))*dt
+		_lid += _lid_v*dt
+		if _lid<0.:
+			_lid = 0.
+			_lid_v = -_lid_v*.26 if _lid_v<-1.2 else 0.

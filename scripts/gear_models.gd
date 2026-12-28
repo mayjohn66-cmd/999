@@ -19,6 +19,7 @@ const MODELS := {
 	"prop_auto_turret": preload("res://assets/models/gear/prop_auto_turret.glb"),
 }
 const PAINT := preload("res://scripts/gear.gdshader")
+const CLEAR := preload("res://scripts/glass.gdshader")
 
 static var _paints := {}               # 파일 이름 → 재질
 
@@ -30,6 +31,17 @@ static func make(model: String, in_hand := false) -> Node3D:
 	var node: Node3D = (MODELS[model] as PackedScene).instantiate()
 	var key := "%s:%s"%[model,in_hand]
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
+		if part.name=="Glass":                    # 투명한 창은 덮개에 붙어 함께 여닫힌다
+			if not _paints.has("glass"):
+				_paints.glass = ShaderMaterial.new()
+				_paints.glass.shader = CLEAR
+			part.material_override = _paints.glass
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.remove_child(part)
+			part.owner = null
+			part.position = Vector3.ZERO
+			node.get_node("Move").add_child(part)
+			continue
 		if not _paints.has(key):
 			var mat := ShaderMaterial.new()
 			mat.shader = PAINT

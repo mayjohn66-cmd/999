@@ -975,6 +975,151 @@ func _part_tools() -> void:
 	_check(t.get_child_count()<=1,"빛기둥과 바게트가 남지 않는다 (%d)"%t.get_child_count())
 
 # ---------------------------------------------------------------------------
+# 움직임 명세 (docs/animation_spec.md 1장과 3장): 도구와 비둘기의 박자
+# ---------------------------------------------------------------------------
+## 도구를 들고 한 번 쏜 뒤 [방아쇠를 당긴 뒤 흐른 시간, watch가 돌려준 값]을 프레임마다 적는다.
+func _film(tool: String, seconds: float, watch: Callable) -> Array:
+	GS.equip_tool(tool)
+	await _seconds(2.6)
+	_stand(Vector3(0,0,7.4),Vector3(0,.4,0))
+	await _throw_once()
+	var rows := []
+	for i in int(seconds*FPS):
+		rows.append([m.hands.tools._since,watch.call()])
+		await process_frame
+	return rows
+
+func _shape_of(model: Node3D, shape: String) -> float:
+	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		var at := part.find_blend_shape_by_name(shape)
+		if at>=0:
+			return part.get_blend_shape_value(at)
+	return -1.
+
+func _part_manners() -> void:
+	await _open(func() -> void:
+		_flock(900_000_000)
+		GS.stage = 8
+		GS.money = 2_000_000_000_000)
+	m.looks.stage = 8
+	GS.stock = {"bread_soboro":900}
+	GS.selected_bait = "bread_soboro"
+	GS.stock_changed.emit()
+	for tool: Dictionary in IncData.tools().slice(1):
+		GS.buy_tool(tool.id)
+	var t: Node3D = m.hands.tools
+	var between := func(rows: Array, from: float, to: float) -> Array:
+		return rows.filter(func(row: Array) -> bool: return row[0]>=from and row[0]<=to).map(func(row: Array) -> Variant: return row[1])
+	# 소쿠리: 0.22초에 가장 멀리 털어 낸다
+	var rows: Array = await _film("tool_02_basket",1.2,func() -> float: return t.hold.position.z)
+	var far: Array = rows.reduce(func(a: Array, b: Array) -> Array: return b if b[1]<a[1] else a)
+	_check(absf(far[0]-.22)<.03 and far[1]<t.HOLD.tool_02_basket.at.z-.15,"소쿠리: 0.22초에 앞으로 휙 턴다 (%.2f초)"%far[0])
+	# 새총: 0.10초 동안 당기고 놓으면 고무줄이 떤다
+	rows = await _film("tool_03_slingshot",1.,func() -> float: return _shape_of(t.model,"Pull"))
+	_check(between.call(rows,.095,.128).min()>.95,"새총: 0.10초에 다 당긴다 %s"%[between.call(rows,.095,.128)])
+	_check(between.call(rows,.15,.40).min()<.1,"새총: 놓으면 고무줄이 튕긴다")
+	# 라켓: 0.18초에 친다
+	rows = await _film("tool_04_racket",.6,func() -> bool: return m.swarm._flying.any(func(fb: Dictionary) -> bool: return fb.ctx.helper==""))
+	var hit: Array = rows.filter(func(row: Array) -> bool: return row[1])
+	_check(not hit.is_empty() and absf(hit[0][0]-.18)<.035,"라켓: 0.18초에 부순다 (%.2f초)"%(hit[0][0] if not hit.is_empty() else -1.))
+	# 송풍기: 누르는 동안 떨면서 뒤로 밀려난다
+	GS.equip_tool("tool_05_blower")
+	await _seconds(2.)
+	var home: Vector3 = t.HOLD.tool_05_blower.at
+	m._holding = true
+	await _seconds(.5)
+	var pushed := []
+	var turns := 0
+	var was := 0.
+	var way := 0.
+	for i in 60:
+		await process_frame
+		pushed.append(t.hold.position.z-home.z)
+		var step: float = t.hold.position.x-was
+		turns += int(step*way<0.)
+		was = t.hold.position.x
+		way = step
+	m._holding = false
+	m._wanted = 0.
+	_check(pushed.min()>.035 and turns>20,"송풍기: 밀려난 채로 부르르 떤다 (%.3fm, %d번)"%[pushed.min(),turns])
+	await _seconds(1.5)
+	_check(absf(t.hold.position.z-home.z)<.02,"송풍기: 놓으면 제자리로 온다")
+	# 바주카: 크게 밀리고 들렸다가 0.45초에 돌아온다
+	rows = await _film("tool_06_bazooka",1.,func() -> Vector2: return Vector2(t.hold.position.z-t.HOLD.tool_06_bazooka.at.z,rad_to_deg(t.hold.basis.get_euler().x)-t.HOLD.tool_06_bazooka.turn.x))
+	var kick: Array = between.call(rows,.06,.2)
+	_check(kick.any(func(v: Vector2) -> bool: return v.x>.18 and v.y>12.),"바주카: 뒤로 밀리며 포구가 들린다 %s"%[kick])
+	_check(between.call(rows,.75,1.).all(func(v: Vector2) -> bool: return absf(v.x)<.03 and absf(v.y)<4.),"바주카: 다시 겨눈다")
+	_check(absf(t.HOLD.tool_06_bazooka.long-.62)<.01 and between.call(rows,.52,.56).all(func(v: Vector2) -> bool: return absf(v.x)<.04),"바주카: 0.45초에 제자리로 떨어진다")
+	# 드론 조종기: 부를 때는 노란 불이 다다닥, 기다릴 때는 초록 불이 천천히
+	var lamp := func() -> Array: return [t._lamps[0].visible,(t._lamps[0].get_child(0).material_override as StandardMaterial3D).albedo_color.is_equal_approx(t.LAMPS[1])]
+	rows = await _film("tool_07_drone",2.4,lamp)
+	var blinks := func(list: Array) -> int:
+		var n := 0
+		for i in range(1,list.size()):
+			n += int(list[i][0]!=list[i-1][0])
+		return n
+	var calling: Array = between.call(rows,.02,.58)
+	var waiting: Array = between.call(rows,.8,2.4)
+	_check(calling.all(func(v: Array) -> bool: return v[1]) and blinks.call(calling)>=7,"드론: 부르는 동안 노란 불이 빠르게 깜빡인다 (%d번)"%blinks.call(calling))
+	_check(waiting.all(func(v: Array) -> bool: return not v[1]) and blinks.call(waiting)<=4,"드론: 기다릴 때는 초록 불이 천천히 깜빡인다 (%d번)"%blinks.call(waiting))
+	# 호출기: 투명 덮개를 닫아 두었다가 딸깍 열고, 누르고, 쉬면 닫는다
+	var lid := func() -> Array: return [rad_to_deg((t.model.get_node("Move") as Node3D).rotation.x),_shape_of(t.model,"Press")]
+	GS.equip_tool("tool_08_orbital")
+	await _seconds(1.)
+	_check(absf(lid.call()[0]-t.LID_SHUT)<.5,"호출기: 덮개를 닫은 채 든다 (%.0f도)"%lid.call()[0])
+	rows = await _film("tool_08_orbital",3.4,lid)
+	_check(between.call(rows,.09,.14).all(func(v: Array) -> bool: return v[0]<t.LID_OPEN+12.),"호출기: 누르기 전에 덮개가 열린다 %s"%[between.call(rows,.09,.14)])
+	_check(between.call(rows,.15,.30).all(func(v: Array) -> bool: return v[1]>.9 and v[0]<t.LID_OPEN+12.),"호출기: 열린 덮개 아래로 단추를 누른다")
+	_check(absf(rows[-1][1][0]-t.LID_SHUT)<.5 and between.call(rows,1.2,1.5).all(func(v: Array) -> bool: return v[0]<t.LID_OPEN+5.),"호출기: 쉬면 덮개가 도로 닫힌다 (%.0f도)"%rows[-1][1][0])
+	GS.equip_tool("tool_01_hand")
+	# 비둘기: 0.14초에 콕, 내려앉으면 0.82로 눌렸다가 1로
+	_check(is_equal_approx(ToonFactory.peck_pulse(ToonFactory.STRIKE),1.) and ToonFactory.peck_pulse(.14)<.001 and ToonFactory.peck_pulse(0.)<.001,"0.14초에 한 번 쪼고 고개를 든다")
+	_check(absf(ToonFactory.squash(0.)-.82)<.001 and absf(ToonFactory.squash(.5)-1.)<.001 and range(50).all(func(i: int) -> bool: return ToonFactory.squash(i*.01)<1.05),"내려앉으면 0.82로 눌렸다가 1로 돌아온다")
+	var flock: Node3D = m.swarm.flock
+	var wrong := []
+	for tier in 8:
+		var meshes: Array = range(flock.NEAR).map(func(k: int) -> Mesh: return flock._meshes[tier*flock.NEAR+k].mesh)+range(flock.NEAR).map(func(k: int) -> Mesh: return flock._roof[tier*flock.NEAR+k].mesh)+flock._sky_birds.slice(tier*2,tier*2+2)
+		for mesh: Mesh in meshes:
+			var skin := mesh.surface_get_material(0) as ShaderMaterial
+			while skin:
+				var habit: Variant = skin.get_shader_parameter("habit")
+				if int(habit if habit!=null else 0)!=(tier if tier in [1,4,6,7] else 0):
+					wrong.append([tier,habit])
+				skin = skin.next_pass as ShaderMaterial
+	_check(wrong.is_empty(),"공작·힙합·제왕·천사가 어디에 있든 제 버릇을 지닌다 %s"%[wrong])
+	_stand(Vector3(0,0,7.),Vector3(0,.4,0))
+	var low := 9.                 # 가장 눌린 키 (1이 제 키)
+	var nods := 0
+	var pecks := 0
+	var turned := [0.,0.]
+	var pace := [[],[]]            # 여느 비둘기와 황금 제왕이 거니는 빠르기
+	for i in int(14*FPS):
+		await process_frame
+		for k in flock.count.x:
+			if flock._level[k]>1:
+				continue
+			low = minf(low,flock._frame(k).basis.y.length()/flock._scale(k))
+			if flock._st[k]==flock.B.IDLE:
+				var dip: float = flock._pose[k].b
+				nods += int(dip>.08 and dip<.22)
+				pecks += int(dip>.9)
+				turned[0] = minf(turned[0],flock._look[k])
+				turned[1] = maxf(turned[1],flock._look[k])
+			elif flock._st[k]==flock.B.WANDER and _at_ease(flock,k):
+				(pace[int(flock._tier[k]==flock.EMPEROR)] as Array).append(Vector2(flock._vel[k].x,flock._vel[k].z).length())
+	_check(low>.81 and low<.86,"뛰었다 내려앉은 새가 납작해진다 (%.2f)"%low)
+	_check(nods>30 and pecks>10 and turned[0]<-.2 and turned[1]>.2,"서 있을 때 까딱이고, 두리번거리고, 바닥을 쫀다 (%d, %d, %s)"%[nods,pecks,turned])
+	for list: Array in pace:
+		list.sort()
+	var usual: float = pace[0][pace[0].size()*3/4] if pace[0].size()>50 else 0.
+	var proud: float = pace[1][pace[1].size()*3/4] if pace[1].size()>50 else 9.
+	_check(proud<usual*.75 and proud>.1,"황금 제왕은 거만하게 천천히 걷는다 (%.2f, 여느 비둘기 %.2fm/초)"%[proud,usual])
+
+## 사람에게 밀리지 않을 만큼 떨어져 있는 새
+func _at_ease(flock: Node3D, i: int) -> bool:
+	return flock.positions[i].distance_squared_to(m.player.at)>9.
+
+# ---------------------------------------------------------------------------
 # 자동 살포기: 정해진 자리에 내려앉아 저절로 뿌린다
 # ---------------------------------------------------------------------------
 func _part_feeders() -> void:
@@ -1043,11 +1188,21 @@ func _part_feeders() -> void:
 		GS.fill_tank(id)
 	fired.clear()
 	settled.clear()
-	var seen := {"turn":{},"arm":[0.,-9.],"open":[1.,0.],"kick":[0.,0.],"off":0,"near":INF,"pieces":0,"left":0}
+	var seen := {"turn":{},"arm":[0.,-9.],"open":[1.,0.],"kick":[0.,0.],"off":0,"near":INF,"pieces":0,"left":0,"body":[1.,1.],"glow":[1.,0.],"back":0.,"shake":0.,"quick":0.}
+	var heading: float = f.rows[ids[3]].turn
 	for i in int(12*FPS):
 		await process_frame
 		seen.arm[0] = minf(seen.arm[0],f.rows[ids[1]].move.rotation.x)
 		seen.arm[1] = maxf(seen.arm[1],f.rows[ids[1]].move.rotation.x)
+		seen.body[0] = minf(seen.body[0],f.rows[ids[1]].model.scale.y)
+		seen.body[1] = maxf(seen.body[1],f.rows[ids[1]].model.scale.y)
+		var glow: float = f._paint(f.rows[ids[2]]).get_shader_parameter("glow")
+		seen.glow[0] = minf(seen.glow[0],glow)
+		seen.glow[1] = maxf(seen.glow[1],glow)
+		seen.back = maxf(seen.back,f.rows[ids[3]].move.position.distance_to(f.rows[ids[3]].rest))
+		seen.shake = maxf(seen.shake,absf(f.rows[ids[0]].move.rotation.x))
+		seen.quick = maxf(seen.quick,absf(angle_difference(heading,f.rows[ids[3]].turn))*FPS)
+		heading = f.rows[ids[3]].turn
 		var drawer: Array = f.rows[ids[2]].shapes.Open
 		seen.open[0] = minf(seen.open[0],drawer[0].get_blend_shape_value(drawer[1]))
 		seen.open[1] = maxf(seen.open[1],drawer[0].get_blend_shape_value(drawer[1]))
@@ -1063,10 +1218,14 @@ func _part_feeders() -> void:
 				seen.near = minf(seen.near,f._far(fb.end,m.player.at))
 				var root: Node3D = f.rows[fb.ctx.helper].root
 				seen.left += int(fb.start.distance_to(root.position)>1.7)
-	_check(seen.arm[0]<-.95 and is_zero_approx(seen.arm[1]),"투석기 팔이 넘어갔다가 다시 감긴다 %s"%[seen.arm])
+	_check(seen.arm[0]<-.95 and seen.arm[1]>.12 and seen.arm[1]<.2,"투석기 팔이 뒤로 젖혔다가 넘어가고 다시 감긴다 %s"%[seen.arm])
+	_check(seen.body[0]<.88 and seen.body[0]>.80 and seen.body[1]>1.12 and seen.body[1]<1.2,"투석기의 몸이 눌렸다 늘어난다 %s"%[seen.body])
+	_check(seen.glow[0]<.12 and seen.glow[1]>.5,"배급기 간판이 은은히 깜빡이다가 내놓을 때 번쩍한다 %s"%[seen.glow])
+	_check(seen.shake>.005 and seen.shake<.03,"스프링클러가 달달 떤다 (%.3f)"%seen.shake)
 	_check(seen.open[0]<.01 and seen.open[1]>.98,"배급기 서랍이 열렸다 닫힌다 %s"%[seen.open])
 	_check(seen.kick[0]>.6 and seen.kick[1]>.6,"포신이 번갈아 밀린다 %s"%[seen.kick])
-	_check(seen.turn.size()==8,"포탑이 한 바퀴를 다 돌며 쏜다 (%d방향)"%seen.turn.size())
+	_check(seen.back>.04 and seen.back<.1,"쏠 때마다 포탑의 윗몸이 뒤로 밀린다 (%.3fm)"%seen.back)
+	_check(seen.quick<f.SCAN*1.05,"포탑은 천천히 돈다 (%.2frad/초)"%seen.quick)
 	_check(seen.pieces>60 and seen.off==0,"먹이는 다닐 수 있는 바닥에만 떨어진다 (%d개 가운데 %d개)"%[seen.pieces,seen.off])
 	_check(seen.left==0,"먹이가 살포기에서 나온다")
 	_check(seen.near>1.,"사람 발밑에는 떨어지지 않는다 (%.2fm)"%seen.near)
@@ -1074,6 +1233,10 @@ func _part_feeders() -> void:
 		var every: float = IncData.get_dispenser(id).every
 		_check(absf(int(fired.get(id,0))-12./every)<=1.,"%s: %.1f초마다 뿌린다 (12초에 %d번)"%[id,every,int(fired.get(id,0))])
 		_check(absi(int(fired.get(id,0))-int(settled.get(id,0)))<=2 and int(born.get(id,0))>0,"%s: 쏠 때마다 새가 온다 (%d번, %d마리)"%[id,int(settled.get(id,0)),int(born.get(id,0))])
+	var round: float = await _until(func() -> bool:
+		seen.turn[roundi(f.rows[ids[3]].turn/(PI*.25))%8] = true
+		return seen.turn.size()==8,12.)
+	_check(round>=0.,"포탑이 온 광장을 훑는다 (한 바퀴에 %.0f초쯤)"%(12.+round))
 	# 네 대가 다 돌아도 사람이 던지면 새가 넉넉히 몰려온다
 	var flock: Node3D = m.swarm.flock
 	_check(await _throw_once(),"그 사이에도 던질 수 있다")

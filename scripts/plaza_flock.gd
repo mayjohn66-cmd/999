@@ -33,6 +33,8 @@ const ROOMY := Vector2(.80,.44)      # 서로 벌리는 거리(m): 몇 마리 �
 const RING := Vector2(.5,1.7)        # 무리 가운데와 휘파람을 분 사람 둘레에 비워 두는 반지름(m)
 const PACE := {"stroll":.68,"catch_up":2.0,"flee":2.4,"feed":4.0,"follow":4.6}      # 걷고 뛰는 빠르기(m/초)
 const ROAM := 1.25                   # 제자리에서 멀어져도 되는 거리(m)
+const EMPEROR := 6                   # 황금 제왕은 가슴을 펴고 천천히 걷는다
+const SWAGGER := .55
 enum B { WANDER, IDLE, PREEN, NAP, LOOK, SQUABBLE, FLEE, HOP, FEED, FLY, LEAVE }
 const B_WEIGHTS := [[B.WANDER,40.0],[B.IDLE,16.0],[B.PREEN,7.0],[B.NAP,3.5],[B.LOOK,11.0],[B.SQUABBLE,12.0],[B.HOP,9.0]]
 
@@ -103,6 +105,7 @@ var _mate := PackedInt32Array()
 var _slot := PackedInt32Array()
 var _level := PackedByteArray()
 var _crumbs := PackedByteArray()  # 1 = 쥐나 살포기의 먹이를 먹는 중. 사람이 던지면 두고 달려간다
+var _landed := PackedFloat32Array()           # 내려앉은 지 몇 초인지
 var _all: Array = []
 
 var _skins: Array[ShaderMaterial] = []        # 바닥 새의 재질
@@ -131,7 +134,7 @@ func _ready() -> void:
 	_have.resize(Mix.TIERS)
 	_held.resize(Mix.TIERS)
 	_all = [positions,_home,_off,_goal,_from,_focus,_vel,_st,_tier,_air,_bt,_bdur,_seed,_cycle,_yaw,_look,_look_to,
-		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level,_crumbs]
+		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level,_crumbs,_landed]
 	for list in _all:
 		list.resize(MAX_GROUND+64)
 	for t in Mix.TIERS:
@@ -329,6 +332,7 @@ func _add(tier: int, at: Vector3, yaw: float) -> int:
 	_pose[i] = Color(0,0,0,0)
 	_level[i] = HIDDEN
 	_crumbs[i] = 0
+	_landed[i] = 9.
 	_home[i] = Ground.nearest(_center+_spiral(i),0.)
 	_plan_due = true
 	return i
@@ -390,10 +394,16 @@ func _write(i: int) -> void:
 	if _level[i]==HIDDEN:
 		return
 	var batch := _meshes[_tier[i]*NEAR+_level[i]]
-	batch.set_instance_transform(_slot[i],Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3.ONE*_scale(i)),positions[i]))
+	batch.set_instance_transform(_slot[i],_frame(i))
 	batch.set_instance_custom_data(_slot[i],_pose[i])
 	batch.set_instance_color(_slot[i],_tint(i))
 	_look_sent[i] = _look[i]
+
+## 새가 선 자리. 내려앉은 순간에는 납작하게 눌렸다가 펴진다.
+func _frame(i: int) -> Transform3D:
+	var tall := ToonFactory.squash(_landed[i])
+	var wide := 1.5-.5*tall
+	return Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3(wide,tall,wide)*_scale(i)),positions[i])
 
 ## 색과 고개 방향. 고리를 돌 때는 고개 자리에 새마다 다른 씨앗을 넣어 서로 다른 길로 난다.
 func _tint(i: int) -> Color:
@@ -962,6 +972,7 @@ func _simulate(dt: float) -> void:
 						gone.append(i)
 						continue
 					_air[i] = 0
+					_landed[i] = 0.
 					v = Vector3.ZERO
 					if _mate[i]==-4:
 						_st[i] = B.FEED
@@ -1010,10 +1021,12 @@ func _simulate(dt: float) -> void:
 				else:
 					speed = PACE.stroll if far<5. else PACE.catch_up
 					pull = 1.1
+					if _tier[i]==EMPEROR:
+						speed = PACE.stroll*(SWAGGER if far<5. else 1.)
 			var d := Vector3(goal.x-p.x,0.,goal.z-p.z)
 			v = v.lerp((d*pull).limit_length(speed),minf(1.,h*(8. if speed>3. else 4.)))
 			if st==B.FEED and d.length_squared()<.2:
-				peck = ToonFactory.peck_pulse(fposmod(_time+seed_value,.62))
+				peck = ToonFactory.pecking(_time+seed_value)
 				face = true
 			elif st<B.FLEE:
 				var pose := _idle_pose(i,seed_value)
@@ -1053,6 +1066,7 @@ func _simulate(dt: float) -> void:
 		if level==HIDDEN:
 			continue
 		var sc := _scale(i)
+		_landed[i] += h
 		_cycle[i] = fposmod(_cycle[i]+minf(5.7,pace/(sc*_stride[_tier[i]]))*h*(1.-fly),1.)
 		_crouch[i] = move_toward(_crouch[i],crouch_to,h*2.)
 		_look[i] = move_toward(_look[i],_look_to[i],h*(9. if st==B.LOOK else 2.5))
@@ -1063,7 +1077,7 @@ func _simulate(dt: float) -> void:
 		_pose[i] = pose_now
 		var batch := _meshes[_tier[i]*NEAR+level]
 		var at := _slot[i]
-		batch.set_instance_transform(at,Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3(sc,sc,sc)),p))
+		batch.set_instance_transform(at,_frame(i))
 		batch.set_instance_custom_data(at,pose_now)
 		if absf(_look[i]-_look_sent[i])>.008:
 			_look_sent[i] = _look[i]
@@ -1091,6 +1105,8 @@ func _think(dt: float) -> void:
 		_bt[i] -= dt
 		if _bt[i]>0.:
 			continue
+		if st==B.HOP:
+			_landed[i] = 0.
 		if st==B.SQUABBLE:
 			var j := _mate[i]
 			if _rng.randf()<.5 and j>=0 and j<count.x:
@@ -1187,8 +1203,11 @@ func _nearest_free(i: int, radius: float) -> int:
 func _idle_pose(i: int, seed_value: float) -> Vector3:
 	var ph := seed_value*TAU
 	match _st[i]:
-		B.IDLE:
-			return Vector3(ToonFactory.peck_pulse(fposmod(_time*.8+ph,1.3)),0,-1)
+		B.IDLE:      # 까딱까딱, 왼쪽 보고 오른쪽 보고, 바닥을 콕콕
+			var t := fposmod(_time+ph,3.2)
+			_look_to[i] = -.30 if t>.8 and t<1.4 else .30 if t>1.4 and t<2. else 0.
+			var nod := maxf(0.,sin(t*PI/.17))*float(t<.51 and fposmod(t,.34)<.17)
+			return Vector3(maxf(.20*nod,ToonFactory.peck_pulse(t-2.35)+ToonFactory.peck_pulse(t-2.6)),0,-1)
 		B.PREEN:
 			_look_to[i] = signf(_look_to[i] if _look_to[i]!=0 else 1.)*(.82+.08*sin(_time*7.+ph))
 			return Vector3(.25+.2*sin(_time*11.+ph),.25,-1)

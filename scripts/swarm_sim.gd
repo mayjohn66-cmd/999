@@ -408,14 +408,14 @@ func _advance_visitor(v: Dictionary, delta: float) -> bool:
 		return false
 	t -= v.dur
 	if t<.93:
-		if t>=.375 and not v.popped:
+		if t>=.25+ToonFactory.STRIKE and not v.popped:
 			v.popped = true
 			_burst(morsel.position,Color("#ffd98a"),5)
 			Sfx.play_coo()
 		node.position = v.stand
 		node.rotation.y = v.yaw
-		morsel.visible = t<.375
-		morsel.scale = Vector3.ONE*(.55 if t>=.105 else 1.)
+		morsel.visible = t<.25+ToonFactory.STRIKE
+		morsel.scale = Vector3.ONE*(.55 if t>=ToonFactory.STRIKE else 1.)
 		ToonFactory.feed_bird(node,t)
 		return false
 	if v.stay:

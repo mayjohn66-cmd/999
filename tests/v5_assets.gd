@@ -512,7 +512,7 @@ func _flock_models() -> void:
 
 ## 손 도구와 자동 살포기: 받은 모델이 바뀌면 다시 싸야 하고, 움직일 부분이 들어 있어야 한다.
 const MOVES := {"prop_auto_sprinkler": ["Move"], "prop_auto_catapult": ["Move"], "prop_auto_turret": ["Move", "KickL", "KickR"], "prop_auto_kiosk": ["Open"],
-	"tool_slingshot": ["Pull"], "tool_orbital_btn": ["Press"]}
+	"tool_slingshot": ["Pull"], "tool_orbital_btn": ["Press", "Move", "Glass"]}
 
 func _gear() -> void:
 	var gear: GDScript = load("res://scripts/gear_models.gd")
@@ -533,6 +533,9 @@ func _gear() -> void:
 				parts[String(part.mesh.get_blend_shape_name(i))] = true
 			box = part.transform * part.get_aabb() if faces == 0 else box.merge(part.transform * part.get_aabb())
 			faces += part.mesh.surface_get_array_index_len(0) / 3
+			if part.name == "Glass":      # 투명 덮개는 그림이 없다
+				_check(part.get_parent().name == "Move" and part.material_override.shader == gear.CLEAR, row.name + ": 투명 창이 덮개와 함께 열린다")
+				continue
 			var art: Image = part.material_override.get_shader_parameter("paint").get_image()
 			_check(art.get_size() == Vector2i(1024, 1024) and art.is_compressed() and art.has_mipmaps(), row.name + ": 그림을 압축해 들였다")
 		for move: String in MOVES.get(row.model, []):

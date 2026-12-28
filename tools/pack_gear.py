@@ -5,6 +5,7 @@ docs/models/tools/tool_*.glb, docs/models/props/prop_auto_*.glb  →  assets/mod
   1  바로 세운다. 쏘는 쪽이 -Z, 위가 +Y다. 손 도구는 쥐는 자리가, 살포기는 바닥 한가운데가 원점이다.
   2  움직일 곳을 나눈다. 돌거나 휘둘리는 부분은 따로 떼어 "Move"로 두고(그 원점이 회전축이다),
      새총의 고무줄과 호출기의 단추처럼 늘어나고 눌리는 부분은 모프("Pull", "Press")로 만든다.
+     호출기의 덮개("Move")에는 투명한 창("Glass")을 끼운다.
   3  색 그림만 1024px로 줄여 담는다. 게임이 쓰지 않는 요철과 광택 그림은 뺀다.
 새 모델이 오면 GEAR의 축을 고치고 다시 돌린다 (몇 초). tests/v5_assets.gd가 낡은 것이 있는지 본다.
 NumPy와 Pillow가 필요하다."""
@@ -75,6 +76,22 @@ class Model:
     def shift(self, by):
         self.p = self.p-by
         self.c = self.c-by
+
+    def add(self, points, faces, uv):
+        """새로 만든 면을 보탠다. 돌려주는 것은 보탠 삼각형들이다."""
+        points = np.asarray(points,float)
+        faces = np.asarray(faces,int)
+        a,b,c = (points[faces[:,k]] for k in range(3))
+        flat = np.cross(b-a,c-a)
+        n = np.zeros_like(points)
+        for k in range(3):
+            np.add.at(n,faces[:,k],flat)
+        n /= np.maximum(np.linalg.norm(n,axis=1),1e-12)[:,None]
+        start = len(self.p)
+        self.p = np.concatenate([self.p,points])
+        self.n = np.concatenate([self.n,n])
+        self.uv = np.concatenate([self.uv,np.broadcast_to(uv,(len(points),2))])
+        return faces+start
 
 def write(path, model, parts):
     """parts: [(이름, 원점, 삼각형, {모프: 점마다 움직일 만큼})]. 색 그림은 하나를 함께 쓴다."""
@@ -186,15 +203,69 @@ def slingshot(m):
     return [('Body',ZERO,m.f,{'Pull':np.stack([-.45*m.p[:,0]*t,.55*t,.35*t],1)})]
 
 def button(m):
-    """빨간 단추가 눌린다. 둥근 단추 위의 점을 모두 받침 가까이로 낮춘다."""
+    """빨간 단추가 눌리고 덮개가 경첩에서 여닫힌다. 단추는 둥근 단추 위의 점을 모두 받침 가까이로 낮춘다."""
     red = ((m.hue<.035)|(m.hue>.97))&(m.sat>.75)&(m.val>.45)&(m.c[:,1]>.06)
     dome = m.p[np.unique(m.f[red])]
     mid, low = (dome.min(0)+dome.max(0))/2, dome[:,1].min()
     far = np.hypot(m.p[:,0]-mid[0],m.p[:,2]-mid[2])
     on = (far<np.ptp(dome[:,0])*np.where(m.p[:,2]>mid[2],.68,.53))&(m.p[:,1]>low+.004)&(m.p[:,1]<dome[:,1].max()+.01)      # 뒤에는 뚜껑이 붙어 있다
-    move = np.zeros_like(m.p)
-    move[on,1] = -.7*(m.p[on,1]-low)
-    return [('Body',ZERO,m.f,{'Press':move})]
+    press = np.zeros_like(m.p)
+    press[on,1] = -.7*(m.p[on,1]-low)
+    lid,frame,glass = cover(m)
+    press = np.concatenate([press,np.zeros((len(m.p)-len(press),3))])
+    return [('Body',ZERO,m.f[~lid],{'Press':press}),('Move',HINGE,frame,{}),('Glass',HINGE,glass,{})]
+
+HINGE = np.array([0,.08,-.31])
+def cover(m):
+    """받은 덮개는 단추를 덮기에 작고 막혀 있다. 틀만 단추가 들어갈 크기로 늘리고, 가운데를 뚫어 둥근 투명 창을 끼운다.
+    덮개에서 잰 자리: x 옆, u 경첩에서 뻗은 쪽, v 안쪽(닫으면 아래)."""
+    along = unit((0,.947,.326))
+    inside = np.array([0,-along[2],along[1]])
+    to = lambda p: np.stack([p[...,0],(p-HINGE)@along,(p-HINGE)@inside],-1)
+    back = lambda q: HINGE+np.stack([q[...,0]*1.2,np.zeros(q.shape[:-1]),np.zeros(q.shape[:-1])],-1)+q[...,1:2]*1.36*along+q[...,2:3]*inside
+    c, p = to(m.c), to(m.p)
+    lid = ((c[:,1]>.012)&(c[:,2]<.06)&(m.c[:,2]<-.12)&(m.c[:,1]>.09))|((m.c[:,1]>.1)&(m.c[:,2]<-.3))
+    a,b,d = (p[m.f[:,k]] for k in range(3))
+    way = np.cross(b-a,d-a)
+    way = way[:,2]/np.maximum(np.linalg.norm(way,axis=1),1e-12)
+    plate = lid&(((way>.8)&(c[:,2]<-.028))|((way<-.8)&(c[:,2]<-.045)))          # 안팎의 막힌 판
+    frame = m.f[lid&~plate]
+    moved = np.unique(m.f[lid])
+    outer = [(-.137,.012),(.115,.012),(.187,.08),(.187,.345),(.117,.395),(-.12,.393),(-.189,.345),(-.189,.078)]
+    hole = [(-.10,.062),(.10,.058),(.14,.095),(.142,.305),(.112,.366),(-.10,.370),(-.141,.33),(-.141,.093)]
+    # 틀의 윗면과 창의 안쪽 벽
+    ring = np.array([(x,u,-.074) for x,u in outer]+[(x,u,-.074) for x,u in hole]+[(x,u,-.074) for x,u in hole]+[(x,u,-.036) for x,u in hole])
+    faces = []
+    for i in range(8):
+        j = (i+1)%8
+        faces += [(i,8+i,j),(j,8+i,8+j),(16+i,24+i,16+j),(16+j,24+i,24+j)]
+    # 둥근 창: 테두리에서 가운데로 갈수록 둥글고 높다
+    edge = []
+    for i in range(8):
+        (x0,u0),(x1,u1) = hole[i],hole[(i+1)%8]
+        edge += [(x0+(x1-x0)*k/4,u0+(u1-u0)*k/4) for k in range(4)]
+    edge = np.array(edge)
+    mid = edge.mean(0)
+    turn = np.arctan2(edge[:,1]-mid[1],edge[:,0]-mid[0])
+    oval = np.stack([np.cos(turn)*.146,np.sin(turn)*.158],-1)
+    rows = []
+    for r in (1.,.93,.82,.66,.46,.24):
+        flat = mid+(edge-mid)*r*r+oval*r*(1-r)
+        rows.append(np.concatenate([flat,np.full((len(flat),1),-.066-.090*(1-r**2.6))],1))
+    dome = np.concatenate(rows+[[(*mid,-.156)]])
+    n, tip = len(edge), len(dome)-1
+    skin = []
+    for k in range(len(rows)-1):
+        for i in range(n):
+            j = (i+1)%n
+            skin += [(k*n+i,(k+1)*n+i,k*n+j),(k*n+j,(k+1)*n+i,(k+1)*n+j)]
+    skin += [((len(rows)-1)*n+i,tip,(len(rows)-1)*n+(i+1)%n) for i in range(n)]
+    m.p[moved] = back(p[moved])
+    # 틀의 색: 받은 덮개에서 가장 흔한 밝은 회색 자리를 짚는다
+    light = np.flatnonzero(plate&(way<-.8)&(m.sat<.2)&(m.val>.5))
+    spot = m.uv[m.f[light[np.argsort(m.val[light])[len(light)//2]]]].mean(0)
+    top = m.add(back(ring),faces,spot)
+    return lid,np.concatenate([frame,top]),m.add(back(dome),skin,spot)
 
 ## 이름 → 받은 모델에서 본 앞과 위, 원점(바로 세운 자리에서 잰 곳. 손 도구는 쥐는 자리, 살포기는 바닥 한가운데), 나누는 법.
 ## 앞과 위는 좌우 대칭과 넓은 면의 방향으로 쟀다. 앞을 지키고 위를 다듬되, level이면 위를 지킨다.

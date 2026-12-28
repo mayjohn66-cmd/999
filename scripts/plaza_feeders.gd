@@ -31,7 +31,9 @@ const MUZZLE := Vector3(.15,.50,-.76)     # 포탑의 포구 (포탑의 축에�
 const CRUMB_COLORS := [Color("#e9a63c"),Color("#ffd98a")]
 const HUNGRY := "빵이 떨어졌어요"
 const FEED_REACH := 2.9           # 이만큼 가까이 가면 빵통을 채울 수 있다
-const RELEASE := {"spin_4way":0.,"arc_lob":.085,"chute_pour":.08,"turret_360":0.}
+const RELEASE := {"spin_4way":0.,"arc_lob":.15,"chute_pour":.08,"turret_360":0.}
+const SIGN := Vector4(0,.545,.135,.125)   # 배급기 앞면의 식빵 간판 (가운데와 절반 크기)
+const SCAN := .48                 # 포탑이 쉴 때 광장을 훑어 도는 빠르기(rad/s)
 
 var swarm: SwarmSim
 var fx: Node3D
@@ -100,11 +102,19 @@ func _stand(id: String) -> Dictionary:
 	root.add_child(model)
 	var row := {"id":id,"def":def,"slot":slot,"root":root,"model":model,"move":model.find_child("Move",true,false),
 		"shade":Shadow.add(root,slot.shade,Vector3.ZERO,.46),"state":"work","t":randf_range(.4,1.),"ctx":{},
-		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"shapes":_shapes(model),"load":[],"food":"","meals":[],"tired":0.,"cry":_cry(root,def.tall)}
-	if def.pattern=="arc_lob":
-		_fill_cup(row)
+		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"clock":randf()*9.,"spin":0.,"burst":2,"rest":Vector3.ZERO,"shapes":_shapes(model),"load":[],"food":"","meals":[],"tired":0.,"cry":_cry(root,def.tall)}
+	if row.move!=null:
+		row.rest = row.move.position
+	match String(def.pattern):
+		"arc_lob":
+			_fill_cup(row)
+		"chute_pour":
+			_paint(row).set_shader_parameter("lamp",SIGN)
 	rows[id] = row
 	return row
+
+func _paint(row: Dictionary) -> ShaderMaterial:
+	return (row.model.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D).material_override
 
 ## 빵통이 비었을 때 머리 위에 뜨는 말
 func _cry(root: Node3D, tall: float) -> Label3D:
@@ -272,6 +282,7 @@ func _release(row: Dictionary) -> void:
 	var shots: Array[Dictionary] = []
 	for i in int(ctx.pieces):
 		shots.append(call("_"+row.def.pattern,row,i))
+	row.burst = 0
 	swarm.spray(ctx,shots)
 	var far := _far(player,row.root.position)
 	if far<9.:
@@ -309,7 +320,7 @@ func _arc_lob(row: Dictionary, i: int) -> Dictionary:
 func _chute_pour(row: Dictionary, i: int) -> Dictionary:
 	var side := randf_range(-1.,1.)
 	return {"from":row.root.to_global(CHUTE+Vector3(side*.16,randf_range(0.,.05),0)),
-		"to":_floor(row.root.to_global(Vector3(side*.85,0,-randf_range(1.05,1.95)))),"delay":.05*i,"dur":.36,"arc":.26,"big":.15,"small":true}
+		"to":_floor(row.root.to_global(Vector3(side*.85,0,-randf_range(1.05,1.95)))),"delay":.05*i,"dur":.36,"arc":.26,"big":.18,"small":true}
 
 ## 포탑: 두 포신이 번갈아 펑, 펑. 쏘고 나면 다음 방향으로 돈다.
 func _turret_360(row: Dictionary, i: int) -> Dictionary:
@@ -350,30 +361,54 @@ func _advance(row: Dictionary, delta: float) -> void:
 	row.cry.visible = empty and row.t>1.2 and _far(player,row.root.position)<14.
 	if row.cry.visible:
 		row.cry.position.y = float(row.def.tall)+.34+.03*sin(row.t*3.4)
+	row.clock += delta
+	var awake: float = 1.-row.tired                    # 빵이 떨어지면 떨림도, 훑어보기도, 불빛도 잦아든다
 	var a: float = row.jolt*exp(-7.5*row.beat)*cos(23.*row.beat)+.05*row.tired
-	row.model.scale = Vector3(1.+a*.5,1.-a,1.+a*.5)
 	match String(row.def.pattern):
-		"spin_4way":
-			row.turn = fmod(row.turn+_whirl(row.t)*delta,TAU)
-			row.move.rotation.y = row.turn
+		"spin_4way":                                   # 빵가루 병이 달달 떨며 돈다
+			row.turn = fmod(row.turn+_whirl(row.t)*lerpf(.15,1.,awake)*delta,TAU)
+			var shake: float = awake*(1.+2.2*exp(-3.*row.t))
+			row.move.rotation = Vector3(.007*shake*sin(row.clock*53.),row.turn,.007*shake*sin(row.clock*61.+1.))
+			row.move.position = row.rest+Vector3(0,.0035*shake*sin(row.clock*47.),0)
 			if row.t<.62:
 				_shower(row,delta)
-		"arc_lob":
+		"arc_lob":                                     # 바가지를 까딱거리며 기다리다, 움츠렸다가 탕 튕기며 앞으로 숙는다
 			_swing_arm(row)
-		"chute_pour":
+			a += _squash(row.t)
+			row.model.rotation = Vector3(-.13*_bump(row.t,.08,.16,.46)+.05*_bump(row.t,0.,.06,.11),0,.010*awake*sin(row.clock*1.7))
+		"chute_pour":                                  # 식빵 간판이 은은하게 깜빡이고, 덜컹하며 서랍이 열린다
 			_bend(row,"Open",smoothstep(0.,.09,row.t)*(1.-smoothstep(.62,.80,row.t)))
-			row.model.rotation.z = .022*sin(44.*row.t)*exp(-6.*row.t)
-		"turret_360":
-			if row.t>.30 and row.aim<=row.turn+.01:
-				row.aim = row.turn+randf_range(.8,1.35)
-			if row.t>.30:
-				row.turn = lerpf(row.turn,row.aim,1.-exp(-11.*delta))
-			if row.turn>TAU:
-				row.turn -= TAU
-				row.aim -= TAU
-			row.move.rotation.y = row.turn
+			row.model.rotation.z = .034*sin(44.*row.t)*exp(-6.*row.t)
+			row.model.position.y = .035*absf(sin(24.*row.t))*exp(-7.*row.t)
+			_paint(row).set_shader_parameter("glow",awake*(.05+.20*(.5+.5*sin(row.clock*2.4)))+.55*exp(-4.5*row.t)+row.tired*.14*float(sin(row.clock*21.)+sin(row.clock*7.3)>1.1))
+		"turret_360":                                  # 천천히 돌며 광장을 훑다가, 쏠 때마다 뒤로 밀린다
+			row.spin = move_toward(row.spin,SCAN*awake if row.t>.30 else 0.,delta*1.6)
+			row.turn = fmod(row.turn+row.spin*delta,TAU)
+			var back: float = _kick(row.t)+_kick(row.t-.15)
+			var aim := Basis(Vector3.UP,row.turn)
+			row.move.basis = aim*Basis(Vector3.RIGHT,.075*back)
+			row.move.position = row.rest+aim*Vector3(0,.006*back,.055*back)
 			_bend(row,"KickL",_kick(row.t))
 			_bend(row,"KickR",_kick(row.t-.15))
+			while row.burst<2 and row.t>=.15*row.burst:
+				_burst(row,-1. if row.burst==0 else 1.)
+				row.burst += 1
+	row.model.scale = Vector3(1.+a*.5,1.-a,1.+a*.5)
+
+static func _bump(at: float, rise: float, top: float, down: float) -> float:
+	return smoothstep(rise,top,at)*(1.-smoothstep(top,down,at))
+
+## 투석기의 몸: 팔을 당기며 .85로 눌렸다가 쏘는 순간 1.15로 늘어나고 1로 돌아온다. (돌려주는 값만큼 납작해진다)
+static func _squash(t: float) -> float:
+	return .15*_bump(t,0.,.07,.12)-.15*_bump(t,.09,.17,.30)+.035*_bump(t,.26,.34,.46)
+
+## 포탑의 한쪽 포구에서 빵가루가 부채처럼 터져 나온다.
+func _burst(row: Dictionary, side: float) -> void:
+	var from: Vector3 = row.move.to_global(MUZZLE*Vector3(side,1.,1.))
+	var ahead: Vector3 = -row.move.global_basis.z.normalized()
+	for i in 7:
+		swarm.sprinkle(from,(ahead+Vector3(randf_range(-.42,.42),randf_range(-.1,.5),randf_range(-.42,.42)))*randf_range(1.8,3.4),
+			CRUMB_COLORS[i%2],randf_range(.34,.5),randf_range(.7,1.1))
 
 ## 스프링클러가 도는 빠르기(rad/s): 뿌릴 때 확 돌고 스르르 느려진다.
 static func _whirl(t: float) -> float:
@@ -394,20 +429,28 @@ func _shower(row: Dictionary, delta: float) -> void:
 static func _kick(t: float) -> float:
 	return 0. if t<0. else t/.035 if t<.035 else exp(-(t-.035)*10.)
 
-## 투석기: 탁 튕기고, 부르르 떨고, 드르륵 감아 내려 다시 담는다.
+## 투석기의 팔: 뒤로 젖혔다가 탕 튕기고, 부르르 떨고, 드르륵 감아 내려 다시 담는다.
+const COCK := .16                 # 더 젖히는 각도(rad)
+const SNAP := .07                 # 다 젖혀서 튕기기 시작하는 때
+
 func _swing_arm(row: Dictionary) -> void:
 	var t: float = row.t
 	var a := THROWN
-	if t<.10:
-		a = THROWN*(t/.10)*(t/.10)
-	elif t<.55:
-		a = THROWN*(1.+.13*exp(-(t-.10)*11.)*sin((t-.10)*34.))
+	if t<SNAP:
+		a = COCK*smoothstep(0.,SNAP,t)
+	elif t<RELEASE.arc_lob+.015:
+		var u: float = (t-SNAP)/(RELEASE.arc_lob+.015-SNAP)
+		a = lerpf(COCK,THROWN,u*u)
+	elif t<.60:
+		a = THROWN*(1.+.13*exp(-(t-.165)*11.)*sin((t-.165)*34.))
 	else:
-		var notch := minf(1.,(t-.55)/1.35)*9.
+		var notch := minf(1.,(t-.60)/1.30)*9.
 		a = THROWN*(1.-minf(1.,(floorf(notch)+smoothstep(0.,.4,fmod(notch,1.)))/9.))
+	if t>2.:
+		a += .022*(1.-row.tired)*sin(row.clock*2.1)
 	row.move.rotation.x = a
-	var full: float = smoothstep(1.95,2.1,t) if t>.55 else 1. if t<RELEASE.arc_lob else 0.
-	if full>0. and t>.55 and row.food!=GameState.best_bait("bread").id:
+	var full: float = smoothstep(1.95,2.1,t) if t>.60 else 1. if t<RELEASE.arc_lob else 0.
+	if full>0. and t>.60 and row.food!=GameState.best_bait("bread").id:
 		_fill_cup(row)
 	for bit: MeshInstance3D in row.load:
 		bit.visible = full>0.

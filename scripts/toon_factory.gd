@@ -38,6 +38,8 @@ uniform vec3 dress = vec3(0.0, 1.0, 0.0);
 uniform bool jointed = false;
 uniform vec4 joint = vec4(0.2, -0.02, 0.6, -0.2);    // 몸통을 숙이는 자리와 고개를 끄덕이는 자리 (y, z)
 uniform vec3 bend = vec3(0.4, 0.2, 0.08);            // 쪼을 때 고개와 꽁지의 각도, 졸 때 내려앉는 깊이
+// 종마다의 버릇 (animation_spec 3장): 1 부채 꼬리 살랑, 4 제자리에서 박자 타기, 6 가슴 펴고 걷기, 7 떠다니기와 도는 고리
+uniform int habit = 0;
 uniform vec2 rim = vec2(9.0, 14.0);    // 외곽선이 옅어지기 시작하는 거리와 다 사라지는 거리
 // 무리가 셰이더로 움직이는 장면: 지붕에 내려앉기(layer 1), 하늘 띠(layer 2), 10억 마리가 도는 고리(march)
 uniform int layer = 0;
@@ -48,6 +50,7 @@ varying flat vec3 coat;       // [비둘기 색 번호, 밝기, 새마다 다른
 varying flat vec3 feather;    // 그림이 없는 깃의 색 (UV2.y에 접어 넣은 것)
 varying vec3 skin_at;         // 몸에서의 자리: 반짝임과 무지개가 흐르는 길
 varying float shine;          // 품종의 반짝이는 깃 1, 천사의 고리 2
+const vec3 HALO = vec3(-0.025, 0.963, -0.184);       // 고리의 가운데
 
 // 하늘 띠: 세 줄이 서로 엇갈려 돈다. 새가 늘어도 번호가 그대로라 자리가 튀지 않는다.
 vec3 ribbon(float id, float time, vec2 noise) {
@@ -132,6 +135,27 @@ void vertex() {
 	float crouch = flock ? clamp(-state.y, 0.0, 1.0) : 0.0;
 	vec3 p = VERTEX;
 	skin_at = VERTEX;
+	float own = (flock ? COLOR.b : dress.z) * TAU;      // 새마다 버릇의 때가 다르다
+	float calm = (1.0 - fly) * (1.0 - dip) * (1.0 - crouch);
+	float pump = 0.0;
+	float roll = 0.0;
+	float proud = 0.0;
+	if (habit == 7) {
+		// 다리를 젓지 않고 땅에서 12cm까지 떠다닌다. 고리는 접시처럼 기우뚱거리며 돈다.
+		weight *= fly;
+		if (UV2.y > 1.5) {
+			float spin = TIME * 2.6 + own;
+			p.y += 0.22 * dot(p.xz - HALO.xz, vec2(cos(spin), sin(spin)));
+			p.y += 0.012 * sin(TIME * 1.9 + own);
+		}
+	} else if (habit == 6) {
+		proud = 0.17 * calm;
+	} else if (habit == 4) {
+		// 모두 한 박자(분당 105)에 맞춰 꾹 눌렸다 펴지고, 한 번은 왼쪽 한 번은 오른쪽으로 기운다.
+		float still = calm * (1.0 - weight);
+		pump = still * pow(abs(cos(PI * 1.75 * TIME)), 1.6);
+		roll = 0.08 * still * sin(PI * 1.75 * TIME);
+	}
 	float leg = jointed ? CUSTOM3.x : (1.0 - smoothstep(0.085, 0.235, p.y)) * (1.0 - smoothstep(0.29, 0.45, p.z));
 	float head = jointed ? CUSTOM3.z : smoothstep(0.54, 0.82, p.y);
 	float phase = fract(cycle + (p.x < 0.0 ? 0.5 : 0.0));
@@ -146,22 +170,35 @@ void vertex() {
 	p.y += (0.5 - 0.5 * cos(2.0 * TAU * cycle)) * 0.032 * body;
 	p.z -= sin(2.0 * TAU * cycle) * gait.z * head * weight;
 	p.y += bob * (jointed ? head : smoothstep(0.55, 0.82, p.y));
+	if (habit == 1) {
+		// 부채 꼬리를 살랑살랑
+		float fan = smoothstep(0.12, 0.36, VERTEX.z) * (1.0 - fly);
+		float sway = sin(TIME * 5.4 + own) * fan;
+		p.xy = vec2(0.0, 0.30) + rotor(sway * 0.21) * (p.xy - vec2(0.0, 0.30));
+		p.x += sway * 0.035;
+	}
+	// 뒤뚱뒤뚱: 걸을 때 디딘 발 쪽으로 8도씩 기운다.
+	roll -= sin(TAU * cycle) * 0.14 * weight;
+	mat2 tip = rotor(roll * (1.0 - leg));
+	p.xy = vec2(0.0, 0.12) + tip * (p.xy - vec2(0.0, 0.12));
+	NORMAL.xy = tip * NORMAL.xy;
 	if (jointed) {
 		// 목을 축으로 두리번거리고(뒤로는 80도까지) 고개를 끄덕인다. 왕관, 고리, 안경도 머리와 함께 돈다.
 		float way = look * 2.6;
 		mat2 turn2 = rotor(-1.5 * sign(way) * (1.0 - exp(-abs(way))) * CUSTOM3.w);
 		p.xz = vec2(0.0, joint.w) + turn2 * (p.xz - vec2(0.0, joint.w));
 		NORMAL.xz = turn2 * NORMAL.xz;
-		mat2 nod = rotor(-dip * bend.x * head);
+		mat2 nod = rotor(-(dip * bend.x + 0.32 * pump + 0.12 * weight * sin(2.0 * TAU * cycle)) * head);
 		p.yz = joint.zw + nod * (p.yz - joint.zw);
 		NORMAL.yz = nod * NORMAL.yz;
 	}
 	// 나는 새: Flight 동작의 든 자세(CUSTOM0) · 편 자세(CUSTOM2) · 내린 자세(CUSTOM1)를 곡선으로 잇는다.
 	float beat = sin(TAU * cycle);
 	p += fly * (CUSTOM2.xyz + beat * 0.5 * (CUSTOM0.xyz - CUSTOM1.xyz) + beat * beat * (0.5 * (CUSTOM0.xyz + CUSTOM1.xyz) - CUSTOM2.xyz));
+	p.y -= 0.05 * beat * fly;       // 날개를 내려치면 몸이 떠오른다
 	float neck = jointed ? CUSTOM3.y : smoothstep(0.32, 0.66, p.y);
 	float rump = jointed ? bend.y * (1.0 - leg) : 0.27 * smoothstep(0.10, 0.30, p.y);
-	mat2 pitch = rotor(-dip * mix(rump, beak_angle, neck));
+	mat2 pitch = rotor(proud * (1.0 - leg) - dip * mix(rump, beak_angle, neck));
 	vec2 pivot = jointed ? joint.xy : vec2(0.24, 0.0);
 	p.yz = pivot + pitch * (p.yz - pivot);
 	NORMAL.yz = pitch * NORMAL.yz;
@@ -176,6 +213,10 @@ void vertex() {
 		NORMAL.xz = yawm * NORMAL.xz;
 		// 웅크려 졸기: 다리를 몸 속으로 접고 고개를 묻는다
 		p.y = p.y * (1.0 - 0.32 * crouch) - crouch * 0.05 * smoothstep(0.44, 0.7, VERTEX.y);
+	}
+	p *= vec3(1.0 + 0.06 * pump * (1.0 - leg), 1.0 - 0.13 * pump, 1.0 + 0.06 * pump * (1.0 - leg));
+	if (habit == 7) {
+		p.y += calm * (0.075 + 0.045 * sin(TIME * 2.2 + own)) / length(place[1].xyz);
 	}
 	if (outline_grow > 0.0) {
 		vec3 eye = CAMERA_POSITION_WORLD - place[3].xyz;
@@ -270,7 +311,10 @@ vec3 breed_coat(vec3 raw, float seed, vec3 at, vec3 normal, vec3 view, mat4 to_v
 		float sweep = abs(fract(at.y * 0.42 + at.z * 0.55 + seed - now * 0.32) - 0.5);
 		glow = plume * vec3(0.29, 0.24, 0.13) * smoothstep(0.05, 0.0, sweep);
 	}
-	glow += halo * raw * (0.34 + 0.10 * sin(now * 2.3 + seed * TAU));
+	// 고리를 따라 밝은 빛이 돈다
+	vec2 around = normalize(at.xz - HALO.xz + vec2(1e-5));
+	float spin = now * 2.6 + seed * TAU;
+	glow += halo * raw * (0.30 + 0.75 * pow(max(0.0, dot(around, vec2(cos(spin), sin(spin)))), 6.0));
 	return done;
 }
 """
@@ -372,6 +416,7 @@ void fragment() {
 	while layer:
 		layer.set_shader_parameter("flock",flock)
 		layer.set_shader_parameter("jointed",true)
+		layer.set_shader_parameter("habit",tier if tier in [1,4,6,7] else 0)
 		layer.set_shader_parameter("joint",Vector4(data.hip[0],data.hip[1],data.neck[0],data.neck[1]))
 		layer.set_shader_parameter("beak_angle",data.bend[0])
 		layer.set_shader_parameter("bend",Vector3(data.bend[1],data.tilt,data.sink))
@@ -386,9 +431,21 @@ const ACTIONS := {
 	"crow": [0.91, 0.771],
 	"seagull": [0.88, 0.760],
 }
+## 한 번 쪼고 고개를 드는 데 0.14초 (animation_spec 3장). STRIKE에 부리가 먹이에 닿는다.
+const PECK := .14
+const STRIKE := .054
+
 static func peck_pulse(t: float) -> float:
-	# Short strike, tiny contact hold and a slower recovery.
-	return smoothstep(0.0, 0.105, t) * (1.0 - smoothstep(0.13, 0.265, t))
+	return smoothstep(0.,STRIKE,t)*(1.-smoothstep(.07,PECK,t))
+
+## 먹을 때의 박자: 콕, 콕, 고개 들고 삼키기
+static func pecking(t: float) -> float:
+	t = fposmod(t,.66)
+	return peck_pulse(t)+peck_pulse(t-.23)
+
+## 내려앉은 뒤 t초의 키: 0.82로 눌렸다가 살짝 넘쳐 1로 돌아온다 (animation_spec 3장)
+static func squash(t: float) -> float:
+	return 1.-.18*exp(-t*9.)*cos(t*13.) if t<.5 else 1.
 
 const Santa := preload("res://scripts/santa.gd")
 const RIGS := {
@@ -551,9 +608,11 @@ static func sample_rigged_bird(bird: Node3D, clip: StringName, seconds: float) -
 		player.pause()
 	player.seek(clampf(seconds, 0.0, player.get_animation(clip).length), true)
 
+## 콕, 콕, 신이 나서 파닥. 관절이 있는 새의 Peck은 0.27초짜리라 그만큼 빨리 넘긴다.
 static func feed_bird(node: Node3D, t: float) -> void:
 	if t < 0.51:
-		sample_rigged_bird(node, &"Peck", t if t < 0.27 else t - 0.27)
+		var beat := t if t<.25 else t-.25
+		sample_rigged_bird(node, &"Peck", beat if node.has_meta("puppet") else beat*.27/PECK)
 	else:
 		sample_rigged_bird(node, &"Flap", t - 0.51)
 
