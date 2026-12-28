@@ -1,5 +1,5 @@
 extends Node3D
-## 구포구청 앞 광장, 장면 하나 (v6.6 · ADR-042).
+## 구포구청 앞 광장, 장면 하나 (v6.8 · ADR-042).
 ## 타이틀 → 47번째 불합격 문자 → 광장을 걸어 다니며 먹이 주기. 날짜도 화면 전환도 없다.
 ## 여기서는 카메라와 입력만 나눠 준다. 규칙은 GameState, 비둘기와 먹이는 SwarmSim, 동물 동료는 friends, 화면은 PlazaHud.
 
@@ -27,6 +27,7 @@ var strays := preload("res://scripts/plaza_strays.gd").new()
 var looks := preload("res://scripts/plaza_looks.gd").new()
 var feeders := preload("res://scripts/plaza_feeders.gd").new()
 var orbital := preload("res://scripts/orbital_call.gd").new()      # Q: 하늘에서 떨어지는 초대형 바게트
+var mods := preload("res://scripts/plaza_mods.gd").new()           # 스킬 개조 카드를 골라 달라진 휘파람과 손목
 var street := preload("res://scripts/plaza_street.gd").new()
 var sky := preload("res://scripts/plaza_sky.gd").new()          # 날씨, 피버의 색과 무지개
 var confetti := preload("res://scripts/confetti.gd").new()
@@ -104,6 +105,12 @@ func _ready() -> void:
 	orbital.setup(camera,swarm,fx,hands)
 	orbital.shaken.connect(shake)
 	orbital.struck.connect(_on_struck)
+	add_child(mods)
+	mods.setup(camera,swarm,fx)
+	mods.shaken.connect(shake)
+	mods.swooped.connect(func() -> void:
+		if not orbital.falling():
+			hud.boom("우르르르!!",70))
 	GameState.tool_bought.connect(func(id: String) -> void:
 		hud.celebrate("새 손 도구: "+IncData.get_tool(id).name,hands.tools.TIPS[id]))
 	GameState.ultimate_grew.connect(func(level: int) -> void:
@@ -115,6 +122,11 @@ func _ready() -> void:
 	add_child(hud)
 	player.stepped.connect(func(run: bool) -> void: Sfx.play_plaza_step(run))
 	hud.phone_toggled.connect(func(_open: bool) -> void: _sync_mouse())
+	hud.calm = func() -> bool: return not orbital.busy() and not orbital.falling() and _glide<=0. and _party.is_empty()
+	hud.cards.opened.connect(func() -> void:          # 카드를 고르려면 마우스가 보여야 한다
+		_drop()
+		_sync_mouse())
+	hud.cards.closed.connect(_sync_mouse)
 	GameState.title_pickup_started.connect(_on_title_pickup)
 	GameState.title_dismissed.connect(_on_title_dismissed)
 	GameState.skin_changed.connect(func(_id: String, on: bool) -> void: Santa.set_enabled(get_tree(),on))
@@ -230,6 +242,9 @@ func _input(event: InputEvent) -> void:
 			else:
 				ending.skip()
 		return
+	if hud.cards.holding():
+		_choose(event)
+		return
 	if hud.toast.holding():
 		_meet(event)
 		return
@@ -249,6 +264,23 @@ func _input(event: InputEvent) -> void:
 				elif can_act():
 					hud.open_phone()
 				_sync_mouse()
+
+## 스킬 개조 카드를 고르는 동안: 숫자 1 · 2 · 3, 또는 ← →와 Enter. 마우스는 카드가 직접 듣는다. 다른 글쇠는 듣지 않는다.
+func _choose(event: InputEvent) -> void:
+	if not (event is InputEventKey) or not event.pressed:
+		return
+	get_viewport().set_input_as_handled()
+	if event.echo:
+		return
+	var key: int = event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
+	if key>=KEY_1 and key<=KEY_3:
+		hud.cards.choose(key-KEY_1)
+	elif key>=KEY_KP_1 and key<=KEY_KP_3:
+		hud.cards.choose(key-KEY_KP_1)
+	elif key in [KEY_LEFT,KEY_RIGHT]:
+		hud.cards.step(1 if key==KEY_RIGHT else -1)
+	elif key in [KEY_ENTER,KEY_KP_ENTER]:
+		hud.cards.confirm()
 
 ## 새 손님을 소개하는 동안: 클릭 · Space · Enter로 닫고, Tab으로 그 동물의 도감을 연다. 다른 단추는 듣지 않는다.
 ## 떼는 것은 그대로 흘려보내, 던지려고 누르고 있던 손이 눌린 채로 남지 않게 한다.
@@ -401,9 +433,9 @@ func ultimate() -> void:
 	GameState.begin_ultimate()
 
 ## 콰과광! 바게트가 꽂혔다: 화면이 번쩍하고 광장의 모든 것이 들썩인다.
-func _on_struck() -> void:
-	hud.boom("콰과광!!")
-	spots.quake(orbital.strike.position,orbital.Strike.REACH,1.1)
+func _on_struck(strike: Node3D) -> void:
+	hud.boom("콰과광!!",roundi(92.*lerpf(1.,strike.bulk,.6)))
+	spots.quake(strike.position,orbital.Strike.REACH*strike.size,1.1)
 	friends.cheer()
 
 ## 휘이이익~ ♪ 비둘기와 동물 동료가 모두 모여들고 피버가 터진다. 아직 숨이 차면 조준점의 오른쪽 반원만 붉게 흔들린다.
@@ -500,8 +532,7 @@ func _mingle(delta: float) -> void:
 	var list: Array = friends.bodies()
 	if strays.actor and strays.state in ["come","wait","love"]:
 		list.append([strays.actor,strays.actor.girth,strays.state!="love"])
-	if not orbital.body().is_empty():
-		list.append(orbital.body())
+	list.append_array(orbital.bodies())
 	for i in list.size():
 		var a: Node3D = list[i][0]
 		for k in range(i+1,list.size()):
@@ -545,7 +576,7 @@ func _exit_tree() -> void:
 	Sfx.plaza_ambience(false)
 
 func _process(delta: float) -> void:
-	Sfx.plaza_ambience(GameState.in_play() and (not GameState.paused or hud.toast.holding()) and ending == null)
+	Sfx.plaza_ambience(GameState.in_play() and (not GameState.paused or hud.toast.holding() or hud.cards.holding()) and ending == null)
 	if not GameState.paused:
 		_clock = fposmod(_clock+delta,3600.)
 		RenderingServer.global_shader_parameter_set("plaza_time",_clock)
@@ -603,8 +634,7 @@ func _process(delta: float) -> void:
 	friends.facing = player.facing()
 	friends.eye = camera.position
 	swarm.flock.guests.assign(friends.room()+strays.room()+swarm.room())
-	var loaf: Array = orbital.body()
-	if not loaf.is_empty():
+	for loaf: Array in orbital.bodies():
 		swarm.flock.guests.append(Vector4(loaf[0].position.x,loaf[0].position.y,loaf[0].position.z,loaf[1]))
 	swarm.flock.player = player.at
 	swarm.flock.player_speed = player.speed()

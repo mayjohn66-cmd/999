@@ -1,5 +1,5 @@
 extends SceneTree
-## v6.6 규칙 시험 (ADR-042 · 043 · 044 · 046 ~ 049)
+## v6.8 규칙 시험 (ADR-042 · 043 · 044 · 046 ~ 049)
 ##   HOME=$(mktemp -d) godot --headless --path . -s res://tests/v5_rules.gd
 ## 마지막 줄이 V5_RULES_OK면 통과.
 
@@ -60,6 +60,11 @@ func _run() -> void:
 	_test_ultimate()
 	_test_whistle()
 	_test_neighbors()
+	_test_mod_cards()
+	_test_mod_throw()
+	_test_mod_orbital()
+	_test_mod_whistle()
+	_test_mod_dispensers()
 	_test_save()
 	_test_old_save()
 	await _test_title()
@@ -80,11 +85,11 @@ func _test_tables() -> void:
 		_check(m.at > last, "마일스톤은 커진다")
 		last = m.at
 	for bait in IncData.BAITS:
-		_check(bait.won > 0 and bait.pack >= 20 and bait.birds > 0 and bait.quick > 0 and bait.size > 0, bait.id + ": 빈칸 없음")
+		_check(bait.won > 0 and bait.pack >= 10 and bait.birds > 0 and bait.quick > 0 and bait.size > 0, bait.id + ": 빈칸 없음")
 		_check(bait.birds >= bait.quick, bait.id + ": 맨손으로 나눠 던져도 한 번에 한 마리는 온다")
 		_check(ResourceLoader.exists("res://assets/models/baits/%s.glb" % bait.id) or not _bait_file(bait.id).is_empty(), bait.id + ": 모델 있음")
 	var ids := {}
-	for row: Dictionary in IncData.BAITS + IncData.upgrades() + IncData.tools() + [IncData.ultimate()] + IncData.dispensers() + IncData.companions():
+	for row: Dictionary in IncData.BAITS + IncData.upgrades() + IncData.tools() + [IncData.ultimate()] + IncData.dispensers() + IncData.companions() + IncData.mods():
 		_check(not ids.has(row.id), "id 겹침 없음: " + row.id)
 		ids[row.id] = true
 	# 옛 규칙은 상태에 남아 있지 않다
@@ -92,7 +97,7 @@ func _test_tables() -> void:
 		_check(not gone in GS, "없앤 규칙: " + gone)
 
 	# 게임이 읽는 표는 기획 원본의 사본이다
-	for name in ["pigeon_tiers", "animal_companions", "player_upgrades", "spreader_tools", "auto_dispensers", "community_posts", "loading_tips"]:
+	for name in ["pigeon_tiers", "animal_companions", "player_upgrades", "spreader_tools", "auto_dispensers", "skill_mods", "community_posts", "loading_tips"]:
 		_check(FileAccess.get_file_as_string("res://assets/data/%s.csv" % name) == FileAccess.get_file_as_string("res://docs/data/%s.csv" % name), name + ".csv가 기획 원본과 같다")
 	var tiers := IncData.tiers()
 	_check(tiers.size() == 8 and tiers[0].at == 0 and tiers[7].worth == 10_000_000, "비둘기 8종")
@@ -141,12 +146,12 @@ func _test_throw() -> void:
 	var got := {}
 	GS.throw_resolved.connect(func(_c: Dictionary, r: Dictionary) -> void: got["r"] = r, CONNECT_ONE_SHOT)
 	var result: Dictionary = GS.resolve_throw(ctx)
-	_check(result.birds == 4 and GS.pigeons == 4 and got.get("r") == result, "식빵 하나에 비둘기 4마리")
-	_check(_sum(result.coins) == 4 * IncData.WON_PER_BIRD and GS.money == 0 and GS.ground_value == 40, "돈은 바닥에 떨어진다 (한 마리에 ₩10)")
+	_check(result.birds == 1 and GS.pigeons == 1 and got.get("r") == result, "식빵 하나에 비둘기 한 마리")
+	_check(_sum(result.coins) == 50 and IncData.WON_PER_BIRD == 50 and GS.money == 0 and GS.ground_value == 50, "돈은 바닥에 떨어진다 (한 마리에 ₩50)")
 	_check(not GS.throw_locked, "정산하면 손이 풀린다")
 	_check(GS.resolve_throw(ctx).is_empty() and GS.pigeons == result.birds, "두 번 정산되지 않는다")
-	GS.collect(40)
-	_check(GS.money == 40 and GS.ground_value == 0 and GS.count("picked") == 1, "주우면 돈이 된다")
+	GS.collect(50)
+	_check(GS.money == 50 and GS.ground_value == 0 and GS.count("picked") == 1, "주우면 돈이 된다")
 	for i in 9:
 		_throw()
 	_check(GS.stock_total() == 0 and not GS.can_throw() and GS.begin_throw().is_empty(), "먹이가 없으면 던질 수 없다")
@@ -159,7 +164,7 @@ func _test_throw() -> void:
 		found = GS.rummage()
 		tries += 1
 		_check(found >= 100 and found <= 500, "뒤지면 ₩100~500")
-	_check(tries <= 2 and GS.buy_bait("bread_white") == 20 and GS.can_throw(), "식빵을 다시 산다")
+	_check(tries <= 3 and GS.buy_bait("bread_white") == 10 and GS.can_throw(), "식빵 10개를 다시 산다")
 	# 손이 먼저 풀리고 비둘기는 나중에 먹는다: 두 번 날아가는 중에도 각각 한 번씩 정산
 	_fresh()
 	var a: Dictionary = GS.begin_throw()
@@ -169,7 +174,7 @@ func _test_throw() -> void:
 	GS.resolve_throw(a)
 	_check(GS.throw_locked, "앞의 정산이 뒤의 손을 풀지 않는다")
 	GS.resolve_throw(b)
-	_check(GS.pigeons == 8, "둘 다 정산")
+	_check(GS.pigeons == 2, "둘 다 정산")
 
 func _test_late_throw() -> void:
 	_fresh()
@@ -182,7 +187,7 @@ func _test_late_throw() -> void:
 	_check(GS.pigeons == 0 and GS._pending.size() == 1, "광장이 멈춘 동안은 세지 않는다")
 	GS.paused = false
 	GS.advance(.2)
-	_check(GS.pigeons == 4 and not GS.throw_locked and GS._pending.is_empty(), "연출이 멈춰도 저절로 정산")
+	_check(GS.pigeons == 1 and not GS.throw_locked and GS._pending.is_empty(), "연출이 멈춰도 저절로 정산")
 	var ate: int = GS.pigeons
 	GS.advance(20.)
 	_check(GS.pigeons == ate, "한 번만 정산한다")
@@ -226,7 +231,7 @@ func _test_shop() -> void:
 		_check(bait.birds * IncData.WON_PER_BIRD > bait.won, "%s: 맨손으로 던져도 남는다" % bait.name)
 	# 새 단계의 가장 좋은 먹이 한 묶음은 그 단계에 처음 왔을 때의 가방에도 들어간다
 	for bait in IncData.BAITS:
-		_check(bait.pack * bait.won <= 120_000 and bait.pack <= 1000, "%s: 한 묶음 %d개 ₩%d" % [bait.name, bait.pack, bait.pack * bait.won])
+		_check(bait.pack * bait.won <= 400_000 and bait.pack <= 1000, "%s: 한 묶음 %d개 ₩%d" % [bait.name, bait.pack, bait.pack * bait.won])
 
 func _test_milestones() -> void:
 	_fresh()
@@ -499,7 +504,7 @@ func _test_spec() -> void:
 		"rummage_cooldown_mult": func(n: int) -> Dictionary: return {"wait": 18.0 * (1.0 - .1 * n)},
 		"extra_throw_pieces": func(n: int) -> Dictionary: return {"hand_pieces": 1.0 + n, "hand": 1.0 + IncData.PIECE * n, "ultimate": 250.0 * (1.0 + IncData.PIECE * n)},
 		"throw_cooldown_mult": func(n: int) -> Dictionary: return {"pace": 1.0 / (1.0 - .07 * n)},
-		"pigeons_per_piece_bonus": func(n: int) -> Dictionary: return {"birds": 4.0 + n, "coins": 10.0 * (4.0 + n)},
+		"pigeons_per_piece_bonus": func(n: int) -> Dictionary: return {"birds": 1.0 + n, "coins": 50.0 * (1.0 + n)},
 		"bait_bag_capacity_mult": func(n: int) -> Dictionary: return {"bag": 25_000.0 if n == 10 else floorf(50.0 * pow(1.8, n))},
 		"charge_throw_max_pieces": func(n: int) -> Dictionary: return {"most": maxf(1.0, 3.0 * n), "full": clampf(3.0 * n, 1.0, 9.0)},
 		"whistle_radius": func(n: int) -> Dictionary: return {"radius": 13.0 + 3.5 * n},
@@ -544,9 +549,9 @@ func _test_spec() -> void:
 	GS.stock = {"bread_white": 100}
 	GS.tools = {"tool_02_basket": true}
 	GS.equip_tool("tool_02_basket")
-	_check(_sum(_throw().coins) == 160, "피버가 아니면 그대로")
+	_check(_sum(_throw().coins) == 200, "피버가 아니면 그대로 (3.9마리)")
 	GS.do_whistle()
-	_check(_sum(_throw().coins) == 380, "휘파람 피버면 2.44배 (10원 단위)")
+	_check(_sum(_throw().coins) == 480, "휘파람 피버면 2.44배 (10원 단위)")
 	# 다 키운 휘파람: 숨은 6초면 돌아오고 피버는 14초라, 계속 불면 끊이지 않는다
 	_fresh()
 	for def in IncData.upgrades():
@@ -559,7 +564,7 @@ func _test_bag() -> void:
 	GS.money = 1_000_000_000
 	_check(GS.bag_size() == 50 and GS.bag_room() == 40, "처음 가방은 50칸")
 	_check(GS.affordable("bread_white", 20) == 20 and GS.affordable("bread_white", 999) == 40, "담을 수 있는 만큼")
-	_check(GS.buy_bait("bread_white", 999) == 40 and GS.stock_total() == 50 and GS.money == 1_000_000_000 - 400, "자리만큼만 담고 그만큼만 낸다")
+	_check(GS.buy_bait("bread_white", 999) == 40 and GS.stock_total() == 50 and GS.money == 1_000_000_000 - 40 * 30, "자리만큼만 담고 그만큼만 낸다")
 	_check(GS.buy_bait("bread_white") == 0 and GS.buy_block("bread_white") == "bag", "가득 차면 못 산다")
 	GS.stage = 5
 	_check(GS.buy_block("bread_baguette") == "bag" and GS.affordable("bread_baguette", 1) == 0, "다른 먹이도 못 담는다")
@@ -573,7 +578,7 @@ func _test_bag() -> void:
 	_check(GS.bag_room() == 0 and GS.buy_block("bread_white") == "bag", "선물로 넘친 가방에는 더 담지 못한다")
 	_fresh()
 	_check(GS.buy_block("bread_white") == "money" and GS.buy_block("bread_morning") == "stage", "돈이 없을 때와 아직 열리지 않았을 때")
-	GS.money = 57
+	GS.money = 157
 	_check(GS.buy_block("bread_white") == "" and GS.buy_bait("bread_white") == 5 and GS.money == 7 and GS.count("buys") == 1, "돈이 모자라면 되는 만큼만")
 
 ## 자동 재주문 (v6.6): 코끼리 땃쥐가 온 뒤, 고른 먹이가 한 번 던질 만큼도 남지 않으면 같은 것으로 가방을 절반까지 채운다.
@@ -591,13 +596,14 @@ func _test_reorder() -> void:
 	GS.money = 1000
 	GS.stock = {"bread_white": 1}
 	var ctx: Dictionary = GS.begin_throw()
-	_check(orders == [["bread_white", 25]] and GS.stock_of("bread_white") == 25 and GS.money == 750, "마지막 하나를 던지는 순간 가방의 절반이 찬다")
+	_check(orders == [["bread_white", 25]] and GS.stock_of("bread_white") == 25 and GS.money == 250, "마지막 하나를 던지는 순간 가방의 절반이 찬다")
 	GS.resolve_throw(ctx)
 	_check(GS.stock_of("bread_white") == 25 and GS.can_throw(), "손이 비지 않는다")
 	# 큰 도구는 한 번 쏠 만큼이 모자라면 미리 주문한다
 	orders.clear()
 	GS.tools = {"tool_06_bazooka": true}
 	GS.equip_tool("tool_06_bazooka")
+	GS.money = 1000
 	GS.stock = {"bread_white": 19}
 	_throw()
 	_check(orders == [["bread_white", 25]] and GS.stock_total() == 34, "바주카 한 발(10개)이 안 되면 주문한다")
@@ -608,7 +614,7 @@ func _test_reorder() -> void:
 	GS.stock = {"bread_white": 1}
 	_throw()
 	_check(orders.is_empty() and GS.stock_total() == 0 and GS.money == 7, "돈이 모자라면 기다린다")
-	GS.collect(20)
+	GS.collect(60)
 	_check(orders == [["bread_white", 2]] and GS.money == 7 and GS.stock_total() == 2, "동전을 주우면 바로 주문한다")
 	# 끄면 주문하지 않고, 다시 켜면 빈 가방을 바로 채운다
 	orders.clear()
@@ -662,7 +668,7 @@ func _test_tools() -> void:
 		var ctx: Dictionary = GS.begin_throw()
 		_check(ctx.pieces == tool.pieces and ctx.tool.id == tool.id and ctx.used == tool.breads and GS.stock_of("bread_white") == 50 - tool.breads, "%s: 한 번에 먹이 %d개" % [tool.name, tool.breads])
 		var result: Dictionary = GS.resolve_throw(ctx)
-		var birds: float = 4.0 * tool.breads * tool.birds
+		var birds: float = tool.breads * tool.birds
 		_check(result.birds == int(birds + .000001), "%s: 식빵으로 비둘기 %d마리 (%d)" % [tool.name, int(birds), result.birds])
 		_check(_sum(result.coins) == roundi(birds * IncData.WON_PER_BIRD / 10.0) * 10 and result.coins.size() <= IncData.TOOL_COIN_COUNT[i], "%s: 동전 %s" % [tool.name, result.coins])
 		# 먹이가 모자라면 남은 것을 모두 던지고, 그만큼만 온다
@@ -670,7 +676,7 @@ func _test_tools() -> void:
 		var few: int = maxi(1, tool.breads / 2)
 		GS.stock = {"bread_white": few}
 		ctx = GS.begin_throw()
-		_check(ctx.used == few and ctx.is_last and GS.stock_total() == 0 and GS.resolve_throw(ctx).birds == int(4.0 * few * tool.birds + .000001), "%s: %d개만 남아도 그만큼 던진다" % [tool.name, few])
+		_check(ctx.used == few and ctx.is_last and GS.stock_total() == 0 and GS.resolve_throw(ctx).birds == int(few * tool.birds + .000001), "%s: %d개만 남아도 그만큼 던진다" % [tool.name, few])
 		GS.companions = {}
 		GS.counts = {}
 	_check(GS.tools.size() == 6 and IncData.get_tool("tool_08_orbital").is_empty() and not GS.equip_tool("tool_08_orbital"), "살 수 있는 도구는 여섯. 필살기는 손에 들지 않는다")
@@ -678,10 +684,10 @@ func _test_tools() -> void:
 	_check(GS.equip_tool("tool_01_hand") and not GS.equip_tool("tool_01_hand") and GS.equip_tool("tool_04_racket") and held == ["tool_01_hand", "tool_04_racket"], "산 도구는 언제든 바꿔 든다")
 	# 한 손에 와르르: 다섯 조각이 더 날아가면 비둘기도 동전도 그만큼 더 온다
 	GS.stock = {"bread_white": 50}
-	GS.money = 1_000_000
+	GS.money = 10_000_000
 	for i in 5:
 		GS.buy_upgrade("upg_bait_pieces")
-	_check(is_equal_approx(GS.hand_power(), 3.8 * (1.0 + 5 * IncData.PIECE)) and _sum(_throw().coins) == 850, "다섯 조각 더: ×%.2f" % GS.hand_power())
+	_check(is_equal_approx(GS.hand_power(), 3.8 * (1.0 + 5 * IncData.PIECE)) and _sum(_throw().coins) == 1060, "다섯 조각 더: ×%.2f" % GS.hand_power())
 	GS.tool_changed.disconnect(on_tool)
 
 ## 꾹 눌러 던지기 (v6.4): 배우면 누르고 있는 동안 먹이가 하나씩 모이고, 놓으면 모은 만큼 한꺼번에 던진다.
@@ -713,7 +719,7 @@ func _test_charge() -> void:
 			var ctx: Dictionary = GS.begin_throw(most)
 			_check(ctx.used == most and GS.stock_of("bread_white") == 50 - most and is_equal_approx(ctx.share, most), "%s Lv.%d: 모은 만큼 쓴다" % [tool.name, level])
 			var got: Dictionary = GS.resolve_throw(ctx)
-			_check(got.birds == int(4.0 * most * tool.birds + .000001) and GS.count("throws") == 1, "%s Lv.%d: 모은 만큼 온다" % [tool.name, level])
+			_check(got.birds == int(most * tool.birds + .000001) and GS.count("throws") == 1, "%s Lv.%d: 모은 만큼 온다" % [tool.name, level])
 			_check(got.coins.size() == clampi(_sum(got.coins) / 100, 1, IncData.TOOL_COIN_COUNT[tool.tier - 1] + mini(most - tool.breads, IncData.CHARGE_COINS)), "%s Lv.%d: 동전도 더 잘게 나뉜다 (%d개)" % [tool.name, level, got.coins.size()])
 			GS.stock = {"bread_white": 50}
 			_check(GS.begin_throw(1).used == tool.breads, "%s Lv.%d: 살짝 누르면 평소만큼" % [tool.name, level])
@@ -796,7 +802,7 @@ func _test_dispensers() -> void:
 		_check(fired.size() == 2, "%s: %.1f초마다" % [machine.name, machine.slow])
 		# 던진 횟수는 건드리지 않고, 동전은 하나로 떨어진다
 		GS._carry = 0.0
-		var birds: float = 4.0 * machine.breads * machine.birds
+		var birds: float = machine.breads * machine.birds
 		var result: Dictionary = GS.resolve_throw(fired[0][1])
 		_check(result.birds == int(birds + .000001) and GS.count("throws") == 0, "%s: 비둘기 %d마리" % [machine.name, result.birds])
 		_check(result.coins.size() == 1 and absf(result.coins[0] - birds * IncData.WON_PER_BIRD) <= 5.0, "%s: 동전은 하나 (%s)" % [machine.name, result.coins])
@@ -925,9 +931,9 @@ func _test_ultimate() -> void:
 	_fresh()
 	GS.stock = {"bread_white": 1000}
 	_check(not GS.can_ultimate() and GS.begin_ultimate().is_empty() and GS.stock_total() == 1000, "사기 전에는 쓸 수 없다")
-	GS.money = 3_500_000_000 - 1
+	GS.money = 10_000_000_000 - 1
 	_check(not GS.buy_ultimate(), "돈이 모자라면 못 산다")
-	var price := 3.5e9
+	var price := 1e10
 	var waits := [90.0, 78.75, 67.5, 56.25, 45.0]
 	for level in range(1, 6):
 		_check(absf(GS.ultimate_price() / price - 1.0) < .051, "필살기 %d단계 값 %d" % [level, GS.ultimate_price()])
@@ -952,7 +958,7 @@ func _test_ultimate() -> void:
 	GS.throw_locked = false
 	GS._carry = 0.0
 	var result: Dictionary = GS.resolve_throw(ctx)
-	_check(result.birds == int(4.0 * 100 * 250 * 1.5 * IncData.RUSH) and result.coins.size() == 20, "떨어지면 비둘기 대군이 몰려온다 (%d마리, 동전 %d개)" % [result.birds, result.coins.size()])
+	_check(result.birds == int(100 * 250 * 1.5 * IncData.RUSH) and result.coins.size() == 20, "떨어지면 비둘기 대군이 몰려온다 (%d마리, 동전 %d개)" % [result.birds, result.coins.size()])
 	_check(is_equal_approx(GS.fever_left, 5.0) and GS.can_whistle() and GS.count("whistles") == 0 and seen == [IncData.RUSH_SECONDS], "휘파람을 쓰지 않고 피버가 켜진다")
 	GS.advance(5.1)
 	_check(is_equal_approx(GS.fever_mult(), IncData.RUSH), "휘파람 피버가 끝나도 대군은 조금 더 온다")
@@ -1027,6 +1033,353 @@ func _test_neighbors() -> void:
 	GS.equip_tool("tool_05_blower")
 	_check(_sum(GS.pet_stray()) == roundi(3.0 * GS.find_unit() / 100.0) * 100 and GS.find_unit() > 600.0, "좋은 도구를 들면 선물도 커진다")
 
+## ---- 스킬 개조 카드 (v6.8) ----------------------------------------------------
+## 기획표의 글에 적힌 숫자와 규칙의 숫자가 같은지, 언제 · 무엇을 · 몇 장 내미는지, 고르면 무엇이 달라지는지
+func _test_mod_cards() -> void:
+	var mods := IncData.mods()
+	var groups := {}
+	for def in mods:
+		groups[def.group] = int(groups.get(def.group, 0)) + 1
+		_check(def.name != "" and def.group_name != "" and def.up != "" and def.down != "" and def.quip != "" and def.only == def.group + "_style", def.id + ": 빈칸 없음")
+		_check(ResourceLoader.exists("res://assets/ui/%s.png" % def.art), "%s: 그림 있음 (%s)" % [def.id, def.art])
+	_check(mods.size() == 12 and groups == {"throw": 3, "orbital": 3, "whistle": 3, "dispenser": 3}, "네 묶음에 셋씩 열두 장 %s" % groups)
+	# 글과 숫자
+	for row: Array in [["mod_throw_minigun", "up", "×%.1f배" % IncData.MINIGUN_SPEED], ["mod_throw_megaloaf", "up", "×%.1f배" % IncData.MEGALOAF_BIRDS], ["mod_throw_megaloaf", "down", "+%d%%" % roundi(100 * (IncData.MEGALOAF_SINGLE - 1))],
+			["mod_throw_firework", "down", "+%d%%" % roundi(100 * (IncData.FIREWORK_CHARGE - 1))], ["mod_orbital_heavy", "up", "×%.1f배" % IncData.HEAVY_BIRDS], ["mod_orbital_heavy", "down", "×%.1f배" % IncData.HEAVY_COOLDOWN],
+			["mod_orbital_aura", "up", "%d초간" % int(IncData.AURA_SECONDS)], ["mod_orbital_aura", "down", "-%d%%" % roundi(100 * (1 - IncData.AURA_HIT))], ["mod_orbital_triple", "up", "-%d%%" % roundi(100 * (1 - IncData.TRIPLE_COOLDOWN))],
+			["mod_orbital_triple", "down", "-%d%%" % roundi(100 * (1 - IncData.TRIPLE_REACH))], ["mod_whistle_symphony", "up", "×%.1f배" % IncData.SYMPHONY_FEVER], ["mod_whistle_symphony", "down", "+%d%%" % roundi(100 * (IncData.SYMPHONY_COOLDOWN - 1))],
+			["mod_whistle_snap", "up", "-%d%%" % roundi(100 * (1 - IncData.SNAP_COOLDOWN))], ["mod_disp_overclock", "up", "×%.1f배" % IncData.OVERCLOCK_SPEED], ["mod_disp_overclock", "down", "×%.1f배" % IncData.OVERCLOCK_BREADS],
+			["mod_disp_eco", "up", "×%.1f배" % IncData.ECO_BIRDS], ["mod_disp_eco", "down", "-%d%%" % roundi(100 * (1 - IncData.ECO_SPEED))], ["mod_disp_idleking", "up", "×%.1f배" % IncData.IDLE_SPEED], ["mod_disp_idleking", "down", "-%d%%" % roundi(100 * (1 - IncData.IDLE_HAND))]]:
+		_check(String(IncData.get_mod(row[0])[row[1]]).contains(row[2]), "%s: 기획표의 %s에 %s (%s)" % [row[0], row[1], row[2], IncData.get_mod(row[0])[row[1]]])
+	_check(IncData.RAIN_FEVER == .5 and IncData.mods().filter(func(d: Dictionary) -> bool: return d.id == "mod_whistle_coinrain")[0].down.contains("절반"), "황금 음표 샤워: 피버로 더 오는 비둘기가 절반")
+	# 기회는 1천 · 1만 · … · 1억에서 하나씩
+	_check(IncData.MOD_MARKS == [1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000], "기회가 생기는 마릿수")
+	_fresh()
+	GS.save_enabled = false
+	GS.add_pigeons(999)
+	_check(GS.mod_chances() == 0 and GS.offer_mods().is_empty(), "999마리는 아직")
+	for i in IncData.MOD_MARKS.size():
+		GS.add_pigeons(IncData.MOD_MARKS[i] - GS.pigeons)
+		_check(GS.mod_chances() == i + 1, "%d마리: 기회 %d번째" % [GS.pigeons, i + 1])
+	# 처음에는 던지기의 기관총과 휘파람 셋만 나온다. 배우거나 산 스킬의 카드가 차례로 끼어든다
+	_fresh()
+	GS.add_pigeons(1000)
+	_check(GS.mod_pool() == ["mod_throw_minigun", "mod_whistle_symphony", "mod_whistle_snap", "mod_whistle_coinrain"], "처음에 나올 수 있는 카드 %s" % [GS.mod_pool()])
+	GS.upgrades = {"upg_bait_charge": 1}
+	_check(GS.mod_pool().size() == 6 and GS.mod_ready("mod_throw_megaloaf") and GS.mod_ready("mod_throw_firework"), "꾹 눌러 와르르를 배우면 던지기 셋")
+	GS.ultimate = 1
+	_check(GS.mod_pool().size() == 9 and GS.mod_ready("mod_orbital_triple"), "필살기를 사면 필살기 셋")
+	GS.dispensers = {"auto_01_sprinkler": 1}
+	_check(GS.mod_pool().size() == 12, "살포기를 세우면 열둘 모두")
+	# 카드 셋은 서로 다르고, 묶음도 되도록 겹치지 않으며, 고를 때까지 바뀌지 않는다
+	var count := {}
+	for i in 400:
+		GS.mod_offer.clear()
+		var three: Array = GS.offer_mods().duplicate()
+		var kinds := {}
+		for id: String in three:
+			kinds[IncData.get_mod(id).group] = true
+			count[id] = int(count.get(id, 0)) + 1
+		if three.size() != 3 or kinds.size() != 3 or GS.offer_mods() != three:
+			_check(false, "카드 셋은 서로 다른 묶음에서 나오고 그대로 있다 %s" % [three])
+			break
+	_check(count.size() == 12 and count.values().min() > 60 and count.values().max() < 145, "열두 장이 고르게 나온다 %s" % [count.values()])
+	var first: Array = GS.offer_mods().duplicate()
+	_check(not GS.pick_mod("없는 카드") and GS.mods.is_empty(), "내밀지 않은 카드는 고를 수 없다")
+	var other: String = GS.mod_pool().filter(func(id: String) -> bool: return not id in first)[0]
+	_check(not GS.pick_mod(other), "내밀지 않은 카드는 고를 수 없다 (있는 카드라도)")
+	var told: Array = []
+	var on_pick := func(id: String) -> void: told.append(id)
+	GS.mod_picked.connect(on_pick)
+	var group: String = IncData.get_mod(first[0]).group
+	_check(GS.pick_mod(first[0]) and GS.has_mod(first[0]) and GS.mod_in(group) == first[0] and GS.mod_offer.is_empty() and told == [first[0]] and GS.mod_chances() == 0, "하나를 고르면 기회가 줄고 나머지는 사라진다")
+	_check(GS.offer_mods().is_empty() and not GS.pick_mod(first[1]), "기회가 없으면 더 고르지 못한다")
+	_check(GS.mod_pool().size() == 9 and GS.mod_pool().all(func(id: String) -> bool: return IncData.get_mod(id).group != group), "고른 묶음은 다시 나오지 않는다")
+	# 넷을 다 고르면 기회가 남아도 나오지 않는다
+	GS.add_pigeons(200_000_000)
+	for i in 3:
+		_check(GS.pick_mod(GS.offer_mods()[0]), "%d번째 카드" % (i + 2))
+	_check(GS.mods.size() == 4 and GS.mod_chances() == 2 and GS.offer_mods().is_empty(), "네 묶음을 다 고르면 끝")
+	GS.mod_picked.disconnect(on_pick)
+	# 고를 카드가 모자라면 있는 만큼만 내밀고, 아예 없으면 새 스킬을 살 때까지 기회를 아껴 둔다
+	_fresh()
+	GS.add_pigeons(100_000)
+	GS.mods = {"mod_throw_minigun": 1}
+	_check(GS.offer_mods().size() == 3 and GS.pick_mod(GS.mod_offer[0]), "휘파람 셋만 남았으면 그 셋")
+	_check(GS.mod_chances() == 1 and GS.offer_mods().is_empty(), "고를 것이 없으면 기다린다")
+	GS.dispensers = {"auto_01_sprinkler": 1}
+	_check(GS.offer_mods().size() == 3, "살포기를 사면 그때 쓴다")
+	# 내밀어 둔 카드와 고른 카드는 저장된다. 껐다 켜서 다시 뽑을 수 없다
+	var kept: Array = GS.mod_offer.duplicate()
+	var picked: Dictionary = GS.mods.duplicate()
+	var data: Dictionary = JSON.parse_string(JSON.stringify(GS.to_save()))
+	_fresh()
+	_check(GS.mods.is_empty() and GS.mod_offer.is_empty(), "새 게임에는 카드가 없다")
+	GS.from_save(data)
+	_check(GS.mods == picked and GS.offer_mods() == kept, "껐다 켜도 고른 카드와 내민 카드가 그대로다 %s" % [GS.mods])
+	data.mods = {"mod_whistle_snap": 2, "mod_whistle_symphony": 1, "없는 카드": 3}
+	data.offer = ["없는 카드"]
+	_fresh()
+	GS.from_save(data)
+	_check(GS.mods == {"mod_whistle_symphony": 1} and GS.offer_mods().size() == 3, "한 묶음에서 둘을 고른 저장이나 없는 카드는 바로잡는다 %s" % [GS.mods])
+
+## 카드 하나를 고른 채로 새로 시작한다
+func _with(id: String, charge := 0) -> void:
+	_fresh()
+	GS.stage = 5
+	GS.stock = {"bread_white": 900}
+	GS.upgrades = {"upg_bait_bag_bonus": 6}
+	if charge > 0:
+		GS.upgrades["upg_bait_charge"] = charge
+	if id != "":
+		GS.mods = {id: 1}
+
+func _test_mod_throw() -> void:
+	# 기관총 손목: 2.2배 빨리 던지고, 모으는 재주는 없어진다. 송풍기는 바람이 세지는 도구라 그대로다
+	for tool in IncData.tools():
+		_with("", 4)
+		GS.tools = {tool.id: true}
+		GS.equip_tool(tool.id)
+		var before: float = GS.throw_speed()
+		var most: int = GS.throw_most()
+		GS.mods = {"mod_throw_minigun": 1}
+		_check(is_equal_approx(GS.throw_speed(), before * 2.2) and is_equal_approx(GS.begin_throw().speed, before * 2.2), tool.name + ": 기관총 손목은 2.2배 빠르다")
+		_check(not GS.can_charge() and GS.throw_most() == (most if GS.streams() else tool.breads), tool.name + ": 모으지 않는다 (한 번에 %d개)" % GS.throw_most())
+		_check(GS.upgrade_shut("upg_bait_charge") == not GS.streams(), tool.name + ": 꾹 눌러 와르르는 더 살 일이 없다")
+	_with("mod_throw_minigun", 4)
+	GS.money = 1_000_000_000
+	_check(not GS.buy_upgrade("upg_bait_charge") and GS.buy_upgrade("upg_bait_rate"), "쓰지 않는 강화는 팔지 않는다")
+	_check(is_equal_approx(GS.charged(99.0), 1.0) and GS.begin_throw(9).used == 1, "오래 눌러도 하나씩")
+	# 거대 압축빵 · 산탄 폭죽: 끝까지 모았을 때만 더 온다
+	for row: Array in [["mod_throw_megaloaf", "megaloaf", 2.2], ["mod_throw_firework", "firework", 1.8]]:
+		for tool in IncData.tools():
+			if tool.id == "tool_05_blower":
+				continue
+			var got := {}
+			for id: String in ["", row[0]]:
+				_with(id, 4)
+				GS.tools = {tool.id: true}
+				GS.equip_tool(tool.id)
+				for want: int in [tool.breads, GS.throw_most() - 1, GS.throw_most()]:
+					GS._carry = 0.0
+					GS.throw_locked = false
+					var ctx: Dictionary = GS.begin_throw(want)
+					got[id + str(want)] = [GS.resolve_throw(ctx).birds, ctx.finish]
+				got[id + "most"] = GS.throw_most()
+			var full: int = got[row[0] + "most"]
+			_check(got[row[0] + str(full)][1] == row[1] and absf(got[row[0] + str(full)][0] / float(got[str(full)][0]) - row[2]) < .12, "%s %s: 끝까지 모으면 ×%.1f (%s → %s)" % [tool.name, row[1], row[2], got[str(full)][0], got[row[0] + str(full)][0]])
+			for less: int in [tool.breads, full - 1]:
+				_check(got[row[0] + str(less)] == got[str(less)] and got[str(less)][1] == "", "%s %s: %d개만 모으면 그대로" % [tool.name, row[1], less])
+	# 가방이 비어 가면 가진 것을 다 모은 것이 끝이다. 하나뿐이면 톡 던진 것과 같다
+	_with("mod_throw_megaloaf", 5)
+	GS.stock = {"bread_white": 6}
+	_check(GS.begin_throw(15).finish == "megaloaf", "여섯 개뿐이면 여섯 개로 뭉친다")
+	GS.throw_locked = false
+	GS.stock = {"bread_white": 1}
+	_check(GS.begin_throw(15).finish == "", "하나로는 뭉칠 수 없다")
+	# 제약: 압축빵은 톡 던질 때만 35% 느리고, 폭죽은 모으는 데 25% 더 걸린다
+	_with("", 4)
+	var slow: float = GS.throw_seconds()
+	var full_time := _full_time()
+	_with("mod_throw_megaloaf", 4)
+	_check(is_equal_approx(GS.throw_seconds(), slow * 1.35) and is_equal_approx(GS.throw_seconds(false), slow) and is_equal_approx(_full_time(), full_time), "거대 압축빵: 톡 던지기만 35%% 느리다")
+	_check(is_equal_approx(GS.begin_throw(1).speed, 1.0 / 1.35), "톡 던지는 손도 느려진다")
+	GS.throw_locked = false
+	_check(is_equal_approx(GS.begin_throw(GS.throw_most()).speed, 1.0), "모아 던지는 손은 그대로")
+	_with("mod_throw_firework", 4)
+	_check(is_equal_approx(GS.throw_seconds(), slow) and absf(_full_time() / full_time - 1.25) < .001, "산탄 폭죽: 모으는 데 25%% 더 걸린다 (%.2f → %.2f초)" % [full_time, _full_time()])
+	# 송풍기: 바람이 가장 세졌을 때 뿜는 빵에 붙는다
+	for row: Array in [["mod_throw_megaloaf", 2.2], ["mod_throw_firework", 1.8]]:
+		_with(row[0], 3)
+		GS.tools = {"tool_05_blower": true}
+		GS.equip_tool("tool_05_blower")
+		var one: Dictionary = GS.begin_throw(1)
+		GS.throw_locked = false
+		var blast: Dictionary = GS.begin_throw(GS.throw_most())
+		_check(one.finish == "" and blast.finish != "" and is_equal_approx(blast.power / one.power, row[1]), "송풍기 %s: 바람이 가장 셀 때 ×%.1f" % [row[0], row[1]])
+
+## 처음 누른 때부터 다 모일 때까지 걸리는 시간 (손을 떼기 전의 짧은 틈은 뺀다)
+func _full_time() -> float:
+	var lo := 0.0
+	var hi := 60.0
+	for i in 40:
+		var mid := (lo + hi) * .5
+		if GS.charged(mid) >= GS.throw_most() - 1e-6:
+			hi = mid
+		else:
+			lo = mid
+	return hi - IncData.CHARGE_AFTER
+
+func _test_mod_orbital() -> void:
+	var plain := {}
+	for id: String in ["", "mod_orbital_heavy", "mod_orbital_aura", "mod_orbital_triple"]:
+		_with(id)
+		GS.ultimate = 2
+		var before: int = GS.stock_total()
+		var ctx: Dictionary = GS.begin_ultimate()
+		var all: Array = [ctx] + ctx.more
+		var wait: float = GS.ultimate_left
+		_check(before - GS.stock_total() == 100 and all.reduce(func(n: int, c: Dictionary) -> int: return n + c.used, 0) == 100, id + ": 먹이는 똑같이 100개")
+		var hits: Array = []
+		for one: Dictionary in all:
+			GS._carry = 0.0
+			GS.rush_left = 0.0
+			GS.fever_left = 0.0
+			GS.aura_left = 0.0
+			hits.append(GS.birds_for(one.bait_def, one.share * one.power))
+		if id == "":
+			plain = {"wait": wait, "birds": hits[0]}
+			_check(hits.size() == 1 and is_equal_approx(wait, 78.75), "개조하지 않은 필살기는 그대로")
+			continue
+		var want: Array = {"mod_orbital_heavy": [1, 2.5, 2.0], "mod_orbital_aura": [1, .7, 1.0], "mod_orbital_triple": [3, .4, .65]}[id]
+		_check(hits.size() == want[0] and hits.all(func(n: float) -> bool: return is_equal_approx(n / plain.birds, want[1])), "%s: %d번 떨어지고 한 번에 ×%.1f %s" % [id, want[0], want[1], hits])
+		_check(is_equal_approx(wait / plain.wait, want[2]) and is_equal_approx(GS.ultimate_cooldown(), wait), "%s: 다시 부르기까지 ×%.2f (%.1f초)" % [id, want[2], wait])
+	# 3연타: 저마다 떨어질 때 정산하고, 연출이 멈춰도 저절로 떨어진다. 먹이가 셋으로 나누어떨어지지 않아도 잃지 않는다
+	_with("mod_orbital_triple")
+	GS.ultimate = 1
+	GS.stock = {"bread_white": 50}
+	var ctx: Dictionary = GS.begin_ultimate()
+	_check([ctx.used, ctx.more[0].used, ctx.more[1].used] == [17, 17, 16] and int(GS.to_save().stock.bread_white) == 50, "50개를 17 · 17 · 16으로 나눈다")
+	GS.resolve_throw(ctx)
+	_check(GS._pending.size() == 2 and int(GS.to_save().stock.get("bread_white", 0)) == 33, "하나가 떨어지면 둘이 남는다")
+	var had: int = GS.pigeons
+	GS.resolve_throw(ctx.more[0])
+	_check(GS.pigeons > had and GS.resolve_throw(ctx.more[0]).is_empty(), "저마다 한 번씩 정산한다")
+	GS.throw_failsafe_sec = 5.0
+	GS.ultimate_left = 0.0
+	GS.stock = {"bread_white": 300}
+	GS._pending.clear()
+	had = GS.pigeons
+	GS.begin_ultimate()
+	GS.advance(5.1)
+	var once: int = GS.pigeons
+	GS.advance(2.1)
+	_check(once > had and GS.pigeons > once and GS._pending.is_empty(), "연출이 멈춰도 셋 다 저절로 떨어진다")
+	GS.throw_failsafe_sec = 1e9
+	# 오오라: 15초 동안 비둘기와 동전이 1.5배. 폭주와도 휘파람과도 함께 곱한다
+	var told: Array = []
+	var on_aura := func(sec: float) -> void: told.append(sec)
+	GS.aura_changed.connect(on_aura)
+	_with("mod_orbital_aura")
+	GS.ultimate = 1
+	GS.resolve_throw(GS.begin_ultimate())
+	_check(is_equal_approx(GS.aura_left, 15.0) and told == [15.0], "떨어지면 황금빛 15초")
+	GS.advance(IncData.RUSH_SECONDS + .1)
+	var bread := IncData.get_bait("bread_white")
+	_check(is_equal_approx(GS.birds_for(bread, 1.0), 1.5) and is_equal_approx(GS.coins_for(bread, 1.0), 75.0) and is_equal_approx(GS.fever_mult(), 1.5), "황금빛 속에서는 비둘기도 동전도 1.5배")
+	GS.fever_left = 3.0
+	_check(is_equal_approx(GS.fever_mult(), 2.25), "휘파람 피버와 함께면 2.25배")
+	GS.fever_left = 0.0
+	GS.advance(5.0)
+	_check(GS.aura_left == 0.0 and told == [15.0, 0.0] and is_equal_approx(GS.birds_for(bread, 1.0), 1.0), "15초 뒤에는 원래대로")
+	GS.aura_changed.disconnect(on_aura)
+
+func _test_mod_whistle() -> void:
+	# 장기전 교향곡: 피버 2배, 쿨타임 1.5배
+	_with("mod_whistle_symphony")
+	GS.do_whistle()
+	_check(is_equal_approx(GS.fever_left, 10.0) and is_equal_approx(GS.whistle_cooldown_remaining, 22.5) and is_equal_approx(GS.fever_mult(), 1.5), "교향곡: 피버 10초, 다시 불기까지 22.5초")
+	# 즉발 기습: 피버 없이 바로 몰려온다. 쿨타임은 65% 짧다
+	var told: Array = []
+	var on_snap := func(birds: int, coins: Array[int]) -> void: told.append([birds, _sum(coins)])
+	GS.whistle_snapped.connect(on_snap)
+	_with("mod_whistle_snap")
+	GS.do_whistle()
+	_check(told.size() == 1 and told[0][0] == GS.pigeons and GS.pigeons >= 1 and told[0][1] == 0 and GS.ground_value == 0, "기습: 부는 순간 비둘기가 늘어난다 %s" % [told])
+	_check(GS.fever_left == 0.0 and is_equal_approx(GS.fever_mult(), 1.0) and is_equal_approx(GS.whistle_cooldown_remaining, 5.25), "기습: 피버는 없고 5.25초 뒤에 또 분다")
+	var small: int = GS.snap_birds()
+	GS.upgrades = {"upg_whistle_fever": 8, "upg_whistle_duration": 6, "upg_whistle_coin_drop": 8, "upg_bait_bag_bonus": 6, "upg_bait_charge": 5, "upg_bait_power": 10}
+	GS.tools = {"tool_06_bazooka": true}
+	GS.equip_tool("tool_06_bazooka")
+	GS.stage = 6
+	_check(GS.snap_birds() > 200 * small and GS.snap_birds(2.94, 14.0) > GS.snap_birds(1.5, 5.0), "휘파람과 도구를 키우면 함께 커진다 (%d → %d)" % [small, GS.snap_birds()])
+	GS.whistle_cooldown_remaining = 0.0
+	told.clear()
+	GS.do_whistle()
+	_check(told.size() == 1 and absf(told[0][1] / (told[0][0] * 50.0 * 1.44) - 1.0) < .01 and GS.ground_value == told[0][1], "황금 음표를 키웠으면 동전도 떨어진다 %s" % [told])
+	# 피버로 던졌을 때와 견주어 터무니없지 않다: 피버가 벌어 줄 비둘기의 0.1~0.6배가 한꺼번에 온다
+	var fever: float = GS.hand_rate() * (GS.ability("whistle_fever_mult") - 1.0) * GS.ability("whistle_fever_duration")
+	_check(GS.snap_birds() / fever > .1 and GS.snap_birds() / fever < .6, "기습 한 번은 피버 한 번의 %.2f배" % [GS.snap_birds() / fever])
+	# 앵무새와 필살기도 휘파람처럼 몰려오게 한다
+	GS._join("parrot")
+	GS.whistle_cooldown_remaining = 0.0
+	told.clear()
+	GS.do_whistle()
+	GS.advance(3.1)
+	_check(told.size() == 2 and GS.count("whistles") == 3, "앵무새가 따라 불면 한 번 더 몰려온다 (%d)" % told.size())
+	GS.whistle_snapped.disconnect(on_snap)
+	# 피버 중에 기습을 고르면 피버는 그 자리에서 끝난다
+	_with("")
+	GS.do_whistle()
+	GS.add_pigeons(1000)
+	GS.mod_offer.assign(["mod_whistle_snap"])
+	_check(GS.fever_left > 0.0 and GS.pick_mod("mod_whistle_snap") and GS.fever_left == 0.0 and GS.whistle_cooldown_remaining <= 5.25, "피버 중에 고르면 피버가 끝나고 숨도 짧아진다")
+	# 황금 음표 샤워: 피버 동안 금화가 비처럼. 더 오는 비둘기는 절반
+	var rain: Array = []
+	var on_rain := func(value: int) -> void: rain.append(value)
+	GS.coin_rained.connect(on_rain)
+	_with("mod_whistle_coinrain")
+	GS.do_whistle()
+	_check(is_equal_approx(GS.fever_mult(), 1.25) and is_equal_approx(GS.fever_left, 5.0), "샤워: 피버는 1.25배")
+	for i in 100:
+		GS.advance(.1)
+	_check(rain.size() >= 12 and rain.size() <= 13 and rain.all(func(v: int) -> bool: return v == 500) and GS.ground_value == 500 * rain.size(), "피버 5초 동안 ₩500 금화 %d개" % rain.size())
+	rain.clear()
+	GS.advance(5.0)
+	_check(rain.is_empty(), "피버가 끝나면 그친다")
+	GS.tools = {"tool_07_drone": true}
+	GS.equip_tool("tool_07_drone")
+	GS.upgrades = {"upg_bait_charge": 5, "upg_bait_power": 10, "upg_whistle_coin_drop": 8, "upg_bait_bag_bonus": 9}
+	var part: float = GS.rain_coin() / IncData.RAIN_EVERY / (GS.hand_rate() * 50.0 * GS.ability("whistle_coin_mult"))
+	_check(GS.rain_coin() % 500 == 0 and absf(part - .3) < .01, "금화의 값은 손으로 버는 돈을 따라 커진다 (₩%d, %.2f)" % [GS.rain_coin(), part])
+	GS.coin_rained.disconnect(on_rain)
+
+func _test_mod_dispensers() -> void:
+	for machine in IncData.dispensers():
+		var base := {}
+		for id: String in ["", "mod_disp_overclock", "mod_disp_eco", "mod_disp_idleking"]:
+			_with(id)
+			var fired: Array = []
+			var on_fire := func(_id: String, ctx: Dictionary) -> void: fired.append(ctx)
+			GS.dispenser_fired.connect(on_fire)
+			GS.dispensers = {machine.id: 5}
+			GS.stock = {"bread_white": 9000}
+			GS.fill_tank(machine.id)
+			var had: int = GS.tank_of(machine.id)
+			GS.advance(IncData.TANK_START + .01)
+			GS.dispenser_fired.disconnect(on_fire)
+			var now := {"every": GS.dispenser_every(machine.id), "used": had - GS.tank_of(machine.id), "birds": GS.birds_for(fired[0].bait_def, fired[0].share * fired[0].power), "hand": GS.hand_power()}
+			if id == "":
+				base = now
+				continue
+			var want: Array = {"mod_disp_overclock": [1.8, 1.4, 1.0, 1.0], "mod_disp_eco": [.7, 1.0, 1.8, 1.0], "mod_disp_idleking": [1.6, 1.0, 1.0, .8]}[id]
+			_check(is_equal_approx(base.every / now.every, want[0]), "%s %s: 빠르기 ×%.1f" % [machine.name, id, want[0]])
+			_check(now.used == ceili(base.used * want[1]), "%s %s: 한 번에 먹이 %d개 (%d)" % [machine.name, id, now.used, base.used])
+			_check(is_equal_approx(now.birds / base.birds, want[2]), "%s %s: 한 번에 비둘기 ×%.1f" % [machine.name, id, want[2]])
+			_check(is_equal_approx(now.hand / base.hand, want[3]), "%s %s: 손으로 던진 먹이 ×%.1f" % [machine.name, id, want[3]])
+	# 완전 자동화: 일하는 동물도 1.6배 자주 일한다. 카피바라와 함께면 곱한다
+	_with("mod_disp_idleking")
+	GS._join("crow")
+	_check(is_equal_approx(GS.helper_interval("crow"), IncData.get_companion("crow").value / 1.6), "까마귀가 %.1f초마다" % GS.helper_interval("crow"))
+	GS._join("capybara")
+	_check(is_equal_approx(GS.helper_interval("crow"), IncData.get_companion("crow").value * .75 / 1.6), "카피바라까지 있으면 %.1f초마다" % GS.helper_interval("crow"))
+	# 필살기는 손으로 던진 것이 아니다
+	_with("")
+	GS.ultimate = 1
+	var full: float = GS.ultimate_power()
+	GS.mods = {"mod_disp_idleking": 1}
+	_check(is_equal_approx(GS.ultimate_power(), full), "완전 자동화는 필살기를 약하게 하지 않는다")
+	# 돌고 있던 살포기도 고른 순간부터 빨라진다
+	_with("")
+	GS.dispensers = {"auto_02_catapult": 1}
+	GS.fill_tank("auto_02_catapult")
+	GS.advance(IncData.TANK_START + .01)
+	GS.add_pigeons(1000)
+	GS.mod_offer.assign(["mod_disp_overclock"])
+	GS.pick_mod("mod_disp_overclock")
+	_check(GS._auto_wait["auto_02_catapult"] <= GS.dispenser_every("auto_02_catapult") + .001, "기다리던 시간도 줄어든다")
+	GS.save_enabled = false
+
 func _test_save() -> void:
 	_fresh()
 	GS.add_pigeons(9_007_199_254_740_993)
@@ -1094,7 +1447,7 @@ func _test_old_save() -> void:
 	GS.tier_unlocked.connect(on_any)
 	_check(GS.load_game(), "예전 저장을 불러온다")
 	_check(GS.pigeons == 100_000 and GS.stage == 4, "새 네 종은 모두 비둘기가 된다")
-	_check(GS.money == 500 + 419_192 + 17_460 + 12_000_000, "도우미를 키우고 없어진 강화와 장비를 사는 데 쓴 돈은 돌려준다 (%d)" % GS.money)
+	_check(GS.money == 5 * (500 + 419_192 + 17_460 + 12_000_000), "도우미를 키우고 없어진 강화와 장비를 사는 데 쓴 돈은 돌려준다. 돈의 크기가 다섯 배로 바뀌었다 (%d)" % GS.money)
 	_check(GS.upgrades == {"upg_stat_coin_magnet": 4, "upg_bait_pieces": 5, "upg_bait_rate": 2}, "키우던 자석 · 한 움큼 · 빠른 손은 같은 능력으로 이어진다")
 	_check(["cat", "rat", "rabbit", "chick", "white_duck"].all(GS.has_companion) and not ["hamster", "chipmunk", "raccoon", "dog", "mallard_duck"].any(GS.has_companion), "키우던 도우미와 조건을 채운 동료가 와 있다")
 	_check(GS.skin_on("santa") and GS.tools.is_empty() and GS.equipped_tool_id == "tool_01_hand" and GS.stock_of("bread_garlic") == 7, "스킨 · 맨손 · 먹이")
@@ -1108,7 +1461,7 @@ func _test_old_save() -> void:
 	f = FileAccess.open(GS.SAVE_PATH, FileAccess.WRITE)
 	f.store_string(JSON.stringify(old))
 	f.close()
-	_check(GS.load_game() and GS.pigeons == 3000 and GS.money == 1000 + 4800 + 3000, "키우던 동료에 쓴 돈은 돌려준다 (%d)" % GS.money)
+	_check(GS.load_game() and GS.pigeons == 3000 and GS.money == 5 * (1000 + 4800 + 3000) and GS.ground_value == 200, "키우던 동료에 쓴 돈은 돌려준다 (%d, 바닥 %d)" % [GS.money, GS.ground_value])
 	_check(GS.stock_total() == 120 and GS.bag_room() == 0 and GS.upgrade_level("upg_bait_power") == 3 and GS.upgrade_level("upg_whistle_fever") == 8, "먹이와 강화는 그대로 (끝 단계까지만)")
 	_check(GS.has_companion("dog") and GS.has_companion("crow") and GS.has_companion("chick") and not GS.has_companion("chicken") and GS.auto_reorder, "동료는 그대로고, 새 표에서 조건을 채운 친구가 더 와 있다")
 	_check(GS.equipped_tool_id == "tool_02_basket" and GS.dispenser_level("auto_01_sprinkler") == 2 and noisy[0] == 0, "도구와 살포기")
@@ -1123,6 +1476,17 @@ func _test_old_save() -> void:
 	_check(GS.load_game() and GS.ultimate == 1 and GS.equipped_tool_id == "tool_06_bazooka" and GS.tools.size() == 2, "궤도 호출기는 필살기로 바뀐다 (%s, %s)" % [GS.equipped_tool_id, GS.tools])
 	_check(GS.tank_room("auto_01_sprinkler") == 0 and GS.tank_room("auto_03_feeder_booth") == 0 and GS.stock_of("bread_loaf") == 900, "돌고 있던 살포기는 빵통이 찬 채로 이어진다")
 	_check(GS.can_ultimate() and GS.begin_throw().used == 10, "바로 이어서 던지고 필살기를 쓴다")
+
+	# v6.6 저장(비둘기 한 마리에 ₩10이던 때): 돈만 다섯 배가 되고, 이미 지난 만큼 카드를 고를 기회가 생긴다. 새 저장은 그대로다.
+	old = {"version": 8, "pigeons": "250000", "money": "123456", "earned": "9000000", "stage": 4, "stock": {"bread_white": 30}, "selected": "bread_white", "companions": {},
+		"upgrades": {"upg_bait_charge": 2}, "tools": ["tool_02_basket"], "equipped_tool_id": "tool_02_basket", "dispensers": {"auto_01_sprinkler": 1}, "tanks": {}, "ultimate": 0, "skins": {}, "liked": [], "counts": {}, "ground": "70"}
+	GS.reset_run()
+	GS.from_save(old)
+	_check(GS.money == 617_280 and GS.money_earned == 45_000_000 and GS.ground_value == 350 and GS.mods.is_empty() and GS.mod_chances() == 3, "v6.6 저장: 돈은 다섯 배, 카드를 고를 기회 셋")
+	var again: Dictionary = JSON.parse_string(JSON.stringify(GS.to_save()))
+	GS.reset_run()
+	GS.from_save(again)
+	_check(GS.money == 617_280 and GS.ground_value == 350, "한 번 바꾼 돈을 또 늘리지 않는다")
 	GS.companion_unlocked.disconnect(on_any)
 	GS.tier_unlocked.disconnect(on_any)
 

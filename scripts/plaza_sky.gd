@@ -2,6 +2,8 @@ extends Node3D
 ## 광장의 하늘과 색.
 ##  날씨   비둘기가 모일수록 흐린 평일 오후가 조금씩 갠다 (GameState.pigeons)
 ##  피버   휘파람을 불면 .35초 만에 온 세상이 팝아트로 물들고 구청 너머로 큰 무지개가 뜬다. 끝나면 .8초에 걸쳐 돌아온다
+##  교향곡 "장기전 교향곡" 카드를 골랐으면 피버 때 무지개가 두 겹으로 뜨고 음표가 훨씬 많이 피어오른다
+##  금빛   "잔향 빵가루 오오라" 카드로 꽂힌 바게트가 빛나는 동안 하늘과 땅에 금빛이 돈다 (gold)
 ##  축제   10억 마리 뒤에는 맑은 하늘에 무지개가 늘 떠 있다
 ##  그늘   엔딩에서 비둘기 떼가 하늘을 덮는 동안 온 세상이 어두워진다 (gloom)
 ## 바닥과 건물은 빛을 받지 않으므로 채도와 대비는 화면 보정으로, 밝기는 칠 색(tint)으로 바꾼다.
@@ -36,6 +38,11 @@ const PARTY := {"name":"축제",
 const FEVER := {"color":["#3fbcff","#ffd9ee","#c9f3d6","#ffffff","#ffd3ea","#ffffff","#fff4f4","#fff0d8"],"cover":.22}
 
 const DUSK := Color("#4a5470")     # 새떼에 가린 하늘빛
+const GOLDEN := {"horizon":Color("#ffdf86"),"top":Color("#7fc3e6"),"tint":Color("#ffeabb"),"sun":Color("#ffd27a")}
+const GOLD_IN := .7
+const GOLD_OUT := 1.4
+const SECOND := 1.27               # 교향곡의 바깥 무지개: 크기와 진하기
+const SECOND_PALE := .55
 
 const FEET := 33.                  # 무지개 바깥 반지름 (m)
 const WIDE := 5.6
@@ -53,6 +60,7 @@ var party := 0.0                   # 0 여느 날 … 1 항복한 뒤의 축제
 var gloom := 0.0                   # 새떼가 하늘을 덮은 그늘
 var still := false                 # 엔딩: 남은 피버의 색을 거둔다
 var fever := 0.0                   # 지금 피버의 진하기 0~1
+var gold := 0.0                    # 황금빛 오오라의 진하기 0~1
 var _raw := 0.0
 var _since := 0.0
 var _on := false
@@ -60,10 +68,13 @@ var _count := 0.0                  # 지금 하늘이 보여 주는 마릿수 (�
 var _paint := ShaderMaterial.new()
 var _rainbow := MeshInstance3D.new()
 var _band := ShaderMaterial.new()
+var _outer := MeshInstance3D.new() # 교향곡의 둘째 무지개
+var _outer_band := ShaderMaterial.new()
 var _dots := ColorRect.new()
 var _dot_paint := ShaderMaterial.new()
 var _shown := []
 var _note_wait := 0.0
+var _mote_wait := 0.0
 
 func _init() -> void:
 	name = "Sky"
@@ -89,14 +100,16 @@ func _ready() -> void:
 	_paint.set_shader_parameter("sun",sun.basis.z)
 	_paint.set_shader_parameter("depth",Color("#6ba368"))
 	_paint.set_shader_parameter("clouds",preload("res://assets/ui/sky_clouds.png"))
-	_band.shader = preload("res://scripts/rainbow.gdshader")
-	_band.render_priority = -20
+	for row: Array in [[_rainbow,_band],[_outer,_outer_band]]:
+		row[1].shader = preload("res://scripts/rainbow.gdshader")
+		row[1].render_priority = -20
+		row[0].material_override = row[1]
+		row[0].position = HEART
+		row[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		row[0].hide()
+		add_child(row[0])
 	_rainbow.mesh = _arch()
-	_rainbow.material_override = _band
-	_rainbow.position = HEART
-	_rainbow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_rainbow.hide()
-	add_child(_rainbow)
+	_outer.mesh = _rainbow.mesh
 	var layer := CanvasLayer.new()       # 화면 글씨와 단추 뒤에 깔린다
 	layer.layer = 0
 	add_child(layer)
@@ -145,6 +158,7 @@ func snap() -> void:
 	_count = _target()
 	party = 1. if GameState.ending_seen and not clear else 0.
 	fever = 0.
+	gold = 0.
 	_raw = 0.
 	_on = false
 	_apply()
@@ -171,6 +185,10 @@ func advance(delta: float) -> void:
 	fever = (1.-pow(1.-_raw,3.))*level if _on else smoothstep(0.,1.,_raw)
 	if _on:
 		_sprinkle(delta,level)
+	var lit := GameState.aura_left>0. and not GameState.title_active and not still
+	gold = move_toward(gold,1. if lit else 0.,delta/(GOLD_IN if lit else GOLD_OUT))
+	if lit:
+		_glitter(delta)
 	_apply()
 
 ## 휘파람을 부는 순간 앞쪽에서 색종이가 터진다.
@@ -184,12 +202,25 @@ func _sprinkle(delta: float, level: float) -> void:
 	if _note_wait>0. or fx==null or eye==null:
 		return
 	_note_wait = .22/maxf(level,.3)*(1. if level>.9 else 1.8)
+	if GameState.has_mod("mod_whistle_symphony"):
+		_note_wait = .10
 	var side := -1. if randf()<.5 else 1.
 	var far := randf_range(3.2,6.5)
 	var at := eye.global_position-eye.global_basis.z*far+eye.global_basis.x*side*far*randf_range(.42,.86)+Vector3.UP*far*randf_range(-.28,.10)
 	at.y = maxf(at.y,.35)
 	fx.spawn(randi()%2,at,Vector3(-side*randf_range(0.,.3),randf_range(.6,1.1),0),randf_range(1.2,1.8),.045*far+.05,
 		Color(fx.NOTE_COLORS[randi()%fx.NOTE_COLORS.size()]),{"drag":.4,"sway":.5})
+
+## 금빛이 도는 동안 눈앞에서 빛 알갱이가 천천히 떠오른다.
+func _glitter(delta: float) -> void:
+	_mote_wait -= delta
+	if _mote_wait>0. or fx==null or eye==null:
+		return
+	_mote_wait = .11
+	var far := randf_range(2.4,7.)
+	var at := eye.global_position-eye.global_basis.z*far+eye.global_basis.x*far*randf_range(-.85,.85)
+	at.y = randf_range(.1,1.5)
+	fx.spawn(fx.STAR,at,Vector3(0,randf_range(.35,.8),0),randf_range(1.2,1.9),.012*far+randf_range(.03,.07),Color("#ffdf6a") if randf()<.7 else Color("#fff6d2"),{"drag":.3,"sway":.4,"spin":1.5})
 
 static func _mix(a: Array, b: Array, u: float) -> Array:
 	var out := []
@@ -209,7 +240,8 @@ static func weather(count_log: float) -> Array:
 	return [_mix(_colors(DAYS[k]),_colors(DAYS[k+1]),u),_mix(DAYS[k].value,DAYS[k+1].value,u)]
 
 func _apply() -> void:
-	var state := [_count,party,gloom,fever]
+	var symphony := GameState.has_mod("mod_whistle_symphony")
+	var state := [_count,party,gloom,fever,gold,symphony]
 	if state==_shown:
 		return
 	_shown = state
@@ -218,13 +250,16 @@ func _apply() -> void:
 	var v: Array = _mix(now[1],PARTY.value,party)
 	c = _mix(c,_colors(FEVER),fever)
 	v[COVER] = lerpf(v[COVER],FEVER.cover,fever)
+	if gold>0.:
+		for row: Array in [[HORIZON,"horizon",.80],[TOP,"top",.35],[TINT,"tint",.85],[SUN_COLOR,"sun",.80]]:
+			c[row[0]] = (c[row[0]] as Color).lerp(GOLDEN[row[1]],row[2]*gold)
 	for row: Array in [["top",TOP],["horizon",HORIZON],["land",LAND],["lit",LIT],["shade",SHADE]]:
 		_paint.set_shader_parameter(row[0],(c[row[1]] as Color).lerp(DUSK,.66*gloom))
 	_paint.set_shader_parameter("cover",v[COVER])
 	_paint.set_shader_parameter("glow",maxf(v[GLOW],fever)*(1.-gloom))
 	environment.ambient_light_color = c[AMBIENT_COLOR]
 	environment.ambient_light_energy = v[AMBIENT]*(1.-.22*gloom)
-	environment.adjustment_saturation = lerpf(v[SATURATION],FEVER_SATURATION,fever)
+	environment.adjustment_saturation = maxf(lerpf(v[SATURATION],FEVER_SATURATION,fever),lerpf(v[SATURATION],1.18,gold))
 	environment.adjustment_contrast = lerpf(1.,FEVER_CONTRAST,fever)
 	environment.adjustment_brightness = v[BRIGHT]
 	sun.light_color = c[SUN_COLOR]
@@ -237,6 +272,11 @@ func _apply() -> void:
 		_band.set_shader_parameter("amount",arch*.92*(1.-gloom))
 		_band.set_shader_parameter("grow",maxf(clampf(fever/CALM,0.,1.),party))
 		_rainbow.scale = Vector3.ONE*lerpf(.86,1.,maxf(clampf(fever/CALM,0.,1.),party))
+	_outer.visible = symphony and fever>.004
+	if _outer.visible:
+		_outer_band.set_shader_parameter("amount",fever*SECOND_PALE*(1.-gloom))
+		_outer_band.set_shader_parameter("grow",clampf(fever/CALM*1.25-.25,0.,1.))
+		_outer.scale = Vector3.ONE*SECOND*lerpf(.80,1.,clampf(fever/CALM,0.,1.))
 	_dots.visible = fever>.004
 	if _dots.visible:
 		_dot_paint.set_shader_parameter("amount",fever)

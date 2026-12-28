@@ -181,7 +181,7 @@ func fire(shot: Dictionary) -> void:
 	_lock = shot.throw_id
 	var late := _since-_beat                # 이어 쏠 때 늦은 만큼은 다음 차례에서 뺀다. 화면이 느려도 빠르기는 같다
 	_since = late if late<.06 else 0.
-	_beat = BEAT/GameState.throw_speed()
+	_beat = BEAT/float(shot.get("speed",GameState.throw_speed()))
 	_pace = maxf(1.,float(HOLD[id].long)/_beat)
 	t = _since*_pace
 	GameState.throw_locked = true
@@ -390,7 +390,14 @@ func _puff(shot: Dictionary, to: Vector3) -> Dictionary:
 	var way := _toward(to)
 	fx.spawn(fx.PUFF,from,(way[0] as Vector3)*4.2,.22,.24,Color("#fff6e2"),{"drag":4.})
 	_dust(from,(way[0] as Vector3)+Vector3.UP*.12,3,7.,.16)
-	return {"from":from,"to":to,"delay":0.,"dur":.18+.032*way[1],"arc":.08+.035*way[1],"big":LOAF*float(shot.tool.big)*.8}
+	var row := {"from":from,"to":to,"delay":0.,"dur":.18+.032*way[1],"arc":.08+.035*way[1],"big":LOAF*float(shot.tool.big)*.8}
+	match String(shot.get("finish","")):            # 바람이 가장 세지면 고른 카드대로 나간다: 큼직한 덩어리, 또는 떨어져서 터지는 빵
+		"megaloaf":
+			row.big *= 2.1
+			row.boom = _tick.bind(1.4)
+		"firework":
+			row.boom = pile.crackle
+	return row
 
 ## 대포: 2.5배 거대빵이 날아가 충격파를 낸다.
 func _giant_cannon(shot: Dictionary) -> void:

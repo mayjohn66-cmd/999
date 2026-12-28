@@ -2,9 +2,9 @@ extends RefCounted
 class_name IncData
 
 ## ============================================================================
-## 빌리전 v6.6 데이터 (ADR-042 · 044 · 046 · 047 · 048 · 049)
+## 빌리전 v6.8 데이터 (ADR-042 · 044 · 046 · 047 · 048 · 049)
 ## 광장 한 곳에서 비둘기 10억 마리를 모은다. 숫자를 바꾸려면 이 파일과 assets/data의 CSV만 고치면 된다.
-## 비둘기 8종, 동물 동료 28종, 내 스펙 14종, 손 도구 7종과 필살기, 자동 살포기 4종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
+## 비둘기 8종, 동물 동료 28종, 내 스펙 14종, 손 도구 7종과 필살기, 자동 살포기 4종, 스킬 개조 카드 12종의 원본은 docs/data/*.csv다 (assets/data에 있는 것은 그 사본).
 ## 진행 속도 확인: godot --headless --path . -s res://tools/balance_sim.gd
 ## ============================================================================
 
@@ -13,49 +13,50 @@ const GOAL := 1_000_000_000
 ## ----------------------------------------------------------------------------
 ## 1. 먹이 18종
 ##    won = 하나의 값, pack = 한 묶음에 든 수, birds = 하나에 오는 비둘기 (도구의 배율 전)
+##    식빵 한 조각에 꼭 한 마리에서 시작해 좋은 먹이일수록 한 계단씩 오른다 (v6.7). 식빵 한 봉지(10조각 ₩300)를 다 던지면 ₩500이 떨어진다.
 ##    동전은 따로 적지 않는다: 온 비둘기 한 마리에 WON_PER_BIRD씩 떨어진다.
 ##    도구마다 한 번에 쓰는 수가 다르므로(1~25개), 하나의 값은 맨손으로 던져 버는 돈보다 늘 적다. 어떤 도구로 던져도 손해 보지 않는다.
 ##    quick = 맨손으로 하나를 몇 번에 나눠 던지는지. 과자와 사료는 빵보다 몇 배 빨리 던지므로 한 줌을 다 던져야 빵 하나와 같다.
 ##            던질 때마다 적어도 한 마리는 오게 birds보다 크지 않아야 한다.
 ##    stage = 마일스톤 몇 개를 지나면 열리는지
 ## ----------------------------------------------------------------------------
-const WON_PER_BIRD := 10
+const WON_PER_BIRD := 50
 const BAITS: Array[Dictionary] = [
-	{"id": "bread_white", "family": "bread", "size": 1, "stage": 0, "won": 10, "pack": 20, "birds": 4, "quick": 1,
+	{"id": "bread_white", "family": "bread", "size": 1, "stage": 0, "won": 30, "pack": 10, "birds": 1, "quick": 1,
 		"name": "식빵", "unit": "봉지", "color": Color("#f3dfb5")},
-	{"id": "bread_morning", "family": "bread", "size": 1, "stage": 1, "won": 12, "pack": 20, "birds": 4, "quick": 1,
+	{"id": "bread_morning", "family": "bread", "size": 1, "stage": 1, "won": 50, "pack": 10, "birds": 2, "quick": 1,
 		"name": "모닝빵", "unit": "봉지", "color": Color("#ffe7a8")},
-	{"id": "bread_salt", "family": "bread", "size": 2, "stage": 1, "won": 12, "pack": 20, "birds": 5, "quick": 1,
+	{"id": "bread_salt", "family": "bread", "size": 2, "stage": 1, "won": 70, "pack": 10, "birds": 3, "quick": 1,
 		"name": "소금빵", "unit": "봉지", "color": Color("#f4b942")},
-	{"id": "bread_soboro", "family": "bread", "size": 2, "stage": 2, "won": 14, "pack": 20, "birds": 5, "quick": 1,
+	{"id": "bread_soboro", "family": "bread", "size": 2, "stage": 2, "won": 90, "pack": 20, "birds": 4, "quick": 1,
 		"name": "소보로빵", "unit": "봉지", "color": Color("#c7813a")},
-	{"id": "snack_shrimp", "family": "snack", "size": 1, "stage": 2, "won": 14, "pack": 20, "birds": 5, "quick": 1,
+	{"id": "snack_shrimp", "family": "snack", "size": 1, "stage": 2, "won": 90, "pack": 20, "birds": 4, "quick": 1,
 		"name": "새우깡", "unit": "상자", "color": Color("#f7a072")},
-	{"id": "bread_croissant", "family": "bread", "size": 1, "stage": 3, "won": 16, "pack": 30, "birds": 5, "quick": 1,
+	{"id": "bread_croissant", "family": "bread", "size": 1, "stage": 3, "won": 110, "pack": 30, "birds": 5, "quick": 1,
 		"name": "크루아상", "unit": "봉지", "color": Color("#e0a04c")},
-	{"id": "bread_garlic", "family": "bread", "size": 1, "stage": 3, "won": 16, "pack": 30, "birds": 5, "quick": 1,
+	{"id": "bread_garlic", "family": "bread", "size": 1, "stage": 3, "won": 110, "pack": 30, "birds": 5, "quick": 1,
 		"name": "마늘빵", "unit": "봉지", "color": Color("#d9b04a")},
-	{"id": "snack_chips", "family": "snack", "size": 2, "stage": 3, "won": 16, "pack": 30, "birds": 6, "quick": 6,
+	{"id": "snack_chips", "family": "snack", "size": 2, "stage": 3, "won": 130, "pack": 30, "birds": 6, "quick": 6,
 		"name": "감자칩", "unit": "상자", "color": Color("#ffe066")},
-	{"id": "bread_redbean", "family": "bread", "size": 2, "stage": 4, "won": 18, "pack": 50, "birds": 6, "quick": 1,
+	{"id": "bread_redbean", "family": "bread", "size": 2, "stage": 4, "won": 150, "pack": 50, "birds": 7, "quick": 1,
 		"name": "단팥빵", "unit": "봉지", "color": Color("#8a4b32")},
-	{"id": "bread_twist", "family": "bread", "size": 2, "stage": 4, "won": 18, "pack": 50, "birds": 6, "quick": 1,
+	{"id": "bread_twist", "family": "bread", "size": 2, "stage": 4, "won": 150, "pack": 50, "birds": 7, "quick": 1,
 		"name": "꽈배기", "unit": "봉지", "color": Color("#dfa865")},
-	{"id": "feed_cheese", "family": "feed", "size": 2, "stage": 4, "won": 20, "pack": 50, "birds": 7, "quick": 7,
+	{"id": "feed_cheese", "family": "feed", "size": 2, "stage": 4, "won": 170, "pack": 50, "birds": 8, "quick": 7,
 		"name": "치즈", "unit": "상자", "color": Color("#ffd166")},
-	{"id": "feed_kibble", "family": "feed", "size": 1, "stage": 5, "won": 24, "pack": 100, "birds": 7, "quick": 7,
+	{"id": "feed_kibble", "family": "feed", "size": 1, "stage": 5, "won": 200, "pack": 100, "birds": 9, "quick": 7,
 		"name": "길냥이 사료", "unit": "봉지", "color": Color("#b07d62")},
-	{"id": "bread_baguette", "family": "bread", "size": 3, "stage": 5, "won": 24, "pack": 100, "birds": 7, "quick": 1,
+	{"id": "bread_baguette", "family": "bread", "size": 3, "stage": 5, "won": 200, "pack": 100, "birds": 9, "quick": 1,
 		"name": "바게트", "unit": "묶음", "color": Color("#d9822b")},
-	{"id": "bread_castella", "family": "bread", "size": 3, "stage": 5, "won": 26, "pack": 100, "birds": 8, "quick": 1,
+	{"id": "bread_castella", "family": "bread", "size": 3, "stage": 5, "won": 220, "pack": 100, "birds": 10, "quick": 1,
 		"name": "카스테라", "unit": "상자", "color": Color("#f6d365")},
-	{"id": "snack_popcorn", "family": "snack", "size": 3, "stage": 5, "won": 26, "pack": 100, "birds": 8, "quick": 6,
+	{"id": "snack_popcorn", "family": "snack", "size": 3, "stage": 5, "won": 220, "pack": 100, "birds": 10, "quick": 6,
 		"name": "강냉이", "unit": "자루", "color": Color("#fff3b0")},
-	{"id": "bread_pizza", "family": "bread", "size": 3, "stage": 6, "won": 60, "pack": 300, "birds": 9, "quick": 1,
+	{"id": "bread_pizza", "family": "bread", "size": 3, "stage": 6, "won": 280, "pack": 300, "birds": 12, "quick": 1,
 		"name": "피자빵", "unit": "상자", "color": Color("#e76f51")},
-	{"id": "feed_tuna", "family": "feed", "size": 3, "stage": 6, "won": 65, "pack": 300, "birds": 10, "quick": 6,
+	{"id": "feed_tuna", "family": "feed", "size": 3, "stage": 6, "won": 300, "pack": 300, "birds": 13, "quick": 6,
 		"name": "참치캔", "unit": "상자", "color": Color("#4ea8de")},
-	{"id": "bread_loaf", "family": "bread", "size": 3, "stage": 7, "won": 120, "pack": 1000, "birds": 13, "quick": 1,
+	{"id": "bread_loaf", "family": "bread", "size": 3, "stage": 7, "won": 400, "pack": 1000, "birds": 16, "quick": 1,
 		"name": "대왕 통식빵", "unit": "상자", "color": Color("#f0c987")},
 ]
 const START_BAIT := "bread_white"
@@ -255,7 +256,7 @@ static func _commas(words: String) -> String:
 const SEARCHES := {"auto_rummage_trash": ["trash_bin"], "auto_rummage_bench": ["bench"], "auto_rummage_vending": ["vending"],
 	"auto_rummage_bush": ["bush_cluster"], "auto_rummage_fountain": ["fountain"], "auto_rummage_stop": ["bus_stop", "mailbox"]}
 const GIFT_HANDFUL := 3          # 참새가 한 번에 물어 오는 먹이. 손에 든 도구가 더 많이 쓰면 한 번 던질 만큼
-const FIND_THROWS := 2.5         # 뒤져서 나오는 동전의 단위: 지금 한 번 던질 때 떨어지는 동전의 이만큼 (처음에는 ₩100)
+const FIND_THROWS := 2.0         # 뒤져서 나오는 동전의 단위: 지금 한 번 던질 때 떨어지는 동전의 이만큼 (처음에는 ₩100)
 const HELPER_FIND := .08         # 동물이 뒤져 찾은 동전은 사람이 뒤진 것의 이만큼 (쉬지 않고 찾아오므로)
 const DELIVER_MID := 12.0        # 고양이는 내 자석 밖에서 이만큼(m)까지, 황구는 그보다 먼 동전을 물어 온다
 
@@ -269,6 +270,54 @@ const WHISTLE_FEVER_SECONDS := 5.0
 const RUMMAGE_COOLDOWN := 18.0
 ## 휘파람 소리에 수풀에서 얼굴을 내미는 이웃 셋. 쓰다듬으면 동전을 준다.
 const NEIGHBORS := {"rat_chef": "요리사 쥐", "cat_base": "고등어 길냥이", "cat_calico": "삼색 길냥이"}
+
+## ----------------------------------------------------------------------------
+## 8. 스킬 개조 카드 12종 (v6.8). 글은 docs/data/skill_mods.csv의 사본을 읽고, 글에 적힌 숫자는 여기에 둔다.
+##    묶음(던지기 · 필살기 · 휘파람 · 살포기)마다 셋 가운데 하나만 고를 수 있다. 셈은 모두 GameState가 한다.
+##    뒤에 *가 붙은 것은 기획에 숫자가 없어 여기서 정한 값이다.
+## ----------------------------------------------------------------------------
+const MODS_CSV := "res://assets/data/skill_mods.csv"
+const MOD_MARKS: Array[int] = [1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000]      # 비둘기가 이만큼 모일 때마다 카드를 고를 기회가 하나 생긴다
+const MOD_CARDS := 3
+const MINIGUN_SPEED := 2.2       # 기관총 손목: 던지는 빠르기
+const MEGALOAF_BIRDS := 2.2      # 거대 압축빵: 끝까지 모아 던지면 비둘기가 이만큼
+const MEGALOAF_SINGLE := 1.35    # … 톡 던질 때 걸리는 시간
+const FIREWORK_BIRDS := 1.8      # 산탄 폭죽: 끝까지 모아 던지면 비둘기가 이만큼 *
+const FIREWORK_CHARGE := 1.25    # … 모으는 데 걸리는 시간
+const HEAVY_BIRDS := 2.5         # 헤비 운석: 비둘기와 크기
+const HEAVY_COOLDOWN := 2.0
+const AURA_HIT := .7             # 잔향 오오라: 떨어지는 순간의 비둘기
+const AURA_SECONDS := 15.0
+const AURA := 1.5                # … 꽂혀 있는 동안 비둘기와 동전이 이만큼 *
+const TRIPLE_COOLDOWN := .65     # 3연타 융단
+const TRIPLE_REACH := .65        # … 한 발의 충격파
+const TRIPLE_BIRDS := .4         # … 한 발에 오는 비둘기 *
+const SYMPHONY_FEVER := 2.0      # 장기전 교향곡
+const SYMPHONY_COOLDOWN := 1.5
+const SNAP_COOLDOWN := .35       # 즉발 기습 휘파람
+const SNAP_PART := .18           # … 피버였다면 더 왔을 비둘기의 이만큼이 한꺼번에 온다 *
+const RAIN_FEVER := .5           # 황금 음표 샤워: 피버로 더 오는 비둘기
+const RAIN_EVERY := .4           # … 금화 하나가 떨어지는 간격(초) *
+const RAIN_PART := .3            # … 비로 내리는 돈은 그동안 손으로 던져 버는 돈의 이만큼 *
+const OVERCLOCK_SPEED := 1.8     # 오버클럭 폭주 가동
+const OVERCLOCK_BREADS := 1.4
+const ECO_BIRDS := 1.8           # 알뜰 압축 배급
+const ECO_SPEED := .7
+const IDLE_SPEED := 1.6          # 방치형 완전 자동화: 살포기와 일하는 동물
+const IDLE_HAND := .8            # … 손으로 던진 먹이의 비둘기
+static var _mods: Array[Dictionary] = []
+
+## 표 순서대로 열두 줄: group은 묶음(하나만 고를 수 있다), needs는 먼저 있어야 하는 것, up과 down은 장점과 제약, art는 그림 파일
+static func mods() -> Array[Dictionary]:
+	if _mods.is_empty():
+		for row in _read_csv(MODS_CSV):
+			var file := String(row.icon_ref).trim_suffix(".png")
+			_mods.append({"id": row.mod_id, "group": row.skill_group, "group_name": row.skill_group_ko, "name": row.name_ko, "needs": row.unlock_req,
+				"up": row.upside_ko, "down": row.downside_ko, "quip": row.quip_ko, "art": file if file.begins_with("ui_") else "icons/" + file, "only": row.exclusive_group})
+	return _mods
+
+static func get_mod(id: String) -> Dictionary:
+	return _find(mods(), id)
 
 ## ----------------------------------------------------------------------------
 ## 조회

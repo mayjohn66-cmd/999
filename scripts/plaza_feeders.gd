@@ -4,6 +4,8 @@ extends Node3D
 ## 몇 마리가 모이고 얼마가 떨어지는지는 첫 조각이 바닥에 닿을 때 GameState.resolve_throw()가 정한다.
 ## 빵통에 든 먹이를 쓴다. 비면 축 처져 멈추고 "충전 필요 [E]"를 띄운다. 가까이 가서 E로 가방의 먹이를 붓거나,
 ## 맡은 동물(쥐 · 햄스터 · 다람쥐 · 청솔모)이 와 있으면 알아서 채워 준다. 그 동물은 손으로 몇 번 채워 줘야 찾아온다. 머리 위 막대가 남은 빵이다.
+## 스킬 개조 카드(v6.8)를 골랐으면 네 대가 모두 달라진다. 오버클럭: 덜덜 떨며 연기와 불꽃을 뿜는다. 알뜰 압축: 꾹 눌린 작은 빵이 나가고
+## 떨어진 자리에서 새싹이 반짝인다. 완전 자동화: 머리 위의 초록 등이 깜빡이며 바쁘게 돈다.
 
 signal landed(id: String)          # 새 살포기가 바닥에 닿았다
 
@@ -39,6 +41,10 @@ const GAUGE := Vector2(.66,.13)   # 빵통 게이지의 크기(m)
 const GAUGE_UP := .24             # 기계 머리에서 게이지까지
 const LID := .66                  # 화면 한가운데에서 위쪽 끝까지의 이만큼까지만 쓴다. 그 위는 마릿수 막대와 피버 표시의 자리다
 const SIGN := Vector4(0,.545,.135,.125)   # 배급기 앞면의 식빵 간판 (가운데와 절반 크기)
+const SMOKE := [Color("#5f5a63"),Color("#8c8690"),Color("#b9b2b6")]
+const LEAFY := Color("#6fd44f")
+## 완전 자동화의 초록 등이 붙는 자리 (기계의 키에 견준 높이와 옆으로 비낀 만큼)
+const LAMP_AT := {"auto_01_sprinkler":Vector3(0,.98,0),"auto_02_catapult":Vector3(.25,.785,-.15),"auto_03_feeder_booth":Vector3(.33,.95,-.20),"auto_04_bread_turret":Vector3(0,.93,0)}
 const SCAN := .48                 # 포탑이 쉴 때 광장을 훑어 도는 빠르기(rad/s)
 
 var swarm: SwarmSim
@@ -61,6 +67,11 @@ func setup(sim: SwarmSim, effects: Node3D) -> void:
 	fx = effects
 	GameState.dispenser_grew.connect(_on_grew)
 	GameState.dispenser_fired.connect(_on_fired)
+	GameState.mod_picked.connect(func(id: String) -> void:
+		if IncData.get_mod(id).group=="dispenser":
+			for row: Dictionary in rows.values():
+				_jolt(row,.24)
+				fx.stars(row.root.position+Vector3.UP*float(row.def.tall)*.9,8))
 
 ## 저장해 둔 살포기를 말없이 제자리에 놓는다. 바닥 지도를 처음으로 되돌린 다음에 부른다.
 func settle() -> void:
@@ -328,6 +339,12 @@ func _release(row: Dictionary) -> void:
 	var shots: Array[Dictionary] = []
 	for i in int(ctx.pieces):
 		shots.append(call("_"+row.def.pattern,row,i))
+	if GameState.has_mod("mod_disp_eco"):              # 꾹 눌러 뭉친 작은 빵
+		for i in shots.size():
+			if shots[i].has("big"):
+				shots[i].big *= .70
+			if i%2==0:
+				shots[i].boom = _sprout
 	row.burst = 0
 	swarm.spray(ctx,shots)
 	var far := _far(player,row.root.position)
@@ -437,7 +454,83 @@ func _advance(row: Dictionary, delta: float) -> void:
 			while row.burst<2 and row.t>=.15*row.burst:
 				_burst(row,-1. if row.burst==0 else 1.)
 				row.burst += 1
+	if GameState.has_mod("mod_disp_overclock"):
+		a += _overheat(row,awake,near(row),delta)
+	elif GameState.has_mod("mod_disp_idleking"):
+		_blink(row,awake)
 	row.model.scale = Vector3(1.+a*.5,1.-a,1.+a*.5)
+
+func near(row: Dictionary) -> bool:
+	return _far(player,row.root.position)<18.
+
+## 오버클럭 폭주 가동: 쉴 새 없이 덜덜거리고, 꼭대기에서 연기가 오르고 이따금 불꽃이 튄다. 빵이 떨어지면 잦아든다.
+func _overheat(row: Dictionary, awake: float, seen: bool, delta: float) -> float:
+	row.model.position.x = .009*awake*sin(row.clock*83.)
+	row.model.position.z = .007*awake*sin(row.clock*97.+1.)
+	row.smoke = float(row.get("smoke",0.))-delta
+	row.spit = float(row.get("spit",.5))-delta
+	if not seen or awake<.5:
+		return 0.
+	if row.smoke<=0.:
+		row.smoke = randf_range(.13,.22)
+		fx.spawn(fx.PUFF,mouth(row.id)+Vector3(randf_range(-.10,.10),.04,randf_range(-.10,.10)),Vector3(randf_range(-.12,.22),randf_range(.7,1.05),randf_range(-.12,.12)),
+			randf_range(.9,1.35),randf_range(.22,.38),SMOKE[randi()%3],{"drag":.35,"sway":.35})
+	if row.spit<=0.:
+		row.spit = randf_range(.35,.85)
+		for i in 4:
+			var a := randf()*TAU
+			fx.spawn(fx.STAR,mouth(row.id),Vector3(cos(a)*randf_range(.5,1.4),randf_range(1.,2.2),sin(a)*randf_range(.5,1.4)),randf_range(.35,.6),randf_range(.06,.11),
+				Color("#ff9a2e") if i%2 else Color("#ffe27a"),{"fall":6.,"spin":6.})
+	return .020*awake*sin(row.clock*61.)
+
+## 알뜰 압축 배급: 빵이 떨어진 자리에서 새싹이 톡
+func _sprout(at: Vector3) -> void:
+	fx.spawn(fx.STAR,at+Vector3.UP*.22,Vector3(0,.6,0),.55,.34,LEAFY.lightened(.35),{"spin":3.})
+	for way: float in [-1.,1.]:
+		fx.spawn(fx.LEAF,at+Vector3(.06*way,.14,0),Vector3(way*randf_range(.35,.7),randf_range(1.5,2.1),randf_range(-.4,.4)),1.1,.30,LEAFY if way>0. else LEAFY.lightened(.2),{"fall":2.6,"drag":1.2,"spin":way*randf_range(2.,5.)})
+
+## 방치형 완전 자동화: 머리 위의 초록 등
+func _blink(row: Dictionary, awake: float) -> void:
+	if not row.has("lamp"):
+		row.lamp = _lamp(row)
+	var on: bool = awake>.5 and fposmod(row.clock*1.5,1.)<.55
+	(row.lamp[0] as StandardMaterial3D).albedo_color = Color("#4dff7c") if on else Color("#1f6b3a")
+	(row.lamp[1] as MeshInstance3D).visible = on
+
+func _lamp(row: Dictionary) -> Array:
+	var spot: Vector3 = LAMP_AT[row.id]
+	var node := Node3D.new()
+	node.position = Vector3(spot.x,float(row.def.tall)*spot.y,spot.z)
+	row.root.add_child(node)
+	var parts := []
+	for size: Array in [[.058,.05,Color("#2c2f38")],[.044,.0,Color("#4dff7c")],[.105,.0,Color(.30,1.,.49,.34)]]:
+		var part := MeshInstance3D.new()
+		if parts.is_empty():
+			var base := CylinderMesh.new()
+			base.top_radius = size[0]*.86
+			base.bottom_radius = size[0]
+			base.height = size[1]
+			base.radial_segments = 14
+			base.rings = 1
+			part.mesh = base
+		else:
+			var ball := SphereMesh.new()
+			ball.radius = size[0]
+			ball.height = size[0]*2.
+			ball.radial_segments = 14
+			ball.rings = 7
+			part.mesh = ball
+			part.position.y = .045
+		var paint := StandardMaterial3D.new()
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paint.albedo_color = size[2]
+		if size[2].a<1.:
+			paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		part.material_override = paint
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(part)
+		parts.append(part)
+	return [parts[1].material_override,parts[2]]
 
 ## 빵통 게이지. 비면 막대 대신 "충전 필요 [E]"가 까딱인다.
 func _show_level(row: Dictionary, empty: bool, delta: float) -> void:

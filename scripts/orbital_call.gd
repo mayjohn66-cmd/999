@@ -1,9 +1,9 @@
 extends Node3D
-## 필살기 "궤도 바게트" (v6.6 · Q)의 1인칭: 손에 든 것을 잠깐 내리고, 호출기를 꺼내 덮개를 딸깍 열고, 빨간 단추를 쾅 누른다.
+## 필살기 "궤도 바게트" (v6.8 · Q)의 1인칭: 손에 든 것을 잠깐 내리고, 호출기를 꺼내 덮개를 딸깍 열고, 빨간 단추를 쾅 누른다.
 ## 0.6초에 광장의 과녁이 켜지고, 2.4초에 바게트가 꽂히고, 4.5초에 부스러진다 (bread_strike.gd). 손은 1초 만에 돌아와 그사이에도 먹이를 던질 수 있다.
 
 signal shaken(amount: float)
-signal struck
+signal struck(strike: Node3D)
 
 const Gear = preload("res://scripts/gear_models.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -29,12 +29,19 @@ const SAFE := 5.6                 # 사람에게서 이보다 가까이에는 �
 const SIGHT := .42                # 과녁이 이 각도(라디안) 밖에 잡히면 고개를 돌려 준다
 const TURN_FAST := 2.4            # 고개를 돌려 주는 가장 빠른 속도(라디안/초)
 const TURN_OWN := .5              # 직접 이만큼 빠르게 둘러보면 손을 뗀다
+const VOLLEY := .45               # 3연타 융단: 다음 바게트의 과녁이 켜지기까지
+const APART := 3.2                # 그 바게트들 사이의 거리 (이보다 가깝게는 떨어지지 않는다)
+const SPREAD := .40               # 가운데 것에서 왼쪽 · 오른쪽으로 벌어지는 각도(라디안)
 
 var hidden := false               # 폰이나 메뉴가 화면을 덮었다
 var look := Vector2.ZERO
 var step := Vector3.ZERO
-var strike: Node3D                # 광장에 떨어지고 있는 바게트
+var strikes: Array[Node3D] = []   # 광장에 떨어지고 있거나 꽂혀 있는 바게트 (3연타 융단이면 셋)
+var strike: Node3D:               # 그 가운데 가장 먼저 부른 것
+	get:
+		return strikes[0] if not strikes.is_empty() else null
 var _ctx := {}
+var _queue: Array[Array] = []     # 뒤이어 떨어질 것: [남은 초, ctx, 자리]
 var _t := -1.                     # 단추를 누르려고 손을 내린 때부터 흐른 시간. 음수면 쉬는 중
 var _waited := 0.
 var _camera: Camera3D
@@ -103,9 +110,10 @@ func clear() -> void:
 	_ctx = {}
 	_lid = 0.
 	_lid_v = 0.
-	if is_instance_valid(strike):
-		strike.queue_free()
-	strike = null
+	for one in strikes:
+		one.queue_free()
+	strikes.clear()
+	_queue.clear()
 	_signal.hide()
 	for node: Node3D in [_hold,_right,_left]:
 		node.hide()
@@ -116,7 +124,7 @@ func busy() -> bool:
 
 ## 단추를 누른 때부터 바게트가 떨어져 땅이 다 울릴 때까지. 엔딩은 이것이 끝나기를 기다린다.
 func falling() -> bool:
-	return _t>=0. and _t<FIRE or is_instance_valid(strike) and strike.t<Strike.HIT+1.1
+	return _t>=0. and _t<FIRE or not _queue.is_empty() or strikes.any(func(one: Node3D) -> bool: return one.t<Strike.HIT+1.1)
 
 ## 들고 있던 것을 얼마나 내려야 하는지 (0 그대로 ~ 1 화면 밖)
 func stow() -> float:
@@ -127,15 +135,22 @@ func stow() -> float:
 ## 하늘을 올려다본다: 빛기둥이 서면 시선이 스르르 들리고 화각이 넓어진다. 떨어지는 순간 쿵 흔들리고, 꽂힌 바게트를 꼭대기까지 본 다음
 ## 천천히 돌아온다. [들린 각도(라디안), 넓어진 화각(도)]
 func gaze() -> Vector2:
-	if not is_instance_valid(strike):
-		return Vector2.ZERO
-	var t: float = strike.t
-	var after: float = t-Strike.HIT
-	var up: float = smoothstep(.10,Strike.AIM,t)*(1.-smoothstep(.45,Strike.STUCK+.1,after))
-	var thump: float = 0. if after<0. else exp(-6.5*after)*sin(after*21.)
+	var up := 0.
+	var thump := 0.
+	for one in strikes:
+		var after: float = one.t-Strike.HIT
+		up = maxf(up,smoothstep(.10,Strike.AIM,one.t)*(1.-smoothstep(.45,Strike.STUCK+.1,after))*lerpf(1.,one.bulk,.8))
+		var hit: float = 0. if after<0. else exp(-6.5*after)*sin(after*21.)*lerpf(1.,one.bulk,.6)
+		if absf(hit)>absf(thump):
+			thump = hit
 	return Vector2(deg_to_rad(6.5*up-3.2*thump),6.5*up+7.*maxf(0.,thump))
 
 func advance(delta: float) -> void:
+	for row in _queue:
+		row[0] -= delta
+	while not _queue.is_empty() and _queue[0][0]<=0.:
+		var next: Array = _queue.pop_front()
+		_drop(next[1],next[2])
 	if _t<0.:
 		return
 	if _t==0. and not _hands.can_stow() and _waited<.6:      # 이미 휘두르기 시작한 먹이는 마저 날려 보낸다
@@ -168,17 +183,56 @@ func _press() -> void:
 func _call_down() -> void:
 	var at := _target()
 	var away := at-_camera.global_position
-	away.y = 0.
-	_ctx.at = at
 	var front := -_camera.global_basis.z
 	var side := Vector2(front.x,front.z).angle_to(Vector2(away.x,away.z))
 	_turn = 0.
 	_swing = -signf(side)*(absf(side)-SIGHT*.35) if absf(side)>SIGHT else 0.
-	strike = Strike.call_down(self,_fx,_swarm,_ctx,at,away.normalized())
-	strike.struck.connect(func() -> void:
-		shaken.emit(1.)
-		struck.emit())
-	Sfx.cue("stinger_whoosh",-5.,.45)
+	_drop(_ctx,at)
+	var taken: Array[Vector3] = [at]
+	for ctx: Dictionary in _ctx.get("more",[]):
+		taken.append(_beside(taken))
+		_queue.append([VOLLEY*(taken.size()-1),ctx,taken[-1]])
+
+func _drop(ctx: Dictionary, at: Vector3) -> void:
+	var away := at-_camera.global_position
+	away.y = 0.
+	ctx.at = at
+	var one: Node3D = Strike.call_down(self,_fx,_swarm,ctx,at,away.normalized())
+	strikes.append(one)
+	one.tree_exiting.connect(func() -> void: strikes.erase(one))
+	one.struck.connect(func() -> void:
+		shaken.emit(one.bulk)
+		struck.emit(one))
+	Sfx.cue("stinger_whoosh",-5.,.45+.14*float(ctx.get("shot",0)))
+
+## 3연타 융단: 첫 자리의 왼쪽과 오른쪽으로 벌려, 셋이 서로 가리지 않고 한 화면에 나란히 꽂히는 빈 바닥. 옆이 막혔으면 앞뒤로 비킨다.
+func _beside(taken: Array[Vector3]) -> Vector3:
+	var eye := _camera.global_position
+	var ray := Vector3(taken[0].x-eye.x,0,taken[0].z-eye.z)
+	var far := ray.length()
+	var best := taken[0]
+	var least := INF
+	for i in 19:
+		var turn := .08*(i-9)
+		var way := ray.normalized().rotated(Vector3.UP,turn)
+		for k in 9:
+			var d := far+1.1*(k-3)
+			var p := Vector3(eye.x,0,eye.z)+way*d
+			var cost := 5.*absf(absf(turn)-SPREAD)+.3*absf(d-far)
+			if cost>=least or d<SAFE or not Ground.clear(p.x,p.z,.8):
+				continue
+			var gap := INF
+			for q in taken:
+				gap = minf(gap,Vector2(p.x-q.x,p.z-q.z).length())
+				if absf(way.signed_angle_to(Vector3(q.x-eye.x,0,q.z-eye.z),Vector3.UP))<SPREAD*.5:
+					cost += 2.5                                              # 앞이나 뒤에 겹쳐 보인다
+			if gap<APART:
+				continue
+			cost += 0. if Ground.straight(eye,p,.05) else 1.8
+			if cost<least:
+				least = cost
+				best = p
+	return Vector3(best.x,Ground.height(best.x,best.z),best.z)
 
 ## 떨어질 자리: 보는 쪽에서 가깝고, 바게트가 꽂힐 만큼 넓게 비었고, 벽에 가리지 않는 곳. 앞이 막혔으면 조금씩 옆으로 돌아본다.
 func _target() -> Vector3:
@@ -208,24 +262,25 @@ func _target() -> Vector3:
 
 ## 과녁이 화면 밖에 잡혔으면 고개를 스르르 돌려 준다 (직접 둘러보면 바로 손을 뗀다). 떨어지는 바게트 밑에 서 있으면 밀려난다.
 func guide(player: RefCounted, delta: float) -> void:
-	if not is_instance_valid(strike):
+	if strikes.is_empty():
 		return
 	if _swing!=0.:
 		_turn = minf(1.,_turn+delta/.18)
 		var part: float = signf(_swing)*minf(absf(_swing),minf(TURN_FAST,.25+absf(_swing)*4.5)*_turn*delta)
 		player.yaw = wrapf(player.yaw+part,-PI,PI)
 		_swing = 0. if player.turning.length()>TURN_OWN or absf(_swing-part)<.002 else _swing-part
-	var r: float = strike.girth()+.45
-	var off := Vector3(player.at.x-strike.position.x,0,player.at.z-strike.position.z)
-	if r<.5 or off.length()>=r:
-		return
-	var out: Vector3 = off.normalized() if off.length()>.05 else -player.facing()
-	var to: Vector3 = strike.position+out*r
-	player.at = Ground.push_out(player.at.move_toward(Vector3(to.x,player.at.y,to.z),9.*delta),player.RADIUS)
+	for one in strikes:
+		var r: float = one.girth()+.45
+		var off := Vector3(player.at.x-one.position.x,0,player.at.z-one.position.z)
+		if r<.5 or off.length()>=r:
+			continue
+		var out: Vector3 = off.normalized() if off.length()>.05 else -player.facing()
+		var to: Vector3 = one.position+out*r
+		player.at = Ground.push_out(player.at.move_toward(Vector3(to.x,player.at.y,to.z),9.*delta),player.RADIUS)
 
-## 새와 동물이 비켜설 자리
-func body() -> Array:
-	return [strike,strike.girth(),false] if is_instance_valid(strike) and strike.girth()>.1 else []
+## 새와 동물이 비켜설 자리: [바게트, 둘레, 비켜 주는지]
+func bodies() -> Array:
+	return strikes.filter(func(one: Node3D) -> bool: return one.girth()>.1).map(func(one: Node3D) -> Array: return [one,one.girth(),false])
 
 func _swing_lid(delta: float) -> void:
 	var steps := ceili(delta/.006)
