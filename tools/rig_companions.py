@@ -71,7 +71,7 @@ def ramp(x,a,b):
     return u*u*(3-2*u)
 
 
-def penguin_wing(p, faces, lateral):
+def surface_distance(p, faces, seed):
     # The folded flipper overlaps the belly in side view. Measure along the
     # surface from the tip, welding UV splits, so the belly stays on Spine.
     import heapq
@@ -83,7 +83,7 @@ def penguin_wing(p, faces, lateral):
         edges[b].update((a, c))
         edges[c].update((a, b))
     dist = np.full(len(points), np.inf)
-    tip = weld[lateral.argmax()]
+    tip = weld[seed]
     dist[tip] = 0.
     queue = [(0., tip)]
     while queue:
@@ -165,7 +165,7 @@ def build(file,source):
         lateral=(x-cx)*sign
         if bird and name=='penguin':
             joint('Wing'+side,'Spine',(cx+sign*.293,.50,-.10))
-            distance = penguin_wing(p, faces, lateral)
+            distance = surface_distance(p, faces, lateral.argmax())
             mask = ramp(distance,.365,.22)*ramp(lateral,.242,.345)
             assign('Wing'+side,mask*(1-head))
         elif bird:
@@ -177,6 +177,23 @@ def build(file,source):
             assign('Ear'+side,ramp(lateral,.02,.12)*ramp(y,base,base+.127)*ramp(z,nz+.21,nz+.02))
         for i,d in enumerate([front]+rear):
             prefix=('Rear' if i else 'Front')+side
+            if name=='otter' and not i:
+                # The otter curls around its tail. Its chest is not at the
+                # bounding-box centre. Trace each paw from its own toes.
+                wrist = (.025,.32,-.235) if sign<0 else (.27,.32,-.218)
+                joint(prefix,'Spine',(.15+sign*.165,.463,-.14))
+                joint(prefix+'Paw',prefix,wrist)
+                toe = (.035,.26,-.26) if sign<0 else (.265,.26,-.26)
+                dist = surface_distance(p, faces, np.linalg.norm(p-toe,axis=1).argmin())
+                mask = ramp(dist,.278,.135)*ramp((x-.15)*sign,.033,.075)
+                mask *= ramp(y,.217,.26)*ramp(z,-.115,-.201)
+                # Taper the inside edge where the paw joins the chest.
+                mask *= ramp((x-.15)*sign-.75*(z+.215),.048,.112)
+                w = free*mask
+                weights[prefix+'Paw'] = w*ramp(dist,.165,.069)
+                weights[prefix] = w-weights[prefix+'Paw']
+                free -= w
+                continue
             arm=upright and not i
             h=.41 if arm else .24 if bird else .32
             foot=.31 if arm else .074

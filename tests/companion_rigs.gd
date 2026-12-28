@@ -38,10 +38,22 @@ func _check() -> void:
 					var action = pose.action
 					seen[action.name] = true
 					var active := false
+					var rub: bool = id=="otter" and action.name=="polish"
+					var high := -INF
+					var low := INF
 					for frame in 110:
 						actor.advance(1./30.)
+						if rub and frame in range(19,42):
+							var left := rig.get_bone_global_pose(pose.bones.FrontLPaw).origin
+							var right := rig.get_bone_global_pose(pose.bones.FrontRPaw).origin
+							var gap: Vector3 = pose.axes*(right-left)
+							ok = ok and gap.x>.075 and gap.x<.10 and absf(gap.z)<.01
+							high = maxf(high,gap.y)
+							low = minf(low,gap.y)
 						if action.head.length()+action.chest.length()+action.wing>.08:
 							active = true
+					if rub:
+						ok = ok and high>.035 and low<-.035
 					ok = ok and active and action.name=="" and action.head==Vector3.ZERO
 				ok = ok and seen.size()==count and not seen.has("")
 				pose.action.idle_left = 0
