@@ -1,5 +1,5 @@
 extends SceneTree
-## 광장 놀이 시험 (v6.2). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 휘파람을 불고, 엔딩까지 본다.
+## 광장 놀이 시험 (v6.3). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 휘파람을 불고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
 ## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins helpers feeders tools neighbors friends whistle sky toast looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
@@ -32,6 +32,8 @@ func _run() -> void:
 	GS.title_transition_failsafe_sec = 8.      # 화면 없이 돌려도 연출이 정산하는지 본다
 	GS.throw_failsafe_sec = 5.
 	seed(11)
+	if part!="toast":
+		process_frame.connect(_greet)
 	await call("_part_"+part)
 	print("%s: %d개 확인, %d개 실패" % [part,_checks,_fails])
 	print("V5_PLAZA_OK" if _fails==0 else "V5_PLAZA_FAIL")
@@ -43,6 +45,12 @@ func _run() -> void:
 func _seconds(t: float) -> void:
 	for i in ceili(t*FPS):
 		await process_frame
+
+## 새 손님을 소개하는 동안에는 광장이 멈춘다. 시험은 중간부터 시작해 수십 명이 한꺼번에 오므로,
+## 소개를 살피는 갈래(toast)가 아니면 바로 넘긴다.
+func _greet() -> void:
+	if is_instance_valid(m) and m.is_inside_tree() and (m.hud.toast.holding() or m.hud.toast.waiting()>0):
+		m.hud.toast.clear()
 
 ## 조건이 될 때까지 기다린다. 걸린 시간(초)을 돌려주고, 끝내 안 되면 -1.
 func _until(ready: Callable, most: float) -> float:
@@ -121,6 +129,15 @@ func _key(code: Key) -> void:
 		event.physical_keycode = code
 		event.pressed = down
 		root.push_input(event)
+
+## 마우스 단추를 누르거나 뗀다
+func _mouse(down: bool, button := MOUSE_BUTTON_LEFT) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.position = root.get_visible_rect().size*.5
+	event.global_position = event.position
+	event.pressed = down
+	root.push_input(event,true)
 
 ## 화면에 보이는 단추를 마우스로 누른다
 func _tap(button: Control) -> void:
@@ -1622,13 +1639,16 @@ func _part_whistle() -> void:
 	_check(is_equal_approx(GS.fever_mult(),1.5) and is_equal_approx(GS.fever_left,5.),"5초 동안 비둘기가 1.5배로 온다 (%.1f배, %.1f초)"%[GS.fever_mult(),GS.fever_left])
 	await process_frame
 	var gauge: Control = m.hud.whistle
-	_check(gauge.is_visible_in_tree() and gauge._drawn>14.,"남은 시간이 휘파람 그림에 보인다 (%.1f)"%gauge._drawn)
+	var middle := root.get_visible_rect().size*.5
+	_check(gauge.is_visible_in_tree() and gauge.global_position.distance_to(middle)<1.,"휘파람 게이지는 조준점 둘레에 있다 %s"%gauge.global_position)
+	_check(gauge.fever>.97 and gauge.charge==0.,"불자마자 무지개 링이 꽉 찬다 (피버 %.2f, 충전 %.2f)"%[gauge.fever,gauge.charge])
 	for i in int(1.2*FPS):
 		await process_frame
 		tally.wide = maxf(tally.wide,absf(m.camera.fov-fov))
 	_check(tally.wide>1. and absf(m.camera.fov-fov)<.02,"부는 순간 화면이 한 번 일렁이고 제자리로 돌아온다 (%.1f도, %.3f)"%[tally.wide,m.camera.fov-fov])
 	m.whistle()
-	_check(GS.count("whistles")==1 and gauge._shake>.5,"아직 숨이 차면 불지 않고 그림이 고개를 젓는다")
+	_check(GS.count("whistles")==1 and gauge._shake>.5,"아직 숨이 차면 불지 않고 링이 붉게 흔들린다")
+	_check(gauge.fever<.80 and gauge.charge==0.,"피버가 지나가는 만큼 링이 줄어든다 (%.2f)"%gauge.fever)
 	# 앵무새가 3초 뒤에 한 번 더 분다
 	_check(await _until(func() -> bool: return tally.echo==1,3.)>=0. and GS.fever_left>4.8 and GS.whistle_cooldown_remaining<13.,"앵무새의 메아리는 공짜로 피버를 다시 켠다 (%.1f초, 대기 %.1f초)"%[GS.fever_left,GS.whistle_cooldown_remaining])
 	await _seconds(1.6)
@@ -1647,15 +1667,25 @@ func _part_whistle() -> void:
 	_check(hidden.size()<=2,"모인 동료가 한 화면에 들어온다 %s"%[hidden])
 	_check(m.friends.rows.capybara.state=="stay","카피바라는 꿈쩍도 하지 않는다")
 	# 누르고 있어도, 연달아 눌러도 15초에 한 번만 불린다
+	var first := -1.                              # 피버가 끝난 뒤 처음 그린 만큼
+	var last := 0.
+	var slip := 0
 	for i in int(7.*FPS):
 		if i%9==0:
 			m.whistle()
 		await process_frame
+		if gauge.fever<=0.:
+			first = gauge.charge if first<0. else first
+			slip += int(gauge.charge<last)
+			last = gauge.charge
 	_check(GS.count("whistles")==1 and tally.ready==0,"연달아 눌러도 15초가 지나야 다시 불린다")
 	_check(GS.fever_mult()==1.,"피버가 끝나면 원래대로 돌아온다")
+	_check(first>=0. and first<.03 and slip==0 and last>.4 and last<1.,"피버가 끝나면 링이 0부터 차오른다 (%.2f → %.2f, 되돌아간 적 %d번)"%[first,last,slip])
 	_check(await _until(func() -> bool: return tally.ready==1,5.)>=0. and GS.can_whistle(),"숨이 돌아오면 알린다")
 	await process_frame
-	_check(gauge._pop>.5,"그림이 톡 튄다")
+	_check(gauge._pop>.5 and gauge.charge==1.,"링이 다 차며 통! 튄다")
+	await _seconds(.8)
+	_check(gauge._pop==0. and gauge._still,"옅은 링만 남아 가만히 있다")
 	_check(await _until(func() -> bool: return m.friends.rows.values().all(func(row: Dictionary) -> bool: return row.state!="follow"),12.)>=0.,"한참 뒤에는 저마다 돌아간다")
 	# 자주 불어도 일이 밀리지 않는다: 방금 모였다 간 일꾼은 제자리에서 대답만 한다
 	var busy := []
@@ -1677,77 +1707,153 @@ func _part_whistle() -> void:
 	_check(await _until(home,12.)>=0.,"집으로 돌아가 있다 %s"%[astray])      # 뒤뚱거리는 펭귄은 오래 걸린다
 
 # ---------------------------------------------------------------------------
-# 새 동물 발견 알림
+# 새 동물 발견: 광장을 멈추고 화면 가운데에 소개한다
 # ---------------------------------------------------------------------------
-## 지금부터 seconds초 동안 뜬 알림의 이름을 차례로 적는다.
+## 지금부터 seconds초 동안 소개한 손님을 차례로 적는다. 한 장마다 읽을 만큼 보고 닫는다.
 func _watch_toasts(seconds: float, until := Callable()) -> Array:
 	var out := []
 	var toast: Control = m.hud.toast
 	for i in int(seconds*FPS):
 		await process_frame
-		if toast.visible and (out.is_empty() or out[-1]!=toast.row.id):
-			out.append(toast.row.id)
-			_check(not m.hud._card.visible,"단계 카드와 알림이 겹치지 않는다 (%s)"%toast.row.id)
+		if toast.holding():
+			if out.is_empty() or out[-1]!=toast.row.id:
+				out.append(toast.row.id)
+				_check(not m.hud._card.visible,"단계 카드와 겹치지 않는다 (%s)"%toast.row.id)
+			_check(GS.paused and not m.can_act(),"소개하는 동안 광장이 멈춘다 (%s)"%toast.row.id) if i%20==0 else null
+			toast.close()
 		if until.is_valid() and until.call():
 			break
 	return out
 
+## 광장이 멈췄는지 보려고 움직이는 것들을 한 줄로 적는다.
+func _still_life() -> String:
+	var birds := 0.
+	for p: Vector3 in m.swarm.flock.positions:
+		birds += p.x+p.y*3.+p.z*7.
+	return "%s %s %.4f %.4f %.4f %s %s"%[GS.pigeons,GS.money,GS.play_seconds,GS.whistle_cooldown_remaining,birds,m.player.at,GS.count("throws")]
+
 func _part_toast() -> void:
 	await _open(func() -> void: _flock(15))
 	var toast: Control = m.hud.toast
+	var meet := func(id: String) -> bool:
+		GS._welcome(id)
+		return await _until(func() -> bool: return toast.holding() and toast.row.id==id,8.)>=0.
+	# 걸으면서 던지던 중에 온다
+	m.whistle()
+	m.press()
+	m.bot_way = Vector2.LEFT
+	await _seconds(.4)
 	GS.add_pigeons(10)
-	_check(GS.has_companion("sparrow") and await _until(func() -> bool: return toast.visible,1.)>=0.,"스무 마리가 모이면 참새가 왔다고 알린다")
-	_check(toast.row.id=="sparrow" and toast.row.pill=="도감 1 / 28" and not toast.row.rare,"참새의 알림 %s"%toast.row)
-	_check(toast.mouse_filter==Control.MOUSE_FILTER_IGNORE and m.can_act() and await _throw_once(),"알림이 떠 있어도 먹이를 던진다")
+	_check(GS.has_companion("sparrow") and await _until(func() -> bool: return toast.holding(),.2)>=0.,"스무 마리가 모이면 참새를 바로 소개한다")
+	_check(toast.row.id=="sparrow" and toast.row.count==" (1 / 28)" and toast.row.photo!=null and not toast.row.rare,"참새의 카드 %s"%toast.row)
+	_check(GS.paused and not m.can_act() and m.hud.blocking(),"소개하는 동안 광장이 멈춘다")
+	await process_frame
+	var frozen := _still_life()
+	for button in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_WHEEL_DOWN]:
+		_mouse(true,button)
+	_key(KEY_2)
+	_key(KEY_SPACE)
+	_key(KEY_TAB)
+	await _seconds(.35)
+	_check(toast.holding() and _still_life()==frozen and not m.hud.phone_open,"0.5초 안에 마구 눌러도 닫히지 않고, 아무것도 움직이지 않는다\n  %s\n  %s"%[frozen,_still_life()])
+	_check(m._holding,"던지려고 누르고 있던 손은 그대로다")
+	_mouse(false)
+	_check(not m._holding,"소개하는 동안 손을 떼면 던지기를 멈춘다")
+	var box: Rect2 = toast.card.get_global_rect()
+	var screen := root.get_visible_rect().size
+	_check(absf(box.get_center().x-screen.x*.5)<2. and absf(box.get_center().y-screen.y*.5)<24. and box.size.x>screen.x*.5,"화면 한가운데에 크게 뜬다 %s"%box)
+	await _seconds(.2)
+	var throws: int = GS.count("throws")
+	_mouse(true)
+	_check(not toast.holding() and not GS.paused and m.can_act(),"그다음부터는 클릭하면 바로 닫히고 광장이 다시 움직인다")
+	_mouse(false)
+	await _seconds(.5)
+	m.bot_way = Vector2.ZERO
+	_check(GS.count("throws")==throws and not toast.visible and _still_life()!=frozen,"닫는 클릭으로 먹이를 던지지 않는다 (%d번 → %d번)"%[throws,GS.count("throws")])
+	# 가만히 두면 3초 뒤에 저절로 닫힌다
+	_check(await meet.call("rat"),"쥐를 소개한다")
+	var took: float = await _until(func() -> bool: return not toast.holding(),6.)
+	_check(absf(took-3.)<.1 and not GS.paused,"가만히 두면 3초 뒤에 닫힌다 (%.2f초)"%took)
+	# Space · Enter · Esc로도 닫힌다. 메뉴는 열리지 않는다
+	for row: Array in [["chick",KEY_SPACE],["seagull",KEY_ENTER],["hamster",KEY_KP_ENTER],["bushtit",KEY_ESCAPE]]:
+		_check(await meet.call(row[0]),"%s을 소개한다"%row[0])
+		await _seconds(.55)
+		_key(row[1])
+		_check(not toast.holding() and not GS.paused and not m.hud.menu_open() and not m.hud.phone_open,"%s 글쇠로 닫힌다"%OS.get_keycode_string(row[1]))
+		await _seconds(.3)
+	_check(GS.count("throws")==throws,"닫는 글쇠로 먹이를 던지지 않는다")
+	# 글: 이름 · 한마디 · 하는 일이 칸 안에 읽을 만한 크기로 들어가고, 글꼴에 없는 글자가 없다
 	var small := []
+	var missing := []
 	for def in IncData.companions()+IncData.tiers():
-		var name_px: int = toast._fit(toast.NAME,def.name,26,218.)
-		var quip_px: int = toast._fit(toast.TEXT,def.quip,15,300.)
-		if name_px<22 or quip_px<12:
-			small.append([def.name,name_px,quip_px])
-	_check(small.is_empty(),"알림의 이름과 한마디가 칸 안에 읽을 만한 크기로 들어간다 %s"%[small])
-	var wide := root.get_visible_rect().size
-	await _seconds(.6)
-	var box := Rect2(toast.position,toast.size)
-	_check(box.position.x>wide.x*.6 and box.end.y<wide.y*.45,"오른쪽 위 구석에 뜬다 %s"%box)
-	var took: float = await _until(func() -> bool: return not toast.visible,6.)
-	_check(took>1.5 and took<3.6,"잠깐 머물다 사라진다 (%.1f초 더)"%took)
-	# 여럿이 한꺼번에 와도 한 장씩, 온 차례대로
+		var does: String = toast.DOES.get(def.get("kind",""),"비둘기 종류 8 / 8") if def.has("kind") else "비둘기 종류 8 / 8"
+		if def.has("kind") and not toast.DOES.has(def.kind):
+			missing.append([def.name,"하는 일",def.kind])
+		var sizes := [toast._fit(toast.NAME,def.name,38,toast.NAME_WIDE),toast._fit(toast.TEXT,def.quip,20,toast.TEXT_WIDE),toast._fit(toast.HEAD,does,18,toast.TEXT_WIDE-28.)]
+		if sizes[0]<30 or sizes[1]<16 or sizes[2]<17:
+			small.append([def.name,sizes])
+		for pair: Array in [[toast.NAME,def.name],[toast.TEXT,def.quip],[toast.HEAD,does]]:
+			for letter: String in pair[1]:
+				if letter!=" " and not (pair[0] as Font).has_char(letter.unicode_at(0)):
+					missing.append([def.name,letter])
+	_check(small.is_empty(),"이름과 한마디, 하는 일이 읽을 만한 크기로 들어간다 %s"%[small])
+	_check(missing.is_empty(),"하는 일이 모두 적혀 있고 글꼴에 없는 글자가 없다 %s"%[missing])
+	# 여럿이 한꺼번에 와도 한 장씩, 온 차례대로. 단계 카드가 있으면 그것이 먼저다
 	var came := []
 	GS.companion_unlocked.connect(func(id: String) -> void: came.append(id))
 	GS.tier_unlocked.connect(func(index: int) -> void: came.append(IncData.tiers()[index].id))
 	GS.add_pigeons(2600)
-	_check(came.size()>=6 and "crow" in came and IncData.tiers()[2].id in came,"한꺼번에 여럿이 온다 %s"%[came])
+	_check(came.size()>=3 and "crow" in came and IncData.tiers()[2].id in came,"한꺼번에 여럿이 온다 %s"%[came])
+	await process_frame
+	await process_frame
+	_check(m.hud._card.visible and not toast.holding() and not GS.paused,"단계 카드가 먼저 나온다")
+	await _until(func() -> bool: return toast.holding(),12.)
+	_check(m.looks.stage==GS.stage,"광장이 새 단계로 바뀐 뒤에 손님을 소개한다 (%d / %d)"%[m.looks.stage,GS.stage])
+	var gap := [0]
+	var watch := func() -> void: gap[0] += int(not GS.paused and toast.waiting()>0)
+	process_frame.connect(watch)
 	var shown: Array = await _watch_toasts(60.,func() -> bool: return toast.waiting()==0 and not toast.visible)
-	_check(shown==came,"한 장씩 차례대로 알린다 %s"%[shown])
-	# 알림이 떠 있을 때 Tab을 누르면 그 동물의 도감이 열린다
+	process_frame.disconnect(watch)
+	_check(shown==came,"한 장씩 차례대로 소개한다 %s"%[shown])
+	_check(gap[0]==0,"다음 손님이 기다리는 동안에는 광장이 잠깐씩 움직이지 않는다 (%d번)"%gap[0])
+	# 소개하는 동안 Tab을 누르면 그 동물의 도감이 열린다
 	await _until(func() -> bool: return m._party.is_empty() and m.hud._banner_queue.is_empty(),20.)
-	GS._welcome("fox")
-	await _until(func() -> bool: return toast.visible,8.)
-	_check(toast.visible and toast.row.rare,"여우는 희귀한 손님이다")
+	_check(await meet.call("fox") and toast.row.rare,"여우는 희귀한 손님이다")
+	await _seconds(.55)
 	_key(KEY_TAB)
 	await process_frame
-	_check(m.hud.phone_open and m.hud.market.tab=="dex" and m.hud.market.pick.friend=="fox" and not toast.visible,"Tab을 누르면 여우의 도감이 바로 열린다")
+	_check(m.hud.phone_open and m.hud.market.tab=="dex" and m.hud.market.pick.friend=="fox" and not toast.visible and not GS.paused,"Tab을 누르면 여우의 도감이 바로 열린다")
 	await _seconds(.5)
 	_check(m.hud.market._about_card.name.text=="여우","펼친 칸은 여우다 (%s)"%m.hud.market._about_card.name.text)
-	# 폰을 보는 동안 온 동물은 폰을 닫은 뒤에 알린다
+	# 폰을 보는 동안 온 동물은 폰을 닫은 뒤에 소개한다
 	GS._welcome("otter")
 	await _seconds(1.2)
-	_check(not toast.visible and toast.waiting()==1,"폰을 보는 동안은 기다린다")
+	_check(not toast.visible and toast.waiting()==1 and not GS.paused,"폰을 보는 동안은 기다린다")
 	_key(KEY_TAB)
-	_check(await _until(func() -> bool: return toast.visible and toast.row.id=="otter",2.)>=0.,"닫으면 알린다")
-	# 단계 카드가 나오면 자리를 비켜 준다
+	_check(await _until(func() -> bool: return toast.holding() and toast.row.id=="otter",2.)>=0.,"닫으면 소개한다")
+	# 막 소개하려던 참에 단계 카드가 나오면 자리를 비켜 준다
 	GS._welcome("penguin")
 	m.hud.milestone(3)
-	_check(not toast.visible,"단계 카드가 먼저다")
+	_check(not toast.visible and not GS.paused,"단계 카드가 먼저다")
 	shown = await _watch_toasts(30.,func() -> bool: return toast.waiting()==0 and not toast.visible)
-	_check(shown[-1]=="penguin","카드가 물러난 뒤 이어서 알린다 %s"%[shown])
-	# 새로 시작하면 남은 알림을 지운다
+	_check(shown==["otter","penguin"],"카드가 물러난 뒤 이어서 소개한다 %s"%[shown])
+	# 새로 시작하면 남은 소개를 지우고 광장은 움직인다
 	GS._welcome("dog")
+	await _until(func() -> bool: return toast.holding(),8.)
 	GS._welcome("raccoon")
 	GS.title_dismissed.emit()
+	_check(toast.waiting()==0 and not toast.visible and not GS.paused,"다시 불러오면 지난 소개는 없고 광장이 멈춰 있지 않다")
 	await _seconds(.5)
-	_check(toast.waiting()==0 and not toast.visible,"다시 불러오면 지난 알림은 없다")
+	_check(not toast.visible and not GS.paused and m.can_act(),"그대로 놀 수 있다")
+	# 10억에 닿으면, 소개할 손님이 남아 있어도 엔딩이 먼저다
+	GS.add_pigeons(IncData.GOAL-GS.pigeons)
+	_check(toast.waiting()>=10 and await _until(func() -> bool: return m.ending!=null,1.)>=0. and not GS.paused,"남은 소개 %d장이 엔딩을 막지 않는다"%toast.waiting())
+	await _until(func() -> bool: return m.ending._t>=1.,3.)
+	_check(not toast.visible and not GS.paused,"엔딩을 보는 동안에는 소개하지 않는다")
+	m.ending.skip()
+	m.ending.leave()
+	await _until(func() -> bool: return m.ending==null and m.can_act(),6.)
+	_check(await _until(func() -> bool: return toast.holding(),20.)>=0.,"엔딩을 본 뒤에 이어서 소개한다")
 
 # ---------------------------------------------------------------------------
 # 단계마다 달라지는 광장

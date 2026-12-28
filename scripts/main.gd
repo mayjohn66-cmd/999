@@ -1,5 +1,5 @@
 extends Node3D
-## 구포구청 앞 광장, 장면 하나 (v6.2 · ADR-042).
+## 구포구청 앞 광장, 장면 하나 (v6.3 · ADR-042).
 ## 타이틀 → 47번째 불합격 문자 → 광장을 걸어 다니며 먹이 주기. 날짜도 화면 전환도 없다.
 ## 여기서는 카메라와 입력만 나눠 준다. 규칙은 GameState, 비둘기와 먹이는 SwarmSim, 동물 동료는 friends, 화면은 PlazaHud.
 
@@ -183,7 +183,7 @@ func _sync_mouse() -> void:
 	if DisplayServer.get_name()=="headless" or bot:
 		return
 	var card: bool = ending!=null and not ending.over and ending.final()     # 마지막 카드의 단추를 눌러야 한다
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if can_act() or (hud.cinematic and not card) else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if can_act() or hud.toast.holding() or (hud.cinematic and not card) else Input.MOUSE_MODE_VISIBLE
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -214,6 +214,9 @@ func _input(event: InputEvent) -> void:
 			else:
 				ending.skip()
 		return
+	if hud.toast.holding():
+		_meet(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
@@ -230,6 +233,24 @@ func _input(event: InputEvent) -> void:
 				elif can_act():
 					hud.open_phone()
 				_sync_mouse()
+
+## 새 손님을 소개하는 동안: 클릭 · Space · Enter로 닫고, Tab으로 그 동물의 도감을 연다. 다른 단추는 듣지 않는다.
+## 떼는 것은 그대로 흘려보내, 던지려고 누르고 있던 손이 눌린 채로 남지 않게 한다.
+func _meet(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton or event is InputEventKey) or not event.pressed:
+		return
+	get_viewport().set_input_as_handled()
+	if event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT:
+			hud.toast.close()
+	elif not event.echo:
+		match event.keycode:
+			KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE:
+				hud.toast.close()
+			KEY_TAB:
+				if hud.toast.ripe():
+					hud.open_phone()
+					_sync_mouse()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if GameState.title_transitioning:
@@ -290,7 +311,7 @@ func click() -> void:
 		return
 	press()
 
-## 휘이이익~ ♪ 비둘기와 동물 동료가 모두 모여들고 피버가 터진다. 아직 숨이 차면 휘파람 그림만 고개를 젓는다.
+## 휘이이익~ ♪ 비둘기와 동물 동료가 모두 모여들고 피버가 터진다. 아직 숨이 차면 조준점의 링만 붉게 흔들린다.
 func whistle() -> void:
 	if not GameState.do_whistle():
 		hud.whistle.busy()
@@ -315,7 +336,7 @@ func _gather() -> void:
 	friends.rally()
 	strays.hear()
 
-## 처음 온 동물과 처음 온 종류의 비둘기는 오른쪽 위 폴라로이드로 알린다.
+## 처음 온 동물과 처음 온 종류의 비둘기는 광장을 멈추고 화면 가운데에 소개한다.
 func _on_companion(id: String) -> void:
 	if not GameState.title_active:
 		hud.discover(id)
@@ -420,7 +441,7 @@ func _exit_tree() -> void:
 	Sfx.plaza_ambience(false)
 
 func _process(delta: float) -> void:
-	Sfx.plaza_ambience(GameState.in_play() and not GameState.paused and ending == null)
+	Sfx.plaza_ambience(GameState.in_play() and (not GameState.paused or hud.toast.holding()) and ending == null)
 	if not GameState.paused:
 		sky.advance(delta)
 	if GameState.title_active:

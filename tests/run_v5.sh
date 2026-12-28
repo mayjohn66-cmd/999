@@ -1,5 +1,5 @@
 #!/bin/bash
-# v6.2 시험을 한꺼번에 돌린다 (한 번에 3개씩).  bash tests/run_v5.sh [갈래 …]
+# v6.3 시험을 한꺼번에 돌린다 (한 번에 3개씩).  bash tests/run_v5.sh [갈래 …]
 # 갈래를 적지 않으면 전부: rules assets fingers sim-fast sim-busy sim-calm walk throw coins …
 # GODOT=godot 실행 파일을 바꿀 때 쓴다. HOME은 임시 폴더라서 내 저장 파일은 건드리지 않는다.
 cd "$(dirname "$0")/.." || exit 1

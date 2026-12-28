@@ -1,7 +1,7 @@
 extends CanvasLayer
 class_name PlazaHud
-## 광장 화면 (v6.2). 늘 떠 있는 정보: 모은 비둘기 / 10억, 가진 돈, 남은 먹이, 그리고 휘파람을 다시 불 수 있을 때까지 남은 초.
-## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 새 손님, 선물, 축하.
+## 광장 화면 (v6.3). 늘 떠 있는 정보: 모은 비둘기 / 10억, 가진 돈, 남은 먹이, 그리고 조준점 둘레의 휘파람 게이지.
+## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 선물, 축하. 새 손님은 광장을 멈추고 한가운데에 소개한다.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
@@ -45,9 +45,10 @@ var _banner: PanelContainer
 var _banner_title: Label
 var _banner_text: Label
 var _banner_queue: Array = []
+var _cheered := 0                 # 마지막으로 축하한 단계
 var _banner_left := 0.0
 var _card: Control
-var toast: Control                # 새 동물 발견 알림
+var toast: Control                # 새 동물 발견. 떠 있는 동안 광장이 멈춘다
 var _phone_tween: Tween
 var _opening_sms := false
 var _aim := ""
@@ -193,6 +194,7 @@ func say(words: String) -> void:
 	var l := Ink.label(words,34,Color("#fff7dd"))
 	Ink.outline(l,10,Ink.INK,3)
 	_play.add_child(l)
+	_play.move_child(l,_card.get_index())       # 축하 카드와 새 손님 소개보다 뒤
 	l.reset_size()
 	l.pivot_offset = l.size*.5
 	l.position = Vector2((_root.size.x-l.size.x)*.5-randf_range(90,190),_root.size.y*.60)
@@ -223,6 +225,7 @@ func discover(id: String) -> void:
 ## 단계 축하: 큰 카드 다음에 새로 열린 것을 알린다.
 func milestone(stage: int) -> void:
 	var row: Dictionary = IncData.MILESTONES[stage-1]
+	_cheered = stage
 	toast.step_aside()
 	_banner.hide()
 	_banner_queue.push_front(["비둘기 %s 돌파!"%IncData.fmt_birds(row.at),row.title,CARD_SECONDS,row.news])
@@ -262,7 +265,7 @@ func _next_banner() -> void:
 ## 축하가 겹치면 한 번에 하나씩: 단계 카드 → 새로 온 동물 → 축하 글. 폰이나 메뉴를 보는 동안은 기다린다.
 func _process(delta: float) -> void:
 	_play.visible = not GameState.title_active and not cinematic
-	if not _play.visible or GameState.paused or phone_open or toast.advance(delta):
+	if not _play.visible or toast.advance(delta) or GameState.paused or phone_open:
 		return
 	if _banner_left>0.:
 		_banner_left -= delta
@@ -272,8 +275,11 @@ func _process(delta: float) -> void:
 		if _banner_left>0.:
 			return
 		_banner.hide()
+	# 곧 나올 단계 카드나 엔딩이 있으면 새 손님은 그 뒤에 소개한다.
+	var last := IncData.MILESTONES.size()
+	var due := mini(GameState.stage,last-1)>_cheered or GameState.stage>=last and not GameState.ending_seen
 	var next: Array = _banner_queue[0] if not _banner_queue.is_empty() else []
-	if next.size()>3 or not next.is_empty() and next[0]=="" or not toast.start():
+	if next.size()>3 or not next.is_empty() and next[0]=="" or due or not toast.start():
 		_next_banner()
 
 ## ---------------------------------------------------------------------------
@@ -309,9 +315,9 @@ func open_phone() -> void:
 	phone_open = true
 	_sms.hide()
 	market.show()
-	if toast.visible:                 # 알림이 떠 있을 때 열면 그 동물부터 보여 준다
+	if toast.holding():               # 새 손님을 보다가 열면 그 동물부터 보여 준다
 		market.look_up(toast.row.id)
-		toast.dismiss()
+	toast.dismiss()
 	market.opened()
 	_close.reset_size()
 	_close.position = Vector2(_root.size.x*.5+232.,_root.size.y-_close.size.y-34.)
@@ -439,9 +445,9 @@ func close_menu() -> void:
 	settings_panel.hide()
 	GameState.paused = false
 
-## 폰이나 메뉴가 떠서 광장 조작을 막는지
+## 폰이나 메뉴, 새 손님 소개가 떠서 광장 조작을 막는지
 func blocking() -> bool:
-	return phone_open or settings_panel.visible
+	return phone_open or settings_panel.visible or toast.holding()
 
 func _on_title_pickup() -> void:
 	_opening_sms = GameState.title_opening_sms
@@ -464,6 +470,7 @@ func _on_title_dismissed() -> void:
 	toast.clear()
 	_banner_queue.clear()
 	_banner_left = 0.
+	_cheered = GameState.stage
 	notes.clear()
 	whistle.snap()
 	goal.snap()
