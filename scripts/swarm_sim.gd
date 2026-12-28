@@ -169,6 +169,12 @@ func spray(ctx: Dictionary, shots: Array[Dictionary], points: Array[Vector3] = [
 			_piece(ctx,shot.from,points,n,shot.delay,shot)
 			n += 1
 
+## 던진 조각이 아니라 다른 것이 바닥에 닿아 정산할 때 (궤도 바게트). 새와 동전은 points를 쓴다.
+func settle(ctx: Dictionary, points: Array[Vector3]) -> void:
+	_points = points
+	GameState.resolve_throw(ctx)
+	_points = []
+
 ## 먹이의 모습을 입힌다. piece면 베어 낸 한 조각, 아니면 통째.
 static func dress_piece(node: MeshInstance3D, id: String, piece := true) -> void:
 	if id=="snack_shrimp" or PrepBait.BREADS.has(id):
@@ -293,14 +299,31 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 	var points := _points
 	if points.is_empty():
 		points = [landing()+Vector3.UP*.045]
-	flock.attract(points[0],points,ctx.get("crowd",46 if by_hand else 12),.42 if by_hand else 0.)
-	_invite(result.birds,points,5 if by_hand else 1)
+	if ctx.has("ultimate"):
+		_erupt(ctx,result,points)
+		return
+	var more: int = maxi(0,int(ctx.used)-int(ctx.tool.breads)) if by_hand else 0      # 모아 던지면 그만큼 더 몰려든다
+	flock.attract(points[0],points,ctx.get("crowd",46+mini(60,4*more) if by_hand else 12),.42 if by_hand else 0.)
+	_invite(result.birds,points,5+mini(4,more/3) if by_hand else 1)
 	if by_hand and not result.coins.is_empty():
 		Sfx.play_coo()
 	var after := 0. if GameState.helps("instant_coin_drop") else COIN_AFTER
 	for i in result.coins.size():
 		var from := points[i%points.size()]
 		coins.drop(result.coins[i],from,after+.13*i,_open_side(from) if by_hand else Vector3.INF)
+
+## 궤도 바게트가 떨어졌다: 구덩이에서 동전이 분수처럼 솟고, 광장과 지붕의 새가 모두 달려든다.
+func _erupt(ctx: Dictionary, result: Dictionary, points: Array[Vector3]) -> void:
+	var at: Vector3 = ctx.get("at",points[0])
+	flock.stampede(at,points)
+	_invite(result.birds,points,10)
+	Sfx.cue("pigeon_swarm_roar",-9.)
+	var way: Vector3 = coins.player-at
+	var home := atan2(way.z,way.x)
+	for i in result.coins.size():
+		var a: float = home+(i%7-3)*.42+randf_range(-.12,.12) if i%3 else randf()*TAU       # 셋 가운데 둘은 사람 쪽으로 떨어진다
+		var end := Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(2.8,maxf(4.2,way.length()*.85)),.22)
+		coins.drop(result.coins[i],at+Vector3(cos(a),0,sin(a))*.8,.06+.05*i,end,randf_range(3.4,5.6),randf_range(.95,1.3))
 
 ## 동전이 떨어질 곳: 모여 선 새에 가리지 않게, 먹이에서 사람 쪽으로 조금 나온 가장 빈 자리
 func _open_side(from: Vector3) -> Vector3:

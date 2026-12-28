@@ -31,6 +31,7 @@ func _run() -> void:
 	_lean_models()
 	_flock_models()
 	_gear()
+	_props()
 	_ground()
 	_words()
 	_splash()
@@ -70,6 +71,9 @@ func _photos() -> void:
 		_check(not file.ends_with(".png") or file.get_basename() in ids, "쓰지 않는 사진: " + file)
 	_drawings(photo)
 
+## 기획 그림이 아직 없어서 게임의 빵 모델로 찍어 둔 임시 그림
+const OURS := ["ico_upg_bait_charge.png"]
+
 ## 기획이 그려 준 그림: 원본(docs/ui_assets)과 같은 파일이고, 작게 그려도 깨끗하게 밉맵을 갖고, 쓰지 않는 그림이 없다.
 func _drawings(photo: GDScript) -> void:
 	var used := {}
@@ -79,6 +83,10 @@ func _drawings(photo: GDScript) -> void:
 		used["ico_pigeon_" + String(tier.id).get_slice("_", 2)] = true
 	for tool in IncData.tools():
 		used["ico_" + tool.model] = true
+	var last := IncData.ultimate()
+	used["ico_" + last.model] = true
+	_check(photo.drawn(last.id) != null, last.name + ": 그림 있음")
+	for tool in IncData.tools():
 		_check(photo.drawn(tool.id) != null or tool.id == "tool_01_hand", tool.name + ": 그림 있음")
 	for machine in IncData.dispensers():
 		used["ico_" + String(machine.model).trim_prefix("prop_")] = true
@@ -88,8 +96,12 @@ func _drawings(photo: GDScript) -> void:
 		used[file] = true
 		_check(ResourceLoader.exists("res://assets/ui/icons/" + file + ".png"), up.name + ": 그림 있음")
 	var files: Array = Array(ResourceLoader.list_directory("res://assets/ui/icons/")).filter(func(f: String) -> bool: return f.ends_with(".png")).map(func(f: String) -> String: return "icons/" + f)
-	_check(files.size() == 57, "그림 57장 (%d)" % files.size())
+	_check(files.size() == 58, "그림 58장 (%d)" % files.size())
+	for name in OURS:
+		_check(not FileAccess.file_exists("res://docs/ui_assets/icons/" + name), name + ": 기획 그림이 왔다. 임시 그림을 바꿔 넣는다")
 	for name: String in files + ["ui_hud_pigeon_count.png", "ui_hud_coin.png", "ui_hud_whistle.png", "ui_hud_rummage.png"]:
+		if name.get_file() in OURS:
+			continue
 		_check(not name.begins_with("icons/") or used.has(name.get_file().get_basename()), "쓰지 않는 그림: " + name)
 		_check(FileAccess.get_md5("res://assets/ui/" + name) == FileAccess.get_md5("res://docs/ui_assets/" + name), name + ": 기획 원본과 같다")
 		var texture: Texture2D = load("res://assets/ui/" + name)
@@ -518,7 +530,7 @@ const MOVES := {"prop_auto_sprinkler": ["Move"], "prop_auto_catapult": ["Move"],
 func _gear() -> void:
 	var gear: GDScript = load("res://scripts/gear_models.gd")
 	var packed := _json(gear.DIR + "packed.json")
-	var rows := IncData.tools().slice(1) + IncData.dispensers()
+	var rows := IncData.tools().slice(1) + [IncData.ultimate()] + IncData.dispensers()
 	_check(packed.size() == rows.size(), "도구와 살포기 모델 %d개" % packed.size())
 	for row: Dictionary in rows:
 		var hand: bool = row.id.begins_with("tool")
@@ -549,11 +561,38 @@ func _gear() -> void:
 		_check(gear.PHOTO_TURN.has(row.id), row.name + ": 상품 사진의 각도")
 		node.free()
 
+## 받은 광장 소품: 받은 파일이 바뀌면 다시 싸야 하고, 배치표의 높이대로 바닥 한가운데에 서야 한다.
+func _props() -> void:
+	var layout: GDScript = load("res://scripts/plaza_layout.gd")
+	var placed: Dictionary = layout.placements()
+	var packed := _json("res://assets/models/park/packed.json")
+	_check(packed.size() == 6, "받은 광장 소품 %d개" % packed.size())
+	for name: String in packed:
+		var id: String = packed[name].id
+		_check(packed[name].source == FileAccess.get_md5("res://docs/models/props/%s.glb" % name), name + ": 새 모델이 왔다. python3 tools/pack_props.py 를 돌린다")
+		_check(not placed.get(id, []).is_empty(), id + ": 광장에 자리가 있다")
+		var node: Node3D = load("res://assets/models/park/park_%s.glb" % id).instantiate()
+		var box := AABB()
+		var parts := []
+		for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			parts.append(String(part.name))
+			box = part.get_aabb() if parts.size() == 1 else box.merge(part.get_aabb())
+			if part.name != "Body":
+				continue
+			var faces: int = part.mesh.surface_get_array_index_len(0) / 3
+			_check(faces > 3000 and faces < 7000, "%s: 면 %d" % [id, faces])
+			var art: Image = part.mesh.surface_get_material(0).albedo_texture.get_image()
+			_check(art.get_size() == Vector2i(1024, 1024) and art.is_compressed() and art.has_mipmaps(), id + ": 그림을 압축해 들였다")
+		_check(parts == {"bus_stop": ["Body", "Glass"], "fountain": ["Body", "Pool"]}.get(id, ["Body"]), "%s: 유리와 물낯이 따로 있다 %s" % [id, parts])
+		_check(absf(box.size.y - layout.ITEMS[id]) < .005 and absf(box.position.y) < .005, "%s: 배치표의 높이 %.3fm" % [id, box.size.y])
+		_check(absf(box.get_center().x) < .01 and absf(box.get_center().z) < .01, "%s: 한가운데 %s" % [id, box.get_center()])
+		node.free()
+
 ## 화면에 쓰는 글꼴에 없는 글자가 섞이면 네모로 보인다.
 func _words() -> void:
 	var font: Font = load("res://scripts/ui_skin.gd").BODY      # 기호는 이 스크립트가 다른 글꼴로 이어 준다
 	var bad := {}
-	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.upgrades() + IncData.tools() + IncData.dispensers() + IncData.SKINS + IncData.MILESTONES:
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.upgrades() + IncData.tools() + [IncData.ultimate()] + IncData.dispensers() + IncData.SKINS + IncData.MILESTONES:
 		for key: String in row:
 			if row[key] is String:
 				for c: String in row[key]:
@@ -561,7 +600,7 @@ func _words() -> void:
 						bad[c] = row.get("id", row.get("title", ""))
 	_check(bad.is_empty(), "글꼴에 없는 글자 %s" % bad)
 	var blank := []
-	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.tools() + IncData.dispensers():
+	for row: Dictionary in IncData.BAITS + IncData.companions() + IncData.tiers() + IncData.tools() + [IncData.ultimate()] + IncData.dispensers():
 		if String(row.get("name", "")) == "":
 			blank.append(row.id)
 	_check(blank.is_empty(), "이름 없는 것 %s" % [blank])

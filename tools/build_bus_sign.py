@@ -1,6 +1,5 @@
-"""동물 동료가 뒤지는 새 소품 셋: 분수대(수달), 우체통과 버스 표지판(여우).
-광장 건물과 같은 정점 색 저폴리라서 같은 재질을 쓴다. 분수의 물은 게임이 그린다(scripts/plaza_fountain.gd).
-  python3 tools/build_search_props.py"""
+"""버스정류장 옆에 서는 버스 표지판. 광장 건물과 같은 정점 색 저폴리라서 같은 재질을 쓴다.
+  python3 tools/build_bus_sign.py"""
 from math import cos, sin, pi, sqrt, tau
 from pathlib import Path
 
@@ -72,45 +71,7 @@ def panel(x, y, z, w, h, c, k=1., r=0.):
     flat(pts, c, k)
 
 
-def fountain():
-    s = ('b9b0a1', 'cbc3b4', 'ddd6c8', 'e8e2d5')
-    lathe([(1.26, 0, s[0]), (1.26, .05, s[0]), (1.16, .07, s[1]), (1.10, .32, s[1]), (1.20, .37, s[2]), (1.22, .43, s[2]), (1.18, .47, s[3]),
-           (.98, .47, s[3]), (.96, .44, s[1]), (.96, .20, 'a9c9c8'), (0, .20, '9fd0d2')], 20)
-    lathe([(.30, .20, s[0]), (.30, .30, s[1]), (.20, .34, s[2]), (.13, .42, s[1]), (.11, .66, s[2]), (.15, .74, s[2]), (.12, .79, s[1]), (.20, .84, s[2]),
-           (.46, .95, s[1]), (.52, 1.00, s[2]), (.52, 1.04, s[3]), (.45, 1.04, s[3]), (.43, .98, 'a9c9c8'), (0, .96, '9fd0d2')], 16)
-    lathe([(.09, .96, s[1]), (.06, 1.03, s[1]), (.05, 1.18, s[2]), (.10, 1.22, s[2]), (.06, 1.25, s[1]), (.10, 1.30, 'e6c36a'), (.11, 1.35, 'f0d080'), (.08, 1.41, 'f6dc98'), (0, 1.43, 'f9e4ac')], 12)
-    # 물밑에 가라앉은 행운의 동전
-    for i, (a, r) in enumerate(((.3, .55), (1.1, .78), (1.7, .46), (2.3, .70), (3.0, .84), (3.5, .52), (4.2, .74), (4.9, .60), (5.5, .82), (6.0, .44))):
-        x, z = r*cos(a), r*sin(a)
-        glb.face(name, [(x+.045*cos(-tau*k/8), .206+.002*(i % 3), z+.045*sin(-tau*k/8)) for k in range(8)], glb.scale(glb.rgb(('f2c14a', 'e0a83a', 'd9dde0')[i % 3]), 1.02))
-
-
-def mailbox():
-    red, dark = 'df4335', 'a92c26'
-    block(0, .04, 0, .38, .08, .32, '5b6067', .02)
-    block(0, .22, 0, .20, .30, .18, '6d737b', .015)
-    block(0, .40, 0, .47, .07, .37, dark, .02)
-    block(0, .66, 0, .44, .48, .34, red, .025)
-    n, r = 8, .17                                       # 둥근 지붕
-    for k in range(n):
-        a, b = pi*k/n, pi*(k+1)/n
-        za, ya, zb, yb = r*cos(a), .895+.22*sin(a), r*cos(b), .895+.22*sin(b)
-        face([(-.22, ya, za), (.22, ya, za), (.22, yb, zb), (-.22, yb, zb)], red)
-        face([(.22, .895, 0), (.22, yb, zb), (.22, ya, za)], red)
-        face([(-.22, .895, 0), (-.22, ya, za), (-.22, yb, zb)], red)
-    block(0, .895, 0, .455, .025, .355, dark, .01)
-    block(0, .835, .185, .30, .022, .05, dark, .006)     # 투입구와 챙
-    panel(0, .802, .1712, .26, .036, '2b2024')
-    panel(0, .575, .1712, .30, .27, dark, 1.05, .02)     # 수거 문
-    panel(0, .575, .1722, .28, .25, red, 1.06, .016)
-    panel(0, .590, .1732, .19, .125, 'fbf4e4', 1., .012)   # 편지 봉투
-    for p, q in (((-.090, .646), (0, .580)), ((.090, .646), (0, .580))):
-        sx = .006 if p[0] < 0 else -.006
-        flat([(p[0], p[1], .1742), (q[0], q[1]-.008, .1742), (q[0], q[1]+.008, .1742), (p[0]+sx, p[1]+.010, .1742)][::1 if p[0] < 0 else -1], 'c9402f')
-    block(.105, .472, .178, .03, .03, .02, 'e9d8a8', .005)
-
-
-def bus_stop():
+def bus_sign():
     blue, deep, steel = '2f86c9', '1f5f96', '66757f'
     lathe([(.24, 0, 'b3aca0'), (.24, .05, 'b3aca0'), (.20, .09, 'cbc4b7'), (0, .09, 'd6d0c4')], 12)
     lathe([(.036, .08, steel), (.034, 2.36, steel), (.05, 2.37, '8b99a2'), (0, 2.42, '9caab2')], 8)
@@ -145,9 +106,5 @@ def bus_stop():
 
 
 if __name__ == '__main__':
-    out = Path(__file__).resolve().parents[1]/'assets/models/park'
-    for key, build in (('fountain', fountain), ('mailbox', mailbox), ('bus_stop', bus_stop)):
-        glb.parts.clear()
-        build()
-        glb.export(out/f'park_{key}.glb')
-        print(key, len(glb.parts[name][1])//3)
+    bus_sign()
+    glb.export(Path(__file__).resolve().parents[1]/'assets/models/park/park_bus_sign.glb')

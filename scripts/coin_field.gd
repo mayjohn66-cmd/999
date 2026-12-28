@@ -58,14 +58,15 @@ func _batch(mesh: Mesh, capacity: int) -> MultiMesh:
 	add_child(node)
 	return node.multimesh
 
-func drop(value: int, at: Vector3, delay := 0.0, end := Vector3.INF) -> void:
+## high와 fly는 튀어 오르는 높이(m)와 떠 있는 시간. 궤도 바게트가 떨어지면 분수처럼 높이 솟는다.
+func drop(value: int, at: Vector3, delay := 0.0, end := Vector3.INF, high := .925, fly := .5) -> void:
 	if value<=0:
 		return
 	if end==Vector3.INF:
 		var a := randf()*TAU
 		end = Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(.12,.42),.22)
 	items.append({"value":value,"kind":Money.kind_of(value),"from":Vector3(at.x,end.y+.06,at.z),
-		"end":end,"p":at,"t":-delay,"seed":randf(),"state":"pop","claim":"","count":1})
+		"end":end,"p":at,"t":-delay,"seed":randf(),"state":"pop","claim":"","count":1,"high":high,"fly":fly})
 
 ## 그 자리에서 가장 가까운 동전까지의 거리
 func gap(p: Vector3) -> float:
@@ -227,16 +228,19 @@ func _process(delta: float) -> void:
 				# 위로 톡, 두 번 통통, 그리고 살짝 떠서 돈다.
 				if c.t>=0. and c.t-delta<=0.:
 					Sfx.play_coin_drop()
-				var u := clampf(t/.5,0.,1.)
-				p = c.from.lerp(end,smoothstep(0.,1.,u))
-				if t<.5:
-					p.y += 3.7*u*(1.-u)
+				var fly: float = c.get("fly",.5)
+				var u := clampf(t/fly,0.,1.)
+				var high: float = c.get("high",.925)
+				p = c.from.lerp(end,smoothstep(0.,1.,u) if high<1. else u)
+				t = maxf(0.,t-fly+.5)           # 바닥에 닿은 다음은 모두 똑같다
+				if u<1.:
+					p.y += 4.*high*u*(1.-u)
 				elif t<.76:
 					var b := (t-.5)/.26
 					p.y += 1.1*b*(1.-b)
 				p.y = maxf(p.y,end.y)+HOVER*smoothstep(.62,1.,t)+.07*(1.-smoothstep(.62,1.,t))
-				size = 1. if c.has("tidy") else smoothstep(0.,.12,t)
-				spin = t*13.+c.seed*TAU
+				size = 1. if c.has("tidy") else smoothstep(0.,.12,c.t)
+				spin = c.t*13.+c.seed*TAU
 				if t>=1.:
 					c.state = "rest"
 					c.t = 0.

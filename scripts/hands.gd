@@ -30,6 +30,9 @@ var held: MeshInstance3D
 var prep := preload("res://scripts/bait_prep.gd").new()
 var eating := preload("res://tests/bread_eating.gd").new()
 var tools := preload("res://scripts/tool_hands.gd").new()
+var pile := preload("res://scripts/charge_pile.gd").new()      # 꾹 눌러 모으는 먹이 더미
+var charging := false             # 단추를 꾹 누르고 있다
+var stowed := 0.                  # 궤도 호출기를 꺼내느라 들고 있던 것을 내린 만큼 (0 ~ 1)
 
 var _throw: Dictionary = {}
 var _swap := false                # 던지던 것을 마저 던지고 나서 도구를 바꿔 쥔다
@@ -52,6 +55,9 @@ var _splits := 0
 var _left_part := "Held"          # 왼손이 지금 쥔 파츠
 var _right_extra: Array[MeshInstance3D] = []
 var _tear_crumbs: Array[Dictionary] = []
+var _ahead := ""                  # 꾹 누르는 동안 미리 뜯고 있는 빵
+var _strain := 0.0                # 모은 정도 (0 ~ 1)
+var _pile_lag := Vector2.ZERO
 
 func setup(eye: Camera3D, sim: SwarmSim) -> void:
 	camera = eye
@@ -76,6 +82,9 @@ func setup(eye: Camera3D, sim: SwarmSim) -> void:
 	add_child(eating)
 	add_child(tools)
 	tools.setup(camera,sim,right,left)
+	pile.swarm = sim
+	tools.pile = pile
+	camera.add_child(pile)
 	GameState.tool_changed.connect(func(_id: String) -> void:
 		_swap = true
 		_change_tool())
@@ -103,6 +112,15 @@ func can_click() -> bool:
 		return true
 	return eating_now() or (_throw.bait_def.family!="bread" and _elapsed>=.55)
 
+## 궤도 호출기를 꺼내도 되는지. 이미 휘두르기 시작한 먹이는 마저 날려 보내고, 아직 빵을 뜯는 중이면 뜯던 채로 들고 기다린다.
+func can_stow() -> bool:
+	if tools.id!="":
+		return tools.ctx.is_empty()
+	return _throw.is_empty() or eating_now() or _tearing() or _throw.bait_def.family!="bread" and _released
+
+func _tearing() -> bool:
+	return not _throw.is_empty() and _uses_prep(_throw.bait_def) and _elapsed<0.
+
 ## 손에 든 것을 이미 다 던졌으면 새 도구로 바꿔 쥔다. 던지는 중이면 끝날 때까지 기다린다.
 func _change_tool() -> void:
 	var idle: bool = tools.ctx.is_empty() if tools.id!="" else (
@@ -112,8 +130,26 @@ func _change_tool() -> void:
 			GameState.unlock_throw(_throw.throw_id)
 		reset()
 
+## 꾹 누르고 있는 동안 (v6.4): 도구가 쓰는 만큼보다 extra개 더 모았다. part는 다 모은 것에 견준 정도.
+## 맨손이면 그동안 빵을 미리 뜯어 쥐고 기다린다. 놓으면 GameState.begin_throw()가 부르는 _start_swing()이 이어받는다.
+func wind(extra: int, part: float) -> void:
+	if not charging:
+		pile.carry = 0.
+	charging = true
+	_strain = part
+	pile.hold(extra,part,GameState.selected_bait)
+
+## 던지지 않고 그만두었다. 모은 것은 도로 가방으로 떨어진다.
+func unwind() -> void:
+	charging = false
+	_strain = 0.
+	pile.hold(0,0.,"")
+
 func reset() -> void:
 	_swap = false
+	_ahead = ""
+	unwind()
+	pile.clear()
 	eating.reset(prep)
 	prep.clear()
 	_throw = {}
@@ -123,6 +159,7 @@ func reset() -> void:
 	for extra in _right_extra:
 		extra.hide()
 	tools.take("" if GameState.title_active else GameState.equipped_tool_id)
+	pile.tool = tools.id
 	refresh()
 
 func refresh() -> void:
@@ -145,12 +182,19 @@ func hide_all() -> void:
 	left_rig.hide()
 	prep.stage.hide()
 	tools.hide_all()
+	pile.clear()
 
 func advance(delta: float) -> void:
 	_time += delta
+	step += Vector3(0,-.82,.10)*stowed
 	_change_tool()
 	_update_tear_crumbs(delta)
+	_pile_lag = _pile_lag.lerp(look,1.-exp(-7.*delta))
+	pile.sway = Vector3(_pile_lag.x-look.x,look.y-_pile_lag.y,0)*.09+step*1.2
+	pile.hidden = hidden
+	pile.advance(delta)
 	if tools.id!="":
+		tools.strain = lerpf(tools.strain,_strain if charging else 0.,1.-exp(-(10. if charging else 30.)*delta))
 		tools.hidden = hidden
 		tools.look = look
 		tools.step = step
@@ -158,6 +202,8 @@ func advance(delta: float) -> void:
 		return
 	# 빠른 손목 스냅: 뜯고 던지는 동작만 빨라지고, 남은 빵을 먹는 동작은 그대로다.
 	_quick = 1. if eating_now() else GameState.throw_speed()
+	if stowed>0. and _tearing():
+		_quick = 0.
 	_animate_throw(delta*_quick)
 
 func _uses_prep(food: Dictionary) -> bool:
@@ -170,9 +216,12 @@ func _pack_part(id: String, portion: int) -> String:
 	return str(after[mini(portion-1,after.size()-1)])
 
 func _start_swing(ctx: Dictionary) -> void:
+	charging = false
 	if tools.id!="":
 		tools.fire(ctx)
 		return
+	var going: bool = _ahead!="" and _ahead==ctx.bait_def.id and prep.portion==ctx.portion     # 미리 뜯어 둔 빵이 있다
+	_ahead = ""
 	_throw = ctx
 	_released = false
 	_unlocked = false
@@ -181,14 +230,11 @@ func _start_swing(ctx: Dictionary) -> void:
 	for extra in _right_extra:
 		extra.hide()
 	if _uses_prep(ctx.bait_def):
-		left_rig.hide()
-		eating.reset(prep)
-		prep.clear()
-		prep.portion = ctx.portion
-		_elapsed = -PrepBait.prep_duration(ctx.bait_def.id,prep.portion)
 		_next_crumb = 0
-		_show_food(ctx.bait_def)
-		held.visible = prep.portion==0
+		if not going:
+			_lay_out(ctx.bait_def,ctx.portion)
+			if ctx.used>ctx.tool.breads and ctx.bait_def.id=="snack_shrimp":
+				_elapsed = -.42            # 모아 던질 때는 봉지를 이미 열어 둔 셈이다
 		return
 	eating.reset(prep)
 	prep.clear()
@@ -201,6 +247,38 @@ func _start_swing(ctx: Dictionary) -> void:
 		_left_part = _pack_part(ctx.bait_def.id,_click)
 		if _click>0:
 			Bait.apply_part(_left_bait,ctx.bait_def.id,_left_part)
+
+## 두 손으로 뜯을 빵을 앞에 놓는다.
+func _lay_out(food: Dictionary, portion: int) -> void:
+	left_rig.hide()
+	eating.reset(prep)
+	prep.clear()
+	prep.portion = portion
+	_elapsed = -PrepBait.prep_duration(food.id,portion)
+	_show_food(food)
+	held.visible = portion==0
+
+## 꾹 누르는 동안 빵을 미리 뜯어 손바닥에 모으고, 손을 뒤로 뺀 채 부들부들 기다린다.
+const READY_AT := .925            # prep.animate()에서 뜯기를 마치고 손을 다 뺀 때
+
+func _get_ready(food: Dictionary, delta: float, base: Vector3, rot: Vector3) -> void:
+	var dur := PrepBait.prep_duration(food.id,prep.portion)
+	_elapsed = minf(_elapsed+delta,-(1.-READY_AT)*dur)
+	rig.visible = not hidden
+	prep.animate(food,base,rot,1.+_elapsed/dur)
+	_carry_pile(1.+_elapsed/dur)
+
+## 빵을 다 뜯은 손바닥으로 더미를 옮겨 얹는다. t는 뜯기가 얼마나 끝났는지.
+func _carry_pile(t: float) -> void:
+	if pile._n>0:
+		var weight := smoothstep(.79,READY_AT,t)*(1.-smoothstep(READY_AT,1.,t))*_strain
+		rig.position += (Vector3(.012,-.033,.025)+Vector3(sin(_time*24.),sin(_time*31.),0)*.0018)*weight
+	pile.attach_to_hand(rig.transform*prep.bits.position+Vector3(0,.075,0),smoothstep(.79,READY_AT,t))
+
+## 품에 쌓아 둔 먹이도 함께 와르르
+func _pour() -> void:
+	if _throw.used>_throw.tool.breads:
+		pile.fling(_throw,swarm.landing())
 
 func _show_food(food: Dictionary) -> void:
 	if _uses_prep(food):
@@ -262,12 +340,17 @@ func _animate_slice_sweep(delta: float, base: Vector3, rot: Vector3) -> void:
 			Sfx.play_slice_sweep(PrepBait.SLICE_TAIL - PrepBait.SLICE_FIRST)
 			_slice_targets = swarm.slice_targets(_throw)
 		var origin := prep.drop_slice_piece(_next_crumb,at)
+		if _next_crumb==0:
+			_carry_pile(1.)
+			_pour()
 		# SwarmSim runs after us and will add this frame's delta.
 		swarm.launch_slice_crumb(_throw,_next_crumb,origin,_slice_targets,(_elapsed-at-delta)/_quick)
 		_next_crumb += 1
 		if _next_crumb == PrepBait.SLICE_COUNT:
 			prep.clear(false)
 	prep.sweep_slice(u,recovery,base,rot,true)
+	if not _released:
+		_carry_pile(1.)
 	_unlock_swing(int(_throw.bait_def.size)-1)
 	if recovery >= 1:
 		# 남은 조각은 한입 먹는다. 다시 누르면 먹다 말고 바로 던진다.
@@ -469,6 +552,7 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 		Sfx.play_scatter(food.family, k)
 		var origin := rig.to_global(pinch_local)
 		swarm.launch_bait_throw(_throw, origin)
+		_pour()
 		# 방출 프레임에 왼손 잔여량이 줄어든다 (Open → Half / TwoThird → Third)
 		var after: Array = spec.after
 		var left_after := str(after[mini(_click, after.size() - 1)])
@@ -535,6 +619,16 @@ func _update_tear_crumbs(delta: float) -> void:
 			_tear_crumbs.remove_at(i)
 
 func _animate_throw(delta: float) -> void:
+	var pick := GameState.selected_def()
+	var waiting: bool = charging and pick.family=="bread" and (_throw.is_empty() or eating_now())
+	if waiting and _ahead!=pick.id:
+		_ahead = pick.id
+		_throw = {}
+		_lay_out(pick,GameState.portion_of(pick.id))
+	elif _ahead!="" and not waiting:       # 그만두었다
+		_ahead = ""
+		prep.clear()
+		refresh()
 	var active := not _throw.is_empty()
 	var food: Dictionary = _throw.bait_def if active else GameState.selected_def()
 	var family: String = food.family
@@ -553,6 +647,11 @@ func _animate_throw(delta: float) -> void:
 	if family == "bread" and food.id in PrepBait.LONG_LOAVES:
 		base += Vector3(-.205,.083,.125)
 	var rot := Vector3(size_pitch,0,-look.x*4)
+	if waiting:
+		_get_ready(food,delta,base,rot)
+		return
+	if charging and not active:           # 봉지와 사료는 손을 뒤로 빼고 기다린다
+		base += Vector3(.03,-.045,.08)*smoothstep(0.,1.,_strain)+Vector3(sin(_time*61.),sin(_time*73.),0)*.003*_strain
 	var opened := 0.0
 	var release_now := false
 	if active:
@@ -569,6 +668,7 @@ func _animate_throw(delta: float) -> void:
 				_released = true
 				Sfx.play_scatter(family,k)
 				swarm.launch_bait_throw(_throw,prep.bits.global_position)
+				_pour()
 			_unlock_swing(k)
 			for at in [.84,1.75]:
 				if previous < at and _elapsed >= at:
@@ -584,6 +684,7 @@ func _animate_throw(delta: float) -> void:
 		if family == "bread" and previous < 0:
 			rig.visible = not hidden
 			prep.animate(food,base,rot,minf(1,1+_elapsed/PrepBait.prep_duration(food.id,prep.portion)))
+			_carry_pile(1.+_elapsed/PrepBait.prep_duration(food.id,prep.portion))
 			if _elapsed < 0:
 				_feed_follow = maxf(0,_feed_follow-delta)
 				return
@@ -665,6 +766,7 @@ func _animate_throw(delta: float) -> void:
 		if release_now:
 			var origin := held.to_global(Vector3(0,.065,-.035))
 			swarm.launch_bait_throw(_throw,origin)
+			_pour()
 		if _released:
 			if _elapsed < wind+swing+.105:
 				held.visible = pouring and _elapsed < wind+swing+.08

@@ -6,9 +6,11 @@ const FLOOR := .16
 const PARK := "res://assets/models/park/"
 const ITEMS := {
 	"bench": 1.16, "tree_round": 3.72, "lamppost": 3.6, "bush_cluster": .85,
-	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": 1.03, "vending": 1.86,
-	"fountain": 1.43, "mailbox": 1.115, "bus_stop": 2.42
+	"emblem_crest": 1.72, "car_compact": 1.41, "trash_bin": .948, "vending": 1.853,
+	"fountain": 2.2, "mailbox": 1.349, "bus_stop": 2.612, "bus_sign": 2.42, "nopigeon_sign": 1.452
 }
+const RULE_AT := Vector3(-4.72,FLOOR,.62)      # "비둘기 먹이 금지" 표지판. 비둘기 맛집 입간판의 바로 옆이다
+const RULE_TOP := RULE_AT+Vector3.UP*1.452     # 그 꼭대기에 비둘기가 뻔뻔하게 앉아 있다
 
 static func placements(include_street := true) -> Dictionary:
 	var points := {}
@@ -53,10 +55,13 @@ static func placements(include_street := true) -> Dictionary:
 		for p in [Vector3(5.62,FLOOR,8.9),Vector3(5.5,FLOOR,-5.6),Vector3(5.5,FLOOR,-14.6)]:
 			points.bench.append([p,-90])
 		points.vending.append([Vector3(5.70,FLOOR,3.62),-90])
-		# 동상과 마주 보는 분수대, 큰길 쪽 입구 양옆의 우체통과 버스 표지판 (수달과 여우가 뒤진다)
+		# 동상과 마주 보는 분수대, 큰길 쪽 입구 양옆의 우체통과 버스정류장 (수달과 여우가 뒤진다)
 		points.fountain.append([Vector3(3.4,FLOOR,-12.0),-90])
 		points.mailbox.append([Vector3(-4.25,FLOOR,13.35),150])
-		points.bus_stop.append([Vector3(4.3,FLOOR,13.45),-160])
+		# 정류장은 광장을 본다. 큰길을 보게 돌리면 점자블록에 막혀 의자까지 걸어갈 수 없다
+		points.bus_stop.append([Vector3(3.36,FLOOR,13.80),180])
+		points.bus_sign.append([Vector3(1.36,FLOOR,14.22),180])
+		points.nopigeon_sign.append([RULE_AT,33])
 		for p in [Vector3(-5.72,FLOOR,2.62),Vector3(-5.55,FLOOR,-13.9),Vector3(5.72,FLOOR,-10.0)]:
 			points.trash_bin.append([p,90 if p.x<0 else -90])
 		# 큰길 건너 상점가의 가로수와 등. 간판 사이에 세운다.
@@ -97,7 +102,7 @@ static func _row(a: PackedVector3Array, center: Vector3, n: int, step := Vector3
 	for i in n:
 		a.append(center + step*(i-(n-1)*.5))
 
-## 가로등, 나무, 난간, 지붕의 비둘기 자리 600곳. 평소에는 서른 마리 남짓만 앉으므로
+## 먹이 금지 표지판, 가로등, 나무, 난간, 지붕의 비둘기 자리 600곳. 평소에는 서른 마리 남짓만 앉으므로
 ## 앞 번호는 광장에서 잘 보이는 곳에 고루 나누고, 나머지는 엔딩에서 다 채운다.
 static func perches() -> PackedVector3Array:
 	var p := placements(false)
@@ -114,7 +119,7 @@ static func perches() -> PackedVector3Array:
 	# 가로등, 난간, 현관 지붕, 나무에서 하나씩 번갈아 앉는다.
 	var rest := PackedVector3Array()
 	var front: Array[PackedVector3Array] = [lamps,_every(rail,4,rest),_every(canopy,2,rest),_every(trees,2,rest)]
-	var seats := PackedVector3Array()
+	var seats := PackedVector3Array([RULE_TOP])
 	for i in rail.size():
 		for list in front:
 			if i<list.size():
@@ -146,7 +151,7 @@ static func perches() -> PackedVector3Array:
 	for side in [-1,1]:
 		for z in [-26.0,-27.35]:
 			_row(seats,Vector3(side*14.1,7.46,z),15)
-	assert(seats.size()==600)
+	seats.resize(600)             # 표지판에 한 마리가 앉은 만큼 맨 뒤 정원에서 한 자리를 뺀다
 	return seats
 
 ## n자리마다 하나를 고르고, 고르지 않은 자리는 rest에 넣는다.

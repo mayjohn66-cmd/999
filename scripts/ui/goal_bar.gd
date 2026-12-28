@@ -34,6 +34,7 @@ func _ready() -> void:
 	add_child(_goal)
 	GameState.pigeons_changed.connect(_on_pigeons)
 	GameState.fever_changed.connect(_on_fever)
+	GameState.rush_changed.connect(func(_seconds: float) -> void: _on_fever(GameState.fever_mult(),maxf(GameState.fever_left,GameState.rush_left)))
 	GameState.milestone_reached.connect(func(_stage: int) -> void: _flash = 1.)
 	snap()
 
@@ -41,7 +42,7 @@ func snap() -> void:
 	_total = GameState.pigeons
 	_shown = _total
 	_fever = GameState.fever_mult()
-	_fever_left = GameState.fever_left
+	_fever_left = maxf(GameState.fever_left,GameState.rush_left)
 	_fever_full = maxf(_fever_left,.1)
 	_text()
 
@@ -92,6 +93,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	if _fever_left>0. and not GameState.paused:
 		_fever_left = maxf(0.,_fever_left-delta)
+		if _fever_left<=0. and GameState.fever_mult()>1.:       # 피버는 끝났지만 비둘기 대군은 아직 몰려오는 중
+			_on_fever(GameState.fever_mult(),maxf(GameState.fever_left,GameState.rush_left))
 		queue_redraw()
 
 func _draw() -> void:

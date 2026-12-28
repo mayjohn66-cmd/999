@@ -1,6 +1,6 @@
 extends CanvasLayer
 class_name PlazaHud
-## 광장 화면 (v6.3). 늘 떠 있는 정보: 모은 비둘기 / 10억, 가진 돈, 남은 먹이, 그리고 조준점 둘레의 휘파람 게이지.
+## 광장 화면 (v6.6). 늘 떠 있는 정보: 모은 비둘기 / 10억, 가진 돈, 남은 먹이, 그리고 한가운데의 조준점 ( · ).
 ## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 선물, 축하. 새 손님은 광장을 멈추고 한가운데에 소개한다.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
@@ -12,7 +12,7 @@ const BaitBar = preload("res://scripts/ui/bait_bar.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const MilestoneCard = preload("res://scripts/ui/milestone_card.gd")
 const Toast = preload("res://scripts/ui/discovery_toast.gd")
-const Whistle = preload("res://scripts/ui/whistle_gauge.gd")
+const Crosshair = preload("res://scripts/ui/crosshair.gd")
 const SideNote = preload("res://scripts/ui/side_note.gd")
 const LENS: Texture2D = preload("res://assets/ui/ui_hud_rummage.png")
 
@@ -26,8 +26,8 @@ var goal: Control
 var money: Control
 var baits: Control
 var hints: Control
-var whistle: Control
-var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문)
+var cross: Control                # 조준점: 왼쪽 반원은 모아 던지기, 오른쪽 반원은 휘파람
+var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문 · 살포기를 채우면 새 친구까지 남은 먹이)
 var settings_panel: SettingsPanel
 var phone_open := false
 var cinematic := false            # 엔딩과 인트로: 정보를 모두 감춘다
@@ -38,8 +38,7 @@ var _dim: ColorRect
 var _sms: Control
 var _close: Button
 var _subtitle: Label
-var _dot: Control
-var _prompt: Label
+var _prompt: Control
 var _guide: Label
 var _banner: PanelContainer
 var _banner_title: Label
@@ -49,10 +48,11 @@ var _cheered := 0                 # 마지막으로 축하한 단계
 var _banner_left := 0.0
 var _card: Control
 var toast: Control                # 새 동물 발견. 떠 있는 동안 광장이 멈춘다
+var _after := 0.0                 # 던져 넣은 빵이 다 들어갈 때까지 소개를 미루는 초
 var _phone_tween: Tween
 var _opening_sms := false
 var _aim := ""
-var _lens := false                # 조준한 것이 뒤질 곳이면 돋보기를 보인다
+var _lens := false                # 조준한 것이 뒤질 곳이면 안내에 돋보기를 보인다
 
 func _ready() -> void:
 	_root = Control.new()
@@ -86,30 +86,15 @@ func _build_play() -> void:
 	hints = KeyHints.new()
 	hints.market = market
 	_play.add_child(hints)
-	whistle = Whistle.new()
-	_play.add_child(whistle)
+	cross = Crosshair.new()
+	_play.add_child(cross)
 	notes = SideNote.new()
 	_play.add_child(notes)
 	GameState.bait_reordered.connect(func(id: String, n: int) -> void:
 		notes.add(ModelPhoto.bait(id),"자동 재주문","%s +%s"%[IncData.get_bait(id).name,IncData.comma(n)]))
+	GameState.tank_fed.connect(_on_fed)
 
-	_dot = Control.new()
-	_dot.name = "Aim"
-	_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dot.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_dot.draw.connect(func() -> void:
-		if _aim=="":
-			_dot.draw_circle(Vector2.ZERO,3.6,Color(Ink.INK,.55))
-			_dot.draw_circle(Vector2.ZERO,2.5,Color(1,1,1,.92))
-		elif _lens:                    # 돋보기의 유리알이 화면 가운데에 온다
-			_dot.draw_texture_rect(LENS,Rect2(-37,-23,60,60),false)
-		else:
-			_dot.draw_arc(Vector2.ZERO,11.,0,TAU,28,Color(Ink.INK,.8),6.,true)
-			_dot.draw_arc(Vector2.ZERO,11.,0,TAU,28,Ink.YELLOW,3.,true))
-	_play.add_child(_dot)
-	_prompt = _chip(18,Ink.YELLOW,Ink.INK)
-	_prompt.name = "Prompt"
+	_prompt = _build_prompt()
 	_play.add_child(_prompt)
 	_guide = _chip(19,Color(Ink.SHEET,.92),Ink.OFFWHITE)
 	_guide.name = "Guide"
@@ -154,6 +139,24 @@ func _chip(px: int, bg: Color, fg: Color) -> Label:
 	l.hide()
 	return l
 
+## 조준한 것에 할 수 있는 일: [E] 돋보기 뒤지기
+func _build_prompt() -> Control:
+	var chip := Control.new()
+	chip.name = "Prompt"
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	chip.hide()
+	var paper := Ink.sheet(Ink.YELLOW,0,3,3)
+	chip.draw.connect(func() -> void:
+		chip.draw_style_box(paper,Rect2(Vector2.ZERO,chip.size))
+		Ink.key(chip,Vector2(16.,11.),"E")
+		var x := 16.+Ink.key_wide("E")+11.
+		if _lens:
+			chip.draw_texture_rect(LENS,Rect2(x-3.,2.,40.,40.),false)
+			x += 41.
+		chip.draw_string(Ink.BOLD,Vector2(x,30.),_aim,HORIZONTAL_ALIGNMENT_LEFT,-1,19,Ink.INK))
+	return chip
+
 ## 가운데 정렬한 글자 상자. y는 위에서부터, 음수면 아래에서부터.
 func _put(l: Control, y: float) -> void:
 	var full := _root.size
@@ -166,11 +169,13 @@ func aim(words: String, lens := false) -> void:
 		return
 	_aim = words
 	_lens = lens
-	_dot.queue_redraw()
+	cross.aim_at(words!="")
 	_prompt.visible = words!=""
 	if words!="":
-		_prompt.text = words
-		_put(_prompt,_root.size.y*.5+58.)
+		var wide := Ink.BOLD.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
+		_prompt.size = Vector2(32.+Ink.key_wide("E")+11.+(41. if lens else 0.)+wide,46.)
+		_prompt.position = Vector2((_root.size.x-_prompt.size.x)*.5,_root.size.y*.5+46.)
+		_prompt.queue_redraw()
 
 ## 처음 해 보는 조작을 한 줄로 알려 준다.
 func guide(words: String) -> void:
@@ -189,6 +194,13 @@ func gift(id: String, what: Dictionary) -> void:
 	else:
 		notes.add(ModelPhoto.creature(id),from,"%s +%s"%[IncData.get_bait(what.bait).name,IncData.comma(what.n)])
 
+## 살포기를 손으로 채웠다: 대신 채워 줄 친구가 올 때까지 얼마나 더 넣으면 되는지 알려 준다.
+func _on_fed(id: String, _n: int) -> void:
+	var friend := IncData.get_companion(IncData.get_dispenser(id).helper)
+	var left: int = friend.need-GameState.companion_progress(friend.id)
+	if friend.by=="hopper_filled" and left>0 and not GameState.has_companion(friend.id):
+		notes.add(ModelPhoto.gear(id),"새 친구까지","먹이 %s개 더"%IncData.comma(left))
+
 ## 입으로 내는 소리: "휘이이익~". 아래에서 떠올랐다 사라진다.
 func say(words: String) -> void:
 	var l := Ink.label(words,34,Color("#fff7dd"))
@@ -206,6 +218,32 @@ func say(words: String) -> void:
 	tween.parallel().tween_property(l,"modulate:a",0.,.35).set_delay(.8)
 	tween.tween_callback(l.queue_free)
 
+## 콰과광!! 궤도 바게트가 꽂힌 순간: 화면이 하얗게 번쩍하고 큼직한 글씨가 쿵 찍힌다.
+func boom(words: String) -> void:
+	var flash := ColorRect.new()
+	flash.color = Color("#fff3cf",.42)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_play.add_child(flash)
+	_play.move_child(flash,0)
+	create_tween().tween_property(flash,"color:a",0.,.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).finished.connect(flash.queue_free)
+	var l := Ink.label(words,92,Color("#ffe04a"))
+	Ink.outline(l,22,Ink.INK,5)
+	_play.add_child(l)
+	_play.move_child(l,_card.get_index())
+	l.reset_size()
+	l.pivot_offset = l.size*.5
+	l.position = Vector2((_root.size.x-l.size.x)*.5,_root.size.y*.20)
+	l.rotation = -.06
+	l.scale = Vector2.ONE*1.8
+	var tween := create_tween()
+	tween.tween_property(l,"scale",Vector2.ONE,.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(l,"scale",Vector2.ONE*1.10,.07)
+	tween.tween_property(l,"scale",Vector2.ONE,.12)
+	tween.tween_interval(.55)
+	tween.tween_property(l,"modulate:a",0.,.28)
+	tween.tween_callback(l.queue_free)
+
 func subtitle(words: String) -> void:
 	if _subtitle.text==words and _subtitle.visible==(words!=""):
 		return
@@ -218,9 +256,10 @@ func subtitle(words: String) -> void:
 func celebrate(title: String, text: String, seconds := 4.2) -> void:
 	_banner_queue.append([title,text,seconds])
 
-## 처음 온 동물이나 처음 온 종류의 비둘기를 알린다.
-func discover(id: String) -> void:
+## 처음 온 동물이나 처음 온 종류의 비둘기를 알린다. after초 동안은 하던 일이 끝나기를 기다린다.
+func discover(id: String, after := 0.) -> void:
 	toast.add(id)
+	_after = maxf(_after,after)
 
 ## 단계 축하: 큰 카드 다음에 새로 열린 것을 알린다.
 func milestone(stage: int) -> void:
@@ -275,11 +314,12 @@ func _process(delta: float) -> void:
 		if _banner_left>0.:
 			return
 		_banner.hide()
+	_after = maxf(0.,_after-delta)
 	# 곧 나올 단계 카드나 엔딩이 있으면 새 손님은 그 뒤에 소개한다.
 	var last := IncData.MILESTONES.size()
 	var due := mini(GameState.stage,last-1)>_cheered or GameState.stage>=last and not GameState.ending_seen
 	var next: Array = _banner_queue[0] if not _banner_queue.is_empty() else []
-	if next.size()>3 or not next.is_empty() and next[0]=="" or due or not toast.start():
+	if next.size()>3 or not next.is_empty() and next[0]=="" or due or _after>0. or not toast.start():
 		_next_banner()
 
 ## ---------------------------------------------------------------------------
@@ -468,11 +508,12 @@ func _on_title_dismissed() -> void:
 	rejection(0.)
 	subtitle("")
 	toast.clear()
+	_after = 0.
 	_banner_queue.clear()
 	_banner_left = 0.
 	_cheered = GameState.stage
 	notes.clear()
-	whistle.snap()
+	cross.snap()
 	goal.snap()
 	money.snap()
 	baits.refresh()

@@ -1,0 +1,72 @@
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+// 궤도 바게트의 황금 과녁. 떨어질 때가 가까울수록 밝은 고리가 가운데로 조여든다(close).
+// 바게트가 꽂히고 나면(burst) 과녁은 사라지고 바닥이 별 모양으로 갈라진 자국이 남는다.
+global uniform float plaza_time;
+uniform float open = 1.;
+uniform float close = 0.;
+uniform float power = 1.;
+uniform float burst = 0.;
+uniform vec3 gold : source_color = vec3(1., .72, .05);
+uniform vec3 deep : source_color = vec3(.80, .36, .02);
+uniform vec3 light : source_color = vec3(1., .97, .78);
+uniform vec3 dirt : source_color = vec3(.36, .24, .15);
+
+float band(float r, float at, float w, float px) {
+	return smoothstep(at - w - px, at - w, r) * (1. - smoothstep(at + w, at + w + px, r));
+}
+
+float dash(float a, float n, float fill, float turn) {
+	float s = fract(a / TAU * n + turn);
+	return smoothstep(0., .05, s) * (1. - smoothstep(fill, fill + .05, s));
+}
+
+// 눈금과 고리. grow만큼 굵게 그리면 테두리가 된다.
+float lines(vec2 p, float r, float a, float px, float grow) {
+	float out_ = band(r, .955, .020 + grow, px);
+	out_ = max(out_, band(r, .815, .038 + grow, px) * dash(a, 30., .58 + grow * 8., plaza_time * 1.1));
+	out_ = max(out_, band(r, .640, .011 + grow, px));
+	out_ = max(out_, band(r, .470, .040 + grow, px) * dash(a, 12., .56 + grow * 3., -plaza_time * 1.4));
+	out_ = max(out_, band(r, .285, .013 + grow, px));
+	vec2 q = abs(p);
+	float cross_ = min(q.x, q.y);
+	out_ = max(out_, (1. - smoothstep(.010 + grow, .010 + grow + px, cross_)) * step(.155, r) * (1. - step(.40 + grow, r)));
+	// 바깥에서 가운데를 가리키는 세모 넷
+	float sector = mod(a + PI * .25, PI * .5) - PI * .25;
+	vec2 k = vec2(abs(sin(sector)) * r, cos(sector) * r);
+	float tip = .665 - .02 * sin(plaza_time * 9.);
+	float tri = step(tip - grow, k.y) * step(k.y, tip + .105 + grow) * step(k.x, (k.y - tip) * .62 + grow * 1.6);
+	return max(out_, tri);
+}
+
+void fragment() {
+	vec2 p = UV * 2. - 1.;
+	float r = length(p);
+	float a = atan(p.y, p.x);
+	if (burst > 0.) {
+		float n = 13.;
+		float cell = floor(a / TAU * n + .5);
+		float k = 1. - abs(fract(a / TAU * n + .5) - .5) * 2.;
+		float edge = mix(.27, .50 + .13 * sin(cell * 5.1), pow(k, 3.2)) * mix(.4, 1., burst);
+		float px = fwidth(r) * 1.5;
+		float crack = 1. - smoothstep(edge - px, edge, r);
+		float inner = 1. - smoothstep(edge * .62 - px, edge * .62, r);
+		ALBEDO = mix(dirt * 1.5, dirt, inner);
+		ALPHA = crack * (.62 + .22 * inner) * power;
+	} else {
+		vec2 q = p / max(open, .001);
+		r = length(q);
+		float px = fwidth(r) * 1.3;
+		float line = lines(q, r, a, px, 0.);
+		float rim = lines(q, r, a, px, .014);
+		float at = mix(1.02, .10, close * close);
+		float close_ring = band(r, at, .020, px * 2.) ;
+		float heart = 1. - smoothstep(.115, .115 + px, r);
+		float inside = 1. - smoothstep(.975, .975 + px, r);
+		float glow = (.20 + .10 * sin(plaza_time * 12.) + .26 * close + .25 * smoothstep(.5, 1., r)) * inside;
+		vec3 color = mix(gold, light, max(close_ring, heart * (.45 + .45 * sin(plaza_time * 16.))));
+		color = mix(color, deep, clamp(rim - max(line, max(close_ring, heart)), 0., 1.) * .85);
+		ALBEDO = color;
+		ALPHA = clamp(max(max(line, heart), max(close_ring, max(rim * .8, glow))), 0., 1.) * power;
+	}
+}

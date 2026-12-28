@@ -60,7 +60,7 @@ static func morph(node: Node3D, shape: String, amount: float) -> void:
 
 ## 스마트폰의 상품 사진: 가장 알아보기 쉬운 쪽을 카메라(+Z)로 돌려 세운다. 맨손은 1인칭 손 그대로다.
 static func photo_model(id: String) -> Node3D:
-	var row := IncData.get_tool(id)
+	var row := IncData.ultimate() if id==IncData.ultimate().id else IncData.get_tool(id)
 	if row.is_empty():
 		row = IncData.get_dispenser(id)
 	var holder := Node3D.new()

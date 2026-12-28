@@ -35,7 +35,7 @@ static func drawn(id: String) -> Texture2D:
 	if id.begins_with("pigeon_"):
 		file = "pigeon_" + id.get_slice("_", 2)
 	elif id.begins_with("tool_"):
-		file = IncData.get_tool(id).get("model", "")
+		file = IncData.ultimate().model if id==IncData.ultimate().id else IncData.get_tool(id).get("model", "")
 	elif id.begins_with("auto_"):
 		file = String(IncData.get_dispenser(id).get("model", "")).trim_prefix("prop_")
 	return load(ICONS % file) if ResourceLoader.exists(ICONS % file) else null
