@@ -1464,6 +1464,22 @@ func _part_feeders() -> void:
 		var every: float = GS.dispenser_every(id)
 		_check(every<IncData.get_dispenser(id).slow*.45 and absf(int(fired.get(id,0))-8./every)<=1.5 and absi(int(fired.get(id,0))-int(settled.get(id,0)))<=3,"%s: 10단계에서는 %.2f초마다 뿌린다 (8초에 %d번, 정산 %d번)"%[id,every,int(fired.get(id,0)),int(settled.get(id,0))])
 	_check(arm[0]<-.9 and arm[1]>.1,"빨라져도 투석기의 팔은 끝까지 넘어갔다가 다 감긴다 %s"%[arm])
+	# 기계 앞에 바짝 서도 게이지가 화면 위의 마릿수 막대와 겹치지 않는다. 조준점보다는 늘 위에 있다
+	var under: float = m.hud.find_child("Goal",true,false).get_global_rect().end.y
+	for level: int in [1,10]:
+		for id: String in ids:
+			var one: Dictionary = f.rows[id]
+			var grown: Vector3 = one.root.scale
+			one.root.scale = Vector3.ONE*f.size_at(level)
+			for far: float in [1.5,2.2,2.9,4.2]:
+				_stand(Ground.nearest(slots[id].at+Vector3(.35,0,1.).normalized()*far,.32),slots[id].at+Vector3.UP*one.def.tall*.55)
+				await _seconds(.1)
+				var at: Vector3 = m.camera.global_transform.affine_inverse()*one.gauge.global_position
+				var tall: float = -at.z*tan(deg_to_rad(m.camera.fov*.5))/360.
+				var top: float = 360.-(at.y+f.GAUGE.y*.5)/tall
+				var foot: float = 360.-(at.y-f.GAUGE.y*.5)/tall
+				_check(one.gauge.visible and top>=under+4. and foot<336.,"%s %d단계: %.1fm 앞에서 게이지가 막대와 조준점 사이에 있다 (%.0f ~ %.0f)"%[id,level,far,top,foot])
+			one.root.scale = grown
 	# 메뉴를 열면 멈춘다
 	GS.paused = true
 	var held: float = f.rows[ids[0]].turn

@@ -4,11 +4,14 @@ render_mode unshaded, cull_disabled, shadows_disabled, blend_mix, depth_draw_nev
 global uniform float plaza_time;
 uniform float part : hint_range(0.0, 1.0) = 1.0;
 uniform float show : hint_range(0.0, 1.0) = 1.0;
+uniform float front = 0.0;                 // 화면의 자리와 크기는 그대로 두고 깊이만 이만큼(m) 앞으로 당긴다: 기계 앞으로 내려온 게이지가 지붕에 파묻히지 않게
 const vec2 HALF = vec2(0.33, 0.065);       // 막대의 절반 크기(m). plaza_feeders.gd의 GAUGE와 같다
 
 void vertex() {
 	mat4 at = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = at;
+	vec3 seen = (at * vec4(VERTEX, 1.0)).xyz;
+	POSITION = PROJECTION_MATRIX * vec4(seen * max(0.2, 1.0 - front / max(0.1, -at[3].z)), 1.0);
 }
 
 float pill(vec2 p, vec2 half_size) {

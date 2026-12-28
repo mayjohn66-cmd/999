@@ -35,6 +35,8 @@ const FEED_REACH := 2.9           # 이만큼 가까이 가면 빵통을 채울 
 const RELEASE := {"spin_4way":0.,"arc_lob":.15,"chute_pour":.08,"turret_360":0.}
 const LONG := {"spin_4way":0.,"arc_lob":2.12,"chute_pour":.82,"turret_360":.42}      # 한 번 뿌리는 동작의 길이. 더 자주 뿌리면 그만큼 빨리 움직인다
 const GAUGE := Vector2(.66,.13)   # 빵통 게이지의 크기(m)
+const GAUGE_UP := .24             # 기계 머리에서 게이지까지
+const LID := .66                  # 화면 한가운데에서 위쪽 끝까지의 이만큼까지만 쓴다. 그 위는 마릿수 막대와 피버 표시의 자리다
 const SIGN := Vector4(0,.545,.135,.125)   # 배급기 앞면의 식빵 간판 (가운데와 절반 크기)
 const SCAN := .48                 # 포탑이 쉴 때 광장을 훑어 도는 빠르기(rad/s)
 
@@ -150,7 +152,7 @@ func _gauge(root: Node3D, tall: float) -> MeshInstance3D:
 	quad.material = paint
 	bar.mesh = quad
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bar.position.y = tall+.24
+	bar.position.y = tall+GAUGE_UP
 	root.add_child(bar)
 	return bar
 
@@ -439,7 +441,8 @@ func _show_level(row: Dictionary, empty: bool, delta: float) -> void:
 	if not row.meals.is_empty() and real>row.was:          # 던져 넣은 먹이가 들어가는 대로 차오른다
 		real = lerpf(row.was,real,1.-minf(1.,float(row.meals.size())/row.batch))
 	row.level = move_toward(row.level,real,delta*(2. if real>row.level else 4.))
-	row.cry.visible = empty and row.tired>.5 and row.meals.is_empty() and near<16. and not row.eyed      # 쳐다보면 조준점 아래의 [E] 안내가 대신한다
+	var over := _over(row) if near<5. else -INF
+	row.cry.visible = empty and row.tired>.5 and row.meals.is_empty() and near<16. and not row.eyed and over<-.14      # 쳐다보면 조준점 아래의 [E] 안내가 대신한다
 	if row.cry.visible:
 		row.cry.position.y = float(row.def.tall)+.30+.03*sin(row.clock*3.4)
 		row.cry.scale = Vector3.ONE*(1.+.05*absf(sin(row.clock*3.4)))
@@ -448,6 +451,21 @@ func _show_level(row: Dictionary, empty: bool, delta: float) -> void:
 		var paint: ShaderMaterial = (row.gauge.mesh as QuadMesh).material
 		paint.set_shader_parameter("part",row.level)
 		paint.set_shader_parameter("show",1.-smoothstep(12.,16.,near))
+		var tall: float = row.def.tall
+		var down := clampf(over,0.,tall*.5)
+		row.gauge.position.y = tall+GAUGE_UP-down
+		paint.set_shader_parameter("front",minf(down*4.,.9))
+
+## 키 큰 기계 앞에 바짝 서면 머리 위의 게이지가 화면 위쪽의 마릿수 막대와 겹친다. 겹치지 않으려면 얼마나 내려야 하는지 (0보다 작으면 그대로 둔다)
+func _over(row: Dictionary) -> float:
+	var camera := get_viewport().get_camera_3d()
+	if camera==null:
+		return -INF
+	var tall: float = row.def.tall
+	var at: Vector3 = camera.global_transform.affine_inverse()*row.root.to_global(Vector3.UP*(tall+GAUGE_UP))
+	var up: Vector3 = camera.global_basis.inverse()*Vector3.UP
+	var lid := tan(deg_to_rad(camera.fov*.5))*LID
+	return (at.y+GAUGE.y*.5+lid*at.z)/maxf(.2,up.y+lid*up.z)/float(row.root.scale.y)
 
 static func _bump(at: float, rise: float, top: float, down: float) -> float:
 	return smoothstep(rise,top,at)*(1.-smoothstep(top,down,at))
