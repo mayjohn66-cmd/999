@@ -58,7 +58,7 @@ godot --path .
 ## 테스트하기
 
 ```bash
-bash tests/run_v5.sh                # 전부 (1~2분)
+bash tests/run_v5.sh                # 전부 (2~3분)
 bash tests/run_v5.sh rules toast    # 필요한 것만
 godot --headless --path . -s res://tools/balance_sim.gd -- busy    # 10억 마리까지 몇 분 걸리는지
 ```
