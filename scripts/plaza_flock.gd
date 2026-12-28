@@ -43,7 +43,7 @@ var positions := PackedVector3Array()
 var player := Vector3(0,.16,6)    # 사람이 선 자리 (main이 매 프레임 알려 준다)
 var player_speed := 0.0
 var guests: Array[Vector4] = []      # 쥐·고양이가 선 자리(x, y, z)와 비워 둘 둘레(w)
-var march := -1.0                 # 10억 마리 장면: 모두 떠올라 구청 앞을 돈다
+var march := -1.0                 # 10억 마리 장면: 모두 떠올라 소용돌이친다
 var aloft := false                # 부를 때까지 내려오지 않는다
 
 var _rng := RandomNumberGenerator.new()
@@ -123,7 +123,7 @@ var _roof_from := Vector3.INF                 # 지붕의 새를 나눌 때 카�
 var _sky: Array[MultiMesh] = []               # 하늘의 새 [품종]
 var _sky_rows: Array[PackedFloat32Array] = []
 var _sky_due := true
-var _sky_birds: Array[ArrayMesh] = []         # 품종마다 [멀리 띠로 날 때, 가까이 와서 고리를 돌 때]
+var _sky_birds: Array[ArrayMesh] = []         # 품종마다 [멀리 띠로 날 때, 가까이 와서 소용돌이칠 때]
 var _holder := {}                             # MultiMesh → 그리는 노드
 var _stride := PackedFloat32Array()           # 품종마다 한 걸음의 길이, 부리가 닿는 거리, 몸 반지름 (키를 1로 볼 때)
 var _beak := PackedFloat32Array()
@@ -227,7 +227,7 @@ func _bird(tier: int, level: int, hat: bool, layer: int) -> ArrayMesh:
 		skin = skin.next_pass as ShaderMaterial
 	return mesh
 
-## 10억 마리가 도는 고리의 때를 모든 재질에 알린다.
+## 10억 마리의 소용돌이가 몇 초째인지 모든 재질에 알린다.
 func _wave() -> void:
 	for skin in _skins+_airy:
 		skin.set_shader_parameter("clock",_time)
@@ -284,7 +284,6 @@ func settle(center: Vector3) -> void:
 	_rally = 0.
 	march = -1.
 	aloft = false
-	lift_ring(0.)
 	_center = Vector3(center.x,.16,center.z)
 	_wanted = _center
 	while count.x>0:
@@ -405,7 +404,7 @@ func _frame(i: int) -> Transform3D:
 	var wide := 1.5-.5*tall
 	return Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3(wide,tall,wide)*_scale(i)),positions[i])
 
-## 색과 고개 방향. 고리를 돌 때는 고개 자리에 새마다 다른 씨앗을 넣어 서로 다른 길로 난다.
+## 색과 고개 방향. 소용돌이칠 때는 고개 자리에 새마다 다른 씨앗을 넣어 서로 다른 길로 난다.
 func _tint(i: int) -> Color:
 	return Lod.dress(_tier[i],_seed[i],_seed[i] if march>=0. else clampf(.5+.5*_look[i],0,1))
 
@@ -769,14 +768,16 @@ func cheer(at := Vector3.ZERO, reach := INF) -> void:
 func rallying() -> bool:
 	return _rally>0.
 
-## 10억 마리: 모두 떠올라 구청 앞에서 큰 고리를 그린다.
-func launch(stay := false) -> void:
+## 10억 마리: 모두 떠올라 under의 머리 위에서 큰 소용돌이를 그린다.
+func launch(stay := false, under := Vector3(0,.16,-8.5)) -> void:
+	for skin in _skins+_airy:
+		skin.set_shader_parameter("storm",under)
 	aloft = stay
 	_rally = 0.
 	_set_march(0.)
 	Sfx.play_wingbeats()
 
-## 고리를 돌기 시작하거나 끝낼 때. 그리지 않던 새도 함께 난다.
+## 소용돌이치기 시작하거나 끝낼 때. 그리지 않던 새도 함께 난다.
 func _set_march(at: float) -> void:
 	march = at
 	_roof_due = true
@@ -785,11 +786,6 @@ func _set_march(at: float) -> void:
 		if march>=0. and _level[i]==HIDDEN:
 			_join(i,Lod.FAR)
 		_write(i)
-
-## 도는 새 떼를 위로 띄운다. 사람 키에서 찍는 장면에서 카메라를 스치지 않게 한다.
-func lift_ring(height: float) -> void:
-	for skin in _skins+_airy:
-		skin.set_shader_parameter("ring_up",height)
 
 # ---------------------------------------------------------------------------
 # 매 프레임

@@ -3,6 +3,7 @@ extends Node3D
 ##  날씨   비둘기가 모일수록 흐린 평일 오후가 조금씩 갠다 (GameState.pigeons)
 ##  피버   휘파람을 불면 .35초 만에 온 세상이 팝아트로 물들고 구청 너머로 큰 무지개가 뜬다. 끝나면 .8초에 걸쳐 돌아온다
 ##  축제   10억 마리 뒤에는 맑은 하늘에 무지개가 늘 떠 있다
+##  그늘   엔딩에서 비둘기 떼가 하늘을 덮는 동안 온 세상이 어두워진다 (gloom)
 ## 바닥과 건물은 빛을 받지 않으므로 채도와 대비는 화면 보정으로, 밝기는 칠 색(tint)으로 바꾼다.
 
 const FEVER_IN := .35
@@ -33,7 +34,8 @@ const PARTY := {"name":"축제",
 	"color":["#40b0f5","#e6f7ff","#b9ecc9","#ffffff","#e2f2fd","#ffffff","#fff8ec","#fff3d8"],
 	"value":[.14,1.18,1.22,.78,1.01,1.]}
 const FEVER := {"color":["#3fbcff","#ffd9ee","#c9f3d6","#ffffff","#ffd3ea","#ffffff","#fff4f4","#fff0d8"],"cover":.22}
-const SUNSET := {"color":["#ff9a70","#fff2c0","#ffe6b4","#fff7e8","#ffd9b8","#fff3dc","#fff2dc","#ffe4b8"],"bend":1.}
+
+const DUSK := Color("#4a5470")     # 새떼에 가린 하늘빛
 
 const FEET := 33.                  # 무지개 바깥 반지름 (m)
 const WIDE := 5.6
@@ -48,8 +50,8 @@ var eye: Camera3D
 var props: Node3D                  # 광장의 칠을 맡은 ParkProps
 var clear := true                  # 타이틀: 저장과 상관없이 맑은 날
 var party := 0.0                   # 0 여느 날 … 1 항복한 뒤의 축제
-var gold := 0.0                    # 엔딩의 노을
 var gloom := 0.0                   # 새떼가 하늘을 덮은 그늘
+var still := false                 # 엔딩: 남은 피버의 색을 거둔다
 var fever := 0.0                   # 지금 피버의 진하기 0~1
 var _raw := 0.0
 var _since := 0.0
@@ -159,7 +161,7 @@ func _on_fever(mult: float, seconds: float) -> void:
 func advance(delta: float) -> void:
 	_count = lerpf(_count,_target(),1.-exp(-delta*GRADUAL)) if absf(_count-_target())>.002 else _target()
 	party = move_toward(party,1. if GameState.ending_seen and not clear else party,delta/2.)
-	var now := GameState.fever_left>0. and not GameState.title_active
+	var now := GameState.fever_left>0. and not GameState.title_active and not still
 	if now!=_on:
 		_on = now
 		_raw = 1.-pow(1.-fever,1./3.) if now else fever
@@ -207,7 +209,7 @@ static func weather(count_log: float) -> Array:
 	return [_mix(_colors(DAYS[k]),_colors(DAYS[k+1]),u),_mix(DAYS[k].value,DAYS[k+1].value,u)]
 
 func _apply() -> void:
-	var state := [_count,party,gold,gloom,fever]
+	var state := [_count,party,gloom,fever]
 	if state==_shown:
 		return
 	_shown = state
@@ -215,22 +217,20 @@ func _apply() -> void:
 	var c: Array = _mix(now[0],_colors(PARTY),party)
 	var v: Array = _mix(now[1],PARTY.value,party)
 	c = _mix(c,_colors(FEVER),fever)
-	c = _mix(c,_colors(SUNSET),gold)
-	v[COVER] = lerpf(lerpf(v[COVER],FEVER.cover,fever),.1,gold)
+	v[COVER] = lerpf(v[COVER],FEVER.cover,fever)
 	for row: Array in [["top",TOP],["horizon",HORIZON],["land",LAND],["lit",LIT],["shade",SHADE]]:
-		_paint.set_shader_parameter(row[0],(c[row[1]] as Color).darkened(.42*gloom))
-	_paint.set_shader_parameter("bend",lerpf(4.,SUNSET.bend,gold))
+		_paint.set_shader_parameter(row[0],(c[row[1]] as Color).lerp(DUSK,.66*gloom))
 	_paint.set_shader_parameter("cover",v[COVER])
 	_paint.set_shader_parameter("glow",maxf(v[GLOW],fever)*(1.-gloom))
 	environment.ambient_light_color = c[AMBIENT_COLOR]
-	environment.ambient_light_energy = v[AMBIENT]*(1.-.18*gloom)
+	environment.ambient_light_energy = v[AMBIENT]*(1.-.22*gloom)
 	environment.adjustment_saturation = lerpf(v[SATURATION],FEVER_SATURATION,fever)
 	environment.adjustment_contrast = lerpf(1.,FEVER_CONTRAST,fever)
 	environment.adjustment_brightness = v[BRIGHT]
 	sun.light_color = c[SUN_COLOR]
 	sun.light_energy = lerpf(v[SUN],PARTY.value[SUN],fever)*(1.-.45*gloom)
 	if props:
-		props.set_light((c[TINT] as Color).darkened(.30*gloom))
+		props.set_light((c[TINT] as Color).lerp(DUSK,.44*gloom))
 	var arch := maxf(fever,party*RAINBOW_ALWAYS)
 	_rainbow.visible = arch>.004
 	if _rainbow.visible:

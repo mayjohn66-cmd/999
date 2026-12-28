@@ -344,7 +344,6 @@ func _celebrate(stage: int) -> void:
 
 ## 10억 마리: 폰을 보고 있었어도 접고 바로 시작한다.
 func _finale() -> void:
-	Sfx.cue("stinger_whoosh", -9.)
 	hud.close_phone()
 	camera.fov -= _kick
 	_pulse = 0.
@@ -359,10 +358,11 @@ func _finale() -> void:
 	_sync_mouse()
 
 ## 엔딩을 다 보고 광장으로 돌아온다. 카메라가 사람의 눈으로 미끄러져 돌아간다.
-func end_finale() -> void:
+## 장면을 찍던 자리 바로 뒤에서 다시 걷기 시작한다.
+func end_finale(place: Vector3, facing: float) -> void:
 	hud.cinematic = false
 	hud.goal.snap()
-	player.reset()
+	player.reset(Ground.nearest(place,.35),facing)
 	_glide = 1.
 	_glide_from = camera.transform
 	_glide_fov = camera.fov

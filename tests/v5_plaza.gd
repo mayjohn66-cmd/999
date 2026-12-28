@@ -28,7 +28,7 @@ func _run() -> void:
 	await process_frame
 	GS = root.get_node("GameState")
 	GS.settings_save_enabled = false
-	GS.save_enabled = part in ["title","load"]
+	GS.save_enabled = part in ["title","skip","load"]
 	GS.title_transition_failsafe_sec = 8.      # 화면 없이 돌려도 연출이 정산하는지 본다
 	GS.throw_failsafe_sec = 5.
 	seed(11)
@@ -2254,21 +2254,69 @@ func _part_ending() -> void:
 	_check(await _until(func() -> bool: return m.ending!=null,6.)>=0.,"10억에 닿으면 엔딩이 시작된다")
 	_check(reached.n==1 and GS.pigeons>=IncData.GOAL,"10억 마리 (%d)"%GS.pigeons)
 	_check(m.hud.cinematic and not m.can_act() and not GS.ending_seen,"보는 동안 화면 정보와 조작을 치운다")
-	_check(m.feeders.rows.size()==1 and m.feeders.resting,"살포기도 쉰다")
 	var ending: Node3D = m.ending
-	var phases := []
-	for i in int(32*FPS):
-		if ending.phase!="" and not ending.phase in phases:
-			phases.append(ending.phase)
+	var spot: Vector3 = ending.SPOT
+	var said := []                     # [말, 나온 때]
+	var starts := {}                   # 장면이 시작된 때
+	var stretch := [1.,1.]             # 몸이 가장 눌린 때와 늘어난 때
+	var seen := {"roll":0.,"far":0.,"near":99.,"gloom":0.,"cover":0.,"walk":0.,"perch":-1.,"feathers":0,"frame":null}
+	for i in int(24*FPS):
+		if not starts.has(ending.phase):
+			starts[ending.phase] = ending._t
 		if ending.final():
 			break
+		if ending._staged:
+			var mayor: Node3D = m.looks.mayor
+			var words: String = ending.card._words
+			if words!="" and (said.is_empty() or said[-1][0]!=words):
+				said.append([words,ending._t])
+			if ending.pile._crown.down and seen.perch<0.:
+				seen.perch = ending._t
+			var tall: float = mayor._skeleton.get_bone_pose_scale(mayor._bone.Body).y
+			stretch = [minf(stretch[0],tall),maxf(stretch[1],tall)]
+			seen.roll = maxf(seen.roll,absf(mayor.body.rotation.z))
+			var away: float = m.camera.position.distance_to(mayor.position)
+			seen.near = minf(seen.near,away)
+			if ending.phase=="shock":
+				seen.far = maxf(seen.far,away)
+			seen.gloom = maxf(seen.gloom,m.sky.gloom)
+			seen.cover = maxf(seen.cover,ending._cover)
+			if ending.phase=="enter":
+				seen.walk = maxf(seen.walk,spot.z-mayor.position.z)
+				var at: Vector2 = m.camera.unproject_position(mayor.crown())
+				seen.frame = Rect2(at,Vector2.ZERO) if seen.frame==null else (seen.frame as Rect2).expand(at)
+			seen.feathers = maxi(seen.feathers,m.fx._items.filter(func(c: Dictionary) -> bool: return c.cell==m.fx.FEATHER).size())
 		await process_frame
-	_check(phases.size()>=6 and "rain" in phases and phases[-1]=="final","장면이 차례로 흐른다 %s"%[phases])
-	_check(ending.final() and GS.ending_seen,"마지막 카드가 나오면 엔딩을 봤다고 적는다")
-	_check(ending.pile.visible_count()>=150 if ending.pile.has_method("visible_count") else true,"더미가 쌓였다")
+	_check(m.feeders.rows.size()==1 and m.feeders.resting,"살포기도 쉰다")
+	_check(starts.keys()==["cover","enter","shock","bury","yield","final"],"장면이 차례로 흐른다 %s"%[starts])
+	_check(absf(starts.shock-3.)<.1 and absf(starts.bury-6.)<.3 and absf(starts["yield"]-10.)<.1 and starts.final>12. and starts.final<13.,"3초, 6초, 10초에 장면이 바뀌고 13초 안에 끝난다")
+	_check(said.size()==2 and said[0][0]=="아니, 구포구청 광장이 왜 이래?!" and said[0][1]<3. and said[1][0]=="구?" and absf(said[1][1]-seen.perch)<.05,"구청장의 한마디, 첫 새가 머리에 앉자마자 '구?' %s %.2f"%[said,seen.perch])
+	_check(range(1,ending._cues.size()).all(func(k: int) -> bool: return ending._cues[k][0]>=ending._cues[k-1][0]),"장면의 일들은 때의 차례대로 적혀 있다")
+	_check(seen.walk>2. and Rect2(420,62,440,458).encloses(seen.frame),"걸어 들어와 화면 가운데에 선다 (%.1fm, %s)"%[seen.walk,seen.frame])
+	_check(stretch[1]>1.2 and stretch[0]<.92,"화들짝 놀라 몸이 늘었다 줄어든다 %s"%[stretch])
+	_check(seen.near<4. and seen.far>8. and seen.gloom>.95 and seen.cover>.95,"멀리 물러나면 하늘이 비둘기로 덮여 어둡다 (%.1f→%.1fm)"%[seen.near,seen.far])
+	_check(absf(rad_to_deg(seen.roll)-22.)<1.5,"버둥거리며 좌우로 %.0f도씩 구른다"%rad_to_deg(seen.roll))
+	_check(seen.feathers>=30,"깃털이 폭발한다 (%d장)"%seen.feathers)
+	var heap := {}
+	for b in ending.pile._birds:
+		heap[b.tier] = heap.get(b.tier,0)+1
+	_check(heap.size()==8 and heap.values().min()>=20,"여덟 종이 고루 쌓인다 %s"%[heap])
+	_check(ending.final() and GS.ending_seen,"도장이 찍히면 엔딩을 봤다고 적는다")
+	var card: Control = ending.card
+	_check(" ".join(card._stamp)=="구포구청 항복! 클리어!","붉은 도장의 글")
+	var flag: Node3D = m.looks.mayor
+	_check(flag.surrender>.95 and flag.limp>.95 and flag.sprout>.4 and flag.flag_size>1.4 and not flag.armed,"더미 위로 백기가 나와 힘없이 펄럭인다")
 	await _seconds(1.5)
-	_check(m.ending==ending,"카드를 누를 때까지 기다린다")
+	_check(m.ending==ending and is_zero_approx(m.sky.gloom) and m.sky.party>.5,"단추를 누를 때까지 맑은 하늘과 무지개가 기다린다")
+	var stay: Button = card._panel.get_node("Stay")
+	var home: Button = card._panel.get_node("Title")
+	var screen := Rect2(0,0,1280,720)
+	_check(stay.text=="무한 모드 계속하기" and home.text=="타이틀로" and screen.encloses(stay.get_global_rect()) and screen.encloses(home.get_global_rect()) and stay.size.y>home.size.y,"단추 둘, 계속하기가 더 크다")
+	_check(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED,"마우스로 누를 수 있다")
 	_key(KEY_ENTER)
+	await _seconds(.1)
+	var back := Vector2(m.player.at.x-spot.x,m.player.at.z-spot.z).length()
+	_check(back>3. and back<5.5 and m.player.look().dot((spot+Vector3.UP-m.player.at-Vector3.UP*1.5).normalized())>.9,"장면을 보던 자리에서 다시 걷는다 (더미에서 %.1fm)"%back)
 	await _until(func() -> bool: return m.ending==null,5.)
 	_check(m.ending==null and m.can_act() and not m.hud.cinematic,"광장에 계속 있기")
 	_check(m.looks.stage==9 and m.looks.made.has("king"),"구청 지붕에 비둘기상이 앉는다")
@@ -2297,6 +2345,7 @@ func _part_ending() -> void:
 ## 폰을 열어 둔 채로 닿고, 중간에 건너뛴다
 func _part_skip() -> void:
 	await _open(_near_goal)
+	current_scene = m                 # [타이틀로]가 이 장면을 다시 연다
 	m.hud.open_phone()
 	await _seconds(.5)
 	GS.add_pigeons(50)
@@ -2306,17 +2355,28 @@ func _part_skip() -> void:
 	_key(KEY_SPACE)
 	await process_frame
 	_check(not m.ending.final(),"시작하자마자는 건너뛰지 않는다")
-	await _seconds(11.5)
+	await _seconds(6.5)
 	_key(KEY_ESCAPE)
 	await _seconds(.2)
-	_check(m.ending.phase=="final","건너뛰면 마지막 장면이다")
+	_check(m.ending.phase=="final" and m.ending.final() and GS.ending_seen,"건너뛰면 바로 마지막 장면이고 기록도 남는다")
 	_check(not m.hud.menu_open(),"엔딩 중에는 메뉴가 열리지 않는다")
-	await _until(func() -> bool: return m.ending.final(),6.)
-	_check(m.ending.final() and GS.ending_seen,"건너뛰어도 기록이 남는다")
-	m.ending.card.done.emit()
-	await _until(func() -> bool: return m.ending==null,5.)
-	_check(m.can_act(),"단추를 눌러 광장으로 돌아온다")
-	_check(m.looks.stage==9 and is_equal_approx(m.sky.gold,0.),"노을이 걷히고 낮으로 돌아온다")
+	var mayor: Node3D = m.looks.mayor
+	_check(is_zero_approx(m.sky.gloom) and m.looks.stage==9 and mayor.sprout>.4 and mayor.struggle==0. and mayor.panic==0.,"하늘이 개고 백기가 올라와 있다")
+	_check(m.ending.pile._birds.all(func(b) -> bool: return b.settled>0. or b.gone),"쏟아지던 새는 모두 내려앉았다")
+	await _seconds(1.)
+	# 두 번째 단추는 저장하고 첫 화면으로 간다
+	var before: int = m.get_instance_id()
+	m.ending.card._panel.get_node("Title").pressed.emit()
+	await _until(func() -> bool: return current_scene!=null and current_scene.get_instance_id()!=before and current_scene.is_node_ready(),6.)
+	m = current_scene
+	m.bot = true
+	await _seconds(.6)
+	_check(GS.title_active and m.ending==null and m.hud._title.is_visible_in_tree(),"[타이틀로]를 누르면 첫 화면이다")
+	GS.continue_game_from_title()
+	await _until(func() -> bool: return not GS.title_active,3.)
+	_check(GS.ending_seen and GS.pigeons>=IncData.GOAL,"본 엔딩이 저장에 남아 있다")
+	await _seconds(2.)
+	_check(m.ending==null and m.can_act() and m.looks.stage==9 and m.sky.party>.95 and is_zero_approx(m.sky.gloom),"이어 하면 엔딩 없이 맑은 광장이다")
 
 ## 저장: 엔딩 직전에 끈 것, 엔딩을 본 것
 func _part_load() -> void:
@@ -2326,9 +2386,9 @@ func _part_load() -> void:
 	_check(GS.load_game() and GS.pigeons>=IncData.GOAL and not GS.ending_seen,"엔딩 전 저장을 읽는다")
 	m._on_title_dismissed()
 	_check(await _until(func() -> bool: return m.ending!=null,3.)>=0.,"다시 켜면 못 본 엔딩을 보여 준다")
-	await _seconds(1.5)
+	await _until(func() -> bool: return m.ending._t>=1.,4.)
 	m.ending.skip()
-	await _until(func() -> bool: return m.ending.final(),6.)
+	_check(m.ending.final(),"1초가 지나면 건너뛸 수 있다")
 	m.ending.leave()
 	await _until(func() -> bool: return m.ending==null,5.)
 	GS.save_game()

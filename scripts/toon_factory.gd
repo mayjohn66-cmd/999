@@ -41,11 +41,11 @@ uniform vec3 bend = vec3(0.4, 0.2, 0.08);            // 쪼을 때 고개와 꽁
 // 종마다의 버릇 (animation_spec 3장): 1 부채 꼬리 살랑, 4 제자리에서 박자 타기, 6 가슴 펴고 걷기, 7 떠다니기와 도는 고리
 uniform int habit = 0;
 uniform vec2 rim = vec2(9.0, 14.0);    // 외곽선이 옅어지기 시작하는 거리와 다 사라지는 거리
-// 무리가 셰이더로 움직이는 장면: 지붕에 내려앉기(layer 1), 하늘 띠(layer 2), 10억 마리가 도는 고리(march)
+// 무리가 셰이더로 움직이는 장면: 지붕에 내려앉기(layer 1), 하늘 띠(layer 2), 10억 마리의 소용돌이(march)
 uniform int layer = 0;
 uniform float clock = 0.0;
 uniform float march = -1.0;
-uniform float ring_up = 0.0;
+uniform vec3 storm = vec3(0.0, 0.0, -8.5);           // 소용돌이의 눈 아래 땅
 varying flat vec3 coat;       // [비둘기 색 번호, 밝기, 새마다 다른 씨앗]
 varying flat vec3 feather;    // 그림이 없는 깃의 색 (UV2.y에 접어 넣은 것)
 varying vec3 skin_at;         // 몸에서의 자리: 반짝임과 무지개가 흐르는 길
@@ -61,14 +61,14 @@ vec3 ribbon(float id, float time, vec2 noise) {
 		-27.0 + 6.5 * sin(t) + 3.25 * band + noise.y * 1.8);
 }
 
-// 파도처럼 떠올라 앞줄의 머리 위를 지나, 구청 앞에서 기울어진 고리를 돈다.
+// 파도처럼 떠올라, 한 사람의 머리 위에서 깔때기 모양의 큰 소용돌이를 그린다. 안쪽은 낮고 빠르게, 바깥은 높고 느리게 돈다.
 vec3 ring(vec3 spot, float f, float seed) {
-	float a = seed * TAU + f * (1.08 + 0.23 * float(layer));
 	float stripe = fract(seed * 613.7);
-	float radius = 7.75 + stripe * 5.8 + 1.45 * sin(3.0 * a + stripe * 18.0 + f);
-	vec3 round = vec3(radius * cos(a),
-		7.6 + ring_up + 5.85 * sin(a + 0.39 * stripe) + 2.15 * stripe + 1.25 * cos(a * 4.0 + 7.0 * stripe + f),
-		-18.8 + 2.1 * sin(3.0 * a) + 3.25 * stripe);
+	float rim_ = pow(stripe, 0.62);              // 0 소용돌이의 눈 … 1 바깥
+	float a = seed * TAU + 0.28 * sin(3.0 * seed * TAU) + 2.6 * rim_ + f * mix(2.0, 0.5, rim_);
+	float radius = mix(1.6, 16.0, rim_) * (1.0 + 0.06 * sin(5.0 * a + stripe * 18.0));
+	float high = mix(5.2, 11.5, pow(rim_, 0.75)) + 1.5 * sin(seed * 211.0 + f * 1.1);
+	vec3 round = storm + vec3(radius * cos(a), high, radius * sin(a));
 	float charge = smoothstep(0.12, 2.3, f);
 	spot.y += (layer == 2 ? 0.0 : 3.4 + 1.8 * stripe) * smoothstep(0.0, 0.45, f);
 	spot = mix(spot, round, charge);
@@ -90,7 +90,7 @@ mat3 heading(vec3 way) {
 
 void vertex() {
 	vec2 state = flock ? INSTANCE_CUSTOM.xy : step_state;
-	// ADR-032 군집: COLOR.a = 고개 좌우(0.5 정면). 고리를 돌 때는 새마다 다른 씨앗이 들어온다.
+	// ADR-032 군집: COLOR.a = 고개 좌우(0.5 정면). 소용돌이칠 때는 새마다 다른 씨앗이 들어온다.
 	float look = !flock ? glance : march < 0.0 ? COLOR.a * 2.0 - 1.0 : 0.0;
 	float dip = flock ? INSTANCE_CUSTOM.z : peck;
 	float fly = flock ? INSTANCE_CUSTOM.w : flight;

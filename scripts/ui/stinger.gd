@@ -22,6 +22,7 @@ const LEAN := .136       # 판 가장자리 기울기 (시안: 720px 높이에 9
 const SIDE := 116.       # 다 덮였을 때 양옆에 남는 노랑 띠의 폭 (화면 중간 높이)
 
 var time := -1.          # 0 미만 = 쉬는 중
+var _hold := 0.                  # 글씨를 더 오래 보여 줄 시간
 var _shut := false
 var _landed := false
 var _size := Vector2.ZERO
@@ -87,9 +88,11 @@ static func _full(page: Control) -> void:
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func play(place: String, english: String) -> void:
+## hold: 다 덮은 채로 글씨를 더 보여 줄 초
+func play(place: String, english: String, hold := 0.) -> void:
 	_place.text = place
 	_english.text = english
+	_hold = hold
 	_size = get_viewport().get_visible_rect().size
 	time = 0.
 	_shut = false
@@ -101,7 +104,11 @@ func play(place: String, english: String) -> void:
 
 func _process(delta: float) -> void:
 	# 뒤의 화면을 바꾸느라 한 프레임이 길어져도 동작이 건너뛰지 않게 한다
-	time += minf(delta,1./30.)
+	var step := minf(delta,1./30.)
+	if _hold>0. and time>=LEAVE-.02:
+		_hold -= step
+		return
+	time += step
 	if time>=LENGTH:
 		time = -1.
 		visible = false
@@ -146,6 +153,10 @@ static func _overshoot(t: float, a: float, over: float, b: float, turn: float) -
 	if t<turn:
 		return lerpf(a,over,1.-pow(1.-clampf(t/turn,0.,1.),2.))
 	return lerpf(over,b,smoothstep(turn,1.,t))
+
+## 다시 갈라지기 시작했거나 다 끝났다.
+func opening() -> bool:
+	return time<0. or time>=OPEN
 
 ## 두 짝이 가운데에서 벌어진 거리. 덮을 때는 살짝 출발해 미끄러지듯 멈춘다.
 func _apart() -> float:

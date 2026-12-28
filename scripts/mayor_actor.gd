@@ -1,5 +1,5 @@
 extends "res://scripts/clay_actor.gd"
-## 구포구청장 (엔딩): 머리가 벗어진 성난 할아버지. 확성기로 호통치다가, 비둘기에 파묻혀 백기를 흔든다.
+## 구포구청장: 머리가 벗어진 성난 할아버지. 발코니에서 확성기로 애원하다가, 엔딩에서 비둘기에 파묻혀 백기를 흔든다.
 ## 몸은 기획이 준 mayor_bald.glb에 tools/rig_mayor.py가 관절을 넣은 것이고, 눈동자와 입은 mayor.gdshader가 그린다.
 
 const Model = preload("res://scripts/model_actor.gd")
@@ -15,6 +15,7 @@ const PALM := Vector3(.063,-.092,-.030)      # 손목에서 손바닥 한가운�
 const NECK := Vector3(0,1.235,.020)
 const LIPS := Vector3(0,.030,-.225)          # 목에서 입술 앞까지
 const PIPE := Vector3(0,.095,.093)           # 확성기를 쥔 손에서 입 대는 곳까지
+const BEHIND := Vector3(.070,.900,.325)      # 뒷짐 진 손목
 # 발목에서 본 신발 바닥: 뒤꿈치 양쪽, 볼 양쪽, 앞코
 const SOLE := [Vector3(-.060,-.105,.085),Vector3(.065,-.105,.085),Vector3(-.050,-.105,-.150),Vector3(.090,-.105,-.150),Vector3(.020,-.090,-.205)]
 const CROWN := Vector3(0,.405,-.035)         # 목에서 정수리까지
@@ -25,13 +26,25 @@ var panic := 0.0          # 0 성난 얼굴, 1 울상
 var surrender := 0.0      # 백기를 든 정도
 var tremble := 0.0
 var glad := 0.0           # 항복한 뒤의 누그러진 얼굴
-var pole := 0.0           # 깃대를 더 뽑아 올린 길이 (더미 위로 깃발만 나올 때)
+var proud := 0.0          # 뒷짐을 지고 가슴을 편 정도
+var struggle := 0.0       # 파묻혀 버둥거리는 정도: 몸이 좌우로 22도씩 흔들린다
+var armed := true         # 확성기를 들었다
+var limp := 0.0           # 백기를 힘없이 젓는 정도
+var sprout := 0.0         # 백기를 든 손을 더 뻗어 올린 길이 (더미 위로 손이 나온다)
+var flag_size := 1.0
 var _flag: Node3D
 var _horn: Node3D
 var _cloth: ShaderMaterial
 var _face: ShaderMaterial
 var _drops: Array[Dictionary] = []
 var _wink := 2.0
+var _cough := 9.0         # 헛기침을 시작한 지 몇 초
+var _start := 9.0         # 화들짝 놀란 지 몇 초
+var _wave := 0.0          # 백기를 젓는 박자
+
+const ROLL := .384        # 22도
+const ROLL_BEAT := 21.    # 1초에 세 번 남짓
+const COUGH := 1.05
 
 func setup(_kind := "mayor", at := Vector3.ZERO, facing := 0.0, _height := 0., _wash := "", _trim_none := {}) -> void:
 	super("mayor",at,facing,LOOKS.mayor.high)
@@ -130,6 +143,29 @@ func stroll(to: Vector3, pace := 1.1) -> void:
 func crown() -> Vector3:
 	return _skeleton.global_transform*(_skeleton.get_bone_global_pose(_bone.Head)*CROWN)
 
+## 크흠! 주먹을 입에 대고 두 번 헛기침한다.
+func clear_throat() -> void:
+	_cough = 0.
+
+## 화들짝: 몸이 위로 죽 늘어났다가 움츠러든다.
+func startle() -> void:
+	_start = 0.
+
+func advance(delta: float) -> void:
+	_cough += delta
+	_start += delta
+	_wave += delta*lerpf(6.4,2.5,limp)
+	super(delta)
+	body.rotation.z = struggle*ROLL*sin(_clock*ROLL_BEAT)
+
+## 놀란 뒤 t초의 키: 1.26배까지 늘었다가 .88로 눌리고 제 키로 돌아온다.
+static func spring(t: float) -> float:
+	const KEYS := [[0.,1.],[.07,1.26],[.18,1.21],[.31,.88],[.44,1.05],[.58,1.]]
+	for k in KEYS.size()-1:
+		if t<KEYS[k+1][0]:
+			return lerpf(KEYS[k][1],KEYS[k+1][1],smoothstep(KEYS[k][0],KEYS[k+1][0],t))
+	return 1.
+
 ## 두 마디 팔로 손목을 target(가슴 기준 자리)에 놓는다. 모자라면 만화처럼 조금 늘어난다.
 ## hint는 팔꿈치가 향할 쪽, palm은 손이 도는 각도, fist는 손가락을 오므린 정도.
 func _reach(side: String, target: Vector3, hint: Vector3, palm: Quaternion, fist: float) -> void:
@@ -179,13 +215,17 @@ func _shape(_in_air: bool) -> void:
 	var t := _clock
 	var up := surrender
 	var fear := maxf(panic,tremble*.6)
-	var shake := tremble*sin(t*47.)*.012
+	var shake := tremble*sin(t*47.)*.018
+	var tall_now := spring(_start)
+	var stretch := Vector3(1./sqrt(tall_now),tall_now,1./sqrt(tall_now))
+	var ahem := smoothstep(.0,.22,_cough)*(1.-smoothstep(COUGH-.25,COUGH,_cough))
+	var hack := maxf(exp(-absf(_cough-.38)*16.),exp(-absf(_cough-.64)*16.))*ahem      # 콜록, 콜록
 	var breath := .008*sin(t*2.2)
 	# 다리: 앞으로 뻗을 때 무릎을 접고, 딛는 발의 신발 바닥이 땅에 닿게 몸을 내린다
 	var hips := [s*.62*w,-s*.62*w]
 	var knees := [maxf(0.,c)*1.15*w,maxf(0.,-c)*1.15*w]
 	var twist := Vector3(0,-s*.13*w,s*.03*w)
-	_pose("Body",twist)
+	_pose("Body",twist,Vector3.ZERO,stretch)
 	var low := 9.
 	for k in 2:
 		var side: String = ["L","R"][k]
@@ -195,11 +235,12 @@ func _shape(_in_air: bool) -> void:
 		var foot := _skeleton.get_bone_global_pose(_bone["Foot"+side])
 		for at: Vector3 in SOLE:
 			low = minf(low,(foot*(at*Vector3(-1. if k==0 else 1.,1,1))).y)
-	_pose("Body",twist,Vector3(shake,-low+.025*absf(c)*w,0))
+	_pose("Body",twist,Vector3(shake,-low+.025*absf(c)*w,0),stretch)
 	var sob := panic*sin(t*9.)*(1.-w)
-	_pose("Chest",Vector3(-.17*w-.05*megaphone*(1.-panic)+.04*sob+.05*panic*(1.-w),s*.24*w,s*.05*w+.015*sin(t*31.)*shout),Vector3.ZERO,
-		Vector3(1.-breath,1.+breath*1.6,1.-breath))
-	var nod := Vector3(_turn.y*.75+.06*megaphone*(1.-panic)-.03*panic+.10*w+.03*sin(t*31.)*shout,_turn.x*.85-s*.10*w,-_turn.x*.10+.04*sin(t*27.)*shout+.05*sob)
+	# 뒷짐: 걸을 때도 몸을 숙이지 않고 가슴과 턱을 내민다
+	_pose("Chest",Vector3(lerpf(-.17*w,.10,proud)-.05*megaphone*(1.-panic)+.04*sob+.05*panic*(1.-w)-.10*hack,s*lerpf(.24,.09,proud)*w,s*.05*w+.015*sin(t*31.)*shout),Vector3.ZERO,
+		Vector3(1.-breath,1.+breath*1.6,1.-breath)*Vector3(1.+.03*proud,1.,1.+.05*proud))
+	var nod := Vector3(_turn.y*.75+.06*megaphone*(1.-panic)-.03*panic+lerpf(.10*w,.05,proud)+.03*sin(t*31.)*shout-.20*hack-.05*ahem,_turn.x*.85-s*.10*w*(1.-proud),-_turn.x*.10+.04*sin(t*27.)*shout+.05*sob)
 	_pose("Head",nod,Vector3(0,.006*sin(t*31.)*shout,0))
 	# 얼굴: 성나면 눈썹 안쪽이 내려가고, 울상이면 올라간다
 	var brow := lerpf(lerpf(-.10*shout,.42,glad),.86,panic)
@@ -228,28 +269,38 @@ func _shape(_in_air: bool) -> void:
 	var fist := Vector3(-.330,1.210+.045*sin(t*21.),-.215)
 	var flail := Vector3(-.415-.035*sin(t*19.),1.310+.085*sin(t*17.),-.115)
 	var rage := megaphone*shout*(1.-panic)
-	var left := hip.lerp(swing,w).lerp(fist,rage).lerp(flail,panic*(1.-w*.25))
-	var turn_l := ease_l.slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w)
+	var left := hip.lerp(swing,w).lerp(BEHIND*Vector3(-1,1,1),proud).lerp(fist,rage).lerp(flail,panic*(1.-w*.25))
+	var turn_l := ease_l.slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w).slerp(Quaternion.from_euler(Vector3(-.5,0,-1.5)),proud)
 	turn_l = turn_l.slerp(Quaternion.from_euler(Vector3(2.75,.15,.10)),rage).slerp(Quaternion.from_euler(Vector3(2.80,-.35,-.25-.35*sin(t*19.+.6))),panic*(1.-w*.25))
-	_reach("L",left,Vector3(-1.,-.30-.4*rage,.45),turn_l,lerpf(lerpf(.75,.25,glad),0.,panic))
-	# 오른손: 확성기를 입에 대거나, 백기를 높이 흔든다
+	_reach("L",left,Vector3(-1.,-.30-.4*rage,lerpf(.45,.10,proud)),turn_l,lerpf(lerpf(.75,.25,glad),0.,panic))
+	# 오른손: 확성기를 입에 대거나, 헛기침하는 입을 가리거나, 허둥대거나, 백기를 높이 흔든다
 	var rest := Vector3(.350,.790,-.020).lerp(Vector3(.335,.850+.03*absf(s),-.03+.20*s),w)
 	# 확성기는 고개가 향한 쪽을 가리키고, 얼굴이 보이게 살짝 아래로 숙인다
 	var face := Quaternion.from_euler(nod)
 	var aim := face*Quaternion.from_euler(Vector3(-.16+.9*minf(0.,_turn.y)+.02*sin(t*60.)*shout,-.05,0))
 	var hold := aim*Quaternion(Vector3.RIGHT,PI*.5)
 	var mouth := NECK+face*LIPS-aim*PIPE-hold*PALM
-	var high := Vector3(.385+.055*sin(t*6.4),1.365,-.085)
+	# 백기는 더미 위로 손을 뻗을 때(sprout) 몸 한가운데로 올라오고, 힘없이 저을수록 크게 기운다
+	var out := clampf(sprout/.4,0.,1.)
+	var high := Vector3(lerpf(.385,.05,out)+.055*sin(_wave),1.365+sprout,lerpf(-.085,.0,out))
 	var turn_r := Quaternion.from_euler(Vector3(.35,0,-.05)).slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w)
+	turn_r = turn_r.slerp(Quaternion.from_euler(Vector3(-.5,0,1.5)),proud)
+	var wild := panic*(1.-w*.25)*float(not armed)
+	var cover := Quaternion.from_euler(Vector3(1.9,0,.95))
+	turn_r = turn_r.slerp(Quaternion.from_euler(Vector3(2.80,.35,.25+.35*sin(t*18.1+2.1))),wild)
+	turn_r = turn_r.slerp(face*cover,ahem)
 	turn_r = turn_r.slerp(hold,megaphone)
-	turn_r = turn_r.slerp(Quaternion(Vector3.BACK,-.42*sin(t*6.4+.5))*Quaternion(Vector3.RIGHT,1.35),up)
-	_reach("R",rest.lerp(mouth,megaphone).lerp(high,up),Vector3(1.,-.55-.3*megaphone,.35-.3*megaphone),turn_r,1.)
+	turn_r = turn_r.slerp(Quaternion(Vector3.BACK,-lerpf(.42,.52,limp)*sin(_wave+.5))*Quaternion(Vector3.RIGHT,1.35),up)
+	var hand := rest.lerp(BEHIND,proud).lerp(Vector3(.415+.035*sin(t*18.1+1.),1.310+.085*sin(t*16.2+1.9),-.115),wild)
+	hand = hand.lerp(NECK+face*(LIPS+Vector3(.02,-.045+.02*hack,-.055))-face*cover*PALM,ahem)
+	_reach("R",hand.lerp(mouth,megaphone).lerp(high,up),Vector3(1.,-.55-.3*megaphone,lerpf(.35-.3*megaphone,.10,proud)),turn_r,lerpf(1.,0.,wild*(1.-up)*(1.-megaphone)))
 	_horn.scale = Vector3.ONE*maxf(.001,1.-smoothstep(.0,.1,up))
-	_horn.visible = up<.1
+	_horn.visible = armed and up<.1
 	_flag.visible = up>.05
-	_flag.position.y = pole
+	_flag.scale = Vector3.ONE*flag_size
 	_cloth.set_shader_parameter("time_now",t)
-	_cloth.set_shader_parameter("sway",cos(t*6.4+.5))
+	_cloth.set_shader_parameter("sway",cos(_wave+.5))
+	_cloth.set_shader_parameter("limp",limp)
 	_sweat()
 
 func _sweat() -> void:

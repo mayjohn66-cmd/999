@@ -620,9 +620,8 @@ func walk_home() -> void:
 	mayor.tremble = 0.
 	mayor.surrender = 1.
 	var ease := create_tween().set_parallel()
-	ease.tween_property(mayor,"panic",0.,.9)
-	ease.tween_property(mayor,"glad",1.,.9)
-	create_tween().tween_property(mayor,"position:y",Ground.height(mayor.position.x,mayor.position.z),.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	for row: Array in [["panic",0.],["glad",1.],["limp",0.],["sprout",0.],["flag_size",1.]]:
+		ease.tween_property(mayor,row[0],row[1],.9)
 	mayor.stroll(Ground.nearest(STEPS,.3),1.9)
 
 ## 항복한 구청장은 계단 옆에 서 있다.
