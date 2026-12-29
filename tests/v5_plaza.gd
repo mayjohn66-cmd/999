@@ -1795,6 +1795,10 @@ func _part_ultimate() -> void:
 	var flash_frames := 0
 	var flash_after_hit := false
 	var orbit_seen := false
+	var panels_open := false
+	var in_frame := true
+	var axis := Transform3D.IDENTITY
+	var drift := 0.
 	var launched := false
 	var locked := false
 	var t0 := 0.
@@ -1807,9 +1811,18 @@ func _part_ultimate() -> void:
 		t0 += 1./FPS
 		if call.cut.visible:
 			orbit_seen = orbit_seen or call.cut.elapsed<.3
+			if call.cut.elapsed>.68 and call.cut.elapsed<.76:
+				panels_open = call.cut.hinges.size()==6 and call.cut.hinges.all(func(leaf: Node3D) -> bool: return absf(leaf.rotation.y)<.05)
 			if call.cut.elapsed>1.5 and call.cut.elapsed<1.6:
 				locked = call.cut.rings[2].visible and not call.cut.exhaust.visible and call.cut.petals[0].rotation.x< -1.
-			launched = launched or call.cut.payload.position.y< -4.
+				axis = call.cut.payload.global_transform
+			if call.cut.exhaust.visible and call.cut.frame.visible:
+				var local: Vector3 = axis.affine_inverse()*call.cut.payload.global_position
+				drift = maxf(drift,Vector2(local.x,local.z).length())
+				for tip in [-1.,1.]:
+					var uv: Vector2 = call.cut._uv(call.cut.payload.to_global(Vector3.UP*tip*call.cut.HALF_LOAF))
+					in_frame = in_frame and Rect2(.02,.02,.96,.96).has_point(uv)
+			launched = launched or (call.cut.exhaust.visible and call.cut.frame.visible and call.cut.payload.position.y< -4.)
 		var lid: float = rad_to_deg((call._model.get_node("Move") as Node3D).rotation.x)
 		if call._hold.visible:
 			log.lid.append([t0,lid])
@@ -1834,6 +1847,9 @@ func _part_ultimate() -> void:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
 	_check(orbit_seen and locked and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
+	_check(panels_open and in_frame,"전지판이 펼쳐지고 추적 중에는 바게트 양 끝이 화면 안에 남는다")
+	_check(drift<.001,"발사대가 반동으로 기울어도 바게트는 조준축을 따라간다 (편차 %.5f)"%drift)
+	_check(call.cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"복귀 후 궤도 화면은 그리지 않는다")
 	_check(log.hold[0]<.12 and log.hold[-1]>.85 and log.hold[-1]<1.05,"호출기가 바로 나왔다가 1초 안에 들어간다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
 	var span := func(rows: Array, from: float, to: float) -> Array:
 		return rows.filter(func(row: Array) -> bool: return row[0]>=from and row[0]<=to).map(func(row: Array) -> float: return row[1])
@@ -1861,6 +1877,8 @@ func _part_ultimate() -> void:
 	await _seconds(.4)
 	_key(KEY_Q)
 	await _seconds(1.)
+	var reloaded: Vector3 = call.cut.payload.position
+	_check(Vector2(reloaded.x,reloaded.z).length()<.001 and not call.cut.exhaust.visible,"다시 부른 바게트는 발사관 중앙에서 시작한다")
 	_check(await _throw_once(),"바게트가 떨어지는 동안에도 던진다")
 	m.bot_run = true
 	m.bot_way = Vector2.UP
@@ -1889,8 +1907,10 @@ func _part_ultimate() -> void:
 	# 새 손님을 소개하는 동안에는 떨어지던 것도 멈춘다
 	GS.paused = true
 	var froze: float = call.strike.t
+	var orbit_time: float = call.cut.elapsed
 	await _seconds(.5)
 	_check(is_equal_approx(call.strike.t,froze),"광장이 멈추면 바게트도 멈춘다")
+	_check(orbit_time>0. and is_equal_approx(call.cut.elapsed,orbit_time) and not call.cut.visible,"멈춘 동안 위성 연출과 발사 시계도 멈춘다")
 	GS.paused = false
 	await _until(func() -> bool: return not is_instance_valid(call.strike) and not call.falling(),8.)
 	await _seconds(.5)

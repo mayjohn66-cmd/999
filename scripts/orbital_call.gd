@@ -170,8 +170,9 @@ func _press() -> void:
 		_swarm.sprinkle(at,up*Vector3(cos(a)*.9,randf_range(.5,1.4),sin(a)*.5),Color("#ffd257") if i%2 else Color("#fff3c4"),randf_range(.25,.42),.55)
 
 func _call_down() -> void:
-	cut.play()
 	var at := _target()
+	var button := _hold.global_transform*(Vector3(0,.16,0)*SIZE)
+	cut.play(button,at)
 	var away := at-_camera.global_position
 	away.y = 0.
 	_ctx.at = at
