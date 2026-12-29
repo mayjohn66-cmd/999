@@ -111,10 +111,7 @@ static func upgrades() -> Array[Dictionary]:
 
 ## 이 능력을 키우는 강화
 static func upgrade_for(stat: String) -> Dictionary:
-	for row in upgrades():
-		if row.stat == stat:
-			return row
-	return {}
+	return _book("stat", upgrades(), "stat").get(stat, {})
 
 ## ----------------------------------------------------------------------------
 ## 4. 손 도구 7단계와 필살기(ADR-048), 자동 살포기 4종(ADR-049). 표는 docs/data의 사본이고, 표에 없는 셈만 여기에 둔다.
@@ -231,7 +228,7 @@ static func companions() -> Array[Dictionary]:
 	return _companions
 
 static func get_companion(id: String) -> Dictionary:
-	return _find(companions(), id)
+	return _book("companion", companions()).get(id, {})
 
 ## 이 일을 맡은 동료 (매 프레임 물어도 되게 한 번만 찾아 둔다)
 static var _by_kind := {}
@@ -301,10 +298,10 @@ const RAIN_EVERY := .4           # … 금화가 두 닢씩 떨어지는 간격(
 const RAIN_PART := .3            # … 비로 내리는 돈은 그동안 손으로 던져 버는 돈의 이만큼 *
 const OVERCLOCK_SPEED := 1.8     # 오버클럭 폭주 가동
 const OVERCLOCK_BREADS := 1.4
-const ECO_BIRDS := 1.8           # 알뜰 압축 배급
+const ECO_BIRDS := 2.1           # 알뜰 압축 배급
 const ECO_SPEED := .7
 const IDLE_SPEED := 1.6          # 방치형 완전 자동화: 살포기와 일하는 동물
-const IDLE_HAND := .8            # … 손으로 던진 먹이의 비둘기
+const IDLE_HAND := .9            # … 손으로 던진 먹이의 비둘기
 static var _mods: Array[Dictionary] = []
 
 ## 표 순서대로 열두 줄: group은 묶음(하나만 고를 수 있다), needs는 먼저 있어야 하는 것, up과 down은 장점과 제약, art는 그림 파일,
@@ -331,11 +328,21 @@ static func mods_in(group: String) -> Array[Dictionary]:
 	return mods().filter(func(def: Dictionary) -> bool: return def.group == group)
 
 static func get_mod(id: String) -> Dictionary:
-	return _find(mods(), id)
+	return _book("mod", mods()).get(id, {})
 
 ## ----------------------------------------------------------------------------
 ## 조회
 ## ----------------------------------------------------------------------------
+## 표마다 {id: 줄}. 매 프레임 여러 번 찾으므로 그때마다 표를 훑지 않게 한 번만 만들어 둔다.
+static var _books := {}
+static func _book(table: String, rows: Array, key := "id") -> Dictionary:
+	if not _books.has(table):
+		var book := {}
+		for row: Dictionary in rows:
+			book[row[key]] = row
+		_books[table] = book
+	return _books[table]
+
 static func _find(rows: Array, id: String) -> Dictionary:
 	for row: Dictionary in rows:
 		if row.id == id:
@@ -343,20 +350,19 @@ static func _find(rows: Array, id: String) -> Dictionary:
 	return {}
 
 static func get_bait(id: String) -> Dictionary:
-	var found := _find(BAITS, id)
-	return found if not found.is_empty() else BAITS[0]
+	return _book("bait", BAITS).get(id, BAITS[0])
 
 static func get_upgrade(id: String) -> Dictionary:
-	return _find(upgrades(), id)
+	return _book("upgrade", upgrades()).get(id, {})
 
 static func get_tool(id: String) -> Dictionary:
-	return _find(tools(), id)
+	return _book("tool", tools()).get(id, {})
 
 static func get_dispenser(id: String) -> Dictionary:
-	return _find(dispensers(), id)
+	return _book("dispenser", dispensers()).get(id, {})
 
 static func get_skin(id: String) -> Dictionary:
-	return _find(SKINS, id)
+	return _book("skin", SKINS).get(id, {})
 
 ## 이 단계에서 새로 열리는 먹이 이름
 static func unlocks(stage: int) -> Array[String]:

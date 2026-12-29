@@ -92,6 +92,13 @@ func _test_tables() -> void:
 	for row: Dictionary in IncData.BAITS + IncData.upgrades() + IncData.tools() + [IncData.ultimate()] + IncData.dispensers() + IncData.companions() + IncData.mods():
 		_check(not ids.has(row.id), "id 겹침 없음: " + row.id)
 		ids[row.id] = true
+	# 이름으로 찾기: 어느 표든 바로 그 줄이 나오고, 없는 이름이면 빈 줄이다 (먹이는 첫 먹이)
+	for pair: Array in [[IncData.BAITS, IncData.get_bait], [IncData.SKINS, IncData.get_skin], [IncData.upgrades(), IncData.get_upgrade], [IncData.tools(), IncData.get_tool],
+			[IncData.dispensers(), IncData.get_dispenser], [IncData.companions(), IncData.get_companion], [IncData.mods(), IncData.get_mod]]:
+		var rows: Array = pair[0]
+		_check(rows.all(func(row: Dictionary) -> bool: return pair[1].call(row.id) == row), "이름으로 찾기: %s부터 %d줄" % [rows[0].id, rows.size()])
+		_check(pair[1].call("없는 이름") == (IncData.BAITS[0] if rows == IncData.BAITS else {}), "없는 이름으로 찾기: " + rows[0].id)
+	_check(IncData.upgrades().all(func(row: Dictionary) -> bool: return IncData.upgrade_for(row.stat) == row) and IncData.upgrade_for("없는 능력").is_empty(), "능력으로 강화 찾기")
 	# 옛 규칙은 상태에 남아 있지 않다
 	for gone in ["phase", "day", "warnings", "deadline_index", "army", "days_left", "game_over", "birds", "helpers", "collectors", "equips", "levels", "hearts"]:
 		_check(not gone in GS, "없앤 규칙: " + gone)
@@ -1341,7 +1348,7 @@ func _test_mod_dispensers() -> void:
 			if id == "":
 				base = now
 				continue
-			var want: Array = {"mod_disp_overclock": [1.8, 1.4, 1.0, 1.0], "mod_disp_eco": [.7, 1.0, 1.8, 1.0], "mod_disp_idleking": [1.6, 1.0, 1.0, .8]}[id]
+			var want: Array = {"mod_disp_overclock": [1.8, 1.4, 1.0, 1.0], "mod_disp_eco": [.7, 1.0, 2.1, 1.0], "mod_disp_idleking": [1.6, 1.0, 1.0, .9]}[id]
 			_check(is_equal_approx(base.every / now.every, want[0]), "%s %s: 빠르기 ×%.1f" % [machine.name, id, want[0]])
 			_check(now.used == ceili(base.used * want[1]), "%s %s: 한 번에 먹이 %d개 (%d)" % [machine.name, id, now.used, base.used])
 			_check(is_equal_approx(now.birds / base.birds, want[2]), "%s %s: 한 번에 비둘기 ×%.1f" % [machine.name, id, want[2]])

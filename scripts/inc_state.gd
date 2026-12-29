@@ -810,8 +810,10 @@ func mod_steps(group: String) -> Array[int]:
 
 ## 이 묶음을 권하러 올 때가 되었는지 (이미 골랐으면 오지 않는다)
 func mod_ready(group: String) -> bool:
+	if mod_in(group) != "":
+		return false
 	var steps := mod_steps(group)
-	return mod_in(group) == "" and steps[0] >= steps[1]
+	return steps[0] >= steps[1]
 
 ## 지금 찾아올 이웃이 권하는 묶음. 여럿이면 표에서 앞의 것부터. 없으면 빈 이름.
 func mod_due() -> String:

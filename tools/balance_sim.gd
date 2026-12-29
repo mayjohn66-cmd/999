@@ -1,8 +1,9 @@
 extends SceneTree
 ## v6.9 진행 속도 확인: 실제 GameState 규칙으로 세 사람이 10억 마리까지 노는 시간을 잰다.
-## 이웃이 권하는 스킬 개조에 따라 시간이 다르므로, 열두 가지를 한 번씩 다 써 보는 세 판을 하고 평균을 본다.
+## 이웃이 권하는 스킬 개조에 따라 시간이 다르므로, 81가지를 고르게 대표하는 아홉 판을 하고 평균을 본다 (GAMES).
 ##   HOME=$(mktemp -d) godot --headless --path . -s res://tools/balance_sim.gd
 ##   … -- busy                     한 사람만
+##   … -- busy games=0000,0001     이 판들만 (숫자는 GAMES와 같다)
 ##   … -- busy mods=3              아무거나 고르는 한 판 (숫자마다 다른 판)
 ##   … -- busy mods=mod_a,mod_b    이것만 고르는 한 판 (mods=none이면 하나도 고르지 않는다)
 ## 목표(ADR v6.0): 보통 2~3시간. 평균이 부지런한 사람 105~135분, 느긋한 사람 150~210분, 아주 빠른 사람 90분 위.
@@ -17,6 +18,9 @@ const PEOPLE := {
 	"busy": {"name": "부지런한 사람", "hand": .85, "hold": .8, "full": .9, "late": .2, "pick": .92, "search": 30.0, "shop": 5.0, "phone": 3.5, "walk": 5.0, "plan": 420.0, "whistle": 1.0, "ult": 3.0, "least": 105.0, "most": 135.0},
 	"calm": {"name": "느긋한 사람", "hand": .65, "hold": .4, "full": .7, "late": .35, "pick": .82, "search": 45.0, "shop": 20.0, "phone": 6.0, "walk": 8.0, "plan": 90.0, "whistle": 6.0, "ult": 15.0, "least": 150.0, "most": 210.0},
 }
+## 한 판에 숫자 넷: 던지기 · 휘파람 · 살포기 · 필살기에서 몇 번째 스킬을 고르는지.
+## 서로 다른 묶음의 어떤 두 스킬을 집어도 꼭 한 판에서 만난다. 그래서 짝의 궁합이 한쪽으로 쏠리지 않는다 (81판을 다 한 평균과 1% 안).
+const GAMES := "0000,0111,0222,1012,1120,1201,2021,2102,2210"
 const STEP := .25
 const TRIP := 9.0                # 담당 동물이 빵을 챙겨 빵통에 붓기까지
 
@@ -24,7 +28,8 @@ var GS: Node
 var _clock := 0.0
 var _who := {}
 var _tally := {}
-var _mods := ""                  # 스킬 개조를 고르는 방법. 비면 세 판
+var _mods := ""                  # 스킬 개조를 고르는 방법. 비면 GAMES
+var _groups: Array[String] = []  # 스킬 개조의 네 묶음
 var _rest := 0.0                 # 다음 이웃은 이때부터 찾아온다
 var _luck := RandomNumberGenerator.new()
 
@@ -38,10 +43,14 @@ func _run() -> void:
 	GS.settings_save_enabled = false
 	GS.throw_failsafe_sec = 1e9
 	# 세 사람은 서로 상관이 없다. 뒤에 "-- busy", "-- calm", "-- fast"를 붙이면 따로 (동시에) 돌릴 수 있다.
+	_groups = IncData.mod_groups()
 	var only: Array[String] = []
+	var games := GAMES
 	for word in OS.get_cmdline_user_args():
 		if word.begins_with("mods="):
 			_mods = word.trim_prefix("mods=")
+		elif word.begins_with("games="):
+			games = word.trim_prefix("games=")
 		else:
 			only.append(word)
 	var ok := true
@@ -50,9 +59,9 @@ func _run() -> void:
 			_who = PEOPLE[id]
 			var how := _mods
 			var ends: Array[float] = []
-			for game in (3 if how == "" else 1):
+			for game in (games.split(",") if how == "" else PackedStringArray([""])):
 				if how == "":
-					_mods = ",".join(IncData.mod_groups().map(func(group: String) -> String: return IncData.mods_in(group)[game].id))
+					_mods = ",".join(range(4).map(func(i: int) -> String: return IncData.mods_in(_groups[i])[int(game[i])].id))
 				var marks := _play(11)
 				ok = ok and marks.size() == 9 and marks[0] < 3.0
 				ends.append(marks[-1] if marks.size() == 9 else INF)
@@ -75,7 +84,7 @@ func _settle(ctx: Dictionary, who: String) -> void:
 func _meet(at: Callable, picks: Array[String]) -> void:
 	if _mods == "none" or _clock < _rest:
 		return
-	for group in IncData.mod_groups():
+	for group in _groups:
 		if not GS.mod_ready(group):
 			continue
 		var three := IncData.mods_in(group)
@@ -130,6 +139,7 @@ func _play(rng_seed: int) -> Array[float]:
 	var next_walk := 0.0
 	var rested := 0.0
 	var spun := 0.0                  # 송풍기를 꾹 누르고 있은 시간
+	var helpers := IncData.companions().filter(func(def: Dictionary) -> bool: return def.value > 5.0)
 	var turns := {}
 	var trips := {}
 	var last_mark := 0.0
@@ -165,8 +175,8 @@ func _play(rng_seed: int) -> Array[float]:
 		if _clock >= next_search:
 			next_search = _clock + _who.search
 			GS.rummage()
-		for def in IncData.companions():
-			if def.value > 5.0 and GS.has_companion(def.id):
+		for def: Dictionary in helpers:
+			if GS.has_companion(def.id):
 				turns[def.id] = float(turns.get(def.id, 0.0)) + STEP
 				if turns[def.id] >= GS.helper_interval(def.id):
 					turns[def.id] = 0.0
@@ -309,30 +319,34 @@ func _rate() -> Array[float]:
 	return [birds + fever, won]
 
 ## 사고 싶은 것 하나를 산다. 비둘기와 동전이 느는 만큼을 값으로 나눠 가장 좋은 것을 고르고, 곧 살 수 있으면 기다린다.
+## 살 수 없는 것은 따져 보지도 않는다 (따지는 데 시간이 가장 많이 든다).
 func _shop() -> bool:
 	var now := _rate()
 	var keep: int = mini(GS.bag_size(), 40 * GS.throw_most()) / 4 * GS.bait_won(GS.best_bait().id)
+	# 부지런한 사람은 plan초 안에 살 수 있는 것 가운데 가장 값어치 있는 것을 기다리고, 느긋한 사람은 지금 살 수 있는 것만 본다.
+	var reach: float = GS.money - keep + maxf(0.0, now[1]) * _who.plan
+	var dream: float = GS.money - keep + maxf(0.0, now[1]) * _who.plan * 3.0      # 필살기는 더 오래 모은다
 	var best := []
 	for def in IncData.upgrades():
-		if not GS.upgrade_maxed(def.id) and not GS.upgrade_shut(def.id):
+		if not GS.upgrade_maxed(def.id) and not GS.upgrade_shut(def.id) and GS.upgrade_price(def.id) <= reach:
 			var level: int = GS.upgrade_level(def.id)
+			var price: int = GS.upgrade_price(def.id)
 			GS.upgrades[def.id] = level + 1
-			_weigh(best, now, GS.buy_upgrade.bind(def.id), 0, .03 if def.stat in ["player_move_speed", "rummage_cooldown_mult", "whistle_radius", "bait_bag_capacity_mult"] else .004)
+			_weigh(best, now, GS.buy_upgrade.bind(def.id), price, .03 if def.stat in ["player_move_speed", "rummage_cooldown_mult", "whistle_radius", "bait_bag_capacity_mult"] else .004)
 			GS.upgrades[def.id] = level
-			best[-1][1] = GS.upgrade_price(def.id)
 	var tool_at: int = GS.tool().tier
-	if tool_at < IncData.tools().size():
+	if tool_at < IncData.tools().size() and IncData.tools()[tool_at].price <= reach:
 		var held: String = GS.equipped_tool_id
 		GS.equipped_tool_id = IncData.tools()[tool_at].id
 		_weigh(best, now, GS.buy_tool.bind(IncData.tools()[tool_at].id), IncData.tools()[tool_at].price, .004)
 		GS.equipped_tool_id = held
-	if not GS.ultimate_maxed():
+	if not GS.ultimate_maxed() and GS.ultimate_price() <= dream:
 		var price: int = GS.ultimate_price()
 		GS.ultimate += 1
 		_weigh(best, now, GS.buy_ultimate, price, .004)
 		GS.ultimate -= 1
 	for def in IncData.dispensers():
-		if not GS.dispenser_maxed(def.id):
+		if not GS.dispenser_maxed(def.id) and GS.dispenser_price(def.id) <= reach:
 			var level: int = GS.dispenser_level(def.id)
 			var price: int = GS.dispenser_price(def.id)
 			GS.dispensers[def.id] = level + 1
@@ -341,10 +355,6 @@ func _shop() -> bool:
 				GS.dispensers[def.id] = level
 			else:
 				GS.dispensers.erase(def.id)
-	# 부지런한 사람은 plan초 안에 살 수 있는 것 가운데 가장 값어치 있는 것을 기다리고, 느긋한 사람은 지금 살 수 있는 것만 본다.
-	var reach: float = GS.money - keep + maxf(0.0, now[1]) * _who.plan
-	var dream: float = GS.money - keep + maxf(0.0, now[1]) * _who.plan * 3.0      # 필살기는 더 오래 모은다
-	best = best.filter(func(row: Array) -> bool: return row[1] <= (dream if row[2].get_method() == &"buy_ultimate" else reach))
 	if best.is_empty():
 		return false
 	best.sort_custom(func(a: Array, b: Array) -> bool: return a[0] / a[1] > b[0] / b[1])
