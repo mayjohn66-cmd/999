@@ -101,13 +101,15 @@ static func part_mesh(id: String, part: String) -> Mesh:
 				_mesh[id][child.name] = mesh
 		model.free()
 		if id in LONG_LOAVES:
-			# Share the original atlas and crumb materials, including in the bag.
+			# All portions share continuous crust UVs and the original cut interior.
+			var crust := ShaderMaterial.new()
+			crust.shader = preload("res://scripts/baguette_crust.gdshader")
 			var long_model := (load("res://assets/models/baits/long/%s.scn" % id) as PackedScene).instantiate()
 			for section: MeshInstance3D in long_model.get_children():
 				var key := str(section.name)
 				var original: Mesh = _mesh[id][key]
 				for i in section.mesh.get_surface_count():
-					section.mesh.surface_set_material(i,original.surface_get_material(i))
+					section.mesh.surface_set_material(i,crust if i==0 else original.surface_get_material(i))
 				_mesh[id][key] = section.mesh
 			long_model.free()
 	return _mesh[id][part]

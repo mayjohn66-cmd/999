@@ -1,18 +1,15 @@
 extends "res://tools/bake_bread_tears.gd"
-# Rebuild long loaves from intact crust panels, keeping the original UVs.
-# Entries are turning points along the original mesh, measured from its centre.
-const SEAMS := {
-	"bread_baguette": [.245,-.215,.235,-.235],
-}
+# Bake one continuous loaf, then cut the same crust for each grip.
+const LENGTH := .901504
+const SIDES := 28
+const ROWS := 112
 
 func _initialize():
 	var args := OS.get_cmdline_user_args()
 	var out := "res://assets/models/baits/long" if args.is_empty() else args[0]
 	DirAccess.make_dir_recursive_absolute(out)
-	for id in SEAMS:
-		var source = load("res://assets/models/baits/%s.glb" % id).instantiate()
-		var mesh: Mesh = source.get_node("Held").mesh
-		var loaf := assemble(align_crust(mesh,id),id)
+	for id in Bait.LONG_LOAVES:
+		var loaf := assemble()
 		var x := loaf.get_aabb().size.x/6
 		var first := cut(loaf,loaf.get_aabb(),Vector3(x,0,0),0,true)
 		var second := cut(first[0],loaf.get_aabb(),Vector3(-x,0,0),0,true)
@@ -31,64 +28,44 @@ func _initialize():
 		err=ResourceSaver.save(scene,out+"/"+id+".scn",ResourceSaver.FLAG_COMPRESS)
 		assert(err==OK)
 		print(id," ",loaf.get_aabb()," triangles ",loaf.get_faces().size()/3)
-		source.free()
+
 		root_node.free()
 	quit()
 
-# The source models are posed for display. Level their axes before reflection.
-const AXES := {
-	"bread_baguette": Vector3(1,.035,0),
-}
-
-func align_crust(mesh: Mesh,id: String) -> ArrayMesh:
-	var rotation := Basis(Quaternion(AXES[id].normalized(),Vector3.RIGHT))
-	var arrays := mesh.surface_get_arrays(0)
-	var vertices: PackedVector3Array = Transform3D(rotation,Vector3.ZERO) * arrays[Mesh.ARRAY_VERTEX]
-	var bounds := AABB(vertices[0],Vector3.ZERO)
-	for v in vertices:
-		bounds = bounds.expand(v)
-	var center := bounds.get_center()
-	for i in vertices.size():
-		vertices[i] -= center
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	var aligned := ArrayMesh.new()
-	aligned.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	return aligned
-
-func assemble(mesh: Mesh,id: String) -> ArrayMesh:
+# Local +Z is the scored face. UV.x follows the loaf and UV.y wraps at the back.
+func assemble() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var b := mesh.get_aabb()
-	var width := b.size.x
-	var knots: Array = [-.5]+SEAMS[id]+[.5]
-	var length := 0.0
-	for k in range(1,knots.size()):
-		length+=absf(knots[k]-knots[k-1])
-	var cursor := -length*.5
-	for k in range(1,knots.size()):
-		var a: float=knots[k-1]
-		var z: float=knots[k]
-		var panel := mesh
-		# Clip on the same planes from both sides so neighbouring edges coincide.
-		if minf(a,z)>-.5:
-			panel=cut(panel,b,Vector3(minf(a,z)*width,0,0),0,true)[1]
-		if maxf(a,z)<.5:
-			panel=cut(panel,b,Vector3(maxf(a,z)*width,0,0),0,true)[0]
-		var arr:=panel.surface_get_arrays(0)
-		var indices: PackedInt32Array=arr[Mesh.ARRAY_INDEX]
-		var positions: PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
-		var tex: PackedVector2Array=arr[Mesh.ARRAY_TEX_UV]
-		for i in indices.size():
-			var j := indices[i if z>a else indices.size()-1-i]
-			var v:=positions[j]
-			v.x=cursor*width+absf(v.x-a*width)
-			var u:=v.x/(length*width)
-			# A slight crown and twist break up repetition along the crust.
-			var angle := (.055 if id=="bread_baguette" else .018)*sin(u*TAU*1.8)
-			v=Basis(Vector3.RIGHT,angle)*v
-			v.y+=b.size.y*.035*cos(TAU*u)
-			st.set_uv(tex[j])
-			st.add_vertex(v)
-		cursor+=absf(z-a)
-	st.index()
+	for i in ROWS+1:
+		var u := float(i)/ROWS
+		var end := maxf(0.,1.-minf(u,1.-u)/.094)
+		var taper := sqrt(maxf(0.,1.-end*end))
+		for j in SIDES+1:
+			var v := float(j)/SIDES
+			var angle := TAU*(v-.5)
+			var lateral := sin(angle)
+			var top := cos(angle)
+			var x := (u-.5)*LENGTH
+			# Six diagonal scores, each with a recessed centre and a raised lip.
+			var along := (u-.5)*7.-lateral*.27
+			var depth := absf(fposmod(along,1.)-.5)
+			var mask := smoothstep(.44,.95,top)*(1.-smoothstep(2.73,3.,absf(along)))
+			var ridge := smoothstep(.04,.17,depth)*(1.-smoothstep(.17,.31,depth))
+			var relief := mask*(.065*ridge-.12*(1.-smoothstep(.0,.15,depth)))
+			var radius := .052*taper*(1.-.036*pow(absf(2.*u-1.),4.)+.009*sin(19.*u+angle*3.)+relief)
+			var y := radius*lateral
+			var z := radius*maxf(-.88,top)+.002*taper*sin(PI*u)
+			st.set_uv(Vector2(u,v))
+			st.add_vertex(Vector3(x,y,z))
+	for i in ROWS:
+		for j in SIDES:
+			var p := i*(SIDES+1)+j
+			var q := p+SIDES+1
+			if i>0:
+				for n in [p,p+1,q]:
+					st.add_index(n)
+			if i<ROWS-1:
+				for n in [q,p+1,q+1]:
+					st.add_index(n)
+	st.generate_normals()
 	return st.commit()

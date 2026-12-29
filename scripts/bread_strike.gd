@@ -17,7 +17,7 @@ const PUFF := .13                 # 부스러지기 조금 전부터 뭉게구�
 const CRUMBLE := .22              # 부스러지는 시간
 const SPAN := HIT+STUCK+CRUMBLE
 const LONG := 7.6                 # 바게트의 길이(m). 손에 든 것의 8배, 버스만 하다
-const FAT := 1.95                 # 멀리서도 보이게 통통하게
+const FAT := 1.55                 # 멀리서도 보이게 통통하게
 const SUNK := 1.5                 # 땅에 묻힌 깊이
 const SKY := 31.                  # 떨어지기 시작하는 곳까지의 길이
 const LEAN := 13.                 # 사람에게서 먼 쪽으로 기운 각도(도)
@@ -232,9 +232,9 @@ func _shape() -> void:
 	var held := clampf(after+FLASH,0.,HOLD)
 	var u := clampf((t-AIM-held)/FALL,0.,1.)
 	var back := SKY*(1.-pow(u,1.12))
-	var turn := deg_to_rad(-150.*(1.-u))
+	var turn := -PI*.5+deg_to_rad(-65.*(1.-u))
 	var shiver := 0. if after<0. else .085*exp(-4.2*after)*sin(after*27.)
-	var squash := 1.06 if after<0. else 1.-.20*exp(-8.*after)*cos(after*26.)
+	var squash := 1.06 if after<0. else 1.-.105*exp(-8.*after)*cos(after*26.)
 	var basis := Basis(_stand.z,shiver)*_stand*Basis(Vector3.RIGHT,turn)
 	var gone := 1.-pow(clampf((t-HIT-STUCK)/.14,0.,1.),1.6)       # 밑동을 붙든 채 폭삭 주저앉는다
 	var stretch := squash*maxf(.03,gone)
@@ -256,7 +256,7 @@ func _shape() -> void:
 	_fire.visible = u>0. and after<.16 and not _flash.visible
 	_fire.position = _up*(back-SUNK)
 	var flare := 1.+1.1*smoothstep(0.,.16,after)
-	_fire.scale = Vector3(flare,1.-.55*smoothstep(0.,.16,after),flare)
+	_fire.scale = Vector3(flare*.84,1.-.55*smoothstep(0.,.16,after),flare*.84)
 	_flame.set_shader_parameter("power",smoothstep(0.,.12,u)*(1.-smoothstep(.02,.16,after)))
 	if u>0. and u<1. and t>=_spill:
 		_spill = t+.016

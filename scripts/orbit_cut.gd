@@ -269,7 +269,7 @@ func _build() -> void:
 	payload.add_child(bread)
 	SwarmSim.dress_piece(bread,"bread_baguette",false)
 	var bounds := bread.mesh.get_aabb()
-	bread.basis = Basis(Vector3.BACK,-PI*.5).scaled(Vector3(1.7,1.,1.7)*2.12/bounds.get_longest_axis_size())
+	bread.basis = Basis(Vector3.BACK,-PI*.5).scaled(Vector3(1.55,1.,1.55)*2.12/bounds.get_longest_axis_size())
 	bread.position = -(bread.basis*bounds.get_center())
 	payload.add_child(exhaust)
 	for i in 22:
@@ -357,7 +357,7 @@ func _sample(t: float) -> void:
 	# 발사 뒤에는 위성의 반동과 분리해 탄체의 궤적을 따라간다.
 	var distance := 4.*fire+19.*fire*fire
 	payload.position.y = -1.28+.29*wind-distance
-	payload.rotation.y = -.48*lock+fire*7.
+	payload.rotation.y = -.22*lock+fire*1.1
 	exhaust.visible = fire>0.
 	if exhaust.visible:
 		payload.global_position = Vector3(-.094-.86*fire,-.87-distance,0.)
