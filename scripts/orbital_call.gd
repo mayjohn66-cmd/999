@@ -55,6 +55,8 @@ var _turn := 0.
 var _signal := MeshInstance3D.new()          # 단추에서 하늘로 쏘아 올리는 신호
 var _signal_paint := ShaderMaterial.new()
 
+var cut := preload("res://scripts/orbit_cut.gd").new()
+
 func setup(camera: Camera3D, swarm: SwarmSim, fx: Node3D, hands: Node) -> void:
 	_camera = camera
 	_swarm = swarm
@@ -88,6 +90,7 @@ func setup(camera: Camera3D, swarm: SwarmSim, fx: Node3D, hands: Node) -> void:
 	_signal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_signal.hide()
 	add_child(_signal)
+	_camera.add_child(cut)
 	Strike.warm()
 	GameState.ultimate_started.connect(_begin)
 
@@ -99,6 +102,7 @@ func _begin(ctx: Dictionary) -> void:
 
 ## 장면을 바꿀 때: 떨어지던 것도 모두 치운다.
 func clear() -> void:
+	cut.stop()
 	_t = -1.
 	_ctx = {}
 	_lid = 0.
@@ -166,6 +170,7 @@ func _press() -> void:
 		_swarm.sprinkle(at,up*Vector3(cos(a)*.9,randf_range(.5,1.4),sin(a)*.5),Color("#ffd257") if i%2 else Color("#fff3c4"),randf_range(.25,.42),.55)
 
 func _call_down() -> void:
+	cut.play()
 	var at := _target()
 	var away := at-_camera.global_position
 	away.y = 0.

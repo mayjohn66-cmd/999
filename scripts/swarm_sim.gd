@@ -207,7 +207,12 @@ func _piece(ctx: Dictionary, start: Vector3, points: Array[Vector3], index: int,
 	var k := int(food.size)-1
 	var big: float = extra.get("big",0.)
 	var look: String = food.id if big<=0. else food.id+"통째"
-	var bit := specks.add(look,dress_piece.bind(food.id) if big<=0. else dress_thrown.bind(food.id),start)
+	var dress := dress_piece.bind(food.id) if big<=0. else dress_thrown.bind(food.id)
+	if extra.has("crumb_scale"):
+		var kind: int = extra.kind
+		look = "%s부스러기%d"%[food.id,kind]
+		dress = func(node: MeshInstance3D) -> void: _crumb_size[look] = PrepBait.apply_crumb(node,food.id,kind)
+	var bit := specks.add(look,dress,start)
 	bit.visible = false
 	var fb := {
 		"bit":bit,"start":start,"end":points[clampi(index,0,points.size()-1)],"t":-delay,"dur":Bait.FLIGHT[k],

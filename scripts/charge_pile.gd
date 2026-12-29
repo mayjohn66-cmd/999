@@ -32,9 +32,8 @@ var _born: Array[float] = []
 var _n := 0
 var _food := ""
 var _size := 1.
-var _mid := Vector3.ZERO
-var _slice_gap := 0.
-var _flat := Basis.IDENTITY
+var _bread := false
+var _scales: Array[float] = []
 var _clock := 0.
 var _strain := 0.                 # 모은 정도 (0 ~ 1). 무거워질수록 부들부들 떤다
 var _bump := 0.
@@ -70,16 +69,15 @@ func hold(n: int, part: float, food: String) -> void:
 	_strain = part if n>0 else 0.
 	if n>0 and food!=_food:
 		_food = food
-		for loaf in _loaves:
-			SwarmSim.dress_thrown(loaf,food)
-		var box := _loaves[0].mesh.get_aabb()
-		_size = SwarmSim.thrown_scale(box,BIG)
-		_mid = box.get_center()
-		_slice_gap = 0.
-		if food=="bread_white":
-			var normal := box.size.min_axis_index()
-			_flat = Basis(Quaternion(Basis.IDENTITY[normal],Vector3.UP))
-			_slice_gap = box.size[normal]*_size+.002
+		_bread = SwarmSim.PrepBait.BREADS.has(food)
+		_scales.clear()
+		for i in MOST:
+			if _bread:
+				_scales.append(SwarmSim.PrepBait.apply_crumb(_loaves[i],food,i))
+			else:
+				SwarmSim.dress_thrown(_loaves[i],food)
+		if not _bread:
+			_size = SwarmSim.thrown_scale(_loaves[0].mesh.get_aabb(),BIG)
 	while _n<n:
 		_born[_n] = _clock
 		_n += 1
@@ -103,6 +101,11 @@ func fling(ctx: Dictionary, at: Vector3, wait := 0.) -> void:
 		var to := Ground.nearest(at+Vector3(cos(a),0,sin(a))*wide*sqrt((i+.6)/MOST),.12)+Vector3.UP*.045
 		var shot := {"from":_loaves[i].global_position,"to":to,"delay":wait+.012*i,"dur":.42+.028*far.length()+randf_range(-.03,.05),
 			"arc":.75+.05*far.length()+randf_range(-.15,.35),"big":FLY,"cosmetic":true}
+		if _bread:
+			shot.erase("big")
+			shot.crumb = true
+			shot.kind = i%3
+			shot.crumb_scale = _scales[i]
 		if i==0:
 			shot.boom = _thump.bind(n)
 		shots.append(shot)
@@ -167,14 +170,16 @@ func _stack() -> void:
 		var rise := 1.+2.4*up*up*up+1.4*up*up                  # 조금 넘어갔다가 제자리로
 		var home: Vector3 = base+_home[i]
 		var tall := _home[i].y
-		# 얇은 식빵은 면이 겹치거나 손을 뚫지 않도록 한 장씩 눕혀 포갠다.
 		var stack := _tower[i]
-		if _slice_gap>0.:
-			stack = Vector3(.008*sin(i*2.1),.005+i*_slice_gap,-.006*cos(i*1.3))
-			home = base+stack
+		if _bread:
+			# 뜯은 조각을 손바닥 중심부터 바깥으로, 일곱 조각마다 한 층씩 모은다.
+			var angle := (i%7)*TAU/6.+floorf(i/7.)*.52
+			var radius := .0 if i%7==0 else .031
+			stack = Vector3(cos(angle)*radius,-.042+.024*floorf(i/7.),sin(angle)*radius)
+			home = base+Vector3(_home[i].x*.38,.06+_home[i].y*.47,_home[i].z)
 			tall = stack.y
 		if tool=="" and carry>0.:
-			var c := carry if _slice_gap>0. else smoothstep(0.,1.,clampf(carry*1.6-.6*i/MOST,0.,1.))
+			var c := carry if _bread else smoothstep(0.,1.,clampf(carry*1.6-.6*i/MOST,0.,1.))
 			home = home.lerp(palm-sway+stack,c)+Vector3.UP*.10*sin(PI*c)
 			tall = lerpf(tall,stack.y*1.3,c)
 		home.y += -.013*sin(PI*_bump)*(1.+tall*4.)
@@ -200,14 +205,14 @@ func _fall(delta: float) -> void:
 		var u := clampf(fall.t/.35,0.,1.)
 		var tumble := Basis(Vector3.RIGHT,u*.83)*Basis(Vector3.BACK,sin(float(fall.loaf)*2.4+.7)*u)
 		var prior: Basis = fall.turn
+		var mid := loaf.mesh.get_aabb().get_center()
 		loaf.basis = tumble*prior
-		loaf.position = fall.at+prior*_mid-loaf.basis*_mid+Vector3(0,-.38,.12)*u*u
+		loaf.position = fall.at+prior*mid-loaf.basis*mid+Vector3(0,-.38,.12)*u*u
 		loaf.visible = not hidden
 
 func _turn(loaf: MeshInstance3D, i: int, spin: float) -> void:
 	var basis := Basis.from_euler(Vector3(.30+.16*sin(i*2.),i*1.9,.22*cos(i*3.)+spin)).scaled(Vector3.ONE*_size)
-	if _slice_gap>0.:
-		var yaw := .13*sin(i*2.2)+spin*.23
-		basis = (Basis(Vector3.UP,yaw)*_flat).scaled(Vector3.ONE*_size)
+	if _bread:
+		basis = Basis.from_euler(Vector3(.6*i,i*1.9,.33*i+spin)).scaled(Vector3.ONE*_scales[i])
 	loaf.basis = basis
-	loaf.position -= basis*_mid
+	loaf.position -= basis*loaf.mesh.get_aabb().get_center()

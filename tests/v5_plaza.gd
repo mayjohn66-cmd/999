@@ -1673,18 +1673,18 @@ func _part_charge() -> void:
 			await _seconds(.35)
 			_check(shots.is_empty() and GS.stock_total()==stock,"%s: 누르고 있는 동안에는 던지지도 줄지도 않는다"%tag)
 			_check(cross.breads==most and showing.call()==mini(pile.MOST,most-least),"%s: ×%d이 붙고 더미가 그만큼 쌓인다 (×%d, %d개)"%[tag,most,cross.breads,showing.call()])
-			if tool.id=="tool_01_hand":
-				var top := -INF
-				var stacked := true
-				for loaf: MeshInstance3D in pile._loaves:
-					if loaf.visible:
-						var box := loaf.transform*loaf.get_aabb()
-						stacked = stacked and box.position.y>=top-.001 and box.size.y<box.size.x
-						top = box.end.y
-				_check(stacked,"%s: 손바닥에 식빵이 두께만큼 차례로 쌓인다"%tag)
+			var pieces := true
+			for loaf: MeshInstance3D in pile._loaves:
+				if loaf.visible:
+					var box := loaf.transform*loaf.get_aabb()
+					pieces = pieces and box.get_longest_axis_size()<.065
+			_check(pieces,"%s: 통빵 대신 뜯은 조각을 모은다"%tag)
 			_mouse(false)
 			_check(shots.size()==1 and shots[0][0]==most and stock-GS.stock_total()==most,"%s: 놓는 순간 한꺼번에 던진다 %s"%[tag,shots])
 			await _seconds(.5)
+			if tool.id=="tool_01_hand":
+				var extras: Array = m.swarm._flying.filter(func(f: Dictionary) -> bool: return f.has("kind") and f.has("crumb_scale"))
+				_check(extras.size()==most-least and extras.all(func(f: Dictionary) -> bool: return not f.has("whole")),"%s: 모은 빵도 조각으로 날아간다"%tag)
 			_check(showing.call()==0 and cross.breads==0,"%s: 더미가 다 날아갔다 (%d)"%[tag,showing.call()])
 			_check(await _until(func() -> bool: return GS._pending.is_empty(),5.)>=0. and GS.count("charged")>0,"%s: 모아 던진 것도 한 번에 정산된다"%tag)
 	# 손이 바쁠 때 누르고 있어도, 손이 비면 그동안 누른 것을 쳐서 바로 모은다
@@ -1792,6 +1792,8 @@ func _part_ultimate() -> void:
 			log.won += r.coins.reduce(func(a: int, b: int) -> int: return a+b))
 	var before: int = GS.pigeons
 	var bait: Dictionary = IncData.get_bait("bread_soboro")
+	var orbit_seen := false
+	var launched := false
 	var t0 := 0.
 	_key(KEY_Q)
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 먹이 100개를 쓰고 90초를 쉰다 (%d개, %.1f초)"%[GS.stock_total(),GS.ultimate_left])
@@ -1800,6 +1802,9 @@ func _part_ultimate() -> void:
 	for i in int(6.2*FPS):
 		await process_frame
 		t0 += 1./FPS
+		if call.cut.visible:
+			orbit_seen = orbit_seen or call.cut.elapsed<.3
+			launched = launched or call.cut.payload.position.y< -4.
 		var lid: float = rad_to_deg((call._model.get_node("Move") as Node3D).rotation.x)
 		if call._hold.visible:
 			log.lid.append([t0,lid])
@@ -1820,6 +1825,7 @@ func _part_ultimate() -> void:
 		elif log.born>=0. and log.gone<0.:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
+	_check(orbit_seen and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
 	_check(log.hold[0]<.12 and log.hold[-1]>.85 and log.hold[-1]<1.05,"호출기가 바로 나왔다가 1초 안에 들어간다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
 	var span := func(rows: Array, from: float, to: float) -> Array:
 		return rows.filter(func(row: Array) -> bool: return row[0]>=from and row[0]<=to).map(func(row: Array) -> float: return row[1])
