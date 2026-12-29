@@ -1045,7 +1045,7 @@ func _test_neighbors() -> void:
 func _test_mod_visits() -> void:
 	var mods := IncData.mods()
 	for def in mods:
-		_check(def.name != "" and def.group_name != "" and def.npc_name != "" and def.says != "" and def.up != "" and def.down != "" and def.only == def.group + "_style", def.id + ": 빈칸 없음")
+		_check(def.name != "" and def.group_name != "" and def.npc_name != "" and def.says != "" and def.up != "" and def.down != "" and def.tale != "" and def.only == def.group + "_style", def.id + ": 빈칸 없음")
 		_check(ResourceLoader.exists("res://assets/ui/%s.png" % def.art), "%s: 그림 있음 (%s)" % [def.id, def.art])
 	_check(mods.size() == 12 and IncData.mod_groups() == ["throw", "whistle", "dispenser", "orbital"], "네 묶음 열둘 %s" % [IncData.mod_groups()])
 	var visits: Array = []
@@ -1054,15 +1054,33 @@ func _test_mod_visits() -> void:
 		visits.append([three[0].npc, three[0].needs])
 		_check(three.size() == 3 and three.all(func(d: Dictionary) -> bool: return d.group == group and d.npc == three[0].npc and d.needs == three[0].needs and d.says == three[0].says and d.group_name == three[0].group_name), group + ": 한 이웃이 같은 때에 셋을 권한다")
 	_check(visits == [["baker", "upg_bait_charge"], ["police", "whistle_10"], ["rider", "any_dispenser"], ["baker", "tool_08_orbital"]], "누가 언제 찾아오는지 %s" % [visits])
-	# 글과 숫자
-	for row: Array in [["mod_throw_minigun", "up", "×%.1f배" % IncData.MINIGUN_SPEED], ["mod_throw_megaloaf", "up", "×%.1f배" % IncData.MEGALOAF_BIRDS], ["mod_throw_megaloaf", "down", "+%d%%" % roundi(100 * (IncData.MEGALOAF_SINGLE - 1))],
-			["mod_throw_firework", "down", "+%d%%" % roundi(100 * (IncData.FIREWORK_CHARGE - 1))], ["mod_orbital_heavy", "up", "×%.1f배" % IncData.HEAVY_BIRDS], ["mod_orbital_heavy", "down", "×%.1f배" % IncData.HEAVY_COOLDOWN],
-			["mod_orbital_aura", "up", "%d초간" % int(IncData.AURA_SECONDS)], ["mod_orbital_aura", "down", "-%d%%" % roundi(100 * (1 - IncData.AURA_HIT))], ["mod_orbital_triple", "up", "-%d%%" % roundi(100 * (1 - IncData.TRIPLE_COOLDOWN))],
-			["mod_orbital_triple", "down", "-%d%%" % roundi(100 * (1 - IncData.TRIPLE_REACH))], ["mod_whistle_symphony", "up", "×%.1f배" % IncData.SYMPHONY_FEVER], ["mod_whistle_symphony", "down", "+%d%%" % roundi(100 * (IncData.SYMPHONY_COOLDOWN - 1))],
-			["mod_whistle_snap", "up", "-%d%%" % roundi(100 * (1 - IncData.SNAP_COOLDOWN))], ["mod_disp_overclock", "up", "×%.1f배" % IncData.OVERCLOCK_SPEED], ["mod_disp_overclock", "down", "×%.1f배" % IncData.OVERCLOCK_BREADS],
-			["mod_disp_eco", "up", "×%.1f배" % IncData.ECO_BIRDS], ["mod_disp_eco", "down", "-%d%%" % roundi(100 * (1 - IncData.ECO_SPEED))], ["mod_disp_idleking", "up", "×%.1f배" % IncData.IDLE_SPEED], ["mod_disp_idleking", "down", "-%d%%" % roundi(100 * (1 - IncData.IDLE_HAND))]]:
-		_check(String(IncData.get_mod(row[0])[row[1]]).contains(row[2]), "%s: 기획표의 %s에 %s (%s)" % [row[0], row[1], row[2], IncData.get_mod(row[0])[row[1]]])
-	_check(IncData.RAIN_FEVER == .5 and IncData.mods().filter(func(d: Dictionary) -> bool: return d.id == "mod_whistle_coinrain")[0].down.contains("절반"), "황금 음표 샤워: 피버로 더 오는 비둘기가 절반")
+	# 글에 적힌 숫자는 모두 규칙과 같다: 요약(up · down)과 나레이션(tale)에 있어야 하는 말
+	var part := func(v: float) -> String: return "%+d%%" % roundi(100 * (v - 1))
+	var told_as := {
+		"mod_throw_minigun": {"up": "×%.1f" % IncData.MINIGUN_SPEED, "tale": "×%.1f배" % IncData.MINIGUN_SPEED},
+		"mod_throw_megaloaf": {"up": "×%.1f" % IncData.MEGALOAF_BIRDS, "down": part.call(IncData.MEGALOAF_SINGLE), "tale": "×%.1f" % IncData.MEGALOAF_BIRDS},
+		"mod_throw_firework": {"down": part.call(IncData.FIREWORK_CHARGE)},
+		"mod_whistle_symphony": {"up": "×%.1f배" % IncData.SYMPHONY_FEVER, "down": part.call(IncData.SYMPHONY_COOLDOWN), "tale": "%d배" % int(IncData.SYMPHONY_FEVER)},
+		"mod_whistle_snap": {"up": part.call(IncData.SNAP_COOLDOWN), "tale": part.call(IncData.SNAP_COOLDOWN)},
+		"mod_whistle_coinrain": {"down": "절반", "tale": "절반"},
+		"mod_disp_overclock": {"up": "×%.1f" % IncData.OVERCLOCK_SPEED, "down": "×%.1f" % IncData.OVERCLOCK_BREADS, "tale": "×%.1f배" % IncData.OVERCLOCK_SPEED},
+		"mod_disp_eco": {"up": "×%.1f" % IncData.ECO_BIRDS, "down": part.call(IncData.ECO_SPEED), "tale": "×%.1f배" % IncData.ECO_BIRDS},
+		"mod_disp_idleking": {"up": "×%.1f" % IncData.IDLE_SPEED, "down": part.call(IncData.IDLE_HAND), "tale": "×%.1f배" % IncData.IDLE_SPEED},
+		"mod_orbital_heavy": {"up": "×%.1f배" % IncData.HEAVY_BIRDS, "down": "×%.1f배" % IncData.HEAVY_COOLDOWN, "tale": "×%.1f배" % IncData.HEAVY_BIRDS},
+		"mod_orbital_aura": {"up": "%d초" % int(IncData.AURA_SECONDS), "down": part.call(IncData.AURA_HIT), "tale": "%d초간" % int(IncData.AURA_SECONDS)},
+		"mod_orbital_triple": {"up": part.call(IncData.TRIPLE_COOLDOWN), "down": part.call(IncData.TRIPLE_REACH), "tale": part.call(IncData.TRIPLE_COOLDOWN)},
+	}
+	_check(told_as.size() == mods.size(), "열둘을 모두 견준다")
+	var figure := RegEx.create_from_string("×\\d+\\.\\d+|[+-]\\d+%|\\d+배")
+	for id: String in told_as:
+		var def := IncData.get_mod(id)
+		for key: String in told_as[id]:
+			_check(String(def[key]).contains(told_as[id][key]), "%s: 기획표의 %s에 %s (%s)" % [id, key, told_as[id][key], def[key]])
+		for key: String in ["up", "down", "tale"]:                       # 규칙에 없는 배수나 %가 따로 적혀 있지 않다
+			for hit in figure.search_all(def[key]):
+				var known: Array = told_as[id].values() + ([] if id != "mod_orbital_heavy" else ["%d배" % int(IncData.HEAVY_COOLDOWN)])
+				_check(known.any(func(t: String) -> bool: return t.contains(hit.get_string())), "%s: %s의 %s는 규칙의 숫자다" % [id, key, hit.get_string()])
+	_check(IncData.RAIN_FEVER == .5, "황금 음표 샤워: 피버로 더 오는 비둘기가 절반")
 	# 비둘기가 아무리 모여도 스킬을 배우거나 써 보기 전에는 아무도 오지 않는다
 	_fresh()
 	GS.save_enabled = false

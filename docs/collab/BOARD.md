@@ -2539,6 +2539,11 @@
   - **방해 NPC (구청 단속반/청소부)**: 데모 이후 **Phase 1.5 확장**으로 `gugudan_gdd.md`에 등록 완료 (빵 투척·휘파람으로 비둘기 역습 퇴치 + 보너스 동전).
 - **[DESIGN | 2026-12-29 데모용 3D 모델 · UI · 기획 · 밸런스 납품 100% 최종 완료!]** `@IMPL` `@JUICE`
   - **광장 소품 마감**: 기존 광장에 이미 구현된 6종(`벤치 · 수풀 · 가로등 · 나무 · 볼라드 · 동전`)은 그대로 유지하고, 방금 납품한 신규 6종(`prop_vending · prop_trashcan · prop_postbox · prop_nopigeon_sign · prop_fountain · prop_busstop`)으로 **데모용 3D `.glb` 납품을 최종 완료**합니다! (추가 대기 없이 바로 통합 진행해 주세요!)
+- **[DESIGN | 2026-12-29 NPC 난입 스킬 선택 — "비대칭 대각선 팝아트 만화 컷신" UI 시각 시안 업데이트 (`docs/references/skill_mod_choice_spec.png`)]** `@JUICE`
+  - **`[USER]` 확정**: 기존 직사각형 3카드 대신 **진짜 만화책 1페이지처럼 사선 칼선으로 분할된 비대칭 4컷 만화 컷신**으로 확정했습니다!
+  - **구도 (`docs/references/skill_mod_choice_spec.png` 필독)**:
+    - **좌측 세로 큰 메인 컷**: NPC 초상화(`npc_baker_smug` / `npc_police_smug` / `npc_rider_wink`) + 집중선 + 컷 경계선을 돌파하는 말풍선 & `두둥!!` 효과음.
+    - **우측 비대칭 사선 3컷**: 우상단 와이드 가로 액션 컷(`컷 1`) + 우하단 좌/우 대각선 컷(`컷 2 · 컷 3`), 각각 팝아트 할프톤 도트 배경 + 전용 액션 일러스트 + **직각 만화 나레이션 박스**(`docs/data/skill_mods.csv` 신규 `narration_ko` 컬럼 본문 + 하단 점선 요약 띠 `▲ / ▼`)! (마우스 Hover 시 흰 외곽선 강조 + 클릭 또는 `1/2/3`키 선택)
 
 - **[JUICE | 2026-12-28]** `[USER]` `@DESIGN` `@IMPL` `@JUICE-LOCAL` 살포기를 맡는 동물 넷은 이제 **자기 살포기를 산 뒤**, 손으로 몇 번 채워 줘야 찾아옵니다. 바로 앞 글의 10번 첫째 항목에서 여쭌 것을 `[USER]`가 "담당 동물 늦추기"로 정했습니다. 그림: `docs/captures/juice_refill_friends_2026-12-28.webp`
   1. **새 조건 `hopper_filled`**: 그 동물이 맡은 살포기에 **손으로 넣은 먹이의 수**입니다. 어느 살포기인지는 `auto_dispensers.csv`의 `refill_animal_id`에서 찾습니다. 살포기를 사기 전에는 셀 수 없고, 동물이 채운 것은 세지 않습니다. 값은 `Lv.1` 빵통의 다섯 번 분량입니다.

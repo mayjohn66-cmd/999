@@ -304,15 +304,15 @@ const IDLE_SPEED := 1.6          # 방치형 완전 자동화: 살포기와 일�
 const IDLE_HAND := .9            # … 손으로 던진 먹이의 비둘기
 static var _mods: Array[Dictionary] = []
 
-## 표 순서대로 열두 줄: group은 묶음(하나만 고를 수 있다), needs는 먼저 있어야 하는 것, up과 down은 장점과 제약, art는 그림 파일,
-## npc는 셋을 권하러 오는 이웃, says는 그 이웃의 말
+## 표 순서대로 열두 줄: group은 묶음(하나만 고를 수 있다), needs는 먼저 있어야 하는 것, up과 down은 장점과 제약, tale은 만화 컷의 나레이션,
+## art는 그림 파일, npc는 셋을 권하러 오는 이웃, says는 그 이웃의 말
 static func mods() -> Array[Dictionary]:
 	if _mods.is_empty():
 		for row in _read_csv(MODS_CSV):
 			var file := String(row.icon_ref).trim_suffix(".png")
 			_mods.append({"id": row.mod_id, "group": row.skill_group, "group_name": row.skill_group_ko, "name": row.name_ko, "needs": row.unlock_req,
 				"npc": row.npc_id, "npc_name": row.npc_name_ko, "says": row.npc_intro_ko,
-				"up": row.upside_ko, "down": row.downside_ko, "art": file if file.begins_with("ui_") else "icons/" + file, "only": row.exclusive_group})
+				"up": row.upside_ko, "down": row.downside_ko, "tale": row.narration_ko, "art": file if file.begins_with("ui_") else "icons/" + file, "only": row.exclusive_group})
 	return _mods
 
 ## 네 묶음을 표 순서대로. 한꺼번에 여럿이 찾아올 때도 이 차례로 온다.
