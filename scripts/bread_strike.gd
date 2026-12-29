@@ -40,6 +40,8 @@ var _hit := false
 var _fled := false
 var _spill := 0.
 var _shake := 0.
+var _crust: Material
+var _ink := ShaderMaterial.new()
 var _flash := ColorRect.new()
 var _mark := MeshInstance3D.new()
 var _beam := MeshInstance3D.new()
@@ -115,6 +117,8 @@ func _ready() -> void:
 		row[0].material_override = row[1]
 		row[0].position.y = 30.
 	SwarmSim.dress_piece(_loaf,"bread_baguette",false)
+	_crust = _loaf.material_override
+	_ink.shader = preload("res://scripts/strike_ink.gdshader")
 	var box := _loaf.mesh.get_aabb()
 	_scale = LONG/box.get_longest_axis_size()
 	_mid = box.get_center()
@@ -153,6 +157,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if GameState.paused:
 		_flash.hide()
+		_loaf.material_override = _crust
 		return
 	t += delta
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
@@ -204,7 +209,7 @@ func _shape() -> void:
 	_ring.set_shader_parameter("power",1. if after<0. else 1.-smoothstep(STUCK-.5,STUCK+CRUMBLE,after))
 	_ring.set_shader_parameter("burst",0. if after<0. else minf(1.,after/.10))
 	# 빛기둥: 넓게 내리꽂혔다가 가늘어지고, 바게트가 지나가면 꺼진다
-	var on := smoothstep(.04,.20,t)*(1.-smoothstep(AIM+.22,HIT-.08,t))
+	var on := smoothstep(.04,.20,t)*(1.-smoothstep(AIM+.22,HIT-FLASH,t))
 	var wide := (lerpf(2.7,1.35,smoothstep(.10,AIM,t))+.10*sin(t*26.))*size
 	for beam: MeshInstance3D in [_beam,_core]:
 		beam.visible = on>.01
@@ -215,12 +220,15 @@ func _shape() -> void:
 	_loaf.visible = t>=AIM and t<HIT+STUCK+.14
 	_flash.visible = after >= -FLASH and after < 0.
 	if _flash.visible:
+		_loaf.material_override = _ink
 		var cam := get_viewport().get_camera_3d()
 		var focus := Vector2(.5,.6)
 		if cam and not cam.is_position_behind(global_position):
 			focus = cam.unproject_position(global_position)/get_viewport().get_visible_rect().size
 		_flash.material.set_shader_parameter("center",focus.clamp(Vector2.ZERO,Vector2.ONE))
 		_flash.material.set_shader_parameter("phase",1.+after/FLASH)
+	elif _loaf.material_override == _ink:
+		_loaf.material_override = _crust
 	var held := clampf(after+FLASH,0.,HOLD)
 	var u := clampf((t-AIM-held)/FALL,0.,1.)
 	var back := SKY*(1.-pow(u,1.12))
@@ -245,7 +253,7 @@ func _shape() -> void:
 	if _coins.visible:
 		_fountain(after)
 	# 불꽃: 바게트를 감싸고 꼬리를 끈다
-	_fire.visible = u>0. and after<.16
+	_fire.visible = u>0. and after<.16 and not _flash.visible
 	_fire.position = _up*(back-SUNK)
 	var flare := 1.+1.1*smoothstep(0.,.16,after)
 	_fire.scale = Vector3(flare,1.-.55*smoothstep(0.,.16,after),flare)
