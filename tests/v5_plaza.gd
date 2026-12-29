@@ -1792,6 +1792,8 @@ func _part_ultimate() -> void:
 			log.won += r.coins.reduce(func(a: int, b: int) -> int: return a+b))
 	var before: int = GS.pigeons
 	var bait: Dictionary = IncData.get_bait("bread_soboro")
+	var flash_frames := 0
+	var flash_after_hit := false
 	var orbit_seen := false
 	var launched := false
 	var locked := false
@@ -1800,7 +1802,7 @@ func _part_ultimate() -> void:
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 먹이 100개를 쓰고 90초를 쉰다 (%d개, %.1f초)"%[GS.stock_total(),GS.ultimate_left])
 	_key(KEY_Q)
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and slot._nope>.5,"또 누르면 칸만 흔들린다")
-	for i in int(6.2*FPS):
+	for i in int(7.2*FPS):
 		await process_frame
 		t0 += 1./FPS
 		if call.cut.visible:
@@ -1823,6 +1825,9 @@ func _part_ultimate() -> void:
 				log.born = t0
 				log.at = call.strike.position
 			log.low = minf(log.low,Vector2(call.strike.position.x-m.player.at.x,call.strike.position.z-m.player.at.z).length())
+			if call.strike._flash.visible:
+				flash_frames += 1
+				flash_after_hit = flash_after_hit or call.strike._hit or call.cut.visible
 			if log.struck<0. and call.strike._hit:
 				log.struck = t0
 		elif log.born>=0. and log.gone<0.:
@@ -1835,7 +1840,8 @@ func _part_ultimate() -> void:
 	_check(absf(span.call(log.lid,.05,.25).min()-call.LID_SHUT)<1. and span.call(log.lid,.42,.60).max()<call.LID_OPEN+14.,"덮개가 닫힌 채 나와서, 누르기 전에 딸깍 열린다 %s"%[span.call(log.lid,.42,.60)])
 	_check(span.call(log.press,.1,.44).max()<.05 and span.call(log.press,.54,.66).min()>.9,"덮개가 열린 다음에 단추를 누른다")
 	_check(span.call(log.stow,.16,.80).min()>.99 and span.call(log.stow,1.2,6.).max()<.01,"들고 있던 것은 내려갔다가 돌아온다")
-	_check(absf(log.born-.6)<.05 and absf(log.struck-3.54)<.06 and log.gone>5.5 and log.gone<5.85,"0.6초에 과녁, 3.54초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(absf(log.born-.6)<.05 and absf(log.struck-4.58)<.06 and log.gone>6.55 and log.gone<6.85,"0.6초에 과녁, 4.58초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
 	_check(log.free>.85 and log.free<1.,"1초 안에 손이 자유로워진다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
 	_check(log.look>.05,"떨어지는 바게트를 올려다본다 (%.2f)"%log.look)
@@ -1859,7 +1865,7 @@ func _part_ultimate() -> void:
 	m.bot_run = true
 	m.bot_way = Vector2.UP
 	var near := 9.
-	for i in int(3.4*FPS):
+	for i in int(4.5*FPS):
 		if is_instance_valid(call.strike):
 			var d: Vector3 = call.strike.position-m.player.at
 			m.player.yaw = atan2(-d.x,-d.z)
@@ -1921,7 +1927,7 @@ func _part_ultimate() -> void:
 	GS.ultimate_left = 0.
 	await _seconds(.5)
 	_key(KEY_Q)
-	_check(await _until(func() -> bool: return GS.pigeons>=IncData.GOAL,4.)>=0. and m.ending==null and call.falling(),"바게트가 10억을 채운다")
+	_check(await _until(func() -> bool: return GS.pigeons>=IncData.GOAL,call.FIRE+strike_script.HIT+.5)>=0. and m.ending==null and call.falling(),"바게트가 10억을 채운다")
 	var waited: float = await _until(func() -> bool: return m.ending!=null,4.)
 	_check(waited>.6 and waited<2.,"다 떨어지는 것을 보고 나서 엔딩이 시작된다 (%.1f초)"%waited)
 

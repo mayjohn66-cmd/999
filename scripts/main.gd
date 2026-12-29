@@ -402,7 +402,7 @@ func ultimate() -> void:
 
 ## 콰과광! 바게트가 꽂혔다: 화면이 번쩍하고 광장의 모든 것이 들썩인다.
 func _on_struck() -> void:
-	hud.boom("콰과광!!")
+	hud.boom("콰앙!!")
 	spots.quake(orbital.strike.position,orbital.Strike.REACH,1.1)
 	friends.cheer()
 

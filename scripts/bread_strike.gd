@@ -7,9 +7,11 @@ signal struck                     # 바게트가 바닥에 꽂혔다
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
-const AIM := 2.34                  # 과녁이 켜지고 바게트가 떨어지기 시작하기까지
+const AIM := 3.24                  # 과녁이 켜지고 바게트가 떨어지기 시작하기까지
 const FALL := .6                  # 떨어지는 시간
-const HIT := AIM+FALL
+const HOLD := .14                 # 땅에 닿기 직전 낙하만 잠깐 멈춘다
+const FLASH := .19
+const HIT := AIM+FALL+HOLD
 const STUCK := 1.88               # 박혀 있는 시간
 const PUFF := .13                 # 부스러지기 조금 전부터 뭉게구름이 가린다
 const CRUMBLE := .22              # 부스러지는 시간
@@ -38,6 +40,7 @@ var _hit := false
 var _fled := false
 var _spill := 0.
 var _shake := 0.
+var _flash := ColorRect.new()
 var _mark := MeshInstance3D.new()
 var _beam := MeshInstance3D.new()
 var _core := MeshInstance3D.new()
@@ -79,6 +82,14 @@ static func call_down(parent: Node, effects: Node3D, sim: SwarmSim, shot: Dictio
 	return strike
 
 func _ready() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	layer.add_child(_flash)
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.material = ShaderMaterial.new()
+	_flash.material.shader = preload("res://scripts/strike_flash.gdshader")
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE*2.
 	quad.orientation = PlaneMesh.FACE_Y
@@ -141,6 +152,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if GameState.paused:
+		_flash.hide()
 		return
 	t += delta
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
@@ -201,7 +213,16 @@ func _shape() -> void:
 	_heart.set_shader_parameter("power",on*.95)
 	# 바게트
 	_loaf.visible = t>=AIM and t<HIT+STUCK+.14
-	var u := clampf((t-AIM)/FALL,0.,1.)
+	_flash.visible = after >= -FLASH and after < 0.
+	if _flash.visible:
+		var cam := get_viewport().get_camera_3d()
+		var focus := Vector2(.5,.6)
+		if cam and not cam.is_position_behind(global_position):
+			focus = cam.unproject_position(global_position)/get_viewport().get_visible_rect().size
+		_flash.material.set_shader_parameter("center",focus.clamp(Vector2.ZERO,Vector2.ONE))
+		_flash.material.set_shader_parameter("phase",1.+after/FLASH)
+	var held := clampf(after+FLASH,0.,HOLD)
+	var u := clampf((t-AIM-held)/FALL,0.,1.)
 	var back := SKY*(1.-pow(u,1.12))
 	var turn := deg_to_rad(-150.*(1.-u))
 	var shiver := 0. if after<0. else .085*exp(-4.2*after)*sin(after*27.)
