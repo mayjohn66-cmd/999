@@ -2007,23 +2007,36 @@ func _has_all(font: Font, text: String) -> bool:
 			return false
 	return true
 
-## 이웃의 말과 셋의 글: 그림과 글자가 다 있고, 줄을 넘거나 도장에 가리지 않는다
+## 만화 컷의 글과 그림: 빠진 글자나 그림이 없고, 글이 말풍선과 나레이션 박스를 넘지 않는다
 func _talk_words(talk: Control) -> void:
 	var skill: GDScript = load("res://scripts/ui/skill_words.gd")
+	var art: GDScript = load("res://scripts/ui/skill_art.gd")
 	var ink: GDScript = load("res://scripts/ui/ink_ui.gd")
 	var face := func(what: String) -> bool: return ResourceLoader.exists("res://assets/portraits/%s.png"%what)
+	var bubble := func(says: String) -> PackedStringArray: return talk.fold(ink.BOLD,talk.SAY,"\"%s\""%says,talk.BUBBLE_WIDE)
+	var cast := {"word_dudung":1}                        # 컷에 나오는 그림
 	for group in IncData.mod_groups():
 		var three := IncData.mods_in(group)
 		var says: String = three[0].says
-		var lines: Array = talk.spoken(says)
-		_check(lines.size()==2 and " ".join(lines)==says and lines.all(func(t: String) -> bool: return _has_all(ink.MEDIUM,t) and talk._fit(ink.MEDIUM,"\"%s\""%t,28,talk.CORE.size.x-96.)==28),"%s: 말이 두 줄로 나뉜다 %s"%[group,lines])
-		_check(talk.CAST.has(three[0].npc) and talk.CUE.has(group) and talk.FACES[group].all(face) and _has_all(ink.BOLD,three[0].npc_name+talk.CAST[three[0].npc].from+three[0].group_name),"%s: 이웃의 얼굴 · 이름 · 소속"%group)
-		for def in three:
-			for line: String in skill.both(def.id):
-				_check(line!="" and _has_all(ink.BOLD,line) and talk._wide(ink.BOLD,line,17)<talk.ROW.x-168.-22.-18.,"%s: 한 줄에 들어간다 (%s)"%[def.id,line])
-			_check(_has_all(ink.BOLD,def.name) and talk._wide(ink.BOLD,def.name,25)<talk.ROW.x-168.-160.,"%s: 이름이 도장에 닿지 않는다"%def.id)
+		var lines: PackedStringArray = bubble.call(says)
+		_check(lines.size() in [2,3] and " ".join(lines)=="\"%s\""%says and _has_all(ink.BOLD,says),"%s: 말이 말풍선에 들어간다 %s"%[group,lines])
+		_check(talk.CAST.has(three[0].npc) and talk.CUE.has(group) and talk.SCENE[group].faces.size()==2 and talk.SCENE[group].faces.all(face) and _has_all(ink.BOLD,"★▶"+talk.CAST[three[0].npc]+talk.SCENE[group].word),"%s: 이웃의 얼굴과 이름"%group)
+		for k in three.size():
+			var def: Dictionary = three[k]
+			var told: Array = skill.told(def.id)
+			var tale: PackedStringArray = talk.fold(ink.MEDIUM,talk.TALE,told[0],talk.BOX.x-32.)
+			_check(told[0]==def.tale and tale.size() in [2,3] and " ".join(tale)==def.tale and _has_all(ink.MEDIUM,def.tale),"%s: 나레이션이 세 줄 안에 들어간다 %s"%[def.id,tale])
+			_check(def.tale.contains(skill.SHINE[def.id]) and told[1].size()==def.tale.length() and told[1].count(1)==skill.SHINE[def.id].length() and told[1][0]==2 and told[1].count(2)>=6,"%s: 좋아지는 곳과 아쉬운 곳을 칠한다"%def.id)
+			var chip: float = talk._wide(ink.BOLD,"KEY %d"%(k+1),14)
+			_check(talk._wide(ink.BOLD,"%s %s · %s"%[talk.SCENE[group].word,"①②③"[k],def.name],18)<=talk.BOX.x-chip-58. and _has_all(ink.BOLD,"①②③"+def.name),"%s: 이름이 글쇠 표시에 닿지 않는다"%def.id)
+			_check(talk._wide(ink.BOLD,"▲ "+def.up,13)+talk._wide(ink.BOLD,"▼ "+def.down,13)<=talk.BOX.x-36. and _has_all(ink.BOLD,"▲▼"+def.up+def.down),"%s: 요약 띠의 두 말이 겹치지 않는다"%def.id)
 			var reply: Array = talk.REPLY[def.id]
-			_check(face.call(reply[0]) and String(reply[0]).begins_with("npc_"+def.npc) and _has_all(ink.MEDIUM,reply[1]) and talk._fit(ink.MEDIUM,"\"%s\""%reply[1],28,talk.CORE.size.x-96.)==28,"%s: 고른 뒤의 한마디 (%s)"%[def.id,reply[1]])
+			_check(face.call(reply[0]) and String(reply[0]).begins_with("npc_"+def.npc) and _has_all(ink.BOLD,reply[1]) and bubble.call(reply[1]).size() in range(1,lines.size()+1),"%s: 고른 뒤의 한마디 %s"%[def.id,bubble.call(reply[1])])
+			for what: String in art.CUT[def.id].uses:
+				cast[what] = 1
+	_check(art.CUT.size()==12 and talk.fold(ink.BOLD,talk.SAY,"띄어쓰지않고아주길게이어지는말은한줄에담을수없다",200.).is_empty(),"담을 수 없는 말은 담지 않는다")
+	var files := Array(ResourceLoader.list_directory("res://assets/ui/comic/")).filter(func(f: String) -> bool: return f.ends_with(".png")).map(func(f: String) -> String: return f.trim_suffix(".png"))
+	_check(files.size()==cast.size() and files.all(func(f: String) -> bool: return cast.has(f)),"컷에 쓰는 그림이 빠지지도 남지도 않는다 (그림 %d장, 쓰는 것 %d장)"%[files.size(),cast.size()])
 
 ## 이웃의 난입: 스킬을 배우거나 써 본 바로 뒤에 찾아와 셋을 권하고, 하나를 고를 때까지 광장이 멈춘다
 func _part_talk() -> void:
@@ -2035,7 +2048,7 @@ func _part_talk() -> void:
 	var here := func() -> bool: return talk.holding()
 	var gone := func() -> bool: return not talk.holding()
 	var ripe := func() -> bool: return talk.ripe()
-	var middle := func(i: int) -> Vector2: return talk.get_global_transform()*(talk._spot(i)+talk.ROW*.5)
+	var middle := func(i: int) -> Vector2: return talk.get_global_transform()*talk.middle(i)
 	_talk_words(talk)
 	_stand(Vector3(0,0,7.4),Vector3(0,.8,0))
 	await _seconds(5.)
@@ -2052,29 +2065,43 @@ func _part_talk() -> void:
 	_check(not talk.holding() and m._winding(),"먹이를 모으는 동안에는 끼어들지 않는다")
 	_mouse(false)
 	var came := await _until(here,6.)
-	_check(came>=1.7 and came<3.4 and GS.count("charged")==1 and talk.group=="throw" and talk._name=="빵집 사장님","처음 모아 던진 먹이가 떨어지면 빵집 사장님이 온다 (%.1f초)"%came)
+	_check(came>=1.7 and came<3.4 and GS.count("charged")==1 and talk.group=="throw" and talk._name=="구포빵집 사장님","처음 모아 던진 먹이가 떨어지면 빵집 사장님이 온다 (%.1f초)"%came)
 	_mouse(true)                                          # 연달아 던지던 손
 	var ids: Array = talk._ids.duplicate()
 	var before: Array = [GS.pigeons,GS.count("throws"),GS.stock_total(),GS.count("whistles"),GS.count("ultimates")]
 	_check(GS.paused and not m.can_act() and m.hud.blocking() and m.hud.goal.modulate.a==0.,"고를 때까지 광장이 멈추고 화면 정보가 물러난다")
-	_check(ids==["mod_throw_minigun","mod_throw_megaloaf","mod_throw_firework"] and talk._face.texture!=null and talk._card.texture!=null,"던지기 셋을 권한다 %s"%[ids])
+	_check(ids==["mod_throw_minigun","mod_throw_megaloaf","mod_throw_firework"] and talk._face.texture!=null and talk._bang.texture!=null,"던지기 셋을 권한다 %s"%[ids])
 	_mouse(false)
 	await _seconds(.4)
 	for i in 3:
 		_at(middle.call(i),true)
 		_at(middle.call(i),false)
 	_key(KEY_1)
-	_check(GS.mods.is_empty() and talk.holding() and not talk.rows[0].visible,"막 끼어들어 말하는 동안에는 눌러도 골라지지 않는다")
-	var spoke := await _until(func() -> bool: return talk.rows[2].visible,5.)
-	_check(spoke>.5 and spoke<2.4 and talk._typed>=talk._end(),"말이 끝나면 셋이 나온다 (%.1f초)"%spoke)
-	_check(not talk.ripe() and await _until(ripe,1.5)>=0.,"다 나온 뒤에 고를 수 있다")
+	_check(GS.mods.is_empty() and talk.holding() and not talk._boxes[0].visible,"막 끼어들어 말하는 동안에는 눌러도 골라지지 않는다")
+	var spoke := await _until(func() -> bool: return talk._boxes[2].visible,5.)
+	_check(spoke>.5 and spoke<2.4 and talk._typed>=talk._end(),"말이 끝나면 컷 셋이 찍힌다 (%.1f초)"%spoke)
+	_check(not talk.ripe() and await _until(ripe,1.5)>=0.,"다 찍힌 뒤에 고를 수 있다")
+	for i in 3:
+		var box := Rect2(talk.BOXES[i],talk.BOX)
+		_check(talk.cut_at(talk.middle(i))==i and [box.position,box.end,Vector2(box.position.x,box.end.y),Vector2(box.end.x,box.position.y)].all(func(p: Vector2) -> bool: return talk.cut_at(p)==i),"컷 %d: 나레이션 박스의 어디를 눌러도 그 컷이다"%(i+1))
+	_check([Vector2(200,400),Vector2(1100,308),Vector2(818,500),Vector2(1236,400),Vector2(8,8)].all(func(p: Vector2) -> bool: return talk.cut_at(p)<0),"이웃의 컷과 컷 사이의 틈은 고르는 자리가 아니다")
+	var paint := InputEventMouseMotion.new()
+	paint.position = middle.call(2)
+	root.push_input(paint,true)
+	await _seconds(.4)
+	_check(talk._hot==2 and talk._lift[2]>.9 and talk._lift[0]<.1 and talk.cuts[2].get_index()>talk.cuts[1].get_index(),"가리킨 컷이 도드라진다 (%d %s)"%[talk._hot,talk._lift])
+	# 크기가 0인 판은 자리가 화면 밖으로 조금만 나가도 통째로 사라진다
+	_check(talk.find_children("*","Control",true,false).all(func(c: Control) -> bool: return c.size.x>1. and c.size.y>1.),"컷을 키우거나 흔들어도 그림과 글이 사라지지 않는다")
 	_at(middle.call(0),true)
 	_at(middle.call(2),false)
 	_at(middle.call(0),true)
 	_at(Vector2(8,8),false)
-	_at(Vector2(640,60),true)
-	_at(Vector2(640,60),false)
-	_check(GS.mods.is_empty() and talk.holding(),"한 줄 위에서 눌렀다 떼야 고른다. 줄 밖은 눌러도 그대로다")
+	_at(Vector2(200,400),true)
+	_at(Vector2(200,400),false)
+	_check(GS.mods.is_empty() and talk.holding(),"한 컷 위에서 눌렀다 떼야 고른다. 컷 밖은 눌러도 그대로다")
+	paint.position = Vector2(200,400)                     # 가리키는 컷이 있으면 Enter가 고른다
+	root.push_input(paint,true)
+	_check(talk._hot==-1,"컷 밖으로 나가면 가리키는 것이 없다")
 	for code: Key in [KEY_TAB,KEY_ESCAPE,KEY_Q,KEY_E,KEY_SPACE,KEY_ENTER,KEY_4]:
 		_key(code)
 		await process_frame
@@ -2085,7 +2112,7 @@ func _part_talk() -> void:
 	_check([GS.pigeons,GS.count("throws"),GS.stock_total(),GS.count("whistles"),GS.count("ultimates")]==before,"그동안 광장은 그대로다")
 	_at(middle.call(1),true)
 	_at(middle.call(1),false)
-	_check(GS.mods=={ids[1]:1} and GS.paused and talk._says==["\"%s\""%talk.REPLY[ids[1]][1]],"누른 것을 고르고, 이웃이 한마디 한다 %s"%[talk._says])
+	_check(GS.mods=={ids[1]:1} and GS.paused and " ".join(talk._says)=="\"%s\""%talk.REPLY[ids[1]][1],"누른 것을 고르고, 이웃이 한마디 한다 %s"%[talk._says])
 	var left := await _until(gone,6.)
 	_check(left>1.3 and left<3.6,"한마디를 읽을 만큼 있다가 물러난다 (%.1f초)"%left)
 	await process_frame
@@ -2101,10 +2128,10 @@ func _part_talk() -> void:
 	await _seconds(9.)
 	_check(not talk.holding(),"앞의 이웃이 간 지 얼마 안 되면 기다린다")
 	came = await _until(here,14.)
-	_check(came>=0. and talk.group=="whistle" and talk._name=="신입 순경","조금 놀고 나면 신입 순경이 온다 (%.1f초)"%came)
+	_check(came>=0. and talk.group=="whistle" and talk._name=="구포지구대 신입 순경","조금 놀고 나면 신입 순경이 온다 (%.1f초)"%came)
 	await _until(ripe,6.)
 	_key(KEY_3)
-	_check(GS.has_mod("mod_whistle_coinrain") and GS.mods.size()==2,"숫자 3은 셋째 줄")
+	_check(GS.has_mod("mod_whistle_coinrain") and GS.mods.size()==2,"숫자 3은 셋째 컷")
 	await _until(gone,6.)
 
 	# 세 번째, 배달 라이더: 폰을 닫고 첫 살포기가 내려앉은 뒤. Space로 말을 넘기고 화살표와 Enter로 고른다
@@ -2117,20 +2144,20 @@ func _part_talk() -> void:
 	_key(KEY_TAB)
 	came = await _until(here,8.)
 	var landed: Dictionary = m.feeders.rows.get("auto_01_sprinkler",{"state":"없음"})
-	_check(came>2.4 and came<4.2 and talk.group=="dispenser" and talk._name=="배달 라이더" and not landed.state in ["fall","없음"],"새 살포기가 내려앉은 뒤 배달 라이더가 온다 (%.1f초, %s)"%[came,landed.state])
+	_check(came>2.4 and came<4.2 and talk.group=="dispenser" and talk._name=="구구르트 배달 라이더" and not landed.state in ["fall","없음"],"새 살포기가 내려앉은 뒤 배달 라이더가 온다 (%.1f초, %s)"%[came,landed.state])
 	await _seconds(talk.GUARD+.05)
 	_check(talk._typed<talk._end(),"아직 말하는 중이다")
 	_key(KEY_SPACE)
 	await _seconds(.1)
 	_check(talk._typed>=talk._end() and GS.mods.size()==2,"Space를 누르면 말을 끝까지 보여 준다")
-	_check(await _until(ripe,2.)>=0.,"그리고 셋이 나온다")
+	_check(await _until(ripe,2.)>=0.,"그리고 컷 셋이 찍힌다")
 	_key(KEY_UP)
-	_check(talk._hot==2,"↑를 누르면 끝 줄부터 (%d)"%talk._hot)
+	_check(talk._hot==2,"↑를 누르면 끝 컷부터 (%d)"%talk._hot)
 	_key(KEY_DOWN)
 	_check(talk._hot==0,"↓를 누르면 한 바퀴 돈다 (%d)"%talk._hot)
 	_key(KEY_DOWN)
 	_key(KEY_ENTER)
-	_check(GS.has_mod("mod_disp_eco") and GS.mods.size()==3,"↓와 Enter로 둘째 줄")
+	_check(GS.has_mod("mod_disp_eco") and GS.mods.size()==3,"↓와 Enter로 둘째 컷")
 	await _until(gone,6.)
 
 	# 네 번째, 다시 빵집 사장님: 필살기를 산 뒤. 사자마자 쏘았으면 바게트가 다 떨어질 때까지 기다린다
@@ -2142,7 +2169,7 @@ func _part_talk() -> void:
 	await _seconds(1.6)
 	_check(m.orbital.busy() or m.orbital.falling(),"바게트가 떨어지는 중이다")
 	var fell := await _until(here,20.)
-	_check(fell>1.2 and not m.orbital.busy() and not m.orbital.falling() and talk.group=="orbital" and talk._name=="빵집 사장님","바게트가 떨어지는 동안은 기다린다 (%.1f초)"%fell)
+	_check(fell>1.2 and not m.orbital.busy() and not m.orbital.falling() and talk.group=="orbital" and talk._name=="구포빵집 사장님","바게트가 떨어지는 동안은 기다린다 (%.1f초)"%fell)
 	await _until(ripe,6.)
 	_key(KEY_KP_1)
 	_check(GS.has_mod("mod_orbital_heavy") and GS.mods.size()==4 and GS.mod_due()=="","오른쪽 숫자판도 된다. 이제 넷을 다 골랐다")
