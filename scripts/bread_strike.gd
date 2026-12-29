@@ -3,12 +3,17 @@ extends Node3D
 ## 광장 끝까지 퍼지는 빵가루 충격파와 동전 분수 → 부스러짐. 때는 모두 과녁이 켜진 순간부터 센다.
 ## 단추를 누르는 손과 카메라는 orbital_call.gd가 맡고, 비둘기와 동전의 수는 GameState가 정한다.
 
+signal orbit_advanced(seconds: float)
 signal struck                     # 바게트가 바닥에 꽂혔다
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
-const AIM := 3.24                  # 과녁이 켜지고 바게트가 떨어지기 시작하기까지
-const FALL := .6                  # 떨어지는 시간
+const Orbit = preload("res://scripts/orbit_cut.gd")
+const LOAD_SOUND := preload("res://assets/audio/sfx/orbit_load.wav")
+const LAUNCH_SOUND := preload("res://assets/audio/sfx/orbit_launch.wav")
+const IMPACT_SOUND := preload("res://assets/audio/sfx/orbit_impact.wav")
+const AIM := Orbit.LENGTH+.45     # 과녁이 켜지고 바게트가 떨어지기 시작하기까지
+const FALL := .85                 # 떨어지는 시간
 const HOLD := .14                 # 땅에 닿기 직전 낙하만 잠깐 멈춘다
 const FLASH := .19
 const HIT := AIM+FALL+HOLD
@@ -19,7 +24,7 @@ const SPAN := HIT+STUCK+CRUMBLE
 const LONG := 7.6                 # 바게트의 길이(m). 손에 든 것의 8배, 버스만 하다
 const FAT := 1.55                 # 멀리서도 보이게 통통하게
 const SUNK := 1.5                 # 땅에 묻힌 깊이
-const SKY := 31.                  # 떨어지기 시작하는 곳까지의 길이
+const SKY := 19.                  # 떨어지기 시작하는 곳까지의 길이
 const LEAN := 13.                 # 사람에게서 먼 쪽으로 기운 각도(도)
 const BODY := 1.5                 # 박힌 바게트와 깨진 바닥 둘레로 비켜서는 거리
 const COINS := 46                 # 분수처럼 솟는 금화 (보기만 하는 것. 줍는 동전은 따로 떨어진다)
@@ -36,6 +41,7 @@ var size := 1.                    # 단계가 오르면 과녁과 충격파도 �
 var t := 0.
 var _up := Vector3.UP             # 바게트가 누운 쪽: 코에서 꼬리로
 var _stand := Basis.IDENTITY      # 칼집 난 쪽이 사람을 보게 세운 방향
+var _audio := AudioStreamPlayer.new()
 var _hit := false
 var _fled := false
 var _spill := 0.
@@ -84,6 +90,9 @@ static func call_down(parent: Node, effects: Node3D, sim: SwarmSim, shot: Dictio
 	return strike
 
 func _ready() -> void:
+	_audio.bus = "SFX"
+	add_child(_audio)
+	_play_clip(LOAD_SOUND)
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
@@ -154,16 +163,33 @@ func _ready() -> void:
 	_shade = preload("res://scripts/soft_shadow.gd").add(self,Vector2(1,1),Vector3.UP*.02,.5)
 	_shape()
 
+# 전개, 발사, 착탄은 각 동작의 첫 프레임에서 시작한다. 장면을 바꾸면 함께 정지한다.
+func _play_clip(clip: AudioStream) -> void:
+	_audio.stream = clip
+	_audio.volume_db = -80. if Sfx.muted else 0.
+	if DisplayServer.get_name() != "headless":
+		_audio.play()
+
 func _process(delta: float) -> void:
+	var before := t
+	if not GameState.paused:
+		t += delta
+	if before<Orbit.LENGTH:
+		orbit_advanced.emit(t)
+	_audio.volume_db = -80. if Sfx.muted else 0.
+	if _audio.stream_paused != GameState.paused:
+		_audio.stream_paused = GameState.paused
 	if GameState.paused:
 		_flash.hide()
 		_loaf.material_override = _crust
 		return
-	t += delta
+	if before<Orbit.RELEASE and t>=Orbit.RELEASE:
+		_play_clip(LAUNCH_SOUND)
+	if before<HIT-FLASH and t>=HIT-FLASH:
+		_audio.stop()                     # 흑백 섬광이 뜨는 동안에는 낙하음을 끊는다
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true
 		swarm.flock.startle(position,RING*size*.8,70)
-		Sfx.cue("stinger_whoosh",-3.,.72)
 	if not _hit and t>=HIT:
 		_hit = true
 		_land()
@@ -197,7 +223,7 @@ func _fountain(after: float) -> void:
 
 ## 바게트를 비켜서야 하는 둘레. 위성이 조준을 마칠 때부터 부스러질 때까지.
 func girth() -> float:
-	return BODY*smoothstep(1.30,1.80,t) if t<HIT+STUCK else 0.
+	return BODY*smoothstep(Orbit.RELEASE-.35,Orbit.RELEASE+.15,t) if t<HIT+STUCK else 0.
 
 func _shape() -> void:
 	var after := t-HIT
@@ -231,8 +257,11 @@ func _shape() -> void:
 		_loaf.material_override = _crust
 	var held := clampf(after+FLASH,0.,HOLD)
 	var u := clampf((t-AIM-held)/FALL,0.,1.)
-	var back := SKY*(1.-pow(u,1.12))
-	var turn := -PI*.5+deg_to_rad(-65.*(1.-u))
+	# 과녁 위 한 뼘을 남겨 흑백 프레임 동안 멈추고, 마지막 세 프레임에 지면을 뚫는다.
+	var stop := 1.-(FLASH-HOLD)/FALL
+	var back := lerpf(SKY,SUNK+1.25,pow(minf(u/stop,1.),1.26))
+	back *= 1.-clampf((u-stop)/(1.-stop),0.,1.)
+	var turn := -PI*.5-Orbit.LOAF_TURN*(1.-u)
 	var shiver := 0. if after<0. else .085*exp(-4.2*after)*sin(after*27.)
 	var squash := 1.06 if after<0. else 1.-.105*exp(-8.*after)*cos(after*26.)
 	var basis := Basis(_stand.z,shiver)*_stand*Basis(Vector3.RIGHT,turn)
@@ -310,8 +339,7 @@ func _land() -> void:
 	for i in 46:
 		var a := randf()*TAU
 		swarm.sprinkle(position+Vector3.UP*randf_range(.2,1.),Vector3(cos(a)*randf_range(2.,8.),randf_range(3.,9.),sin(a)*randf_range(2.,8.)),CRUMBS[i%2],randf_range(.8,1.3),randf_range(2.2,4.4))
-	Sfx.play_shockwave()
-	Sfx.play_stinger_stamp(true)
+	_play_clip(IMPACT_SOUND)
 	struck.emit()
 
 ## 새들이 다 뜯어 먹었다: 커다란 바게트가 작은 바게트와 부스러기가 되어 와르르 무너진다.

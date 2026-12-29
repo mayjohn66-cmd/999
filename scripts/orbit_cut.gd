@@ -1,14 +1,14 @@
 extends CanvasLayer
 ## 독립된 궤도 촬영 공간. 지상 카메라와 투척 판정은 건드리지 않는다.
-const CLOSE_UP := .80
-const RELEASE := 1.62
-const CHASE := 1.89
-const LENGTH := 2.48
+const RELEASE := 3.10
+const CHASE := RELEASE+.105
+const LENGTH := 4.40
 const UPLINK := .058
 const RETURN := LENGTH-.092
 const HALF_LOAF := 1.06
-const WAVE_START := .82
-const WAVE_STEP := .14
+const LOAF_TURN := -.12
+const WAVE_START := 1.66
+const WAVE_STEP := .19
 const INK := "182640"
 const BLUE := "2959a2"
 const WHITE := "edf4ff"
@@ -357,100 +357,90 @@ func play(button := Vector3.ZERO, at := Vector3.ZERO) -> void:
 	show()
 	_sample(0.)
 
-func _process(delta: float) -> void:
+## 지상과 같은 시계를 써서 발사음과 반동, 복귀가 한 프레임에 맞물린다.
+func advance(seconds: float) -> void:
 	if elapsed<0.:
 		return
 	visible = not GameState.paused
 	if not visible:
 		return
-	var before := elapsed
-	elapsed += delta
+	elapsed = seconds
 	if elapsed>=LENGTH:
 		stop()
 		return
-	_sound(before,elapsed)
 	_sample(elapsed)
-
-func _sound(before: float, t: float) -> void:
-	# 패널 걸쇠, 조준 완료, 가속 링의 순서로 잠그고 발사 직전에는 소리를 비운다.
-	if before<.52 and t>=.52:
-		Sfx.cue("toast_stamp_pop",-14.,.78)
-	if before<.65 and t>=.65:
-		Sfx.cue("phone_tab_tap",-12.,1.68)
-	for i in 3:
-		var snap := WAVE_START+.114+i*WAVE_STEP
-		if before<snap and t>=snap:
-			Sfx.cue("phone_tab_tap",-13.+i,.88+i*.22,65)
-	if before<RELEASE and t>=RELEASE:
-		Sfx.cue("toast_stamp_pop",-6.,.68)
-		Sfx.cue("stinger_whoosh",-4.,1.30)
-	if before<CHASE and t>=CHASE:
-		Sfx.cue("stinger_whoosh",-7.,.57)
 
 func _sample(t: float) -> void:
 	var fire := maxf(t-RELEASE,0.)
-	var recoil := sin(fire*21.)*exp(-fire*8.)
-	var deploy := smoothstep(0.,.69,t)
-	var aim := smoothstep(.50,1.29,t)
-	var draw := smoothstep(1.14,1.48,t)
+	var recoil := sin(fire*20.)*exp(-fire*8.)
+	# 포신이 먼저 밀리고, 본체와 전지판으로 뒤늦게 충격이 전달된다.
+	var lag := maxf(fire-.034,0.)
+	var sway := sin(lag*14.)*exp(-lag*5.5)
+	var deploy := smoothstep(.10,1.30,t)
+	var aim := smoothstep(.82,2.20,t)
+	var draw := smoothstep(2.15,2.84,t)
 	# 발사 시점 이후 이 기준 자세는 고정한다. 반동은 발사대에만 적용한다.
-	bus.rotation = Vector3(0,lerpf(-.54,.085,deploy),lerpf(.43,-.045,deploy))
-	bus.position = Vector3(-1.35*(1.-deploy),.69,0)
-	cannon.rotation.z = -.42*(1.-aim)
+	bus.rotation = Vector3(0,-.24*(1.-deploy),.12*(1.-deploy))
+	bus.position = Vector3(-.60*(1.-deploy),.69,0)
+	cannon.rotation.z = -.16*(1.-aim)
 	cannon.position.y = -.44-.18*aim+.095*draw
 	var launch := bus.transform*cannon.transform
-	bus.rotation.z += .042*recoil
-	bus.position.y += .44*recoil
-	cannon.position.y += .18*recoil
-	_deploy(t,deploy,recoil)
+	bus.rotation.z += .033*sway
+	bus.position.y += .43*sway
+	cannon.position.y += .28*recoil
+	_deploy(t,deploy,sway)
 	_arm(t,fire,draw,recoil)
-	var flight := 5.8*fire+21.*fire*fire
-	_fly(fire,flight,draw,launch)
-	_camera_path(t,fire,flight,recoil)
-	_illuminate(t,fire)
+	_fly(fire,_travel(fire),draw,launch)
+	var close := smoothstep(1.03,2.78,t)
+	var fall := smoothstep(CHASE,LENGTH,t)
+	_camera_path(t,close,fall)
+	_illuminate(t,fire,close,fall)
 
 func _deploy(t: float, deploy: float, recoil: float) -> void:
-	antenna.rotation.z = .54-.94*smoothstep(.12,.68,t)+.09*recoil
+	antenna.rotation.z = .54-.94*smoothstep(.24,1.32,t)+.09*recoil
 	antenna.rotation.y = .85*deploy
 	antenna.rotation.x = .18+.54*deploy
 	lens.rotation = Vector3(PI*.5+.12*deploy,.39*(1.-deploy),0)
-	iris.set_shader_parameter("focus",smoothstep(.27,.65,t))
+	iris.set_shader_parameter("focus",smoothstep(.60,1.28,t))
 	# 처음에는 회전, 다음에는 반대쪽으로 제동. 점화 후에는 힘을 빠르게 뺀다.
 	for i in jets.size():
-		var start := .13 if i in [1,2] else .42
-		var thrust := smoothstep(start,start+.046,t)*(1.-smoothstep(start+.10,start+.225,t))
+		var start := .22 if i in [1,2] else .89
+		var thrust := smoothstep(start,start+.078,t)*(1.-smoothstep(start+.16,start+.34,t))
 		var jet := jets[i]
 		jet.visible = thrust>.01
 		if jet.visible:
 			jet.scale.y = thrust*(1.14+.09*sin(t*93.))
 			jet.position.y = .183+.5*jet.scale.y
+	# 첫 전류는 센서를 깨우고, 두 번째는 가속 링이 잠길 때 포신에 모인다.
+	var sweep := (t-.44)/.87 if t<WAVE_START else (t-WAVE_START)/.94
 	for panel in panels:
-		panel.set_shader_parameter("sweep",(t-.24)/.49)
+		panel.set_shader_parameter("sweep",sweep)
 	for i in wings.size():
 		var side := -1. if i==0 else 1.
 		wings[i].rotation.x = -.74+.87*deploy-.17*recoil
 		for j in 3:
-			var u := smoothstep(.018+j*.078,.41+j*.094,t)
+			var latch := .925+.175*j
+			var u := smoothstep(.11+j*.145,latch,t)
 			var hinge := hinges[i*3+j]
-			var dt := maxf(0.,t-.39-j*.094)
-			var kick := maxf(0.,t-RELEASE-.024*j)
-			hinge.rotation.y = side*((1.-u)*(.98 if j%2==0 else -1.93)+.07*sin(dt*31.)*exp(-dt*13.))
-			hinge.rotation.z = side*(.042*sin(dt*26.)*exp(-dt*12.)-.105*sin(kick*26.)*exp(-kick*9.))
+			var dt := maxf(0.,t-latch)
+			var kick := maxf(0.,t-RELEASE-.048-.024*j)
+			hinge.rotation.y = side*((1.-u)*(.98 if j%2==0 else -1.93)+.045*sin(dt*22.)*exp(-dt*9.))
+			hinge.rotation.z = side*(.031*sin(dt*19.)*exp(-dt*9.)-.078*sin(kick*21.)*exp(-kick*7.))
 
 func _arm(t: float, fire: float, draw: float, recoil: float) -> void:
-	var unfold := smoothstep(.73,1.13,t)
+	var unfold := smoothstep(1.23,2.13,t)
 	breech.rotation.y = -.33*unfold+.10*draw+.12*recoil
-	collar.rotation.y = 1.8*unfold+1.05*draw-.38*recoil
+	collar.rotation.y = 1.42*unfold+.74*draw-.38*recoil
 	collar.position.y = -.12*unfold+.08*draw+.07*recoil
 	for i in petals.size():
-		var delay := .052*(i%3)
-		var opened := smoothstep(.74+delay,1.06+delay,t)
-		var spring := maxf(0.,t-1.055-delay)
-		petals[i].rotation.x = -1.23*opened-.115*sin(32.*spring)*exp(-spring*12.)+.14*draw-.19*recoil
-	var charge := smoothstep(.85,1.48,t)*(1.-smoothstep(1.46,1.59,t))
+		var delay := .138*(i%3)
+		var opened := smoothstep(1.21+delay,1.79+delay,t)
+		var spring := maxf(0.,t-1.79-delay)
+		petals[i].rotation.x = -1.23*opened-.085*sin(23.*spring)*exp(-spring*9.)+.14*draw-.19*recoil
+	var charge := smoothstep(1.68,2.55,t)*(1.-smoothstep(2.81,2.94,t))
 	for i in coils.size():
-		var power := smoothstep(.68+i*.18,.87+i*.18,t)*(1.-smoothstep(0.,.28,fire))
-		var current := 1.-smoothstep(.01,.094,absf(t-1.32-i*.091))
+		var power := smoothstep(1.45+i*.27,1.88+i*.27,t)*(1.-smoothstep(0.,.28,fire))
+		var current := 1.-smoothstep(.012,.142,absf(t-2.54-i*.14))
 		var coil := coils[i]
 		coil.scale = Vector3(1.+power*.105,1.+power*.23,1.+power*.105)
 		coil.rotation.y = (.105+.23*power+.42*draw)*(1. if i!=1 else -1.)
@@ -458,9 +448,9 @@ func _arm(t: float, fire: float, draw: float, recoil: float) -> void:
 		coil.material_override.set_shader_parameter("surge",current)
 		# 바깥 링부터 뽑아 서로 추월하지 않게 한다. 방전은 포구 가까운 쪽부터.
 		var order := rings.size()-1-i
-		var travel := smoothstep(WAVE_START+order*WAVE_STEP,1.235+order*.044,t)
+		var travel := smoothstep(WAVE_START+order*WAVE_STEP,2.45+order*.08,t)
 		var burst := clampf((fire-i*.04)/.30,0.,1.)
-		var radius := .42+.53*sin(PI*travel)+.43*travel-.17*draw+2.85*burst+.067*current
+		var radius := .42+.53*sin(PI*travel)+.43*travel-.19*draw+2.85*burst+.067*current
 		var ring := rings[i]
 		ring.position.y = -.65-(.60+i*.54)*travel-.47*burst+.07*draw
 		ring.scale = Vector3(radius,1.,radius)
@@ -473,21 +463,23 @@ func _arm(t: float, fire: float, draw: float, recoil: float) -> void:
 		mote.visible = charge>.01
 		if not mote.visible:
 			continue
-		var u := fposmod(t*1.86+i*.317,1.)
-		var a := i*2.4+t*1.7+u*1.36
+		var u := fposmod(t*1.35+i*.317,1.)
+		# 마지막 입자들은 한꺼번에 포구로 빨려 들어가며 닫힌다.
+		if i%2==0:
+			u = smoothstep(2.02+.044*(i%9),2.87+.012*(i%4),t)
+		var a := i*2.4+t*1.1+u*1.36
 		var ray := Vector3(cos(a),0,sin(a))
-		var spread := 1.20+.47*sin(i*3.7)
+		var spread := (2.15 if i%2==0 else 1.25)+.47*sin(i*3.7)
 		var path := ray*spread+Vector3.DOWN*(1.12+.64*sin(i))
 		mote.position = Vector3.DOWN*.85+path*(1.-u*u)
 		var tangent := ray.cross(Vector3.UP)*spread*1.36*(1.-u*u)-2.*u*path
 		mote.quaternion = Quaternion(Vector3.UP,tangent.normalized())
-		mote.scale = Vector3(.92,.52+u*1.74,.92)*maxf(.001,charge*sin(PI*u))
-	pulse.light_energy = .9*charge+2.3*(1.-smoothstep(0.,.15,absf(t-RELEASE)))
+		mote.scale = Vector3(1.05,.62+u*2.85,1.05)*maxf(.001,charge*sin(PI*u))
+	pulse.light_energy = 1.35*charge+2.3*(1.-smoothstep(0.,.13,absf(t-RELEASE)))
 
 func _fly(fire: float, flight: float, draw: float, launch: Transform3D) -> void:
-	var spin := -.16*draw+fire*1.05
 	var axis := Vector3.DOWN*(1.31-.22*draw+flight)
-	payload.global_transform = launch*Transform3D(Basis(Vector3.UP,spin),axis)
+	payload.global_transform = launch*Transform3D(Basis(Vector3.UP,LOAF_TURN*draw),axis)
 	exhaust.visible = fire>0.
 	if exhaust.visible:
 		for i in sparks.size():
@@ -497,57 +489,45 @@ func _fly(fire: float, flight: float, draw: float, launch: Transform3D) -> void:
 			spark.position = Vector3(cos(i*2.4)*radius,.70+u*minf(3.4,flight+.35),sin(i*2.4)*radius)
 			spark.scale = Vector3(.78,1.+u*3.3,.78)*maxf(.001,sin(u*PI))
 
-func _camera_path(t: float, fire: float, flight: float, recoil: float) -> void:
-	var target: Vector3
-	var azimuth: float
-	var elevation: float
-	var roll: float
-	var distance: float
-	if t<CLOSE_UP:
-		# 지구를 배경으로 펼쳐지는 전지판 전체를 잡는다.
-		var pan := 1.-pow(1.-t/CLOSE_UP,2.)
-		target = Vector3(-.45*(1.-pan),.32-.26*pan,0)
-		azimuth = .73-.70*pan
-		elevation = .31-.34*pan
-		distance = 14.1-3.1*pan
-		roll = -.14*(1.-pan)+.02
-		camera.fov = 35.
-	else:
-		# 아래에서 링이 맞물리는 것을 지켜보다가 반동과 함께 발사체를 따라간다.
-		var arc := smoothstep(CLOSE_UP-.09,1.49,t)
-		var kick := smoothstep(.025,CHASE-RELEASE+.068,fire)
-		var track := smoothstep(CHASE-.135,CHASE+.083,t)
-		var fall := smoothstep(CHASE,LENGTH,t)
-		var barrel := Vector3(.08-.12*arc,-.52-.16*arc-(.79+.15*kick)*flight,0)
-		var follow := payload.global_position+Vector3.UP*(.71-.41*fall)
-		target = barrel.lerp(follow,track)
-		azimuth = -.66+.69*arc+.25*kick-.67*fall
-		elevation = -.63+.25*arc-.17*kick+1.08*fall
-		distance = 7.65-1.2*arc+1.15*kick-2.8*fall
-		roll = -.29+.21*arc+.035*recoil-.34*kick+.23*fall
-		camera.fov = 36.+6.*recoil+4.*kick+8.*fall
-	# 전개 컷은 날개 끝, 근접 컷은 발사 집게가 세로 화면에도 들어오게 잡는다.
+# 카메라도 같은 궤도를 사용하되, 발사체가 먼저 빠져나간 뒤 가속을 시작한다.
+func _travel(seconds: float, ramp := 0.) -> float:
+	# 카메라만 출발 속도를 일정 시간에 걸쳐 올린다. 위치에 이징을 곱하면 도중에 빵을 추월한다.
+	var run := seconds
+	if ramp>0.:
+		var u := minf(seconds,ramp)
+		run -= u*(1.-.5*u/ramp)
+	return 4.2*run+7.*seconds*seconds
+
+func _camera_path(t: float, close: float, fall: float) -> void:
+	# 처음엔 접힌 날개를 다 담고, 잠금이 끝날 때까지 한 호를 그리며 포구 아래로 내려간다.
+	var crane := smoothstep(.08,2.78,t)
+	var azimuth := lerpf(.24,.045,crane)
+	var elevation := lerpf(.19,-.50,crane)+.85*fall
+	var distance := lerpf(12.8,8.58,close)+.72*fall
 	var aspect := float(stage.size.x)/maxf(1.,stage.size.y)
-	distance *= maxf(1.,(1.58 if t<CLOSE_UP else .86)/aspect)
+	var framing := lerpf(maxf(1.,1.58/aspect),maxf(1.,.86/aspect),close)
+	var track := maxf(0.,t-CHASE)
+	var target := Vector3(-.42*(1.-crane),lerpf(.23,-.90,crane),0.)
+	# 수직축만 추적한다. 처음 몇 프레임은 서서히 속도를 붙여 발사 반동에 끌려가지 않는다.
+	target.y -= _travel(track,.05)
+	# 좁은 화면에서도 높이와 궤도를 유지하고 세로 화각만 넓힌다.
+	camera.fov = 2.*rad_to_deg(atan(tan(deg_to_rad(17.5+4.5*fall))*framing))
 	camera.position = target+Vector3.BACK.rotated(Vector3.RIGHT,-elevation).rotated(Vector3.UP,azimuth)*distance
-	camera.look_at(target)
-	camera.rotate_object_local(Vector3.BACK,roll)
+	camera.look_at(target,Vector3.UP)
 
 func _uv(point: Vector3) -> Vector2:
 	return camera.unproject_position(point)/Vector2(stage.size)
 
-func _illuminate(t: float, fire: float) -> void:
-	var fall := smoothstep(RELEASE+.16,LENGTH,t)
+func _illuminate(t: float, fire: float, close: float, fall: float) -> void:
 	sky.material.set_shader_parameter("clock",t)
 	sky.material.set_shader_parameter("fall",fall)
-	sky.material.set_shader_parameter("closeup",1. if t>=CLOSE_UP else 0.)
-	sky.material.set_shader_parameter("bank",camera.rotation.z)
+	sky.material.set_shader_parameter("closeup",close)
 	var light := radiance.material as ShaderMaterial
 	light.set_shader_parameter("clock",t)
-	light.set_shader_parameter("charge",smoothstep(.81,1.49,t)*(1.-smoothstep(0.,.14,fire)))
+	light.set_shader_parameter("charge",smoothstep(1.52,2.85,t)*(1.-smoothstep(0.,.14,fire)))
 	light.set_shader_parameter("fire",t-RELEASE)
 	# 추적 카메라 뒤로 사라진 발사대는 투영하지 않는다.
-	if t<CLOSE_UP:
+	if t<1.55:
 		light.set_shader_parameter("sensor",_uv(lens.to_global(Vector3.UP*.215)))
 	if fire<.35:
 		light.set_shader_parameter("muzzle",_uv(cannon.to_global(Vector3.DOWN*.78)))

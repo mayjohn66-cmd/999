@@ -1,6 +1,6 @@
 extends Node3D
 ## 필살기 "궤도 바게트" (v6.6 · Q)의 1인칭: 손에 든 것을 잠깐 내리고, 호출기를 꺼내 덮개를 딸깍 열고, 빨간 단추를 쾅 누른다.
-## 0.6초에 광장의 과녁이 켜지고, 4.58초에 바게트가 꽂히고, 6.68초에 부스러진다 (bread_strike.gd). 손은 1초 만에 돌아와 그사이에도 먹이를 던질 수 있다.
+## 0.6초에 광장의 과녁이 켜지고, 6.44초에 바게트가 꽂히고, 8.54초에 부스러진다 (bread_strike.gd). 손은 1초 만에 돌아와 그사이에도 먹이를 던질 수 있다.
 
 signal shaken(amount: float)
 signal struck
@@ -96,6 +96,8 @@ func setup(camera: Camera3D, swarm: SwarmSim, fx: Node3D, hands: Node) -> void:
 
 func _begin(ctx: Dictionary) -> void:
 	clear()
+	# 손에 남은 동작이 끝나기를 기다려도 착탄 전에 예비 정산이 일어나지 않게 한다.
+	ctx.late = maxf(ctx.late,FIRE+Strike.HIT+1.)
 	_ctx = ctx
 	_t = 0.
 	_waited = 0.
@@ -136,8 +138,9 @@ func gaze() -> Vector2:
 	var t: float = strike.t
 	var after: float = t-Strike.HIT
 	var up: float = smoothstep(.10,Strike.AIM,t)*(1.-smoothstep(.45,Strike.STUCK+.1,after))
+	var follow := smoothstep(Strike.AIM-.46,Strike.AIM+.31,t)*(1.-smoothstep(-.52,-Strike.FLASH,after))
 	var thump: float = 0. if after<0. else exp(-6.5*after)*sin(after*21.)
-	return Vector2(deg_to_rad(6.5*up-3.2*thump),6.5*up+7.*maxf(0.,thump))
+	return Vector2(deg_to_rad(6.5*up+8.*follow-3.2*thump),6.5*up+7.*maxf(0.,thump))
 
 func advance(delta: float) -> void:
 	if _t<0.:
@@ -181,10 +184,10 @@ func _call_down() -> void:
 	_turn = 0.
 	_swing = -signf(side)*(absf(side)-SIGHT*.35) if absf(side)>SIGHT else 0.
 	strike = Strike.call_down(self,_fx,_swarm,_ctx,at,away.normalized())
+	strike.orbit_advanced.connect(cut.advance)
 	strike.struck.connect(func() -> void:
 		shaken.emit(1.)
 		struck.emit())
-	Sfx.cue("stinger_whoosh",-5.,.45)
 
 ## 떨어질 자리: 보는 쪽에서 가깝고, 바게트가 꽂힐 만큼 넓게 비었고, 벽에 가리지 않는 곳. 앞이 막혔으면 조금씩 옆으로 돌아본다.
 func _target() -> Vector3:

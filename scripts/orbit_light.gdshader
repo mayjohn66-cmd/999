@@ -24,17 +24,28 @@ void fragment() {
 	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.);
 	vec2 p = (UV - muzzle) * aspect;
 	float burst = smoothstep(-.028,.005,fire)*(1.-smoothstep(.008,.17,fire));
-	float power = charge * (.66+.12*sin(clock*36.))*(1.-.60*smoothstep(-.165,-.07,fire))+burst;
+	float power = charge * (.75+.1*sin(clock*19.))*(1.-.68*smoothstep(-.25,-.12,fire))+burst;
 	float r = length(p);
 	vec3 ice = vec3(.19,.76,1.);
 	vec3 gold = vec3(1.,.50,.075);
 	vec3 c = ice * (exp(-13.*r)*.76 + exp(-48.*r)) * power;
 	float streak = exp(-abs(p.y)*255. - abs(p.x)*6.);
 	c += vec3(.74,.94,1.) * streak * power;
+	// 흩어진 전하가 좁혀져 작은 황금빛 점으로 잠시 남았다가 터진다.
+	if (fire > -.88 && fire < 0.) {
+		float windup = smoothstep(-.88,-.23,fire);
+		float lock = smoothstep(-.32,-.22,fire);
+		float intensity = windup*(1.-smoothstep(-.13,-.045,fire));
+		vec2 v = p/max(.01,length((tail-nose)*aspect));
+		float radius = length(v);
+		float core = exp(-radius*mix(4.2,15.,lock));
+		float star = exp(-abs(v.x)*145.-abs(v.y)*8.)+exp(-abs(v.y)*175.-abs(v.x)*4.5);
+		c += mix(ice,gold,lock)*intensity*(core*(.55+.85*lock)+star*lock*.78);
+	}
 	// 조준 확정. 실물 렌즈의 중심에서만 가느다란 광선이 뻗는다.
-	if (clock < .8) {
+	if (clock < 1.55) {
 		vec2 lens = (UV-sensor)*aspect;
-		float focus = smoothstep(.53,.66,clock)*(1.-smoothstep(.665,.785,clock));
+		float focus = smoothstep(1.10,1.28,clock)*(1.-smoothstep(1.30,1.53,clock));
 		float shine = exp(-length(lens)*25.)+exp(-abs(lens.y)*365.-abs(lens.x)*6.);
 		c += focus*vec3(1.,.71,.29)*shine;
 	}
@@ -54,7 +65,7 @@ void fragment() {
 			float gap = dot((muzzle-tail)*aspect,dir)/size;
 			jet *= 1.-smoothstep(gap-.09,gap+.01,y);
 		}
-		float heat = smoothstep(.22,.71,fire);
+		float heat = smoothstep(.42,1.04,fire);
 		if (y > -.12) {
 			float v = max(y,0.);
 			float eddy = sin(19.*v-30.*fire)+.53*sin(37.*v-46.*fire+16.*x);

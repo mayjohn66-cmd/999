@@ -3,7 +3,6 @@ render_mode unshaded;
 uniform float clock;
 uniform float fall;
 uniform float closeup;
-uniform float bank;
 
 float hash(vec2 p){
 	vec3 q = fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -47,13 +46,11 @@ vec3 surface(vec2 q, float depth){
 
 void fragment(){
 	vec2 p = (UV-.5)*vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.);
-	float roll = bank*.65;
-	p = mat2(vec2(cos(roll),sin(roll)),vec2(-sin(roll),cos(roll)))*p;
-	vec2 st = p+vec2(.055*clock+.18*closeup,.58*fall);
-	float push = smoothstep(.0,.77,clock);
-	// 추적 컷 전부터 서서히 시선을 내린다. 고도가 낮아지면 지평선은 평평해진다.
+	float push = smoothstep(.08,2.78,clock);
+	vec2 st = p+vec2(-.085*push,.68*fall-.21*push);
+	// 카메라가 내려가면 지평선도 아래로 물러난다. 추적할 때만 아래의 지구가 시야에 들어온다.
 	float zoom = 1.-.66*fall*fall;
-	vec2 q = (p-vec2(.29+.12*push,.16+.20*closeup+.035*push-1.18*fall))*zoom-vec2(0.,2.);
+	vec2 q = (p-vec2(.19-.13*push,.16+.20*push+.04*closeup-1.18*fall))*zoom-vec2(0.,2.);
 	float d = length(q)-2.;
 	vec3 c;
 	if(d<0.){
@@ -68,9 +65,9 @@ void fragment(){
 	}
 	c += vec3(.64,.92,1.)*exp(-abs(d)*142.);
 	// 광원은 패널 옆 수평선에서 떠오르고 대기권 진입 전에 사라진다.
-	vec2 sun = p-vec2(-.48-.17*push,.32-.031*push);
+	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push-.68*fall);
 	float radius = length(sun);
-	float dawn = (1.-closeup)*(1.-smoothstep(.61,.96,clock));
+	float dawn = (1.-closeup)*(1.-smoothstep(1.29,1.87,clock));
 	c += dawn*(vec3(1.,.51,.13)*(.61*exp(-radius*5.)+exp(-radius*20.))
 		+vec3(1.,.95,.77)*(1.-smoothstep(.031,.051,radius)+.62*exp(-abs(sun.y)*260.-abs(sun.x)*5.)));
 	// 지표 가까운 구름은 뒤로, 높은 구름은 옆으로 퍼져 렌즈를 통과한다.
@@ -84,6 +81,6 @@ void fragment(){
 		c = mix(c,vec3(.53,.76,.95)+vec3(.39,.22,.05)*smoothstep(.78,1.14,v),mist*rush);
 	}
 	float vignette = smoothstep(.24,1.1,length(p));
-	float dim = smoothstep(.87,1.51,clock)*(1.-smoothstep(1.6,1.83,clock));
+	float dim = smoothstep(1.73,2.89,clock)*(1.-smoothstep(3.04,3.40,clock));
 	COLOR = vec4(c*(1.-.34*vignette-.27*dim),1.);
 }
