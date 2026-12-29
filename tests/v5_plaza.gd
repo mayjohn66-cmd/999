@@ -1794,6 +1794,7 @@ func _part_ultimate() -> void:
 	var bait: Dictionary = IncData.get_bait("bread_soboro")
 	var orbit_seen := false
 	var launched := false
+	var locked := false
 	var t0 := 0.
 	_key(KEY_Q)
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 먹이 100개를 쓰고 90초를 쉰다 (%d개, %.1f초)"%[GS.stock_total(),GS.ultimate_left])
@@ -1804,6 +1805,8 @@ func _part_ultimate() -> void:
 		t0 += 1./FPS
 		if call.cut.visible:
 			orbit_seen = orbit_seen or call.cut.elapsed<.3
+			if call.cut.elapsed>1.5 and call.cut.elapsed<1.6:
+				locked = call.cut.rings[2].visible and not call.cut.exhaust.visible and call.cut.petals[0].rotation.x< -1.
 			launched = launched or call.cut.payload.position.y< -4.
 		var lid: float = rad_to_deg((call._model.get_node("Move") as Node3D).rotation.x)
 		if call._hold.visible:
@@ -1825,14 +1828,14 @@ func _part_ultimate() -> void:
 		elif log.born>=0. and log.gone<0.:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
-	_check(orbit_seen and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
+	_check(orbit_seen and locked and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
 	_check(log.hold[0]<.12 and log.hold[-1]>.85 and log.hold[-1]<1.05,"호출기가 바로 나왔다가 1초 안에 들어간다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
 	var span := func(rows: Array, from: float, to: float) -> Array:
 		return rows.filter(func(row: Array) -> bool: return row[0]>=from and row[0]<=to).map(func(row: Array) -> float: return row[1])
 	_check(absf(span.call(log.lid,.05,.25).min()-call.LID_SHUT)<1. and span.call(log.lid,.42,.60).max()<call.LID_OPEN+14.,"덮개가 닫힌 채 나와서, 누르기 전에 딸깍 열린다 %s"%[span.call(log.lid,.42,.60)])
 	_check(span.call(log.press,.1,.44).max()<.05 and span.call(log.press,.54,.66).min()>.9,"덮개가 열린 다음에 단추를 누른다")
 	_check(span.call(log.stow,.16,.80).min()>.99 and span.call(log.stow,1.2,6.).max()<.01,"들고 있던 것은 내려갔다가 돌아온다")
-	_check(absf(log.born-.6)<.05 and absf(log.struck-2.4)<.06 and log.gone>4.3 and log.gone<5.6,"0.6초에 과녁, 2.4초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(absf(log.born-.6)<.05 and absf(log.struck-3.54)<.06 and log.gone>5.5 and log.gone<5.85,"0.6초에 과녁, 3.54초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
 	_check(log.free>.85 and log.free<1.,"1초 안에 손이 자유로워진다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
 	_check(log.look>.05,"떨어지는 바게트를 올려다본다 (%.2f)"%log.look)

@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## 독립된 궤도 촬영 공간. 지상 카메라와 투척 판정은 건드리지 않는다.
-const RELEASE := .93
-const LENGTH := 1.43
+const RELEASE := 1.62
+const LENGTH := 2.48
 var stage := SubViewport.new()
 var frame := SubViewportContainer.new()
 var sky := ColorRect.new()
@@ -11,6 +11,10 @@ var bus := Node3D.new()
 var cannon := Node3D.new()
 var payload := Node3D.new()
 var exhaust := Node3D.new()
+var antenna := Node3D.new()
+var hinges: Array[Node3D] = []
+var rings: Array[MeshInstance3D] = []
+var pulse := OmniLight3D.new()
 var sparks: Array[Node3D] = []
 var coils: Array[Node3D] = []
 var petals: Array[Node3D] = []
@@ -89,10 +93,12 @@ func _build() -> void:
 		_drum(bus,y+.015,.90,.058,GOLD)
 	_drum(bus,1.06,.55,.25,BLUE)
 	_drum(bus,1.35,.06,.5,INK)
-	var dish := _drum(bus,1.57,.6,.23,WHITE)
+	bus.add_child(antenna)
+	antenna.position.y = 1.45
+	var dish := _drum(antenna,.12,.6,.23,WHITE)
 	dish.mesh.bottom_radius = .16
-	_drum(bus,1.81,.04,.36,GOLD)
-	_drum(bus,2.,.10,.12,LIGHT,true)
+	_drum(antenna,.36,.04,.36,GOLD)
+	_drum(antenna,.55,.10,.12,LIGHT,true)
 	for j in 12:
 		var mount := Node3D.new()
 		bus.add_child(mount)
@@ -105,15 +111,21 @@ func _build() -> void:
 		bus.add_child(panel)
 		panel.position = Vector3(side*1.22,.24,0)
 		wings.append(panel)
+		var arm := panel
 		for k in 3:
-			var x: float = side*(.58+k*1.18)
-			_box(panel,Vector3(x,0,0),Vector3(1.145,1.62,.12),INK)
-			_box(panel,Vector3(x,0,.07),Vector3(1.10,1.56,.032),"93cdee")
+			var leaf := Node3D.new()
+			arm.add_child(leaf)
+			leaf.position.x = .0 if k==0 else side*1.18
+			hinges.append(leaf)
+			arm = leaf
+			var x: float = side*.58
+			_box(leaf,Vector3(x,0,0),Vector3(1.145,1.62,.12),INK)
+			_box(leaf,Vector3(x,0,.07),Vector3(1.10,1.56,.032),"93cdee")
 			for i in 3:
 				for j in 4:
-					_box(panel,Vector3(x+.36*(i-1),.38*(j-1.5),.1),Vector3(.34,.356,.025),BLUE if (i+j+k)%3 else "203c81")
+					_box(leaf,Vector3(x+.36*(i-1),.38*(j-1.5),.1),Vector3(.34,.356,.025),BLUE if (i+j+k)%3 else "203c81")
 			for edge in [-1,1]:
-				_box(panel,Vector3(x,edge*.81,0),Vector3(1.17,.05,.16),GOLD)
+				_box(leaf,Vector3(x,edge*.81,0),Vector3(1.17,.05,.16),GOLD)
 	bus.add_child(cannon)
 	cannon.position.y = -.44
 	_drum(cannon,-.21,.65,.42,INK)
@@ -129,6 +141,18 @@ func _build() -> void:
 		petals.append(petal)
 		_box(petal,Vector3(0,-.51,0),Vector3(.22,1.04,.14),WHITE)
 		_box(petal,Vector3(0,-.86,.08),Vector3(.23,.19,.04),GOLD)
+	# 가속 링 세 개가 포신을 따라 전개되고 격발 때 차례로 퍼진다.
+	cannon.add_child(pulse)
+	pulse.position.y = -1.6
+	pulse.light_color = Color("74eaff")
+	pulse.omni_range = 3.5
+	for i in 3:
+		var ring := TorusMesh.new()
+		ring.inner_radius = .61
+		ring.outer_radius = .66
+		ring.rings = 32
+		ring.ring_segments = 6
+		rings.append(_part(cannon,ring,Vector3.ZERO,LIGHT if i!=1 else "ffda62",true))
 	cannon.add_child(payload)
 	var bread := MeshInstance3D.new()
 	payload.add_child(bread)
@@ -165,39 +189,72 @@ func _process(delta: float) -> void:
 	if elapsed>=LENGTH:
 		stop()
 		return
+	for snap in [.55,.93,1.12,1.31]:
+		if elapsed>=snap and elapsed-delta<snap:
+			Sfx.cue("phone_tab_tap",-14.,.68+snap*.55,70)
 	if elapsed>=RELEASE and elapsed-delta<RELEASE:
 		Sfx.cue("stinger_whoosh",-3.,1.45)
 	_sample(elapsed)
 
 func _sample(t: float) -> void:
-	var focus := smoothstep(.02,.83,t)
+	var deploy := smoothstep(.0,.73,t)
+	var lock := smoothstep(.51,1.33,t)
+	var wind := smoothstep(1.1,1.49,t)
 	var fire := maxf(t-RELEASE,0.)
-	var follow := smoothstep(0.,.47,fire)
-	var recoil := sin(fire*23.)*exp(-fire*10.)
-	bus.rotation.z = lerpf(.21,-.045,focus)
-	bus.rotation.y = lerpf(-.24,.15,focus)
-	bus.position.y = .75+.3*recoil
+	var recoil := sin(fire*19.)*exp(-fire*7.)
+	# 궤도 진입 → 패널 전개 → 포신을 지상 쪽으로 정렬하고 잠시 고정.
+	bus.rotation.z = lerpf(.42,-.065,deploy)+.04*recoil
+	bus.rotation.y = lerpf(-.47,.13,deploy)
+	bus.position = Vector3(-1.22*(1.-deploy),.69+.38*recoil,.0)
+	antenna.rotation.z = .48-.84*smoothstep(.19,.81,t)
+	antenna.rotation.y = .8*deploy
 	for i in wings.size():
-		wings[i].rotation.x = -.28+.37*focus
+		var side := -1. if i==0 else 1.
+		wings[i].rotation.x = -.69+.85*deploy-.18*recoil
+		for j in 3:
+			var u := smoothstep(.04+j*.095,.46+j*.10,t)
+			var vibration := sin((t-.48)*23.-.45*j)*exp(-maxf(.0,t-.48)*7.)*u
+			hinges[i*3+j].rotation.y = side*((1.-u)*(.94 if j%2==0 else -1.84)+.055*vibration)
+			hinges[i*3+j].rotation.z = side*(.04*vibration-.1*recoil)
+	cannon.rotation.z = -.38*(1.-lock)
+	cannon.position.y = -.44-.14*lock+.12*recoil
 	for i in petals.size():
-		petals[i].rotation.x = -.93*smoothstep(.38,.83,t)+.12*recoil
+		var delay := .065*(i%2)
+		petals[i].rotation.x = -1.11*smoothstep(.64+delay,1.09+delay,t)+.14*recoil
 	for i in coils.size():
-		var power := smoothstep(.28+i*.14,.5+i*.14,t)*(1.-smoothstep(.94,1.28,t))
-		coils[i].scale = Vector3(1.+power*.12,1.+power*1.1,1.+power*.12)
-	payload.position.y = -1.22+.34*focus-38.*fire*fire
-	payload.rotation.y = fire*6.
+		var power := smoothstep(.76+i*.16,.97+i*.16,t)*(1.-smoothstep(RELEASE,RELEASE+.27,t))
+		coils[i].scale = Vector3(1.+power*.12,1.+power*.55,1.+power*.12)
+		var travel := smoothstep(.82+i*.16,1.26+i*.10,t)
+		var burst := clampf((fire-i*.043)/.31,0.,1.)
+		var radius := .43+.42*sin(PI*travel)+.28*travel+2.8*burst
+		var ring := rings[i]
+		ring.position.y = -.52-(.74+i*.5)*travel-.49*burst
+		ring.scale = Vector3(radius,1.,radius)
+		ring.visible = travel>.01 and burst<1.
+	pulse.light_energy = 2.7*wind*(1.-smoothstep(.0,.32,fire))
+	# 발사 뒤에는 위성의 반동과 분리해 탄체의 궤적을 따라간다.
+	var distance := 4.*fire+19.*fire*fire
+	payload.position.y = -1.28+.29*wind-distance
+	payload.rotation.y = -.48*lock+fire*7.
 	exhaust.visible = fire>0.
 	if exhaust.visible:
+		payload.global_position = Vector3(-.094-.86*fire,-.87-distance,0.)
+		exhaust.scale = Vector3(1.,1.+.05*sin(fire*63.),1.)
 		for i in sparks.size():
-			var u := fposmod(fire*3.1+i*.163,1.)
-			var radius := .16+.7*u
+			var u := fposmod(fire*2.6+i*.163,1.)
+			var radius := .16+.75*u
 			var spark := sparks[i]
-			spark.position = Vector3(cos(i*2.4)*radius,.52+u*2.4,sin(i*2.4)*radius)
+			spark.position = Vector3(cos(i*2.4)*radius,.52+u*2.6,sin(i*2.4)*radius)
 			spark.scale = Vector3(.9,1.+u*3.,.9)*sin(u*PI)
-	var drop := 35.*fire*fire
-	var target := Vector3(0,-.16-drop,0)
-	camera.position = Vector3(2.7-2.*focus,-1.4+1.6*focus-drop,10.2-3.65*focus+follow*1.8)
+	var track := smoothstep(.07,.49,fire)
+	var drop := distance*(.82+.18*track)
+	var target := Vector3(-.35*(1.-deploy)-.63*track,-.09-.57*lock-drop,0)
+	var angle := .63*(1.-deploy)-.21*lock+.52*track
+	var dolly := 12.4-1.65*deploy-4.7*lock+1.9*track
+	camera.position = Vector3(sin(angle)*dolly,1.62-2.23*deploy-1.38*lock-drop+2.8*track,cos(angle)*dolly)
 	camera.look_at(target)
-	camera.fov = 36.+4.*follow
+	camera.rotate_object_local(Vector3.BACK,.065*(1.-deploy)-.11*track+.022*recoil)
+	camera.fov = 35.+5.*recoil+6.*track
 	sky.material.set_shader_parameter("clock",t)
-	flash.color = Color(1.,.94,.73,maxf(1.-smoothstep(0.,.12,t),maxf(.86*(1.-smoothstep(0.,.13,absf(t-RELEASE))),smoothstep(1.32,LENGTH,t))))
+	var flare := .65*(1.-smoothstep(0.,.095,absf(t-RELEASE)))
+	flash.color = Color(1.,.95,.81,maxf(1.-smoothstep(0.,.12,t),maxf(flare,smoothstep(LENGTH-.12,LENGTH,t))))

@@ -7,7 +7,7 @@ signal struck                     # 바게트가 바닥에 꽂혔다
 
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
-const AIM := 1.2                  # 과녁이 켜지고 바게트가 떨어지기 시작하기까지
+const AIM := 2.34                  # 과녁이 켜지고 바게트가 떨어지기 시작하기까지
 const FALL := .6                  # 떨어지는 시간
 const HIT := AIM+FALL
 const STUCK := 1.88               # 박혀 있는 시간
@@ -178,9 +178,9 @@ func _fountain(after: float) -> void:
 		p.y = maxf(p.y,.05)
 		_coins.multimesh.set_instance_transform(i,Transform3D(Basis(c[2],s*float(c[3])+i)*maxf(.0001,big),p))
 
-## 바게트를 비켜서야 하는 둘레. 떨어지기 직전부터 부스러질 때까지.
+## 바게트를 비켜서야 하는 둘레. 위성이 조준을 마칠 때부터 부스러질 때까지.
 func girth() -> float:
-	return BODY*smoothstep(AIM+.1,HIT-.05,t) if t<HIT+STUCK else 0.
+	return BODY*smoothstep(1.30,1.80,t) if t<HIT+STUCK else 0.
 
 func _shape() -> void:
 	var after := t-HIT
