@@ -105,6 +105,8 @@ static func part_mesh(id: String, part: String) -> Mesh:
 			var crust := ShaderMaterial.new()
 			crust.shader = preload("res://scripts/baguette_crust.gdshader")
 			var long_model := (load("res://assets/models/baits/long/%s.scn" % id) as PackedScene).instantiate()
+			var baked: Image = long_model.get_node("Held").mesh.get_meta("crust")
+			crust.set_shader_parameter("skin",ImageTexture.create_from_image(baked))
 			for section: MeshInstance3D in long_model.get_children():
 				var key := str(section.name)
 				var original: Mesh = _mesh[id][key]
