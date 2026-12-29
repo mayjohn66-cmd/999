@@ -1,13 +1,13 @@
-mod_id,npc_id,npc_name_ko,skill_group,skill_group_ko,name_ko,unlock_req,line_up_ko,line_down_ko,npc_intro_ko,icon_ref,exclusive_group
-mod_throw_minigun,baker,빵집 사장님,throw,좌클릭 투척,기관총 손목,upg_bait_charge,투척 속도 [×2.2] · [자동 연사],빵 차징 [삭제],어이 단골!! 내 제빵 비법 하나 골라 써봐!,ico_upg_bait_rate.png,throw_style
-mod_throw_megaloaf,baker,빵집 사장님,throw,좌클릭 투척,거대 압축빵,upg_bait_charge,풀차징 시 [거대 폭발 ×2.2],단발 쿨타임 [+35%],어이 단골!! 내 제빵 비법 하나 골라 써봐!,ico_upg_bait_pieces.png,throw_style
-mod_throw_firework,baker,빵집 사장님,throw,좌클릭 투척,산탄 폭죽,upg_bait_charge,풀차징 착지 시 [2차 폭죽],차징 시간 [+25%],어이 단골!! 내 제빵 비법 하나 골라 써봐!,ico_tool_basket.png,throw_style
-mod_whistle_symphony,police,신입 순경,whistle,우클릭 휘파람,장기전 교향곡,whistle_10,피버 · 무지개 [×2.0],쿨타임 [+50%],호루라기 그렇게 부시면 민원 들어와요! 이 중 하나만 골라요!,ico_upg_whistle_duration.png,whistle_style
-mod_whistle_snap,police,신입 순경,whistle,우클릭 휘파람,즉발 기습,whistle_10,쿨타임 [-65%] · [즉발 폭발],피버 지속 [삭제],호루라기 그렇게 부시면 민원 들어와요! 이 중 하나만 골라요!,ui_hud_whistle.png,whistle_style
-mod_whistle_coinrain,police,신입 순경,whistle,우클릭 휘파람,황금 동전 비,whistle_10,피버 중 [500원 동전 비],비둘기 유입 [절반],호루라기 그렇게 부시면 민원 들어와요! 이 중 하나만 골라요!,ico_upg_whistle_coin_drop.png,whistle_style
-mod_disp_overclock,rider,배달 라이더,dispenser,자동 살포기,오버클럭 폭주,any_dispenser,배급 속도 [×1.8],빵 소모 [×1.4],사장님~ 살포기 튜닝해 드릴게요! 세팅 하나 고르세요!,ico_auto_turret.png,dispenser_style
-mod_disp_eco,rider,배달 라이더,dispenser,자동 살포기,알뜰 압축,any_dispenser,빵당 비둘기 [×1.8],배급 속도 [-30%],사장님~ 살포기 튜닝해 드릴게요! 세팅 하나 고르세요!,ico_auto_kiosk.png,dispenser_style
-mod_disp_idleking,rider,배달 라이더,dispenser,자동 살포기,방치형 자동화,any_dispenser,기계 · 동물 속도 [×1.6],직접 투척 [-20%],사장님~ 살포기 튜닝해 드릴게요! 세팅 하나 고르세요!,ico_auto_sprinkler.png,dispenser_style
-mod_orbital_heavy,baker,빵집 사장님,orbital,궤도 바게트,헤비 운석,tool_08_orbital,크기 · 분량 [×2.5],쿨타임 [×2.0],우주 바게트까지 샀어?! 굽기 모드 하나 골라!,ico_tool_orbital_btn.png,orbital_style
-mod_orbital_aura,baker,빵집 사장님,orbital,궤도 바게트,잔향 오오라,tool_08_orbital,폭격 후 [15초 오오라 버프],직격 유입 [-30%],우주 바게트까지 샀어?! 굽기 모드 하나 골라!,ico_tool_orbital_btn.png,orbital_style
-mod_orbital_triple,baker,빵집 사장님,orbital,궤도 바게트,3연타 폭격,tool_08_orbital,쿨타임 [-35%] · [3발 연타],단발 범위 [-35%],우주 바게트까지 샀어?! 굽기 모드 하나 골라!,ico_tool_drone_remote.png,orbital_style
+mod_id,npc_id,npc_name_ko,skill_group,skill_group_ko,name_ko,unlock_req,line_up_ko,line_down_ko,npc_hover_ko,npc_intro_ko,icon_ref,exclusive_group
+mod_throw_minigun,baker,빵집 사장님,throw,좌클릭 투척,기관총 손목,upg_bait_charge,투척 속도 [×2.2] · [자동 연사],빵 차징 [삭제],차징은 못 쓰지만, 누르고만 있어도 빵이 기관총처럼 쏟아져!,어이 단골!! 내 제빵 비법 하나 골라 써봐!,ico_upg_bait_rate.png,throw_style
+mod_throw_megaloaf,baker,빵집 사장님,throw,좌클릭 투척,거대 압축빵,upg_bait_charge,풀차징 [거대 폭발 ×2.2],단발 쿨타임 [+35%],단발은 좀 느려지지만, 꾹 눌렀다 놓으면 거대 식빵 한 방에 광장이 뒤집어지지!,어이 단골!! 내 제빵 비법 하나 골라 써봐!,ico_upg_bait_pieces.png,throw_style
+mod_throw_firework,baker,빵집 사장님,throw,좌클릭 투척,산탄 폭죽,upg_bait_charge,풀차징 착지 [2차 폭죽],차징 시간 [+25%],조금 더 모아야 하지만, 빵이 떨어지면 사방으로 빵가루가 펑 터져!,어이 단골!! 내 제빵 비법 하나 골라 써봐!,ico_tool_basket.png,throw_style
+mod_whistle_symphony,police,신입 순경,whistle,우클릭 휘파람,장기전 교향곡,whistle_10,피버 · 무지개 [×2.0],쿨타임 [+50%],다시 불려면 좀 걸리지만, 한 번 불면 무지개 피버가 두 배 오래 가요!,호루라기 그렇게 부시면 민원 들어와요! 이 중 하나만 골라요!,ico_upg_whistle_duration.png,whistle_style
+mod_whistle_snap,police,신입 순경,whistle,우클릭 휘파람,즉발 기습,whistle_10,쿨타임 [-65%] · [즉발 폭발],피버 지속 [삭제],피버는 없어지지만, 쿨타임이 확 줄어서 쉴 새 없이 불러댈 수 있어요!,호루라기 그렇게 부시면 민원 들어와요! 이 중 하나만 골라요!,ui_hud_whistle.png,whistle_style
+mod_whistle_coinrain,police,신입 순경,whistle,우클릭 휘파람,황금 동전 비,whistle_10,피버 중 [500원 동전 비],비둘기 유입 [절반],비둘기는 절반만 오지만, 대신 피버 동안 하늘에서 500원이 비처럼 내려요!,호루라기 그렇게 부시면 민원 들어와요! 이 중 하나만 골라요!,ico_upg_whistle_coin_drop.png,whistle_style
+mod_disp_overclock,rider,배달 라이더,dispenser,자동 살포기,오버클럭 폭주,any_dispenser,배급 속도 [×1.8],빵 소모 [×1.4],빵은 좀 빨리 닳지만, 기계가 미친 속도로 빵을 쏴대요!,사장님~ 살포기 튜닝해 드릴게요! 세팅 하나 고르세요!,ico_auto_turret.png,dispenser_style
+mod_disp_eco,rider,배달 라이더,dispenser,자동 살포기,알뜰 압축,any_dispenser,빵당 비둘기 [×1.8],배급 속도 [-30%],좀 천천히 나가도, 빵 하나당 비둘기가 거의 두 배씩 몰려와요!,사장님~ 살포기 튜닝해 드릴게요! 세팅 하나 고르세요!,ico_auto_kiosk.png,dispenser_style
+mod_disp_idleking,rider,배달 라이더,dispenser,자동 살포기,방치형 자동화,any_dispenser,기계 · 동물 속도 [×1.6],직접 투척 [-20%],직접 던지는 건 조금 줄어도, 기계랑 동물들이 알아서 다 해줄 거예요!,사장님~ 살포기 튜닝해 드릴게요! 세팅 하나 고르세요!,ico_auto_sprinkler.png,dispenser_style
+mod_orbital_heavy,baker,빵집 사장님,orbital,궤도 바게트,헤비 운석,tool_08_orbital,크기 · 분량 [×2.5],쿨타임 [×2.0],쿨타임은 두 배지만, 구포구청이 흔들릴 초대형 바게트가 떨어져!,우주 바게트까지 샀어?! 굽기 모드 하나 골라!,ico_tool_orbital_btn.png,orbital_style
+mod_orbital_aura,baker,빵집 사장님,orbital,궤도 바게트,잔향 오오라,tool_08_orbital,폭격 후 [15초 오오라 버프],직격 유입 [-30%],직격은 살짝 약해도, 떨어진 바게트가 15초 동안 광장에 버프를 뿌려줘!,우주 바게트까지 샀어?! 굽기 모드 하나 골라!,ico_tool_orbital_btn.png,orbital_style
+mod_orbital_triple,baker,빵집 사장님,orbital,궤도 바게트,3연타 폭격,tool_08_orbital,쿨타임 [-35%] · [3발 연타],단발 범위 [-35%],한 방 크기는 줄어도, 쿨타임 짧아지고 바게트가 세 번 연달아 떨어져!,우주 바게트까지 샀어?! 굽기 모드 하나 골라!,ico_tool_drone_remote.png,orbital_style
