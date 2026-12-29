@@ -5,6 +5,8 @@ const LENGTH := 2.48
 var stage := SubViewport.new()
 var frame := SubViewportContainer.new()
 var sky := ColorRect.new()
+var radiance := ColorRect.new()
+var motes: Array[MeshInstance3D] = []
 var flash := ColorRect.new()
 var camera := Camera3D.new()
 var bus := Node3D.new()
@@ -32,7 +34,9 @@ func _ready() -> void:
 	hide()
 	sky.material = ShaderMaterial.new()
 	sky.material.shader = preload("res://scripts/orbit_sky.gdshader")
-	for item: Control in [sky,frame,flash]:
+	radiance.material = ShaderMaterial.new()
+	radiance.material.shader = preload("res://scripts/orbit_light.gdshader")
+	for item: Control in [sky,frame,radiance,flash]:
 		add_child(item)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		item.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -250,12 +254,16 @@ func _build() -> void:
 	pulse.light_color = Color("74eaff")
 	pulse.omni_range = 3.5
 	for i in 3:
-		var ring := TorusMesh.new()
-		ring.inner_radius = .61
-		ring.outer_radius = .66
-		ring.rings = 32
-		ring.ring_segments = 6
-		rings.append(_part(cannon,ring,Vector3.ZERO,LIGHT if i!=1 else "ffda62",true))
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE*1.83
+		var ring := _part(cannon,plane,Vector3.ZERO,LIGHT,true)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/orbit_ring.gdshader")
+		mat.set_shader_parameter("tint",Color(LIGHT if i!=1 else "ffcb38"))
+		ring.material_override = mat
+		rings.append(ring)
+	for i in 36:
+		motes.append(_drum(cannon,0.,.013,.095,LIGHT if i%3 else "ffdf77",true))
 	cannon.add_child(payload)
 	var bread := MeshInstance3D.new()
 	payload.add_child(bread)
@@ -264,9 +272,6 @@ func _build() -> void:
 	bread.basis = Basis(Vector3.BACK,-PI*.5).scaled(Vector3(1.7,1.,1.7)*2.12/bounds.get_longest_axis_size())
 	bread.position = -(bread.basis*bounds.get_center())
 	payload.add_child(exhaust)
-	var plume := _drum(exhaust,1.91,.15,1.86,"ff9a24",true)
-	plume.mesh.top_radius = .02
-	_drum(exhaust,1.22,.17,.44,"fff4a8",true).mesh.top_radius = .07
 	for i in 22:
 		var spark := _drum(exhaust,0.,.021,.18,LIGHT if i%3==0 else "ffdd62",true)
 		sparks.append(spark)
@@ -335,6 +340,19 @@ func _sample(t: float) -> void:
 		ring.position.y = -.52-(.74+i*.5)*travel-.49*burst
 		ring.scale = Vector3(radius,1.,radius)
 		ring.visible = travel>.01 and burst<1.
+		ring.material_override.set_shader_parameter("phase",(.55 if i!=1 else -.55)*(t+.6*wind))
+		ring.material_override.set_shader_parameter("fade",smoothstep(0.,.24,travel)*(1.-burst))
+	var charge := smoothstep(.81,1.55,t)*(1.-smoothstep(0.,.14,fire))
+	for i in motes.size():
+		var mote := motes[i]
+		var u := fposmod(t*1.62+i*.618,1.)
+		var a := i*2.4+t*2.
+		var outward := Vector3(cos(a),0,sin(a))
+		var path := outward*(.88+.54*sin(i*3.7))+Vector3.DOWN*1.12
+		mote.visible = charge>.01
+		mote.position = Vector3.DOWN*.68+path*(1.-u*u)
+		mote.quaternion = Quaternion(Vector3.UP,path.normalized())
+		mote.scale = Vector3(1.,.5+u*1.8,1.)*maxf(.001,charge*sin(PI*u))
 	pulse.light_energy = .87*wind*(1.-smoothstep(.0,.32,fire))
 	# 발사 뒤에는 위성의 반동과 분리해 탄체의 궤적을 따라간다.
 	var distance := 4.*fire+19.*fire*fire
@@ -360,5 +378,13 @@ func _sample(t: float) -> void:
 	camera.rotate_object_local(Vector3.BACK,.065*(1.-deploy)-.11*track+.022*recoil)
 	camera.fov = 35.+5.*recoil+6.*track
 	sky.material.set_shader_parameter("clock",t)
-	var flare := .65*(1.-smoothstep(0.,.095,absf(t-RELEASE)))
+	var viewport_size := Vector2(stage.size)
+	var light := radiance.material as ShaderMaterial
+	light.set_shader_parameter("clock",t)
+	light.set_shader_parameter("charge",charge)
+	light.set_shader_parameter("fire",t-RELEASE)
+	light.set_shader_parameter("muzzle",camera.unproject_position(cannon.to_global(Vector3.DOWN*.78))/viewport_size)
+	light.set_shader_parameter("tail",camera.unproject_position(payload.to_global(Vector3.UP*1.03))/viewport_size)
+	light.set_shader_parameter("nose",camera.unproject_position(payload.to_global(Vector3.DOWN*1.03))/viewport_size)
+	var flare := .18*(1.-smoothstep(0.,.095,absf(t-RELEASE)))
 	flash.color = Color(1.,.95,.81,maxf(1.-smoothstep(0.,.12,t),maxf(flare,smoothstep(LENGTH-.12,LENGTH,t))))

@@ -15,5 +15,9 @@ void fragment() {
 	float edge = 1. - smoothstep(top - .10, top, h);
 	float speck = step(.93, fract(sin(dot(floor(vec2(UV.x * lumps * 14., h * 9. + plaza_time * 2.)), vec2(12.9898, 78.233))) * 43758.5453));
 	ALBEDO = mix(crumb, cream, smoothstep(.10, top, h) * .85) - speck * vec3(.10, .22, .30);
-	ALPHA = edge * mix(.80, .38, h) * power;
+	float front = 1. - smoothstep(.015,.09,abs(h-.085));
+	float crest = smoothstep(top-.19,top-.06,h);
+	ALBEDO = mix(ALBEDO,vec3(1.,.94,.65),front);
+	EMISSION = vec3(1.,.64,.19)*(front*.86+crest*.23)*power;
+	ALPHA = edge * mix(mix(.64,.27,h),.98,front) * power;
 }
