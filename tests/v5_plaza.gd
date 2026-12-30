@@ -2418,12 +2418,14 @@ func _part_sky() -> void:
 	var sky: Node3D = m.sky
 	var env: Environment = sky.environment
 	_check(env.adjustment_enabled and not sky.clear,"광장에 들어오면 마릿수의 날씨가 된다")
-	for row: Array in [[0,.68,.85,"흐림"],[600,.68,.85,"흐림"],[50_000,.85,1.,"구름 사이로 갬"],[7_000_000,1.02,1.12,"맑음"]]:
+	for row: Array in [[0,.68,.85,"흐림",1.04],[600,.68,.85,"흐림",1.04],[50_000,.85,1.,"구름 사이로 갬",.50],[7_000_000,1.02,1.12,"맑음",.15]]:
 		GS.pigeons = row[0]
 		sky.snap()
 		_check(absf(env.adjustment_saturation-row[1])<.005 and absf(sky.sun.light_energy-row[2])<.005,
 			"%d마리는 %s: 채도 %.2f, 햇빛 %.2f (%.2f, %.2f)"%[row[0],row[3],row[1],row[2],env.adjustment_saturation,sky.sun.light_energy])
 		_check(is_equal_approx(env.adjustment_contrast,1.) and not sky._rainbow.visible and not sky._dots.visible,"여느 때에는 무지개도 망점도 없다")
+		var cover: float = sky._clouds.get_shader_parameter("cover")
+		_check(absf(cover-row[4])<.005 and sky.get_node("Fair").visible and sky.get_node("Rest").visible==(cover>sky.FAIR),"%s: 구름이 하늘의 %.2f을 덮는다 (%.2f)"%[row[3],row[4],cover])
 	var last := 0.
 	var fell := false
 	var leap := 0.

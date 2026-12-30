@@ -27,15 +27,15 @@ const DAYS := [
 		"color":["#62acdd","#cfe6f3","#b8d9c6","#e9f0f6","#b7c8d8","#f7fafc","#f5f4ee","#f9f3e6"],
 		"value":[.50,.85,1.0,.80,1.,.35]},
 	{"at":7000000.,"name":"맑음",
-		"color":["#48a9e6","#d8f3ff","#b7e4c7","#ffffff","#d8eaf5","#ffffff","#fff6e8","#fff5df"],
+		"color":["#48a9e6","#d8f3ff","#b7e4c7","#ffffff","#bad7ec","#ffffff","#fff6e8","#fff5df"],
 		"value":[.15,1.02,1.12,.76,1.,1.]},
 	{"at":1000000000.,"name":"아주 맑음",
-		"color":["#43acee","#def5ff","#b7e8c9","#ffffff","#dceefa","#ffffff","#fff6e8","#fff5df"],
+		"color":["#43acee","#def5ff","#b7e8c9","#ffffff","#bedaef","#ffffff","#fff6e8","#fff5df"],
 		"value":[.12,1.08,1.16,.76,1.,1.]}]
 const PARTY := {"name":"축제",
-	"color":["#40b0f5","#e6f7ff","#b9ecc9","#ffffff","#e2f2fd","#ffffff","#fff8ec","#fff3d8"],
+	"color":["#40b0f5","#e6f7ff","#b9ecc9","#ffffff","#c6e0f4","#ffffff","#fff8ec","#fff3d8"],
 	"value":[.14,1.18,1.22,.78,1.01,1.]}
-const FEVER := {"color":["#3fbcff","#ffd9ee","#c9f3d6","#ffffff","#ffd3ea","#ffffff","#fff4f4","#fff0d8"],"cover":.22}
+const FEVER := {"color":["#3fbcff","#ffd9ee","#c9f3d6","#ffffff","#ffc4e3","#ffffff","#fff4f4","#fff0d8"],"cover":.22}
 
 const DUSK := Color("#4a5470")     # 새떼에 가린 하늘빛
 const GOLDEN := {"horizon":Color("#ffdf86"),"top":Color("#7fc3e6"),"tint":Color("#ffeabb"),"sun":Color("#ffd27a")}
@@ -43,6 +43,9 @@ const GOLD_IN := .7
 const GOLD_OUT := 1.4
 const SECOND := 1.27               # 교향곡의 바깥 무지개: 크기와 진하기
 const SECOND_PALE := .55
+
+const FAIR := .30                  # 구름이 이보다 적으면 흐린 날에만 보이는 면은 그리지 않는다 (tools/build_clouds.py)
+const CLOUDY := 2.1                # 구름을 펼치는 넓이. 이 밖은 지평선에 묻혀 흐려진다
 
 const FEET := 33.                  # 무지개 바깥 반지름 (m)
 const WIDE := 5.6
@@ -66,6 +69,7 @@ var _since := 0.0
 var _on := false
 var _count := 0.0                  # 지금 하늘이 보여 주는 마릿수 (상용로그)
 var _paint := ShaderMaterial.new()
+var _clouds := ShaderMaterial.new()
 var _rainbow := MeshInstance3D.new()
 var _band := ShaderMaterial.new()
 var _outer := MeshInstance3D.new() # 교향곡의 둘째 무지개
@@ -82,7 +86,7 @@ func _init() -> void:
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
 	environment.sky.sky_material = _paint
-	# 하늘빛은 동물에 비치는 옅은 반사에만 쓴다. 구름이 흘러도 매 프레임 새로 굽지 않게 작게 나눠 굽는다.
+	# 하늘빛은 동물에 비치는 옅은 반사에만 쓴다. 날씨가 바뀌는 동안 한꺼번에 굽지 않게 작게 나눠 굽는다.
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	environment.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -99,7 +103,7 @@ func _ready() -> void:
 	add_child(sun)
 	_paint.set_shader_parameter("sun",sun.basis.z)
 	_paint.set_shader_parameter("depth",Color("#6ba368"))
-	_paint.set_shader_parameter("clouds",preload("res://assets/ui/sky_clouds.png"))
+	_spread_clouds()
 	for row: Array in [[_rainbow,_band],[_outer,_outer_band]]:
 		row[1].shader = preload("res://scripts/rainbow.gdshader")
 		row[1].render_priority = -20
@@ -122,6 +126,32 @@ func _ready() -> void:
 	layer.add_child(_dots)
 	GameState.fever_changed.connect(_on_fever)
 	snap()
+
+## 머리 위의 구름. 사방으로 이어지는 조각 하나를 여러 장 깔고, clouds.gdshader가 하늘에 펼쳐 천천히 흘려보낸다.
+func _spread_clouds() -> void:
+	_clouds.shader = preload("res://scripts/clouds.gdshader")
+	_clouds.render_priority = -21                                  # 무지개보다 뒤
+	var spots := PackedVector3Array()
+	for x in range(-3,4):
+		for z in range(-3,4):                                      # 흐르는 동안 한 칸까지 밀린다
+			if Vector2(maxi(0,absi(x)-1),maxi(0,absi(z)-1)).length()<CLOUDY:
+				spots.append(Vector3(x,0,z))
+	var sheet: Node = preload("res://assets/models/park/sky_clouds.glb").instantiate()
+	for part: MeshInstance3D in sheet.find_children("*","MeshInstance3D",true,false):
+		var tiles := MultiMesh.new()
+		tiles.transform_format = MultiMesh.TRANSFORM_3D
+		tiles.mesh = part.mesh
+		tiles.instance_count = spots.size()
+		for i in spots.size():
+			tiles.set_instance_transform(i,Transform3D(Basis(),spots[i]))
+		var layer := MultiMeshInstance3D.new()
+		layer.name = part.name
+		layer.multimesh = tiles
+		layer.material_override = _clouds
+		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		layer.custom_aabb = AABB(Vector3.ONE*-300.,Vector3.ONE*600.)      # 어디를 보아도 머리 위에 있다
+		add_child(layer)
+	sheet.free()
 
 ## 반원 띠. 발 쪽은 먼 산과 건물 뒤로 숨는다.
 static func _arch() -> ArrayMesh:
@@ -253,9 +283,10 @@ func _apply() -> void:
 	if gold>0.:
 		for row: Array in [[HORIZON,"horizon",.80],[TOP,"top",.35],[TINT,"tint",.85],[SUN_COLOR,"sun",.80]]:
 			c[row[0]] = (c[row[0]] as Color).lerp(GOLDEN[row[1]],row[2]*gold)
-	for row: Array in [["top",TOP],["horizon",HORIZON],["land",LAND],["lit",LIT],["shade",SHADE]]:
-		_paint.set_shader_parameter(row[0],(c[row[1]] as Color).lerp(DUSK,.66*gloom))
-	_paint.set_shader_parameter("cover",v[COVER])
+	for row: Array in [[_paint,"top",TOP],[_paint,"horizon",HORIZON],[_paint,"land",LAND],[_clouds,"lit",LIT],[_clouds,"shade",SHADE]]:
+		row[0].set_shader_parameter(row[1],(c[row[2]] as Color).lerp(DUSK,.66*gloom))
+	_clouds.set_shader_parameter("cover",v[COVER])
+	get_node("Rest").visible = v[COVER]>FAIR
 	_paint.set_shader_parameter("glow",maxf(v[GLOW],fever)*(1.-gloom))
 	environment.ambient_light_color = c[AMBIENT_COLOR]
 	environment.ambient_light_energy = v[AMBIENT]*(1.-.22*gloom)

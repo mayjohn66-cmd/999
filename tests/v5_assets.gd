@@ -626,6 +626,21 @@ func _props() -> void:
 	_low_poly("비둘기상", statue, 800, 2000)
 	_check(statue.names == ["Body", "Fine"] and absf(statue.box.position.y) < .01, "비둘기상: 돌일 때 감출 왕관과 메달이 따로 있다 %s" % [statue.names])
 	bird.free()
+	# 하늘의 구름: 가로세로 1인 조각이 빈틈없이 이어지고, 맑은 날에 감추는 면(Rest)은 그때 어차피 보이지 않는 면이다
+	var sheet: Node3D = load("res://assets/models/park/sky_clouds.glb").instantiate()
+	var area := 0.
+	var thick := {}
+	for part: MeshInstance3D in sheet.find_children("*", "MeshInstance3D", true, false):
+		var arrays := part.mesh.surface_get_arrays(0)
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ids: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, ids.size(), 3):
+			area += (at[ids[i + 1]] - at[ids[i]]).cross(at[ids[i + 2]] - at[ids[i]]).length() / 2.
+		for uv: Vector2 in arrays[Mesh.ARRAY_TEX_UV]:
+			thick[String(part.name)] = maxf(thick.get(String(part.name), 0.), uv.x)
+	var fair: float = load("res://scripts/plaza_sky.gd").FAIR
+	_check(absf(area - 1.) < .001 and thick.size() == 2 and thick.Fair > .99 and thick.Rest <= 1. - fair, "하늘의 구름: 넓이 %.4f, 두께 %s" % [area, thick])
+	sheet.free()
 	# 살포기와 비둘기상은 하늘빛을 온 화면이 함께 쓰는 값으로 받는다. 그 이름이 프로젝트 설정에서 빠지면 하얗게 뜬다
 	for file in DirAccess.get_files_at("res://scripts"):
 		if file.ends_with(".gdshader"):

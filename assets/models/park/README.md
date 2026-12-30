@@ -31,6 +31,8 @@
 
 새 물건을 더할 때는 `tools/facet.py`의 붓을 씁니다. 상자는 `block`, 통은 `turned`, 막대는 `beam`과 `rod`, 구멍 난 벽은 `wall`과 `pocket`입니다. 높이와 자리는 `scripts/plaza_layout.gd`에 적습니다. 비둘기상(`tools/build_statue.py`)과 자동 살포기(`tools/build_gear.py`, `assets/models/gear`)도 같은 붓으로 빚습니다. 살포기와 비둘기상은 움직이거나 황금으로 바뀌므로 그늘을 굽지 않고, `scripts/facet.gdshader`와 `scripts/statue.gdshader`가 면마다 그늘을 줍니다.
 
+머리 위의 구름은 `python3 tools/build_clouds.py`가 빚은 조각(`sky_clouds.glb`)입니다. `scripts/plaza_sky.gd`가 여러 장을 이어 깔고 `scripts/clouds.gdshader`가 하늘에 펼칩니다. 날씨는 구름이 하늘을 덮은 정도(`cover`) 하나로 바뀝니다.
+
 - 모델별 바닥 기울기와 정면을 보정하고 기본 색상 텍스처는 원본 PNG 그대로 유지합니다.
 - 가로등의 뾰족한 하부와 깨진 유리면을 교체하고 상단에 새가 앉을 가로대를 붙였습니다. 심볼의 빈 원 안에는 날개와 해 문양을 넣었습니다.
 - 낮과 저녁 색 보정은 `GupoPaint` 재질에 적용됩니다. 일반 교체 모델은 원래 재질을 사용합니다.
