@@ -3,6 +3,7 @@ extends Node3D
 ## 건물과 가판은 tools/plaza_street.py가 광장 GLB에 굽고, 글자와 움직이는 것은 여기서 더한다.
 
 const Prints = preload("res://scripts/plaza_prints.gd")
+const LowPoly = preload("res://scripts/low_poly.gd")
 const Bus = preload("res://assets/models/park/plaza_bus.glb")
 const SHEET := Vector2i(1024,2190)
 const SHOP_W := 6.25
@@ -23,11 +24,16 @@ func setup(plaza: Node3D) -> void:
 	_signs(plaza)
 	for row: Array in RINGS:
 		_roads.append(_road(row))
-	var paint: ShaderMaterial = plaza.get_meta("paint")
-	_bus = Bus.instantiate()
-	for mesh: MeshInstance3D in _bus.find_children("*","MeshInstance3D",true,false):
-		mesh.material_override = paint
+	var props: Node3D = plaza.get_node("ParkProps")
+	var source := Bus.instantiate()
+	_bus = Node3D.new()
+	for skin: Dictionary in LowPoly.weld(source,LowPoly.SUN)[0].skins:
+		var mesh := MeshInstance3D.new()
+		mesh.mesh = skin.mesh
+		mesh.material_override = props.skin("bus",skin.kind,skin.art)
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_bus.add_child(mesh)
+	source.free()
 	add_child(_bus)
 	_bus_words()
 	preload("res://scripts/soft_shadow.gd").add(_bus,Vector2(2.7,6.4),Vector3.UP*.012,.42)
@@ -40,7 +46,7 @@ func setup(plaza: Node3D) -> void:
 			_cars.append({"lane":lane,"s":long*(k+.35)/all,"v":PACE,"kind":kind,"slot":many,"wish":PACE*(1.+.05*sin(k*2.3+lane)),"wait":0.,"left":true})
 			if kind=="car":
 				many += 1
-	_batches = plaza.get_node("ParkProps").fleet(self,"car_compact",many,"street_cars")
+	_batches = props.fleet(self,"car_compact",many,"street_cars")
 	for i in 40:
 		_drive(.25)
 	_show()

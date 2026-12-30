@@ -1,11 +1,10 @@
 extends Node3D
 ## 마릿수에 따라 달라지는 광장 (마일스톤 아홉 개). 한 번 생긴 것은 계속 남고, 저장을 불러와도 그대로다.
-##  1 입간판   2 구청 현수막   3 비둘기 동상   4 축제 깃발   5 애드벌룬   6 비둘기 휘장
-##  7 황금 동상   8 발코니의 구청장   9 구구구청 (항복한 뒤)
-## 구청 로비는 3단계부터 비둘기가 하나씩 자리를 차지한다.
+##  1 입간판   2 구청 현수막   3 로비의 첫 비둘기   4 축제 깃발   5 애드벌룬   6 비둘기 휘장
+##  7 로비를 차지한 비둘기   8 발코니의 구청장   9 구구구청 (항복한 뒤)
+## 구청 로비는 3단계부터 비둘기가 하나씩 자리를 차지하고, 현수막은 단계마다 새 숫자로 바뀐다.
 
 const Parts = preload("res://assets/models/park/plaza_looks.glb")
-const StatueModel = preload("res://assets/models/park/billigeon_statue.glb")
 const Prints = preload("res://scripts/plaza_prints.gd")
 const Mayor = preload("res://scripts/mayor_actor.gd")
 const Shadow = preload("res://scripts/soft_shadow.gd")
@@ -15,14 +14,11 @@ const Lod = preload("res://scripts/flock_lod.gd")
 const FONT = preload("res://assets/fonts/Jua-Regular.ttf")
 
 const SIGN := Vector3(-4.4,.16,-.7)
-const STATUE := Vector3(-3.3,.16,-12.4)
-const TAIL := Vector3(-.1,0,-.95) # 커진 황금 동상은 꼬리가 받침 뒤로 나온다. 그 밑도 막아 눈에 닿지 않게 한다
 const BANNER := Vector3(2.58,14.05,-28.02)
 const BANNER_SIZE := Vector2(3.5,4.75)
 const TERRACE := Vector3(5.0,4.6,-22.40)
 const STEPS := Vector3(-2.7,.16,-17.6)
 const BODY := .5                  # 항복한 구청장 둘레를 막는 반지름. 얼굴이 사람 눈높이라 더 다가서면 머릿속이 보인다
-const ROOF := Vector3(0,15.95,-31.3)
 const NAME_AT := Vector3(0,4.6,-22.2)
 const LANTERN := 3.62
 const FLAG_COLORS := ["#ef5b4c","#ffd047","#3fa7d6","#fff4dd","#59b86b"]
@@ -49,7 +45,6 @@ var stage := 0
 var made := {}                    # 이름 → 놓인 것
 var player := Vector3.ZERO
 var fx: Node3D
-var flock: Node3D                 # 동상을 두드리면 둘레의 새가 폴짝 뛴다
 var mayor: Node3D
 var staged := false               # 엔딩이 구청장을 직접 움직이는 중
 var _planted := false             # 구청장이 제자리에 서서 그 둘레를 지도에 막아 두었다
@@ -57,7 +52,6 @@ var doors: Array[Node3D] = []     # 구청 현관문 두 짝
 var _mesh := {}
 var _paint: ShaderMaterial
 var _pane: ShaderMaterial
-var _statue_mats: Array[ShaderMaterial] = []
 var _balloons: Array[Dictionary] = []
 var _flags: MultiMesh
 var _bubble: Label3D
@@ -65,7 +59,6 @@ var _bubble_left := 0.0
 var _plea_wait := 6.0
 var _plea := 0
 var _stroll_wait := 4.0
-var _glint := 2.0
 var _air := 0.0                    # 풍선이 흔들리는 시계. 광장이 멈추면 같이 멈춘다
 var clerks := 0                   # 로비에 앉은 비둘기 수
 var _staff: Array[MultiMesh] = []
@@ -87,11 +80,11 @@ func settle() -> void:
 		made[id].queue_free()
 	made.clear()
 	_balloons.clear()
-	_statue_mats.clear()
 	_flags = null
 	mayor = null
 	_planted = false
 	_bubble = null
+	_bubble_left = 0.
 	_plea_wait = 6.
 	Ground.reset()
 	stage = GameState.stage if GameState.ending_seen else mini(GameState.stage,IncData.MILESTONES.size()-1)
@@ -115,16 +108,12 @@ func _make(n: int, fresh: bool) -> void:
 		"banner":
 			if fresh:
 				_banner(true,n)
-		"statue":
-			_statue(fresh)
 		"bunting":
 			_bunting(fresh)
 		"sky":
 			_sky(fresh)
 		"crest":
 			_crest(fresh)
-		"gold":
-			_gild(fresh)
 		"mayor":
 			_mayor_out(fresh)
 		"surrender":
@@ -350,72 +339,6 @@ func _roll(sheet: MeshInstance3D, from: float, to: float, seconds: float, drop: 
 	if drop:
 		tween.tween_callback(sheet.queue_free)
 
-func _statue_body(parent: Node3D, gold: float) -> Node3D:
-	var model: Node3D = StatueModel.instantiate()
-	parent.add_child(model)
-	for node: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://scripts/statue.gdshader")
-		mat.set_shader_parameter("gold",gold)
-		mat.set_shader_parameter("trim",node.name==&"Fine")
-		node.material_override = mat
-		_statue_mats.append(mat)
-	return model
-
-func _statue(fresh: bool) -> void:
-	var root := _root("statue",STATUE,.22)
-	_piece(root,"Plinth")
-	var body := Node3D.new()
-	body.name = "Body"
-	body.position.y = 1.03
-	body.rotation.y = PI
-	body.scale = Vector3.ONE*1.9
-	root.add_child(body)
-	_statue_body(body,0.)
-	var plaque := Label3D.new()
-	plaque.name = "Plaque"
-	plaque.font = FONT
-	plaque.font_size = 72
-	plaque.outline_size = 0
-	plaque.modulate = Color("#5a3b10")
-	_engrave(plaque,"5,000마리\n기념")
-	plaque.line_spacing = -14.
-	plaque.position = Vector3(0,.60,.594)
-	root.add_child(plaque)
-	Shadow.add(root,Vector2(3.,3.),Vector3.ZERO,.46)
-	Ground.block_box(STATUE,Vector2(1.,1.),0.,1.)
-	if fresh:
-		_pop(root,.05,.9)
-		fx.puffs(STATUE+Vector3.UP*.3,14)
-		_sparkle(STATUE+Vector3.UP*2.4,12,3.)
-
-## 글이 길어도 동판(60 × 28cm) 안에 여백을 두고 들어간다.
-func _engrave(plaque: Label3D, text: String) -> void:
-	plaque.text = text
-	var wide := FONT.get_multiline_string_size(text,HORIZONTAL_ALIGNMENT_CENTER,-1,plaque.font_size).x
-	plaque.pixel_size = minf(.00175,.50/wide)
-
-func _gild(fresh: bool) -> void:
-	var root: Node3D = made.statue
-	var body: Node3D = root.get_node("Body")
-	_engrave(root.get_node("Plaque"),"5,000만 마리\n기념")
-	Ground.block_box(STATUE+TAIL,Vector2(.55,.55),0.,.55)
-	if not fresh:
-		body.scale = Vector3.ONE*2.85
-		for mat in _statue_mats:
-			mat.set_shader_parameter("gold",1.)
-		return
-	var tween := create_tween()
-	tween.tween_property(body,"scale",Vector3(2.2,1.5,2.2),.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_callback(func() -> void:
-		for mat in _statue_mats:
-			mat.set_shader_parameter("gold",1.)
-		fx.puffs(STATUE+Vector3.UP*1.2,16,Color("#ffe9a8"))
-		for y in [1.5,2.6,3.6]:
-			_sparkle(STATUE+Vector3.UP*y,12,3.4))
-	tween.tween_property(body,"scale",Vector3.ONE*2.85,.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-
 ## 가로등 사이의 삼각 깃발
 func _bunting(fresh: bool) -> void:
 	var root := _root("bunting",Vector3.ZERO)
@@ -562,14 +485,9 @@ func say(words: String, seconds := 3.2) -> void:
 	_bubble.scale = Vector3.ONE*.4
 	create_tween().tween_property(_bubble,"scale",Vector3.ONE,.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-## 10억 마리 뒤: 옥상에는 황금 대왕 비둘기, 현수막은 붉은 점령기, 구청장은 광장에서 백기를 흔든다.
+## 10억 마리 뒤: 현수막은 붉은 점령기, 현관 지붕 양쪽에는 깃발, 구청장은 광장에서 백기를 흔든다.
 func _takeover(fresh: bool) -> void:
-	var root := _root("king",ROOF)
-	var body := Node3D.new()
-	body.rotation.y = PI
-	body.scale = Vector3.ONE*5.4
-	root.add_child(body)
-	_statue_body(body,1.)
+	var root := _root("flags",Vector3.ZERO)
 	if not made.has("banner"):             # 엔딩을 본 저장을 불러왔다
 		_banner(false,IncData.MILESTONES.size()-1)
 	var banner: Node3D = made.banner
@@ -582,7 +500,6 @@ func _takeover(fresh: bool) -> void:
 		var pole := Node3D.new()
 		pole.position = Vector3(x,4.6,-22.3)
 		root.add_child(pole)
-		pole.position -= ROOF
 		_piece(pole,"Pole")
 		var flag := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
@@ -599,11 +516,12 @@ func _takeover(fresh: bool) -> void:
 		flag.scale = Vector3.ONE*4.4
 		flag.position = Vector3(.04,3.8,0)
 		pole.add_child(flag)
+		if fresh:
+			_pop(pole,.05,.9)
 	if not staged:
 		settle_mayor()
 	if fresh:
-		_pop(root,.05,.9)
-		_sparkle(ROOF+Vector3(0,3.,2.),16,6.)
+		_sparkle(NAME_AT+Vector3(0,2.2,1.),16,6.)
 
 ## 말풍선을 치운다.
 func hush() -> void:
@@ -638,29 +556,12 @@ func settle_mayor() -> void:
 	mayor.gaze_at = Vector3(0,-99,0)
 
 func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
-	if made.has("statue") and Vector2(feet.x-STATUE.x,feet.z-STATUE.z).length()<2.9:
-		var body := STATUE+Vector3.UP*(1.9 if stage<7 else 2.3)-eye
-		var miss := look.cross(body).length()/(.62 if stage<7 else .85)
-		if look.dot(body)>0. and miss<1.:
-			return {"label":"동상 쓰다듬기","act":_pat,"miss":miss}
 	if stage<9 or mayor==null:
 		return {}
 	var to := mayor.position+Vector3.UP*.95-eye
 	if to.length()>3.4 or look.dot(to.normalized())<.90:
 		return {}
 	return {"label":"구청장과 인사하기","act":_greet,"miss":look.angle_to(to)}
-
-## 동상을 쓰다듬으면 데엥~ 울리고, 둘레의 새들이 좋아한다.
-func _pat() -> void:
-	var body: Node3D = made.statue.get_node("Body")
-	var size := Vector3.ONE*(1.9 if stage<7 else 2.85)
-	body.scale = size*Vector3(1.07,.90,1.07)
-	var tween := body.create_tween()
-	tween.tween_property(body,"scale",size,.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	Sfx.play_scene("bell",-6.,1. if stage<7 else 1.12)
-	fx.hearts(STATUE+Vector3.UP*(2.7 if stage<7 else 3.6),4)
-	_sparkle(STATUE+Vector3.UP*(2. if stage<7 else 2.6),8,2.2)
-	flock.cheer(STATUE,5.)
 
 func _greet() -> void:
 	mayor.hop(.14)
@@ -680,11 +581,6 @@ func _process(delta: float) -> void:
 		var node: Node3D = row.node
 		node.rotation = Vector3(.035*sin(t*.7+row.seed),0,.045*sin(t*.53+row.seed*1.7))
 		row.ball.position.y = 9.6+.12*sin(t*1.1+row.seed)
-	if stage>=7:
-		_glint -= delta
-		if _glint<=0. and player.distance_to(STATUE)<16.:
-			_glint = randf_range(.5,1.4)
-			fx.spawn(fx.STAR,STATUE+Vector3(randf_range(-.9,.9),randf_range(1.6,3.9),randf_range(.3,.9)),Vector3(0,.12,0),.8,randf_range(.16,.30),Color("#fff2b0"),{"spin":1.4})
 	if _bubble_left>0.:
 		_bubble_left -= delta
 		if _bubble_left<=0.:

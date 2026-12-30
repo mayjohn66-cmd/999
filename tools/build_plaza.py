@@ -5,6 +5,7 @@ from random import Random
 import glb_kit as glb
 import plaza_lobby
 import plaza_street
+from facet import make
 
 rng = Random(47)
 gleam = Random(9)                 # 유리 반사광은 다른 난수를 써서 나머지 모양을 그대로 둔다
@@ -68,7 +69,7 @@ def roof(x,y,z,w):
         box(x-w/2+i*w/int(w),y+.26,z,.038,.49,.04,ink)
     for dy in [.12,.479]:
         box(x,y+dy,z,w,.042,.05,ink)
-    box(x,y-.08,z,w+.15,.22,.36,wall)
+    box(x,y-.0775,z,w+.15,.215,.36,wall)
     box(x,y-.23,z,w+.15,.09,.38,mint)
     box(x,y-.31,z,w+.16,.055,.39,ink)
 
@@ -95,7 +96,8 @@ def office():
     box(2.58,13.4,-28.57,3.85,.18,.22,ink)
     for x in [.7,4.45]:
         box(x,9.15,-28.56,.12,8.6,.18,ink)
-    for y,h,c in [(15.45,.11,ink),(15.66,.32,wall),(15.83,.08,gold),(15.91,.08,mint)]:
+    # 띠끼리 겹치면 멀리서 자글거린다. 맞닿게만 쌓는다.
+    for y,h,c in [(15.45,.11,ink),(15.6475,.285,wall),(15.83,.08,gold),(15.91,.08,mint)]:
         box(0,y,-32,22.45,h,6.74,c)
     for x in (-5,2):
         # Slanted collectors on the roof. Top edge is also a perch.
@@ -127,7 +129,7 @@ def office():
         for i in range(6):
             box(x-4.95+i*1.98,2.58,-22.74,.26,4.6,.22,'e1daca')
         roof(x,7.51,-22.75,10.2)
-        box(x,7.37,-25.85,10,.18,5.96,'98af72')
+        box(x,7.3775,-25.85,10,.165,5.96,'98af72')
         guard(x,8.01,-28.71,9.95,False)
         guard(side*19.04,8.01,-25.73,5.96,True)
         for i in range(1,10):
@@ -281,7 +283,7 @@ def courtyard():
     plane(13.6,.248,4,14.74,15.74,'96bd56')
 
     def deck(x,z,w,d,along_x=False):
-        box(x,.264,z,w,.086,d,'764b38')
+        box(x,.264,z,w+.012,.086,d+.012,'764b38')       # 화단 돌 옆면과 겹치지 않게 6mm 밖으로
         count = round((w if along_x else d)/.17)
         step = (w if along_x else d)/count
         for i in range(count):
@@ -551,22 +553,6 @@ def trash_bin():
         panel(-.145+i*.097,.53,.257,.048,.089,'589876')
 
 
-def statue_pigeon():
-    # The monument includes its plinth. Its front is toward the bench.
-    post(0,0,0,.13,1.06,1.02,'554f4a',12)
-    post(0,0,.13,.65,.872,.805,'b19a75',12)
-    post(0,0,.65,.76,.9,.9,'ffc762',12)
-    for s in [-1,1]:
-        post(s*.2,0,.76,1.14,.076,.067,'eca348')
-        blob(s*.21,.836,.08,.13,.07,.21,'e49732')
-        blob(s*.44,1.42,-.138,.21,.427,.524,'d78c24')
-    blob(0,1.42,-.06,.59,.602,.685,'ffc537')
-    blob(0,2.026,.18,.465,.524,.47,'ffd45b')
-    for s in [-1,1]:
-        blob(s*.235,2.157,.578,.064,.067,.061,'744921',7,4)
-    blob(0,1.97,.64,.149,.122,.215,'e89928',8,4)
-
-
 if __name__ == '__main__':
     directory = Path(__file__).resolve().parents[1]/'assets/models/park'
     for name,build in [('Office',office),('Garden',park),('Courtyard',courtyard),('Paving',paving),('Hanul',skyline)]:
@@ -575,11 +561,9 @@ if __name__ == '__main__':
     plaza_street.build()
     plaza_lobby.build()
     glb.export(directory/'gupo_plaza.glb')
+    make(plaza_street.bus,directory/'plaza_bus.glb','마을버스')
     glb.parts.clear()
-    plaza_street.bus()
-    glb.export(directory/'plaza_bus.glb')
-    glb.parts.clear()
-    for build in [bench,tree_round,lamppost,bush_cluster,emblem_crest,car_compact,trash_bin,statue_pigeon]:
+    for build in [bench,tree_round,lamppost,bush_cluster,emblem_crest,car_compact,trash_bin]:
         group=build.__name__
         build()
     glb.export(directory/'gupo_props.glb')

@@ -1,5 +1,6 @@
-"""각지고 단색인 저폴리 물건을 빚는 붓. 면이 빛을 받는 만큼 밝기를 달리해 정점 색으로 굽는다 (GLB로 쓰는 일은 glb_kit.py).
-광장 소품(build_props.py), 자동 살포기(build_gear.py), 비둘기상(build_statue.py)이 함께 쓴다. 단위는 m, +Y가 위다."""
+"""각지고 단색인 저폴리 물건을 빚는 붓. 물건은 이름 붙은 부품으로 나뉘고, 부품은 색마다 재질이 따로다 (GLB로 쓰는 일은 glb_kit.py의 export_parts).
+광장 소품(build_props.py), 자동 살포기(build_gear.py), 벤치와 나무(park_detail.py)가 함께 쓴다. 단위는 m, +Y가 위다.
+그늘은 굽지 않는다. 게임이 부품을 한 덩어리로 묶으면서 면이 빛을 받는 만큼 밝기를 준다 (scripts/low_poly.gd)."""
 import hashlib
 import json
 from contextlib import contextmanager
@@ -9,9 +10,8 @@ from pathlib import Path
 import glb_kit as glb
 
 SEEN = Path(__file__).with_name('facet_seen.json')
-SUN = (-.42, .80, .43)               # 햇빛은 앞(+Z) 왼쪽 위에서 온다
-_sun = SUN
-_part = 'Body'
+pieces = {}                          # 부품 이름 → 우리말 이름, 딸린 부품, 도는 쪽, 축의 자리, 면들
+_part = None
 _frame = (((1., 0., 0.), (0., 1., 0.), (0., 0., 1.)), (0., 0., 0.))
 
 
@@ -22,11 +22,23 @@ def seen(source):
     SEEN.write_text(json.dumps(dict(sorted(rows.items())), indent=1)+'\n')
 
 
+def make(build, path, ko, lit=False):
+    """build()가 빚은 물건을 부품째 GLB로 쓴다. lit이면 스티커까지 빛을 받는다 (게임이 그때그때 그늘을 주는 살포기)."""
+    pieces.clear()
+    build()
+    if lit:
+        for piece in pieces.values():
+            piece['faces'] = [(points, slope, c, 'paint' if kind == 'sticker' else kind, uv) for points, slope, c, kind, uv in piece['faces']]
+    glb.export_parts(path, build.__name__, ko, pieces)
+
+
 # --------------------------------------------------------------------------- 자리
 @contextmanager
-def part(name):
-    """이 안에서 만든 면은 이 이름의 부품이 된다."""
+def part(name, ko='', axis=None):
+    """이 안에서 만든 면은 이 이름의 부품이 된다. 안에서 또 쓰면 바깥 부품에 딸려 함께 움직인다.
+    axis는 돌거나 미끄러지는 축의 자리(경첩, 바퀴의 가운데). 적지 않으면 부품의 한가운데다. at()으로 돌려 놓은 안에서 쓰면 축도 함께 돈다."""
     global _part
+    pieces.setdefault(name, dict(ko=ko, up=_part, turn=_frame[0], axis=axis and place(axis), faces=[]))
     old, _part = _part, name
     yield
     _part = old
@@ -44,25 +56,6 @@ def at(x=0., y=0., z=0., rx=0., ry=0., rz=0., size=1.):
     _frame = (_mul(old[0], turn), place((x, y, z)))
     yield
     _frame = old
-
-
-@contextmanager
-def unlit():
-    """그늘을 굽지 않는다. 움직이는 물건은 게임이 면의 법선으로 그때그때 같은 그늘을 준다 (scripts/facet.gdshader)."""
-    global _sun
-    old, _sun = _sun, None
-    yield
-    _sun = old
-
-
-@contextmanager
-def facing(turn):
-    """광장에 turn도 돌려 세울 물건: 세웠을 때 햇빛이 건물과 같은 쪽에서 오게 굽는다."""
-    global _sun
-    a = radians(turn)
-    _sun = (cos(a)*SUN[0]-sin(a)*SUN[2], SUN[1], sin(a)*SUN[0]+cos(a)*SUN[2])
-    yield
-    _sun = SUN
 
 
 def _mul(a, b):
@@ -87,27 +80,41 @@ def slope(points):
     return [v/long for v in n]
 
 
-def tone(points):
-    """면이 빛을 받는 만큼 밝게"""
-    if _sun is None:
-        return 1.
-    return .80+.30*max(-.35, sum(v*l for v, l in zip(slope(points), _sun)))
+def _add(points, c, kind, uv=None):
+    points = [place(p) for p in points]
+    pieces[_part]['faces'].append((points, slope(points), c, kind, uv))
 
 
 def face(points, c, k=1.):
-    points = [place(p) for p in points]
-    glb.face(_part, points, glb.scale(glb.rgb(c), k*tone(points)))
+    """한 색으로 칠한 면. k는 밝기"""
+    _add(points, glb.scale(glb.rgb(c), k), 'paint')
 
 
 def flat(points, c, k=1.):
     """빛을 받지 않는 그림 (스티커, 표시등)"""
-    glb.face(_part, [place(p) for p in points], glb.scale(glb.rgb(c), k))
+    _add(points, glb.scale(glb.rgb(c), k), 'sticker')
+
+
+def baked(points, c, k=1.):
+    """그늘까지 미리 칠해 둔 면. 색을 재질이 아니라 점에 적는다"""
+    _add(points, glb.scale(glb.rgb(c) if isinstance(c, str) else c, k), 'baked')
+
+
+def baked_box(x, y, z, w, h, d, c):
+    for points, color in glb.box_faces((x, y, z), (w, h, d), c):
+        baked(points, color)
+
+
+def clear(points, kind, uv=None):
+    """게임이 따로 칠하는 투명한 면: 유리('glass'), 물낯('water')"""
+    _add(points, (255, 255, 255), kind, uv)
 
 
 # --------------------------------------------------------------------------- 윤곽: 평면의 점들 (반시계 방향)
 def rect(w, h, e=0., x=0., y=0.):
-    """모서리를 e만큼 깎은 네모"""
+    """모서리를 e만큼 깎은 네모. 얇은 판에서는 윤곽이 스스로 엇갈리지 않을 만큼만 깎는다."""
     a, b = w/2, h/2
+    e = min(e, a*.9, b*.9)
     if e <= 0:
         return [(x-a, y-b), (x+a, y-b), (x+a, y+b), (x-a, y+b)]
     return [(x-a+e, y-b), (x+a-e, y-b), (x+a, y-b+e), (x+a, y+b-e), (x+a-e, y+b), (x-a+e, y+b), (x-a, y+b-e), (x-a, y-b+e)]
@@ -198,11 +205,21 @@ def rod(a, b, r, c, n=8, r2=None, phase=.5, **more):
 
 
 def pipe(path, r, c, n=6, **more):
-    """점을 따라 구부러진 관"""
-    rings = []
+    """점을 따라 구부러진 관. 앞 고리의 옆을 이어받아 굽이에서 꼬이지 않는다."""
+    rings, side = [], None
     for i, p in enumerate(path):
         a, b = path[max(0, i-1)], path[min(len(path)-1, i+1)]
-        side, up = _along(a, b)
+        if side is None:
+            side, up = _along(a, b)
+        else:
+            way = [w-v for v, w in zip(a, b)]
+            long = sqrt(sum(v*v for v in way))
+            way = [v/long for v in way]
+            off = sum(s*w for s, w in zip(side, way))
+            side = [s-off*w for s, w in zip(side, way)]
+            long = sqrt(sum(v*v for v in side))
+            side = [v/long for v in side]
+            up = [side[1]*way[2]-side[2]*way[1], side[2]*way[0]-side[0]*way[2], side[0]*way[1]-side[1]*way[0]]
         rings.append([tuple(p[k]+side[k]*u+up[k]*v for k in range(3)) for u, v in ngon(r, n, .5)])
     loft(rings, c, **more)
 

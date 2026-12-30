@@ -1,7 +1,10 @@
 extends RefCounted
 ## 손 도구 7종과 자동 살포기 4종의 모델 (ADR-048 · ADR-049).
 ## 손 도구는 받은 모델을 tools/pack_gear.py로 바로 세워 싼 것이고, 살포기는 광장 소품과 결을 맞춰 tools/build_gear.py로 빚은 저폴리다.
-## 앞은 −Z, 손 도구의 원점은 쥐는 자리, 살포기의 원점은 바닥 한가운데. 움직이는 부분은 "Move" 노드나 모프로 들어 있다.
+## 앞은 −Z, 손 도구의 원점은 쥐는 자리, 살포기의 원점은 바닥 한가운데.
+## 손 도구의 움직이는 부분은 "Move" 노드나 모프이고, 살포기는 이름 붙은 부품이다. 살포기의 부품은 함께 움직이는 것끼리 묶어 그린다 (low_poly.gd).
+
+const LowPoly = preload("res://scripts/low_poly.gd")
 
 const DIR := "res://assets/models/gear/"
 ## 처음 꺼낼 때 화면이 멈칫하지 않게 스크립트와 함께 읽어 둔다.
@@ -21,14 +24,19 @@ const MODELS := {
 const PAINT := preload("res://scripts/gear.gdshader")
 const FACET := preload("res://scripts/facet.gdshader")
 const CLEAR := preload("res://scripts/glass.gdshader")
+## 살포기에서 움직이는 부품. 도는 것은 Move 하나이고, 나머지는 미끄러진다: 끝까지 밀렸을 때 옮겨지는 만큼
+const SLIDES := {"Drawer":Vector3(0,0,-.10),"MuzzleLeft":Vector3(0,0,.13),"MuzzleRight":Vector3(0,0,.13)}
 
 static var _paints := {}               # 파일 이름 → 재질
+static var _lumps := {}                # 살포기 → 묶어 둔 덩어리
 
 static func path(model: String) -> String:
 	return DIR+model+".glb"
 
 ## 모델 하나를 새로 꺼낸다. in_hand면 1인칭 손과 같은 빛을 받고, indoors면 광장의 하늘빛을 받지 않는다.
 static func make(model: String, in_hand := false, indoors := false) -> Node3D:
+	if model.begins_with("prop_auto_"):
+		return _machine(model,indoors)
 	var node: Node3D = (MODELS[model] as PackedScene).instantiate()
 	var key := "%s:%s:%s"%[model,in_hand,indoors]
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
@@ -45,19 +53,70 @@ static func make(model: String, in_hand := false, indoors := false) -> Node3D:
 			continue
 		if not _paints.has(key):
 			var mat := ShaderMaterial.new()
-			var art := (part.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture
-			if art!=null:
-				mat.shader = PAINT
-				mat.set_shader_parameter("paint",art)
-				mat.set_shader_parameter("in_hand",in_hand)
-			else:                                   # 그림 없이 점마다 색을 담은 저폴리
-				mat.shader = FACET
-				mat.set_shader_parameter("indoors",indoors)
+			mat.shader = PAINT
+			mat.set_shader_parameter("paint",(part.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
+			mat.set_shader_parameter("in_hand",in_hand)
 			_paints[key] = mat
 		part.material_override = _paints[key]
 	return node
 
-## 모프(고무줄 당기기 "Pull", 단추 누르기 "Press", 서랍 열기 "Open", 포신 밀림 "KickL" · "KickR")를 움직인다.
+static func _machine(model: String, indoors: bool) -> Node3D:
+	var root := Node3D.new()
+	root.name = model
+	var nodes: Array[Node3D] = []
+	for lump: Dictionary in _weld(model):
+		var node := MeshInstance3D.new()
+		node.name = lump.name
+		node.position = lump.at
+		node.set_meta("rest",lump.at)
+		(root if lump.up<0 else nodes[lump.up]).add_child(node)
+		nodes.append(node)
+		for skin: Dictionary in lump.skins:
+			var part := node
+			if skin.kind!="paint":                    # 비치는 창이나 그림이 붙은 부품을 갈아 끼웠을 때
+				part = MeshInstance3D.new()
+				node.add_child(part)
+			part.mesh = skin.mesh
+			part.material_override = _wear(model,skin,indoors)
+	return root
+
+## 살포기 하나의 부품들을 묶는다. 처음 한 번만 한다.
+static func _weld(model: String) -> Array[Dictionary]:
+	if not _lumps.has(model):
+		var source: Node = (MODELS[model] as PackedScene).instantiate()
+		_lumps[model] = LowPoly.weld(source,Vector3.ZERO,["Move"]+SLIDES.keys())
+		source.free()
+	return _lumps[model]
+
+## 살포기를 살 때 화면이 멈칫하지 않게 미리 묶어 둔다.
+static func warm() -> void:
+	for model: String in MODELS:
+		if model.begins_with("prop_auto_"):
+			_weld(model)
+
+static func _wear(model: String, skin: Dictionary, indoors: bool) -> ShaderMaterial:
+	var key := "%s:%s:%s"%[model,indoors,skin.kind if skin.art==null else str(skin.art.get_instance_id())]
+	if not _paints.has(key):
+		var mat := ShaderMaterial.new()
+		match String(skin.kind):
+			"paint":
+				mat.shader = FACET
+				mat.set_shader_parameter("indoors",indoors)
+			"art":
+				mat.shader = PAINT
+				mat.set_shader_parameter("paint",skin.art.albedo_texture)
+			_:
+				mat.shader = CLEAR
+		_paints[key] = mat
+	return _paints[key]
+
+## 살포기의 미끄러지는 부품을 민다 (서랍 열기 "Drawer", 포구 밀림 "MuzzleLeft" · "MuzzleRight"). 그 부품이 없는 모델이면 아무 일도 없다.
+static func slide(model: Node3D, part: String, amount: float) -> void:
+	var node := model.find_child(part,true,false) as Node3D
+	if node:
+		node.position = node.get_meta("rest")+SLIDES[part]*amount
+
+## 손 도구의 모프(고무줄 당기기 "Pull", 단추 누르기 "Press")를 움직인다.
 static func morph(node: Node3D, shape: String, amount: float) -> void:
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
 		var at := part.find_blend_shape_by_name(shape)

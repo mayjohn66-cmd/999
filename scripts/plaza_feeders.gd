@@ -65,6 +65,7 @@ var _gap := 0.
 func setup(sim: SwarmSim, effects: Node3D) -> void:
 	swarm = sim
 	fx = effects
+	Gear.warm()
 	GameState.dispenser_grew.connect(_on_grew)
 	GameState.dispenser_fired.connect(_on_fired)
 	GameState.mod_picked.connect(func(id: String) -> void:
@@ -127,7 +128,7 @@ func _stand(id: String) -> Dictionary:
 	root.add_child(model)
 	var row := {"id":id,"def":def,"slot":slot,"root":root,"model":model,"move":model.find_child("Move",true,false),
 		"shade":Shadow.add(root,slot.shade,Vector3.ZERO,.46),"state":"work","t":randf_range(.4,1.),"ctx":{},
-		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"clock":randf()*9.,"spin":0.,"burst":2,"rest":Vector3.ZERO,"shapes":_shapes(model),"load":[],"food":"","meals":[],"tired":0.,
+		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"clock":randf()*9.,"spin":0.,"burst":2,"rest":Vector3.ZERO,"load":[],"food":"","meals":[],"tired":0.,
 		"cry":_cry(root,def.tall),"gauge":_gauge(root,def.tall),"level":_level(id),"was":0.,"batch":1,"eyed":false,"pace":1.}
 	if row.move!=null:
 		row.rest = row.move.position
@@ -140,7 +141,7 @@ func _stand(id: String) -> Dictionary:
 	return row
 
 func _paint(row: Dictionary) -> ShaderMaterial:
-	return (row.model.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D).material_override
+	return (row.model.get_node("Body") as MeshInstance3D).material_override
 
 ## 빵통이 비었을 때 머리 위에 뜨는 말
 func _cry(root: Node3D, tall: float) -> Label3D:
@@ -172,17 +173,6 @@ func _gauge(root: Node3D, tall: float) -> MeshInstance3D:
 	bar.position.y = tall+GAUGE_UP
 	root.add_child(bar)
 	return bar
-
-func _shapes(model: Node3D) -> Dictionary:
-	var out := {}
-	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-		for i in part.get_blend_shape_count():
-			out[String((part.mesh as ArrayMesh).get_blend_shape_name(i))] = [part,i]
-	return out
-
-func _bend(row: Dictionary, shape: String, amount: float) -> void:
-	if row.shapes.has(shape):
-		(row.shapes[shape][0] as MeshInstance3D).set_blend_shape_value(row.shapes[shape][1],amount)
 
 func _block(id: String) -> void:
 	var slot: Dictionary = SLOTS[id]
@@ -439,7 +429,7 @@ func _advance(row: Dictionary, delta: float) -> void:
 			a += _squash(row.t)
 			row.model.rotation = Vector3(-.13*_bump(row.t,.08,.16,.46)+.05*_bump(row.t,0.,.06,.11),0,.010*awake*sin(row.clock*1.7))
 		"chute_pour":                                  # 식빵 간판이 은은하게 깜빡이고, 덜컹하며 서랍이 열린다
-			_bend(row,"Open",smoothstep(0.,.09,row.t)*(1.-smoothstep(.62,.80,row.t)))
+			Gear.slide(row.model,"Drawer",smoothstep(0.,.09,row.t)*(1.-smoothstep(.62,.80,row.t)))
 			row.model.rotation.z = .034*sin(44.*row.t)*exp(-6.*row.t)
 			row.model.position.y = .035*absf(sin(24.*row.t))*exp(-7.*row.t)
 			_paint(row).set_shader_parameter("glow",awake*(.05+.20*(.5+.5*sin(row.clock*2.4)))+.55*exp(-4.5*row.t)+row.tired*.14*float(sin(row.clock*21.)+sin(row.clock*7.3)>1.1))
@@ -450,8 +440,8 @@ func _advance(row: Dictionary, delta: float) -> void:
 			var aim := Basis(Vector3.UP,row.turn)
 			row.move.basis = aim*Basis(Vector3.RIGHT,.075*back)
 			row.move.position = row.rest+aim*Vector3(0,.006*back,.055*back)
-			_bend(row,"KickL",_kick(row.t))
-			_bend(row,"KickR",_kick(row.t-.15))
+			Gear.slide(row.model,"MuzzleLeft",_kick(row.t))
+			Gear.slide(row.model,"MuzzleRight",_kick(row.t-.15))
 			while row.burst<2 and row.t>=.15*row.burst:
 				_burst(row,-1. if row.burst==0 else 1.)
 				row.burst += 1

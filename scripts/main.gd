@@ -80,7 +80,6 @@ func _ready() -> void:
 	add_child(sky)
 	add_child(looks)
 	looks.setup(landmarks.mapo_office.get_node("../Plaza"),fx)
-	looks.flock = swarm.flock
 	add_child(street)
 	street.setup(landmarks.mapo_office.get_node("../Plaza"))
 	add_child(feeders)

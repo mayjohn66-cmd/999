@@ -117,6 +117,11 @@ func _charge(at: Vector3, from: Vector3) -> float:
 	m.bot_way = Vector2.ZERO
 	return least[0]
 
+## 살포기의 미끄러지는 부품이 밀린 만큼 (0 제자리, 1 끝까지)
+func _slid(f: Node3D, id: String, part: String) -> float:
+	var node: Node3D = f.rows[id].model.find_child(part,true,false)
+	return node.position.distance_to(node.get_meta("rest"))/f.Gear.SLIDES[part].length()
+
 func _click() -> void:
 	m.click()
 	m.release()
@@ -1369,12 +1374,11 @@ func _part_feeders() -> void:
 		seen.shake = maxf(seen.shake,absf(f.rows[ids[0]].move.rotation.x))
 		seen.quick = maxf(seen.quick,absf(angle_difference(heading,f.rows[ids[3]].turn))*FPS)
 		heading = f.rows[ids[3]].turn
-		var drawer: Array = f.rows[ids[2]].shapes.Open
-		seen.open[0] = minf(seen.open[0],drawer[0].get_blend_shape_value(drawer[1]))
-		seen.open[1] = maxf(seen.open[1],drawer[0].get_blend_shape_value(drawer[1]))
+		var drawer := _slid(f,ids[2],"Drawer")
+		seen.open[0] = minf(seen.open[0],drawer)
+		seen.open[1] = maxf(seen.open[1],drawer)
 		for k in 2:
-			var barrel: Array = f.rows[ids[3]].shapes[["KickL","KickR"][k]]
-			seen.kick[k] = maxf(seen.kick[k],barrel[0].get_blend_shape_value(barrel[1]))
+			seen.kick[k] = maxf(seen.kick[k],_slid(f,ids[3],["MuzzleLeft","MuzzleRight"][k]))
 		seen.turn[roundi(f.rows[ids[3]].turn/(PI*.25))%8] = true
 		for fb: Dictionary in m.swarm._flying:
 			if fb.ctx.helper in ids and not fb.has("tested"):
@@ -1389,7 +1393,7 @@ func _part_feeders() -> void:
 	_check(seen.glow[0]<.12 and seen.glow[1]>.5,"배급기 간판이 은은히 깜빡이다가 내놓을 때 번쩍한다 %s"%[seen.glow])
 	_check(seen.shake>.005 and seen.shake<.03,"스프링클러가 달달 떤다 (%.3f)"%seen.shake)
 	_check(seen.open[0]<.01 and seen.open[1]>.98,"배급기 서랍이 열렸다 닫힌다 %s"%[seen.open])
-	_check(seen.kick[0]>.6 and seen.kick[1]>.6,"포신이 번갈아 밀린다 %s"%[seen.kick])
+	_check(seen.kick[0]>.6 and seen.kick[1]>.6,"포구가 번갈아 밀린다 %s"%[seen.kick])
 	_check(seen.back>.04 and seen.back<.1,"쏠 때마다 포탑의 윗몸이 뒤로 밀린다 (%.3fm)"%seen.back)
 	_check(seen.quick<f.SCAN*1.05,"포탑은 천천히 돈다 (%.2frad/초)"%seen.quick)
 	_check(seen.pieces>30 and seen.off==0,"먹이는 다닐 수 있는 바닥에만 떨어진다 (%d개 가운데 %d개)"%[seen.pieces,seen.off])
@@ -2897,7 +2901,7 @@ func _part_looks() -> void:
 		var there := range(m.looks.CLERKS.size()).filter(func(i: int) -> bool: return m.looks.get_node("Clerk%d"%i).visible).size()
 		_check(m.looks.clerks==seated and there==seated,"%d단계 로비 비둘기 %d마리"%[stage,seated])
 	_check(m.looks.clerks>=5,"8단계에는 로비가 북적인다")
-	_check(m.looks.mayor!=null and m.looks.made.has("statue"),"구청장과 동상이 있다")
+	_check(m.looks.mayor!=null,"구청장이 발코니에 나와 있다")
 	# 만질 수 있는 소품
 	for spot: Dictionary in m.spots.spots:
 		if not spot.kind in m.spots.NO_COINS:
@@ -2912,18 +2916,6 @@ func _part_looks() -> void:
 		cards.append(spot.kind)
 	for kind: String in m.spots.NO_COINS:
 		_check(kind in cards,"만져 볼 수 있다: "+kind)
-	var statue: Vector3 = m.looks.STATUE
-	_stand(Ground.nearest(statue+Vector3(0,0,2.2),.32),statue+Vector3.UP*2.2)
-	await process_frame
-	await process_frame
-	_check(m._aim.get("label","")=="동상 쓰다듬기","동상을 쓰다듬을 수 있다 (%s)"%m._aim.get("label",""))
-	_click()
-	await _seconds(1.5)
-	# 눈높이에 있는 것: 황금 동상의 꼬리 (받침보다 뒤로 나온다)
-	var gold: MeshInstance3D = m.looks.made.statue.find_child("Body",false,false).find_children("Body","MeshInstance3D",true,false)[0]
-	var tail: float = statue.z-(gold.global_transform*gold.get_aabb()).position.z
-	var stop: float = await _charge(statue,Vector3(-.2,0,-3.4))
-	_check(tail>1.5 and stop>tail+.1 and stop<tail+.8,"동상 꼬리 밑으로 눈이 들어가지 않는다 (꼬리 %.2fm, 멈춘 곳 %.2fm)"%[tail,stop])
 	# 단계마다 저장을 불러와도 같은 모습
 	for stage in range(0,9):
 		_flock(0 if stage==0 else IncData.MILESTONES[stage-1].at)
@@ -3567,7 +3559,7 @@ func _part_ending() -> void:
 	_check(back>3. and back<5.5 and m.player.look().dot((spot+Vector3.UP-m.player.at-Vector3.UP*1.5).normalized())>.9,"장면을 보던 자리에서 다시 걷는다 (더미에서 %.1fm)"%back)
 	await _until(func() -> bool: return m.ending==null,5.)
 	_check(m.ending==null and m.can_act() and not m.hud.cinematic,"광장에 계속 있기")
-	_check(m.looks.stage==9 and m.looks.made.has("king"),"구청 지붕에 비둘기상이 앉는다")
+	_check(m.looks.stage==9 and m.looks.made.has("flags"),"구구구청이 됐다")
 	_check(m.friends.visible and m.swarm.coins.process_mode==Node.PROCESS_MODE_INHERIT,"동료와 동전이 돌아온다")
 	_check(not m.feeders.resting and m.feeders.rows.values().all(func(r: Dictionary) -> bool: return r.cry.visible or r.gauge.visible or r.eyed or m.feeders._far(m.feeders.player,r.root.position)>=16.),"살포기가 다시 돌고, 머리 위의 말도 돌아온다")
 	var birds: int = GS.pigeons
@@ -3645,7 +3637,7 @@ func _part_load() -> void:
 	m._on_title_dismissed()
 	await _seconds(3.)
 	_check(m.ending==null and m.can_act(),"엔딩을 본 저장은 바로 광장이다")
-	_check(m.looks.stage==9 and m.looks.made.has("king") and m.looks.made.has("banner"),"구구구청의 모습 그대로다")
+	_check(m.looks.stage==9 and m.looks.made.has("flags") and m.looks.made.has("banner"),"구구구청의 모습 그대로다")
 	_check(m.looks.mayor!=null and m.looks.mayor.surrender>.9,"구청장은 백기를 들고 서 있다")
 	var stop: float = await _charge(m.looks.mayor.position,Vector3(-2.2,0,.9))
 	_check(stop>.75 and stop<1.2,"불러온 광장에서도 구청장 얼굴 앞에서 멈춘다 (%.2fm)"%stop)
