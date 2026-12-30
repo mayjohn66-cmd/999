@@ -22,8 +22,8 @@ const HOLD := .14                 # 땅에 닿기 직전 낙하만 잠깐 멈춘
 const FLASH := .19
 const HIT := AIM+FALL+HOLD
 const STUCK := 1.88               # 박혀 있는 시간
-const PUFF := .13                 # 부스러지기 조금 전부터 뭉게구름이 가린다
-const CRUMBLE := .22              # 부스러지는 시간
+const BREAK_FRONT := .90          # 윗부분부터 밑동까지 갈라지는 시간
+const CRUMBLE := BREAK_FRONT+.82  # 떨어지는 조각과 마지막 빵가루까지
 const SPAN := HIT+STUCK+CRUMBLE
 const LONG := 7.6                 # 바게트의 길이(m). 손에 든 것의 8배, 버스만 하다
 const FAT := 1.55                 # 멀리서도 보이게 통통하게
@@ -49,7 +49,7 @@ var _audio := AudioStreamPlayer.new()
 var _hit := false
 var _fled := false
 var _spill := 0.
-var _shake := 0.
+var _chunks: Node3D = preload("res://assets/models/baits/long/orbit_crumbs.scn").instantiate()
 var _crust: Material
 var _ink := ShaderMaterial.new()
 var _flash := ColorRect.new()
@@ -131,6 +131,10 @@ func _ready() -> void:
 		row[0].position.y = 30.
 	SwarmSim.dress_piece(_loaf,"bread_baguette",false)
 	_crust = _loaf.material_override
+	_chunks.hide()
+	for chunk: MeshInstance3D in _chunks.get_children():
+		chunk.set_surface_override_material(0,_loaf.get_active_material(0))
+	add_child(_chunks)
 	_ink.shader = preload("res://scripts/strike_ink.gdshader")
 	var box := _loaf.mesh.get_aabb()
 	_scale = LONG/box.get_longest_axis_size()
@@ -206,13 +210,15 @@ func _process(delta: float) -> void:
 	if t>=SPAN:
 		queue_free()
 		return
-	if t>=HIT+STUCK-PUFF and _loaf.visible:
-		_crumble()
-	elif t>=HIT+.35 and t<HIT+STUCK-.4 and t>=_steam:       # 갓 구운 빵이라 꼭대기에서 김이 모락모락 난다
+	if t>=HIT+.35 and t<HIT+STUCK-.4 and t>=_steam:       # 갓 구운 빵이라 꼭대기에서 김이 모락모락 난다
 		_steam = t+.13
 		var side := _toward().cross(Vector3.UP)
 		fx.spawn(fx.PUFF,position+_up*(LONG-SUNK)*randf_range(.84,1.)-_toward()*.75+side*randf_range(-.6,.6),side*randf_range(-.25,.25)+Vector3.UP*randf_range(.9,1.5),randf_range(.9,1.3),randf_range(.5,.85),Color(1.,1.,.97),{"drag":.4,"sway":.3})
 	_shape()
+	if t>=HIT+STUCK:
+		if before<HIT+STUCK:
+			Sfx.play_scatter("bread",2)
+		_crumble(t-HIT-STUCK, t-before)
 
 ## 바게트에서 사람 쪽으로 (평평하게)
 func _toward() -> Vector3:
@@ -233,7 +239,8 @@ func _fountain(after: float) -> void:
 
 ## 바게트를 비켜서야 하는 둘레. 위성이 조준을 마칠 때부터 부스러질 때까지.
 func girth() -> float:
-	return BODY*smoothstep(Orbit.RELEASE-.35,Orbit.RELEASE+.15,t) if t<HIT+STUCK else 0.
+	var released := smoothstep(.36*BREAK_FRONT,BREAK_FRONT,t-HIT-STUCK)
+	return BODY*smoothstep(Orbit.RELEASE-.35,Orbit.RELEASE+.15,t)*(1.-released)
 
 func _shape() -> void:
 	var after := t-HIT
@@ -255,7 +262,7 @@ func _shape() -> void:
 	_light.set_shader_parameter("power",on*(.80+.12*sin(t*31.)))
 	_heart.set_shader_parameter("power",on*.95)
 	# 바게트
-	_loaf.visible = t>=AIM and t<HIT+STUCK+.14
+	_loaf.visible = t>=AIM and after<STUCK
 	_flash.visible = after >= -FLASH and after < 0.
 	if _flash.visible:
 		_loaf.material_override = _ink
@@ -277,15 +284,15 @@ func _shape() -> void:
 	var shiver := 0. if after<0. else .085*exp(-4.2*after)*sin(after*27.)
 	var squash := 1.06 if after<0. else 1.-.105*exp(-8.*after)*cos(after*26.)
 	var basis := Basis(_stand.z,shiver)*_stand*Basis(Vector3.RIGHT,turn)
-	var gone := 1.-pow(clampf((t-HIT-STUCK)/.14,0.,1.),1.6)       # 밑동을 붙든 채 폭삭 주저앉는다
-	var stretch := squash*maxf(.03,gone)
-	var thick := _scale*FAT*(2.-squash)*maxf(.03,lerpf(.45,1.,gone))
-	_loaf.basis = basis.scaled_local(Vector3(_scale*stretch,thick,thick))
-	_loaf.position = -basis.x*(LONG*.5*stretch-SUNK*minf(1.,gone*1.3)+back)-_loaf.basis*_mid
-	_shade.visible = u>0.
+	# 무너지는 동안에도 원래 크기의 좌표계를 유지해 단면과 껍질이 이어지게 한다.
+	var thick := _scale*FAT*(2.-squash)
+	_loaf.basis = basis.scaled_local(Vector3(_scale*squash,thick,thick))
+	_loaf.position = -basis.x*(LONG*.5*squash-SUNK+back)-_loaf.basis*_mid
+	var gone := 1.-smoothstep(.35*BREAK_FRONT,BREAK_FRONT+.38,after-STUCK)
+	_shade.visible = u>0. and gone>.01
 	_shade.scale = Vector3.ONE*lerpf(1.2,5.,u*u)*maxf(.02,gone)
 	# 깨져서 들린 바닥 조각과 금화 분수
-	_slabs.visible = after>=0.
+	_slabs.visible = after>=0. and gone>.01
 	if _slabs.visible:
 		var pop := minf(1.,after/.13)
 		var out := (1.+.35*sin(PI*pop))*pop*gone
@@ -354,22 +361,47 @@ func _land() -> void:
 	_play_clip(IMPACT_SOUND)
 	struck.emit()
 
-## 새들이 다 뜯어 먹었다: 커다란 바게트가 작은 바게트와 부스러기가 되어 와르르 무너진다.
-func _crumble() -> void:
-	if t-HIT-STUCK+PUFF<_shake:
-		return
-	if _shake==0.:
-		Sfx.play_scatter("bread",2)
-		for i in 12:
-			var from := position+_up*randf_range(.4,LONG-SUNK)
-			var a := i*2.4
-			swarm.toss("bread_baguette",from,Ground.nearest(position+Vector3(cos(a),0,sin(a))*randf_range(1.,2.9),.12)+Vector3.UP*.045,randf_range(0.,.08),randf_range(.45,.75),.5,randf_range(.34,.55))
-	_shake += .05
-	var near := _toward()
-	for i in 6:                                 # 무너지는 동안은 사람 쪽을 뭉게뭉게 가린다
-		var at := position+_up*(LONG-SUNK)*(i+randf())/6.+near*randf_range(.8,1.2)+near.cross(Vector3.UP)*randf_range(-.7,.7)
-		fx.spawn(fx.PUFF,at,near.cross(Vector3.UP)*randf_range(-1.6,1.6)+Vector3.UP*randf_range(-.9,.5),randf_range(.45,.8),randf_range(1.5,2.3),Color("#f3cf8e") if i%2 else Color("#ffe9c4"),{"drag":2.})
-		swarm.sprinkle(at,Vector3(randf_range(-2,2),randf_range(-.5,2.5),randf_range(-2,2)),CRUMBS[i%2],.9,3.6)
+## 원본과 꼭 맞는 조각으로 교체한 뒤 위에서 아래로 균열이 진행된다.
+## 각 조각은 자신의 중심을 축으로 돌며 떨어지다가 공중이나 바닥에서 빵가루가 된다.
+func _crumble(elapsed: float, delta: float) -> void:
+	_chunks.show()
+	for piece: MeshInstance3D in _chunks.get_children():
+		var pivot := piece.mesh.get_aabb().get_center()
+		var start := _loaf.transform*pivot
+		var i := piece.get_index()
+		var seed := fposmod(.17+i*.618034,1.)
+		var level := clampf(1.-start.y/(LONG-SUNK),0.,1.)
+		var age := elapsed-BREAK_FRONT*level-.105*seed
+		var lift := .24+.69*seed
+		var gravity := 17.+4.*fposmod(i*.37,1.)
+		var landing := (lift+sqrt(lift*lift+2.*gravity*maxf(0.,start.y-.12)))/gravity
+		var split := minf(landing,.35+.34*fposmod(.24+i*.43,1.))
+		piece.visible = start.y>-.45 and age<split+.11
+		if not piece.visible:
+			continue
+		if age<=0.:
+			piece.transform = _loaf.transform
+			continue
+		var radial := _loaf.basis*Vector3(0.,pivot.y-_mid.y,pivot.z-_mid.z)
+		var out := Vector3(radial.x,0.,radial.z).normalized()
+		var speed := out*(.82+1.35*fposmod(.30+i*.71,1.))
+		var fall := minf(age,landing)
+		var center := start+speed*age+Vector3.UP*(lift-.5*gravity*fall)*fall
+		var axis := (out.cross(Vector3.UP)+Vector3.UP*(seed-.5)).normalized()
+		var spin := Basis(axis,(2.+3.*seed)*age)
+		var break_up := smoothstep(maxf(.01,split-.19),split+.11,age)
+		var scale_left := 1.-.055*smoothstep(0.,.085,age)-.945*break_up
+		piece.basis = (spin*_loaf.basis).scaled(Vector3.ONE*maxf(.001,scale_left))
+		piece.position = center-piece.basis*pivot
+		if age-delta<0.:
+			swarm.sprinkle(position+start+out*.18,speed,CRUMBS[i%2],.47,2.4)
+		if age>=split and age-delta<split and center.y>0.:
+			for j in 5:
+				var angle := i*2.4+j*1.257
+				var motion := Vector3(cos(angle),.25+fposmod(j*.38,1.),sin(angle))
+				swarm.sprinkle(position+center,speed*.45+motion*1.42,CRUMBS[j%2],.43+seed*.22,2.1+seed*2.)
+			if i%2==0:
+				fx.spawn(fx.PUFF,position+center,speed*.5,.36,.34+.22*seed,Color("#ffe9c4"),{"drag":2.})
 
 ## 불꽃의 껍데기: 코(아래)에서 꼬리(위)로 가며 부풀었다가 가늘어진다. UV.y가 0이면 코, 1이면 꼬리 끝.
 static var _shell: ArrayMesh

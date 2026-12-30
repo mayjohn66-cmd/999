@@ -15,7 +15,7 @@ void fragment() {
 	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.);
 	vec2 p = (UV - muzzle) * aspect;
 	float burst = step(0.,fire)*(1.-smoothstep(.009,.14,fire));
-	float power = smoothstep(.05,.88,charge)*(.76+.075*sin((charge-.105)*TAU/.245));
+	float power = smoothstep(.05,.88,charge)*(.64+.075*sin((charge-.105)*TAU/.245));
 	power *= (1.-.67*smoothstep(.85,1.,charge))*(1.-smoothstep(0.,.075,fire));
 	power += burst;
 	float r = length(p);
@@ -44,16 +44,13 @@ void fragment() {
 	}
 	if (fire >= 0. && fire < .19) {
 		// 빵은 먼저 화면을 벗어나고, 발사관과 그 아래에 짧은 불빛만 남긴다.
-		float u = clamp(fire/.19,0.,1.);
-		float wave = abs(r - .67*u*(2.-u));
-		c += mix(ice,gold,.42)*(exp(-wave*125.)+.38*exp(-wave*29.))*(1.-u);
 		c += vec3(1.,.86,.54)*exp(-r*7.)*burst;
 		// 잔광은 발사관에서 먼저 걷히고, 화면 아래로 짧게 빠져나간다.
 		float along = clamp(p.y,0.,1.);
 		float fade = 1.-smoothstep(.025+.047*along,.107+.080*along,fire);
 		float line = smoothstep(-.05,.0,p.y)*fade;
-		float width = .003+.021*burst;
-		c += line*(vec3(1.,.96,.76)*exp(-abs(p.x)/width)*2.4+gold*exp(-abs(p.x)*14.)*.76);
+		float width = .003+.014*burst;
+		c += line*(vec3(1.,.96,.76)*exp(-abs(p.x)/width)*2.4+gold*exp(-abs(p.x)*17.)*.60);
 	}
 	// 측면 추적에서는 빵 앞의 압축된 공기와 윤곽만 밝힌다. 연기와 불꽃은 빵 뒤에 남는다.
 	if (entry) {
@@ -68,7 +65,7 @@ void fragment() {
 		float rim = abs(length(vec2(across,min(along-.14,0.)))-.148-.048*max(along,0.));
 		float hot = exp(-rim*56.)*(1.-smoothstep(.30,1.3,along));
 		c += flicker*(vec3(1.,.89,.42)*hot+vec3(1.,.68,.15)*exp(-d*3.5)*.72);
-		c += vec3(1.,1.,.87)*exp(-d*d*36.)*1.86;
+		c += vec3(1.,1.,.87)*exp(-d*d*42.)*1.55;
 		float core = exp(-abs(across)*5.5)*smoothstep(.65,1.,along)*(1.-smoothstep(1.1,2.8,along));
 		c += vec3(1.,.70,.39)*core*.76;
 		c += vec3(1.,.92,.62)*(.125*exp(-length(q)*12.)+.33*exp(-abs(q.y)*380.-abs(q.x)*12.));

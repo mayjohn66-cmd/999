@@ -573,6 +573,7 @@ func _process(delta: float) -> void:
 			hands.hidden = true
 			hands.advance(delta)
 			return
+	hud.hold_celebrations = is_instance_valid(orbital.strike)
 	var act := can_act()
 	var way := Vector2.ZERO
 	var fast := false
@@ -617,7 +618,7 @@ func _process(delta: float) -> void:
 		_throw(delta)
 		feeders.welcome(delta)
 		var last := IncData.MILESTONES.size()-1
-		if _party.is_empty() and GameState.stage>looks.stage and looks.stage<last:
+		if _party.is_empty() and not hud.hold_celebrations and GameState.stage>looks.stage and looks.stage<last:
 			_celebrate(mini(GameState.stage,last))
 		elif not _party.is_empty():
 			_party.t -= delta

@@ -6,6 +6,7 @@ uniform bool entry;
 uniform float progress;
 uniform vec2 nose;
 uniform vec2 tail;
+uniform vec2 rail;
 uniform float closeup;
 uniform float crane;
 uniform float charge;
@@ -114,8 +115,8 @@ vec3 clouds(vec3 sea, vec2 uv, float depth, float speed){
 
 vec3 atmosphere(vec2 p){
 	float u = progress;
-	float dive = pow(u,5.);
-	float travel = .52*u+.51*dive;
+	float dive = smoothstep(.12,.89,u);
+	float travel = .58*u+.17*dive;
 	float horizon = .022+.14*p.x+.056*p.x*p.x-.136*u-.28*dive;
 	float depth = p.y-horizon;
 	vec2 sun = vec2(.25-.21*u-.16*dive,-.235-.174*u-.32*dive);
@@ -163,14 +164,16 @@ vec3 atmosphere(vec2 p){
 
 
 // 선단부터 꼬리까지 실제로 투영된 축을 따라 백열 → 불길 → 재와 연기로 식는다.
-vec3 wake(vec3 sky, vec2 pixel, vec2 axis){
+vec3 wake(vec3 sky, vec2 pixel, vec2 axis, vec2 aspect){
 	float size = max(.001,length(axis));
 	vec2 dir = axis/size;
 	float s = dot(pixel,dir);
 	float side = dot(pixel,vec2(-dir.y,dir.x));
 	if(s<0. || abs(side)>.23) return sky;
 	float heat = 1.-smoothstep(.07,.78,s);
-	float drift = 1.45*progress+.35*pow(progress,5.);
+	// 빵이 앞질러 나간 거리만큼 연기 무늬가 함께 끌려가지 않도록 보정한다.
+	float lead = dot((rail-nose)*aspect,dir);
+	float drift = 1.45*progress+lead;
 	float age = smoothstep(.06,1.15,s);
 	float width = .010+.009*heat+.035*age+.051*size;
 	// 연기의 소용돌이는 발사체보다 늦게 밀려난다.
@@ -207,7 +210,7 @@ void fragment(){
 	vec2 p = (UV-.5)*aspect;
 	vec3 c;
 	if(entry){
-		c = wake(atmosphere(p),(UV-nose)*aspect,(tail-nose)*aspect);
+		c = wake(atmosphere(p),(UV-nose)*aspect,(tail-nose)*aspect,aspect);
 	}else{
 		c = orbit(p);
 	}

@@ -1,6 +1,6 @@
 extends Node3D
 ## 필살기 "궤도 바게트" (v6.6 · Q)의 1인칭: 손에 든 것을 잠깐 내리고, 호출기를 꺼내 덮개를 딸깍 열고, 빨간 단추를 쾅 누른다.
-## 0.6초에 광장의 과녁이 켜지고, 9.94초에 바게트가 꽂히고, 12.04초에 부스러진다 (bread_strike.gd). 손은 1초 만에 돌아와 그사이에도 먹이를 던질 수 있다.
+## 0.6초에 광장의 과녁이 켜지고, 9.94초에 바게트가 꽂히고, 11.82초부터 13.54초까지 위에서부터 부스러진다 (bread_strike.gd). 손은 1초 만에 돌아와 그사이에도 먹이를 던질 수 있다.
 
 signal shaken(amount: float)
 signal struck
@@ -137,10 +137,13 @@ func gaze() -> Vector2:
 		return Vector2.ZERO
 	var t: float = strike.t
 	var after: float = t-Strike.HIT
-	var up: float = smoothstep(.10,Strike.AIM,t)*(1.-smoothstep(.45,Strike.STUCK+.1,after))
+	# 윗껍질이 갈라지고 아래로 무너지는 흐름에 맞춰 시선을 풀어 준다.
+	var settle := smoothstep(Strike.STUCK+.14,Strike.STUCK+Strike.BREAK_FRONT+.27,after)
+	var up: float = smoothstep(.10,Strike.AIM,t)*(1.-settle)
+	var tip := 4.5*smoothstep(.32,1.12,after)*(1.-settle)
 	var follow := smoothstep(Strike.AIM-.46,Strike.AIM+.31,t)*(1.-smoothstep(-.52,-Strike.FLASH,after))
 	var thump: float = 0. if after<0. else exp(-6.5*after)*sin(after*21.)
-	return Vector2(deg_to_rad(6.5*up+8.*follow-3.2*thump),6.5*up+7.*maxf(0.,thump))
+	return Vector2(deg_to_rad(6.5*up+tip+8.*follow-3.2*thump),6.5*up+7.*maxf(0.,thump))
 
 func advance(delta: float) -> void:
 	if _t<0.:

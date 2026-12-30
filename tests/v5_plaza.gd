@@ -1799,6 +1799,16 @@ func _part_ultimate() -> void:
 	var orbit_seen := false
 	var panels_open := false
 	var in_frame := true
+	var close_up := 0
+	var shock_frames := 0
+	var last_radius := 0.
+	var tracked := 0
+	var overtook := 0
+	var trail_only := 0
+	var last_gap := 0.
+	var split_frames := 0
+	var cleared := false
+	var unobstructed := true
 	var axis := Transform3D.IDENTITY
 	var drift := 0.
 	var camera_step := 0.
@@ -1882,6 +1892,11 @@ func _part_ultimate() -> void:
 				locked_fov = cut.camera.fov
 				locked = prepared and cut.rings.all(func(r: Node3D) -> bool: return r.visible and r.scale.x<.7) and not cut.exhaust.visible
 				axis = cut.payload.global_transform
+				var high: Vector2 = cut._uv(axis*(Vector3.UP*cut.HALF_LOAF))
+				var low: Vector2 = cut._uv(axis*(Vector3.DOWN*cut.HALF_LOAF))
+				var framing := minf(1.,float(cut.stage.size.x)/(.86*cut.stage.size.y))
+				if low.y-high.y>.47*framing and high.lerp(low,.5).distance_to(Vector2(.5,.5))<.06 and locked_fov<28./framing:
+					close_up += 1
 			if t>=cut.RELEASE and cut.frame.visible:
 				var local: Vector3 = axis.affine_inverse()*cut.payload.global_position
 				aligned = aligned and cut.payload.global_basis.is_equal_approx(axis.basis)
@@ -1890,6 +1905,15 @@ func _part_ultimate() -> void:
 					aligned = aligned and absf(view.basis.x.y)<.001
 					fixed_view = fixed_view and view.is_equal_approx(locked_view) and is_equal_approx(cut.camera.fov,locked_fov)
 					recoil = maxf(recoil,cut.cannon.position.y-frozen[2][3].origin.y)
+					if t>=cut.RELEASE+.05 and t<cut.RELEASE+.22:
+						var fronts := true
+						for ring: MeshInstance3D in cut.rings:
+							var local_ring: Vector3 = axis.affine_inverse()*ring.global_position
+							fronts = fronts and Vector2(local_ring.x,local_ring.z).length()<.001 and ring.visible
+							fronts = fronts and ring.material_override.get_shader_parameter("wave")>0. and ring.scale.x>1.
+						if fronts and cut.rings[0].scale.x>last_radius:
+							shock_frames += 1
+						last_radius = cut.rings[0].scale.x
 					if t<=cut.RELEASE+.06 and cut.exhaust.visible and cut.payload.visible and cut._uv(cut.payload.to_global(Vector3.UP*cut.HALF_LOAF)).y>1.:
 						launched = true
 					if t>=cut.RELEASE+.09 and not cut.exhaust.visible and not cut.payload.visible:
@@ -1898,13 +1922,23 @@ func _part_ultimate() -> void:
 					var tail: Vector2 = cut._uv(cut.payload.to_global(Vector3.UP*cut.HALF_LOAF))
 					var nose: Vector2 = cut._uv(cut.payload.to_global(Vector3.DOWN*cut.HALF_LOAF))
 					var bounds := Rect2(.04,.04,.92,.92)
-					in_frame = in_frame and cut.payload.visible and bounds.has_point(tail) and bounds.has_point(nose)
+					var rail: Vector2 = cut.sky.material.get_shader_parameter("rail")
+					var gap := nose.distance_to(rail)
+					if t<=cut.BOOST:
+						in_frame = in_frame and cut.payload.visible and bounds.has_point(tail) and bounds.has_point(nose)
+						if gap<.001 and nose.lerp(tail,.5).distance_to(Vector2(.5,.5))<.07:
+							tracked += 1
+					elif gap>last_gap:
+						overtook += 1
+						if tail.x>1. or tail.y>1.:
+							trail_only += 1
+					last_gap = gap
 					if side_frames==0:
 						side_pose = view.basis
 						first_nose = nose
 					# 컷 전환은 한 번만. 빵은 자전하지 않고, 꼬리가 실제 빵의 왼쪽 위에 붙는다.
 					diagonal = diagonal and view.basis.is_equal_approx(side_pose) and nose.x>tail.x and nose.y>tail.y
-					diagonal = diagonal and nose.x>last_nose.x and nose.y>last_nose.y
+					diagonal = diagonal and nose.x+.0001>=last_nose.x and nose.y+.0001>=last_nose.y
 					var trail: ShaderMaterial = cut.sky.material
 					diagonal = diagonal and not cut.exhaust.visible and trail.get_shader_parameter("entry")
 					diagonal = diagonal and nose.is_equal_approx(trail.get_shader_parameter("nose")) and tail.is_equal_approx(trail.get_shader_parameter("tail"))
@@ -1947,6 +1981,23 @@ func _part_ultimate() -> void:
 				flash_after_hit = flash_after_hit or call.strike._hit or call.cut.visible
 			if log.struck<0. and call.strike._hit:
 				log.struck = t0
+				m.hud.celebrate("알림 대기 시험","",.6)
+			var age: float = call.strike.t-strike_script.HIT-strike_script.STUCK
+			if age>=0.:
+				unobstructed = unobstructed and not m.hud._banner.visible
+				var parts: Node3D = call.strike._chunks
+				var loose := 0
+				var intact := 0
+				for part: MeshInstance3D in parts.get_children():
+					if part.visible:
+						if part.transform.is_equal_approx(call.strike._loaf.transform):
+							intact += 1
+						else:
+							loose += 1
+				if parts.visible and not call.strike._loaf.visible and loose>0 and intact>0:
+					split_frames += 1
+				if age>strike_script.BREAK_FRONT and loose+intact==0 and is_zero_approx(call.strike.girth()):
+					cleared = true
 		elif log.born>=0. and log.gone<0.:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
@@ -1954,6 +2005,8 @@ func _part_ultimate() -> void:
 	_check(still and holds.min()>=14 and frozen[0]!=frozen[1] and frozen[1]!=frozen[2],"전개와 낙하 준비와 충전이 끝나면 각각 멈춘다 (프레임 %s)"%[holds])
 	_check(panels_open and prepared and clear_aim,"발사관을 열고 조준을 마칠 때까지 가속 링이 보이지 않는다")
 	_check(ordered and counts[1]>=14 and counts[2]>=14 and counts[3]>=20 and locked,"포구부터 링이 하나씩 켜지고 세 개가 함께 조여든다 (프레임 %s)"%[counts])
+	_check(close_up>=14 and shock_frames>=9,"충전 완료 때 빵을 중앙에 크게 담고 발사축에서 고리 충격파가 퍼진다 (%d, %d프레임)"%[close_up,shock_frames])
+	_check(tracked>=10 and overtook>=36 and trail_only>=9,"재진입 때 빵을 중앙에 잡았다가 가속으로 놓쳐 연기만 남는다 (%d, %d, %d프레임)"%[tracked,overtook,trail_only])
 	_check(launched and in_frame,"0.06초 안에 발사대 화면을 벗어나 대기권에서 다시 빵 전체를 보여 준다")
 	_check(waiting and ground_wait>=42 and ground_wait<=54,"과녁만 보이며 광장 복귀 후 잠시 기다린다 (%d프레임)"%ground_wait)
 	_check(synchronized and sounds.size()==5,"전개, 장전, 충전, 발사, 착탄마다 전용 소리를 한 번씩 맞춘다")
@@ -1971,7 +2024,9 @@ func _part_ultimate() -> void:
 	_check(absf(span.call(log.lid,.05,.25).min()-call.LID_SHUT)<1. and span.call(log.lid,.42,.60).max()<call.LID_OPEN+14.,"덮개가 닫힌 채 나와서, 누르기 전에 딸깍 열린다 %s"%[span.call(log.lid,.42,.60)])
 	_check(span.call(log.press,.1,.44).max()<.05 and span.call(log.press,.54,.66).min()>.9,"덮개가 열린 다음에 단추를 누른다")
 	_check(span.call(log.stow,.16,.80).min()>.99 and span.call(log.stow,1.2,6.).max()<.01,"들고 있던 것은 내려갔다가 돌아온다")
-	_check(absf(log.born-.6)<.05 and absf(log.struck-9.94)<.06 and absf(log.gone-12.04)<.15,"0.6초에 과녁, 9.94초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(absf(log.born-.6)<.05 and absf(log.struck-9.94)<.06 and absf(log.gone-13.54)<.15,"0.6초에 과녁, 9.94초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(split_frames>=36 and cleared,"윗조각이 먼저 떨어지고 밑동과 충돌까지 차례로 사라진다 (%d프레임)"%split_frames)
+	_check(unobstructed and not m.hud.hold_celebrations and m.hud._banner.visible,"무너지는 바게트를 가리지 않고 기다린 알림이 뒤에 나온다")
 	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
 	_check(log.free>.85 and log.free<1.,"1초 안에 손이 자유로워진다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)

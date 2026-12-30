@@ -30,6 +30,7 @@ var cross: Control                # 조준점: 왼쪽 반원은 모아 던지기
 var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문 · 살포기를 채우면 새 친구까지 남은 먹이)
 var settings_panel: SettingsPanel
 var phone_open := false
+var hold_celebrations := false   # 궤도 연출부터 바게트가 부스러질 때까지 새 알림을 대기시킨다
 var cinematic := false            # 엔딩과 인트로: 정보를 모두 감춘다
 var _root: Control
 var _play: Control
@@ -314,6 +315,8 @@ func _process(delta: float) -> void:
 		if _banner_left>0.:
 			return
 		_banner.hide()
+	if hold_celebrations:
+		return
 	_after = maxf(0.,_after-delta)
 	# 곧 나올 단계 카드나 엔딩이 있으면 새 손님은 그 뒤에 소개한다.
 	var last := IncData.MILESTONES.size()
