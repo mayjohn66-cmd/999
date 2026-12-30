@@ -7,6 +7,14 @@ uniform vec3 tint : source_color = vec3(1.0);
 
 void vertex() {
 	vec2 at = MODEL_MATRIX[3].xz;
+	// 광장 가로수의 로컬 원점은 밑동이다. 기울어진 만큼 뿌리는 반대로 돌려 흙에 붙인다.
+	if (VERTEX.y < 1.45) {
+		vec3 upright = normalize(vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[1].y, MODEL_MATRIX[2].y));
+		vec3 axis = cross(vec3(0.,1.,0.), upright);
+		vec3 step1 = cross(axis, VERTEX);
+		vec3 correction = step1 + cross(axis, step1) / max(.01, 1. + upright.y);
+		VERTEX += correction * (1. - smoothstep(.24, 1.45, VERTEX.y));
+	}
 	float up = max(0.,VERTEX.y-1.);
 	float now = plaza_time*1.15+at.x*.61+at.y*.37;
 	VERTEX.x += (sin(now)+.4*sin(now*2.3+VERTEX.z*1.7))*.017*up;

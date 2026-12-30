@@ -2,6 +2,11 @@ shader_type spatial;
 render_mode unshaded, depth_draw_never;
 uniform vec2 span;
 uniform vec2 feet;
+varying float height;
+void vertex() {
+	height = INSTANCE_CUSTOM.x;
+}
+
 void fragment() {
 	vec2 xy = (UV-.5)*span;
 	vec2 p = abs(xy);
@@ -16,5 +21,5 @@ void fragment() {
 		contact += .20*base*base;
 	}
 	ALBEDO = vec3(.052,.046,.045);
-	ALPHA = contact;
+	ALPHA = contact * (1. - .72 * smoothstep(0., .44, height));
 }

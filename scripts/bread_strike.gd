@@ -1,6 +1,6 @@
 extends Node3D
 ## 필살기 "궤도 바게트"의 광장 쪽 (v6.6): 바닥의 황금 과녁 → 하늘에서 내리꽂히는 빛기둥 → 버스만 한 바게트 운석 →
-## 광장 끝까지 퍼지는 빵가루 충격파와 동전 분수 → 부스러짐. 때는 모두 과녁이 켜진 순간부터 센다.
+## 광장 끝까지 퍼지는 빵가루 충격파와 동전 분수 → 부스러짐. 시간은 위성 호출부터 센다.
 ## 단추를 누르는 손과 카메라는 orbital_call.gd가 맡고, 비둘기와 동전의 수는 GameState가 정한다.
 
 signal orbit_advanced(seconds: float)
@@ -42,6 +42,7 @@ var fx: Node3D
 var swarm: SwarmSim
 var ctx := {}                     # 떨어지면 정산할 먹이 100개
 var size := 1.                    # 단계가 오르면 과녁과 충격파도 커진다
+var wave := preload("res://scripts/plaza_impact.gd").new()
 var t := 0.
 var _up := Vector3.UP             # 바게트가 누운 쪽: 코에서 꼬리로
 var _stand := Basis.IDENTITY      # 칼집 난 쪽이 사람을 보게 세운 방향
@@ -94,6 +95,8 @@ static func call_down(parent: Node, effects: Node3D, sim: SwarmSim, shot: Dictio
 	return strike
 
 func _ready() -> void:
+	wave.center = position
+	wave.reach = REACH*size
 	_audio.bus = "SFX"
 	add_child(_audio)
 	_play_clip(LOAD_SOUND)
@@ -171,6 +174,9 @@ func _ready() -> void:
 	_shade = preload("res://scripts/soft_shadow.gd").add(self,Vector2(1,1),Vector3.UP*.02,.5)
 	_shape()
 
+func _exit_tree() -> void:
+	wave.clear()
+
 # 각 단계의 첫 프레임에 효과음을 붙여 정지 구간을 비운다. 장면을 바꾸면 함께 정지한다.
 func _play_clip(clip: AudioStream) -> void:
 	_audio.stream = clip
@@ -244,9 +250,9 @@ func girth() -> float:
 
 func _shape() -> void:
 	var after := t-HIT
-	# 과녁
-	_mark.visible = t<HIT+STUCK+CRUMBLE
-	var spread := minf(1.,t/.26)
+	# 호출기 뒤로 빛이 비치지 않게 복귀 컷부터 과녁과 기둥을 켠다.
+	_mark.visible = t>=Orbit.RETURN and t<SPAN
+	var spread := clampf((t-Orbit.RETURN)/.26,0.,1.)
 	_ring.set_shader_parameter("open",(1.+.22*sin(PI*spread))*(1.-pow(1.-spread,3.)))
 	_ring.set_shader_parameter("close",clampf(t/HIT,0.,1.))
 	_ring.set_shader_parameter("power",1. if after<0. else 1.-smoothstep(STUCK-.5,STUCK+CRUMBLE,after))
@@ -254,7 +260,7 @@ func _shape() -> void:
 	# 빛기둥: 넓게 내리꽂혔다가 가늘어지고, 바게트가 지나가면 꺼진다
 	# 복귀 섬광이 걷히면 기둥이 가늘어지고 낙하 직전에 다시 밝아진다.
 	var wait := smoothstep(Orbit.RETURN,Orbit.LENGTH+.19,t)*(1.-smoothstep(WHISTLE-.20,AIM,t))
-	var on := smoothstep(.04,.20,t)*(1.-smoothstep(AIM+.22,HIT-FLASH,t))*(1.-.62*wait)
+	var on := smoothstep(Orbit.RETURN,Orbit.LENGTH,t)*(1.-smoothstep(AIM+.22,HIT-FLASH,t))*(1.-.62*wait)
 	var wide := (lerpf(2.7,1.35,smoothstep(.10,AIM,t))+.10*sin(t*26.))*(1.-.58*wait)*size
 	for beam: MeshInstance3D in [_beam,_core]:
 		beam.visible = on>.01
@@ -310,10 +316,12 @@ func _shape() -> void:
 		_spill = t+.016
 		_trail(position+_up*(back+LONG*randf_range(.7,1.1)))
 	# 빵가루 충격파: 광장 끝까지 퍼지며 낮아진다
-	var far := clampf(after/1.35,0.,1.)
+	var far := clampf(after/wave.TRAVEL,0.,1.)
+	var r := wave.radius(far)
+	if after>=0.:
+		wave.advance(after)
 	_wave.visible = after>0. and far<1.
 	if _wave.visible:
-		var r := lerpf(1.2,REACH*size,1.-pow(1.-far,2.2))
 		var tall := lerpf(2.5,.55,far)
 		_wave.scale = Vector3(r,tall,r)
 		_wave.position.y = tall*.5-.05

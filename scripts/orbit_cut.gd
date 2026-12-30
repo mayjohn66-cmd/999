@@ -23,7 +23,6 @@ const STEEL := "657e9d"
 const AMBER := "d46b19"
 const SHELL := "c6d7e9"
 
-var uplink_at := Vector3.ZERO
 var return_at := Vector3.ZERO
 var stage := SubViewport.new()
 var frame := SubViewportContainer.new()
@@ -354,8 +353,7 @@ func stop() -> void:
 	hide()
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
-func play(button := Vector3.ZERO, at := Vector3.ZERO) -> void:
-	uplink_at = button
+func play(at := Vector3.ZERO) -> void:
 	return_at = at
 	elapsed = 0.
 	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -555,7 +553,6 @@ func _illuminate(t: float, deploy: float, crane: float, close: float, charge: fl
 	sky.material.set_shader_parameter("entry",entry)
 	sky.material.set_shader_parameter("progress",pass_by)
 	sky.material.set_shader_parameter("clock",t)
-	sky.material.set_shader_parameter("breach",smoothstep(RELEASE+.39,ENTRY,t))
 	sky.material.set_shader_parameter("crane",crane)
 	sky.material.set_shader_parameter("closeup",close)
 	sky.material.set_shader_parameter("charge",power)
@@ -586,7 +583,7 @@ func _ground_uv(point: Vector3) -> Vector2:
 	var uv := ground.unproject_position(point)/get_viewport().get_visible_rect().size
 	return uv.clamp(Vector2.ZERO,Vector2.ONE)
 
-# 단추에서 올라온 신호가 위성을 비추고, 재진입 빛이 실제 광장의 과녁 기둥으로 좁혀진다.
+# 주먹이 떨어진 뒤 위성으로 바로 컷. 재진입 빛만 실제 광장의 과녁으로 잇는다.
 func _transition(t: float) -> void:
 	var space := t>=UPLINK and t<RETURN
 	sky.visible = space
@@ -595,14 +592,11 @@ func _transition(t: float) -> void:
 	var strength := 0.
 	var center := Vector2(.5,.5)
 	var breach := false
-	if t<UPLINK+.12:
-		strength = smoothstep(0.,UPLINK,t)*(1.-smoothstep(UPLINK,UPLINK+.12,t))
-		center = _uv(lens.global_position) if space else _ground_uv(uplink_at)
-	elif t>ENTRY-.072 and t<ENTRY+.098:
-		# 압축파가 렌즈를 덮을 때 측면으로 넘어간다.
+	if t>=ENTRY and t<ENTRY+.098:
+		# 측면으로 바뀐 뒤부터 진입하는 바게트의 코에만 섬광을 붙인다.
 		breach = true
-		strength = .88*smoothstep(ENTRY-.072,ENTRY,t)*(1.-smoothstep(ENTRY,ENTRY+.098,t))
-		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF)) if t>=ENTRY else Vector2(.5,.90)
+		strength = .76*(1.-smoothstep(ENTRY,ENTRY+.098,t))
+		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))
 	elif t>RETURN-.104:
 		strength = smoothstep(RETURN-.104,RETURN,t)*(1.-smoothstep(RETURN,LENGTH,t))
 		# 빵이 먼저 사라진 뒤 꼬리가 화면을 빠져나간 가장자리에서 광장으로 잇는다.
@@ -619,4 +613,4 @@ func _transition(t: float) -> void:
 		flash.material.set_shader_parameter("breach",breach)
 		flash.material.set_shader_parameter("center",center)
 		flash.material.set_shader_parameter("strength",strength)
-		flash.material.set_shader_parameter("signal_beam",not space)
+		flash.material.set_shader_parameter("ground_return",t>=RETURN)

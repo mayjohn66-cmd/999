@@ -304,17 +304,31 @@ func open_doors(amount: float) -> void:
 	for leaf in doors:
 		leaf.rotation.y = float(leaf.get_meta("shut"))+float(leaf.get_meta("side"))*1.95*amount
 
+## 장식의 등장 동작은 바깥쪽에서, 땅이 울릴 때의 반동은 안쪽에서 맡는다.
+func _mount(root: Node3D) -> Node3D:
+	var mount := Node3D.new()
+	mount.name = "Mount"
+	root.add_child(mount)
+	return mount
+
+func quake(wave: RefCounted) -> void:
+	if made.has("sign"):
+		wave.lift(made.sign.get_node("Mount"),.46)
+	if made.has("statue"):
+		wave.lift(made.statue.get_node("Mount"),.105)
+
 func _sign(fresh: bool) -> void:
 	var root := _root("sign",SIGN,atan2(-SIGN.x,7.4-SIGN.z))
 	root.scale = Vector3.ONE*1.12
+	var sign_body := _mount(root)
 	for side in [0.,PI]:
 		var hinge := Node3D.new()
 		hinge.position.y = 1.40
 		hinge.rotation.y = side
-		root.add_child(hinge)
+		sign_body.add_child(hinge)
 		var board := _piece(hinge,"SignBoard",Vector3.ZERO,Vector3(-.21,0,0))
 		_sheet(board,"sign",Vector2(.94,1.14),Vector2i(560,680),PackedStringArray(["비둘기","맛집"]),Vector3(0,-.645,.012),.97 if side==0. else .86)
-	_piece(root,"Hinge",Vector3(0,1.40,0))
+	_piece(sign_body,"Hinge",Vector3(0,1.40,0))
 	Shadow.add(root,Vector2(1.5,1.2),Vector3.ZERO,.42)
 	Ground.block_box(SIGN,Vector2(.55,.55),0.,.55)
 	if fresh:
@@ -367,13 +381,14 @@ func _statue_body(parent: Node3D, gold: float) -> Node3D:
 
 func _statue(fresh: bool) -> void:
 	var root := _root("statue",STATUE,.22)
-	_piece(root,"Plinth")
+	var mount := _mount(root)
+	_piece(mount,"Plinth")
 	var body := Node3D.new()
 	body.name = "Body"
 	body.position.y = 1.03
 	body.rotation.y = PI
 	body.scale = Vector3.ONE*1.9
-	root.add_child(body)
+	mount.add_child(body)
 	_statue_body(body,0.)
 	var plaque := Label3D.new()
 	plaque.name = "Plaque"
@@ -384,7 +399,7 @@ func _statue(fresh: bool) -> void:
 	_engrave(plaque,"5,000마리\n기념")
 	plaque.line_spacing = -14.
 	plaque.position = Vector3(0,.60,.594)
-	root.add_child(plaque)
+	mount.add_child(plaque)
 	Shadow.add(root,Vector2(3.,3.),Vector3.ZERO,.46)
 	Ground.block_box(STATUE,Vector2(1.,1.),0.,1.)
 	if fresh:
@@ -399,7 +414,7 @@ func _engrave(plaque: Label3D, text: String) -> void:
 	plaque.pixel_size = minf(.00175,.50/wide)
 
 func _gild(fresh: bool) -> void:
-	var root: Node3D = made.statue
+	var root: Node3D = made.statue.get_node("Mount")
 	var body: Node3D = root.get_node("Body")
 	_engrave(root.get_node("Plaque"),"5,000만 마리\n기념")
 	Ground.block_box(STATUE+TAIL,Vector2(.55,.55),0.,.55)
@@ -654,7 +669,7 @@ func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 
 ## 동상을 쓰다듬으면 데엥~ 울리고, 둘레의 새들이 좋아한다.
 func _pat() -> void:
-	var body: Node3D = made.statue.get_node("Body")
+	var body: Node3D = made.statue.get_node("Mount/Body")
 	var size := Vector3.ONE*(1.9 if stage<7 else 2.85)
 	body.scale = size*Vector3(1.07,.90,1.07)
 	var tween := body.create_tween()

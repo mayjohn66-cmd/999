@@ -36,7 +36,6 @@ var player := Vector3(0,-99,0)
 var spots: Array[Dictionary] = []
 var _glints: MultiMesh
 var _time := 0.0
-var _shaken: Array[Array] = []        # 충격파가 닿기를 기다리는 소품 [남은 초, 자리, 세기]
 
 func setup(plaza_props: Node3D, sim: SwarmSim, effects: Node3D) -> void:
 	props = plaza_props
@@ -69,7 +68,6 @@ func setup(plaza_props: Node3D, sim: SwarmSim, effects: Node3D) -> void:
 	add_child(node)
 
 func reset() -> void:
-	_shaken.clear()
 	for spot in spots:
 		spot.wait = 0.
 
@@ -127,23 +125,6 @@ func _touch(spot: Dictionary) -> void:
 		Sfx.cue("rummage_coin_find", -9.)
 	swarm.coins.gift(value,spot.aim+(spot.stand-spot.at).normalized()*(SPLASH if spot.kind=="fountain" else .25))
 
-## 땅이 울린다: 둘레의 소품이 모두 들썩이고 나뭇잎이 쏟아진다. 가까운 것부터 차례로 (궤도 바게트의 충격파).
-func quake(at: Vector3, reach: float, seconds: float) -> void:
-	for spot in spots:
-		var d := Vector2(spot.at.x-at.x,spot.at.z-at.z).length()
-		if d<reach:
-			_shaken.append([seconds*d/reach,spot,1.-.6*d/reach])
-
-func _tremble(delta: float) -> void:
-	for row: Array in _shaken:
-		row[0] -= delta
-		if row[0]<=0.:
-			_sway(row[1],row[2])
-			match row[1].kind:
-				"tree_round": fx.shower(row[1].at+Vector3.UP*1.75,ceili(8*row[2]))
-				"fountain": fx.splash(row[1].at+Vector3.UP*.5,12)
-	_shaken = _shaken.filter(func(row: Array) -> bool: return row[0]>0.)
-
 func _sway(spot: Dictionary, amount := 1.) -> void:
 	props.nudge(spot.kind,spot.index,amount*SWAY.get(spot.kind,1.))
 
@@ -159,8 +140,6 @@ func _process(delta: float) -> void:
 	if GameState.paused or GameState.title_active or _glints==null:
 		return
 	_time += delta
-	if not _shaken.is_empty():
-		_tremble(delta)
 	# 돈도 먹이도 없으면 멀리서도 반짝여서 어디를 뒤질지 알려 준다.
 	var broke := GameState.stock_total()==0 and GameState.money<GameState.bait_won(IncData.START_BAIT)
 	var near := 26. if broke else 6.5

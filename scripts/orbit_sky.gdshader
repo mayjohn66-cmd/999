@@ -1,7 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform float clock;
-uniform float breach;
 uniform bool entry;
 uniform float progress;
 uniform vec2 nose;
@@ -68,15 +67,6 @@ vec3 orbit(vec2 p){
 		c += vec3(.064,.45,1.)*(.53*exp(-d*8.)+.5*exp(-d*39.));
 	}
 	c += vec3(.64,.92,1.)*exp(-abs(d)*142.);
-	// 포구의 잔광이 사라진 뒤 멀리 대기층에 번지는 섬광으로 다음 컷을 잇는다.
-	if(breach>0.){
-		vec2 air = vec2(p.x,d*3.5);
-		float wave = abs(length(air)-.48*breach);
-		float front = exp(-wave*115.)+.47*exp(-wave*24.);
-		float shine = exp(-length(air)*8.)+exp(-abs(d)*196.-abs(p.x)*5.);
-		c += sin(PI*breach)*front*vec3(.43,.81,1.);
-		c += breach*shine*vec3(1.,.86,.58);
-	}
 	// 광원은 패널 옆 수평선에서 떠오르고 대기권 진입 전에 사라진다.
 	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push);
 	float radius = length(sun);

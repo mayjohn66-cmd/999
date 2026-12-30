@@ -403,7 +403,10 @@ func ultimate() -> void:
 ## 콰과광! 바게트가 꽂혔다: 화면이 번쩍하고 광장의 모든 것이 들썩인다.
 func _on_struck() -> void:
 	hud.boom("콰앙!!")
-	spots.quake(orbital.strike.position,orbital.Strike.REACH,1.1)
+	var wave: RefCounted = orbital.strike.wave
+	wave.sweep(spots.props,fx,swarm.flock)
+	looks.quake(wave)
+	feeders.quake(wave)
 	friends.cheer()
 
 ## 휘이이익~ ♪ 비둘기와 동물 동료가 모두 모여들고 피버가 터진다. 아직 숨이 차면 조준점의 오른쪽 반원만 붉게 흔들린다.

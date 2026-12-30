@@ -112,11 +112,14 @@ func _stand(id: String) -> Dictionary:
 	root.scale = Vector3.ONE*size_at(GameState.dispenser_level(id))
 	add_child(root)
 	var model := Gear.make(def.model)
-	root.add_child(model)
-	var row := {"id":id,"def":def,"slot":slot,"root":root,"model":model,"move":model.find_child("Move",true,false),
+	# 충격파에 기계와 게이지가 함께 뜨도록 한다. 바닥의 그늘과 길막은 그대로 둔다.
+	var mount := Node3D.new()
+	root.add_child(mount)
+	mount.add_child(model)
+	var row := {"id":id,"def":def,"slot":slot,"root":root,"mount":mount,"model":model,"move":model.find_child("Move",true,false),
 		"shade":Shadow.add(root,slot.shade,Vector3.ZERO,.46),"state":"work","t":randf_range(.4,1.),"ctx":{},
 		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"clock":randf()*9.,"spin":0.,"burst":2,"rest":Vector3.ZERO,"shapes":_shapes(model),"load":[],"food":"","meals":[],"tired":0.,
-		"cry":_cry(root,def.tall),"gauge":_gauge(root,def.tall),"level":_level(id),"was":0.,"batch":1,"eyed":false,"pace":1.}
+		"cry":_cry(mount,def.tall),"gauge":_gauge(mount,def.tall),"level":_level(id),"was":0.,"batch":1,"eyed":false,"pace":1.}
 	if row.move!=null:
 		row.rest = row.move.position
 	match String(def.pattern):
@@ -126,6 +129,11 @@ func _stand(id: String) -> Dictionary:
 			_paint(row).set_shader_parameter("lamp",SIGN)
 	rows[id] = row
 	return row
+
+func quake(wave: RefCounted) -> void:
+	for row: Dictionary in rows.values():
+		if row.state!="fall":
+			wave.lift(row.mount,.27)
 
 func _paint(row: Dictionary) -> ShaderMaterial:
 	return (row.model.find_children("*","MeshInstance3D",true,false)[0] as MeshInstance3D).material_override
@@ -225,7 +233,7 @@ func at_work(id: String) -> bool:
 ## 빵을 넣는 곳. 투석기는 바가지 아래 몸통, 나머지는 지붕의 깔때기.
 func mouth(id: String) -> Vector3:
 	var row: Dictionary = rows[id]
-	return row.root.to_global(Vector3(0,float(row.def.tall)*(.62 if row.def.pattern=="arc_lob" else .92),0))
+	return row.mount.to_global(Vector3(0,float(row.def.tall)*(.62 if row.def.pattern=="arc_lob" else .92),0))
 
 ## 동물이 옆에 와서 설 자리: 먹이가 쏟아지는 앞쪽은 비켜서, 오는 쪽에서 가까운 데
 func beside(id: String, from: Vector3, girth: float) -> Vector3:
@@ -351,7 +359,7 @@ func _spin_4way(row: Dictionary, i: int) -> Dictionary:
 	var a: float = row.turn+_whirl(0.)*late+PI*.25+PI*.5*i
 	var dir: Vector3 = row.root.global_basis.orthonormalized()*Vector3(sin(a),0,cos(a))
 	var at: Vector3 = row.root.position
-	return {"from":at+(dir*.33+Vector3.UP*.29)*row.root.scale.x,"to":_floor(at+dir.rotated(Vector3.UP,.4)*randf_range(1.15,2.2)),
+	return {"from":row.mount.global_position+(dir*.33+Vector3.UP*.29)*row.root.scale.x,"to":_floor(at+dir.rotated(Vector3.UP,.4)*randf_range(1.15,2.2)),
 		"delay":late,"dur":.5,"arc":.55,"small":true}
 
 ## 투석기: 바가지에 담긴 것이 높이 포물선을 그린다.
@@ -365,7 +373,7 @@ func _arc_lob(row: Dictionary, i: int) -> Dictionary:
 ## 배급기: 서랍이 덜컥 열리며 앞으로 와르르 쏟아진다.
 func _chute_pour(row: Dictionary, i: int) -> Dictionary:
 	var side := randf_range(-1.,1.)
-	return {"from":row.root.to_global(CHUTE+Vector3(side*.16,randf_range(0.,.05),0)),
+	return {"from":row.mount.to_global(CHUTE+Vector3(side*.16,randf_range(0.,.05),0)),
 		"to":_floor(row.root.to_global(Vector3(side*.85,0,-randf_range(1.05,1.95)))),"delay":.05*i,"dur":.36,"arc":.26,"big":.18,"small":true}
 
 ## 포탑: 두 포신이 번갈아 펑, 펑. 쏘고 나면 다음 방향으로 돈다.
@@ -467,7 +475,7 @@ func _over(row: Dictionary) -> float:
 	if camera==null:
 		return -INF
 	var tall: float = row.def.tall
-	var at: Vector3 = camera.global_transform.affine_inverse()*row.root.to_global(Vector3.UP*(tall+GAUGE_UP))
+	var at: Vector3 = camera.global_transform.affine_inverse()*row.mount.to_global(Vector3.UP*(tall+GAUGE_UP))
 	var up: Vector3 = camera.global_basis.inverse()*Vector3.UP
 	var lid := tan(deg_to_rad(camera.fov*.5))*LID
 	return (at.y+GAUGE.y*.5+lid*at.z)/maxf(.2,up.y+lid*up.z)/float(row.root.scale.y)
@@ -499,7 +507,7 @@ func _shower(row: Dictionary, delta: float) -> void:
 		for k in 4:
 			var a: float = row.turn+PI*.25+PI*.5*k
 			var dir: Vector3 = row.root.global_basis.orthonormalized()*Vector3(sin(a),0,cos(a))
-			swarm.sprinkle(row.root.position+(dir*.34+Vector3.UP*.29)*row.root.scale.x,
+			swarm.sprinkle(row.mount.global_position+(dir*.34+Vector3.UP*.29)*row.root.scale.x,
 				dir.rotated(Vector3.UP,randf_range(.1,.45))*randf_range(2.3,3.3)+Vector3.UP*randf_range(1.5,2.3),
 				CRUMB_COLORS[randi()%2],randf_range(.46,.6),randf_range(.7,1.1))
 

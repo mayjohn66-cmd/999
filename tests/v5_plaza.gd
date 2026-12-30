@@ -1756,7 +1756,43 @@ func _part_charge() -> void:
 # ---------------------------------------------------------------------------
 # 필살기 "궤도 바게트" (Q): 손이 호출기를 누르고 → 과녁이 켜지고 → 바게트가 꽂히고 → 부스러진다
 # ---------------------------------------------------------------------------
+# 화면 없는 실행에서는 MultiMesh를 다시 읽을 수 없어, 나무에 넘길 변환을 여기서 받는다.
+class TreeProbe extends Node3D:
+	var tops := [Vector3.UP,Vector3.UP]
+	var planted := true
+
+	func add_to_wave(wave: RefCounted) -> void:
+		wave.add_prop("tree_round",0,Vector3(7,0,-4))
+		wave.add_prop("tree_round",1,Vector3(19,0,-20))
+
+	func wave_pose(_id: String, i: int, turn: Basis, height: float) -> void:
+		tops[i] = turn.y
+		planted = planted and is_zero_approx(height)
+
+	func shower(_at: Vector3, _count: int) -> void: pass
+	func shoo(_at: Vector3, _distance: float) -> void: pass
+
+func _check_trees() -> void:
+	var probe := TreeProbe.new()
+	var wave := preload("res://scripts/plaza_impact.gd").new()
+	wave.center = Vector3(10,0,-8)
+	wave.reach = 25.
+	var away := Vector3(-.6,0,.8)       # 착탄점에서 5m, 반대편은 15m
+	wave.sweep(probe,probe,probe)
+	wave.advance(.30)
+	_check(away.dot(probe.tops[0])>.08 and probe.tops[1]==Vector3.UP,"충격파가 닿은 쪽만 바게트에서 멀어지는 방향으로 휜다")
+	wave.advance(.65)
+	_check(away.dot(probe.tops[1])<-.04 and probe.planted,"반대편 가로수는 뿌리를 들지 않고 반대 방향으로 휜다")
+	wave.advance(2.5)
+	_check(probe.tops==[Vector3.UP,Vector3.UP],"반동이 끝나면 두 나무가 똑바로 선다")
+	wave.sweep(probe,probe,probe)
+	wave.advance(.30)
+	wave.clear()
+	_check(probe.tops==[Vector3.UP,Vector3.UP],"착탄 연출을 중간에 지우면 기울어진 나무도 복구된다")
+	probe.free()
+
 func _part_ultimate() -> void:
+	_check_trees()
 	await _open(func() -> void:
 		_flock(80_000_000)
 		GS.ending_seen = false
@@ -1845,6 +1881,12 @@ func _part_ultimate() -> void:
 	var inspect_frames := 0
 	var lifted_frames := 0
 	var contact_frames := 0
+	var unlit := true
+	var quiet_sky := true
+	var rising := 0.
+	var early_lift := false
+	var wave_frozen := false
+	var mark: Node3D = m.looks.made.sign.get_node("Mount")
 	var expected_target: Vector3 = call._target(m.player.look())
 	_key(KEY_Q)
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 먹이 100개를 쓰고 90초를 쉰다 (%d개, %.1f초)"%[GS.stock_total(),GS.ultimate_left])
@@ -1855,6 +1897,10 @@ func _part_ultimate() -> void:
 		t0 += 1./FPS
 		if cut.visible:
 			var t: float = cut.elapsed
+			if t<cut.UPLINK:
+				unlit = unlit and not cut.flash.visible and not cut.frame.visible
+			if t>=cut.RELEASE+.40 and t<cut.ENTRY:
+				quiet_sky = quiet_sky and not cut.flash.visible and cut.rings.all(func(r: Node3D) -> bool: return not r.visible)
 			orbit_seen = orbit_seen or t<.3
 			var view: Transform3D = cut.camera.global_transform
 			if last_view!=Transform3D.IDENTITY and t<cut.ENTRY:
@@ -1976,6 +2022,17 @@ func _part_ultimate() -> void:
 		if log.free<0. and not call.busy():
 			log.free = t0
 		if is_instance_valid(call.strike):
+			if call.strike.t<cut.RETURN:
+				unlit = unlit and not (call.strike._mark.visible or call.strike._beam.visible or call.strike._core.visible)
+			if not call.strike._hit:
+				early_lift = early_lift or mark.position.y!=0.
+			elif mark.position.y>.1 and not wave_frozen:
+				GS.paused = true
+				var held := mark.position.y
+				await _seconds(.12)
+				wave_frozen = is_equal_approx(held,mark.position.y)
+				GS.paused = false
+			rising = maxf(rising,mark.position.y)
 			var clip: AudioStream = call.strike._audio.stream
 			if sounds.is_empty() or sounds.back()!=clip:
 				sounds.append(clip)
@@ -2023,6 +2080,9 @@ func _part_ultimate() -> void:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
 	_check(orbit_seen and locked and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
+	_check(unlit and call._hold.get_child_count()==1 and call.get_child_count()==0,"단추를 누를 때 섬광, 불꽃과 지상 광선이 없다")
+	_check(quiet_sky,"발사 직후 포구 충격파가 사라지면 재진입 전까지 추가 섬광이 없다")
+	_check(not early_lift and rising>.20 and wave_frozen and mark.position.is_zero_approx(),"착탄 뒤 입간판이 들리고 정지 중에는 멈췄다가 제자리에 내려온다 (최고 %.2fm)"%rising)
 	_check(still and holds.min()>=14 and frozen[0]!=frozen[1] and frozen[1]!=frozen[2],"전개와 낙하 준비와 충전이 끝나면 각각 멈춘다 (프레임 %s)"%[holds])
 	_check(panels_open and prepared and clear_aim,"발사관을 열고 조준을 마칠 때까지 가속 링이 보이지 않는다")
 	_check(ordered and counts[1]>=14 and counts[2]>=14 and counts[3]>=20 and locked,"포구부터 링이 하나씩 켜지고 세 개가 함께 조여든다 (프레임 %s)"%[counts])

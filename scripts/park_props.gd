@@ -20,6 +20,8 @@ var _painted: Array[ShaderMaterial] = []
 var _touchable := {}               # 종류 → [[MultiMesh, 부품 위치]]
 var _parts := {}                   # 종류 → 부품 메쉬
 var _poses := {}                   # 종류 → 놓인 자리
+var _contacts := {}                # 지면에 남는 그늘. 공중에 뜨면 옅어진다
+var _water: Array[MeshInstance3D] = []
 var _shaking: Array[Dictionary] = []
 
 func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
@@ -41,6 +43,7 @@ func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 	for spot: Array in points.fountain:
 		var water := preload("res://scripts/plaza_fountain.gd").new(paint)
 		water.position = spot[0]
+		_water.append(water)
 		_painted.append_array(water.materials())
 		add_child(water)
 	defaults.free()
@@ -160,6 +163,8 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") 
 		var shade := _ground_contacts(root,id,placements)
 		if key!=id:                # 움직이는 것은 그늘도 함께 움직인다
 			_touchable[key].append([shade,Transform3D(Basis.IDENTITY,Vector3.UP*.009)])
+		else:
+			_contacts[id] = shade
 
 ## 길 위를 움직이는 같은 소품 여러 개. 돌려받은 [[MultiMesh, 부품 위치]]로 매 프레임 자리를 옮긴다.
 func fleet(parent: Node3D, id: String, many: int, key: String) -> Array:
@@ -181,6 +186,7 @@ func _ground_contacts(root: Node3D, id: String, poses: Array[Transform3D]) -> Mu
 	plane.material = mat
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
 	batch.mesh = plane
 	batch.instance_count = poses.size()
 	for i in poses.size():
@@ -190,6 +196,28 @@ func _ground_contacts(root: Node3D, id: String, poses: Array[Transform3D]) -> Mu
 	patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(patch)
 	return batch
+
+## 전체 배치 중 충격을 받는 소품만 넘긴다. 도로 위 차량과 건물의 장식은 제외한다.
+func add_to_wave(wave: RefCounted) -> void:
+	for id: String in _contacts:
+		var poses: Array = _poses[id]
+		for i in poses.size():
+			wave.add_prop(id,i,poses[i].origin)
+
+## 월드 축 기준으로 뿌리에서 기울인다. 매번 원본에서 출발해 여러 번 맞아도 자리가 어긋나지 않는다.
+func wave_pose(id: String, index: int, rotation: Basis, height: float) -> void:
+	var pose: Transform3D = _poses[id][index]
+	pose.basis = rotation*pose.basis
+	pose.origin.y += height
+	_apply(id,index,pose)
+	if id=="fountain":
+		_water[index].position = pose.origin
+	if id!="tree_round":
+		_contacts[id].set_instance_custom_data(index,Color(height,0.,0.,1.))
+
+func _apply(id: String, index: int, pose: Transform3D) -> void:
+	for part: Array in _touchable[id]:
+		(part[0] as MultiMesh).set_instance_transform(index,pose*part[1])
 
 ## 건드린 소품이 잠깐 덜컹거린다.
 func nudge(id: String, index: int, amount := 1.) -> void:
@@ -201,6 +229,8 @@ func _ready() -> void:
 	set_process(false)
 
 func _process(delta: float) -> void:
+	if GameState.paused:
+		return
 	for i in range(_shaking.size()-1,-1,-1):
 		var s := _shaking[i]
 		s.t += delta
@@ -209,8 +239,7 @@ func _process(delta: float) -> void:
 		var pose: Transform3D = _poses[s.id][s.index]
 		var squash: float = 1.+.05*sin(s.t*30.)*left*left*s.amount
 		var moved := pose*Transform3D(Basis(Vector3.FORWARD,tilt)*Basis(Vector3.RIGHT,tilt*.6)*Basis.IDENTITY.scaled(Vector3(1./squash,squash,1./squash)),Vector3.ZERO)
-		for part: Array in _touchable[s.id]:
-			(part[0] as MultiMesh).set_instance_transform(s.index,(moved if left>0. else pose)*part[1])
+		_apply(s.id,s.index,moved if left>0. else pose)
 		if left<=0.:
 			_shaking.remove_at(i)
 	if _shaking.is_empty():
