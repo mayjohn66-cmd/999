@@ -10,6 +10,8 @@ const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
 const Orbit = preload("res://scripts/orbit_cut.gd")
 const LOAD_SOUND := preload("res://assets/audio/sfx/orbit_load.wav")
+const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
+const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
 const LAUNCH_SOUND := preload("res://assets/audio/sfx/orbit_launch.wav")
 const IMPACT_SOUND := preload("res://assets/audio/sfx/orbit_impact.wav")
 const AIM := Orbit.LENGTH+.45     # 과녁이 켜지고 바게트가 떨어지기 시작하기까지
@@ -163,7 +165,7 @@ func _ready() -> void:
 	_shade = preload("res://scripts/soft_shadow.gd").add(self,Vector2(1,1),Vector3.UP*.02,.5)
 	_shape()
 
-# 전개, 발사, 착탄은 각 동작의 첫 프레임에서 시작한다. 장면을 바꾸면 함께 정지한다.
+# 각 단계의 첫 프레임에 효과음을 붙여 정지 구간을 비운다. 장면을 바꾸면 함께 정지한다.
 func _play_clip(clip: AudioStream) -> void:
 	_audio.stream = clip
 	_audio.volume_db = -80. if Sfx.muted else 0.
@@ -183,10 +185,14 @@ func _process(delta: float) -> void:
 		_flash.hide()
 		_loaf.material_override = _crust
 		return
-	if before<Orbit.RELEASE and t>=Orbit.RELEASE:
-		_play_clip(LAUNCH_SOUND)
 	if before<HIT-FLASH and t>=HIT-FLASH:
 		_audio.stop()                     # 흑백 섬광이 뜨는 동안에는 낙하음을 끊는다
+	elif before<Orbit.RELEASE and t>=Orbit.RELEASE:
+		_play_clip(LAUNCH_SOUND)
+	elif before<Orbit.CHARGE and t>=Orbit.CHARGE:
+		_play_clip(CHARGE_SOUND)
+	elif before<Orbit.PREPARE and t>=Orbit.PREPARE:
+		_play_clip(ARM_SOUND)
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true
 		swarm.flock.startle(position,RING*size*.8,70)

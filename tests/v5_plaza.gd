@@ -1807,7 +1807,14 @@ func _part_ultimate() -> void:
 	var lagged := false
 	var aligned := true
 	var descent := true
-	var chase_y := 0.
+	var cut: CanvasLayer = call.cut
+	var stops := [Vector2(cut.DEPLOYED,cut.PREPARE),Vector2(cut.READY,cut.CHARGE),Vector2(cut.CHARGED,cut.RELEASE)]
+	var frozen := [[],[],[]]
+	var holds := [0,0,0]
+	var still := true
+	var prepared := false
+	var tracked := 0
+	var chase_y := -1.
 	var synchronized := true
 	var sounds: Array[AudioStream] = []
 	var launched := false
@@ -1817,36 +1824,57 @@ func _part_ultimate() -> void:
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 먹이 100개를 쓰고 90초를 쉰다 (%d개, %.1f초)"%[GS.stock_total(),GS.ultimate_left])
 	_key(KEY_Q)
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and slot._nope>.5,"또 누르면 칸만 흔들린다")
-	for i in int(8.9*FPS):
+	for i in int((call.FIRE+strike_script.SPAN+.36)*FPS):
 		await process_frame
 		t0 += 1./FPS
-		if call.cut.visible:
-			orbit_seen = orbit_seen or call.cut.elapsed<.3
-			var view: Transform3D = call.cut.camera.global_transform
-			if last_view!=Transform3D.IDENTITY:
+		if cut.visible:
+			var t: float = cut.elapsed
+			orbit_seen = orbit_seen or t<.3
+			var view: Transform3D = cut.camera.global_transform
+			if last_view!=Transform3D.IDENTITY and t<cut.CHASE:
 				camera_step = maxf(camera_step,last_view.origin.distance_to(view.origin))
 				descent = descent and view.origin.y<=last_view.origin.y+.001
 			last_view = view
-			synchronized = synchronized and is_equal_approx(call.cut.elapsed,call.strike.t)
-			if call.cut.elapsed>1.34 and call.cut.elapsed<1.46:
-				panels_open = call.cut.hinges.size()==6 and call.cut.hinges.all(func(leaf: Node3D) -> bool: return absf(leaf.rotation.y)<.05)
-			if call.cut.elapsed>2.90 and call.cut.elapsed<3.08:
+			synchronized = synchronized and is_equal_approx(t,call.strike.t)
+			# 전개, 낙하 준비, 충전이 끝난 뒤에는 카메라와 기구가 동시에 멈춘다.
+			for j in stops.size():
+				if t>=stops[j].x and t<stops[j].y:
+					var pose := [view,cut.camera.fov,cut.bus.transform,cut.cannon.transform,cut.payload.global_transform,cut.collar.transform]
+					for parts in [cut.hinges,cut.petals,cut.rings]:
+						for node: Node3D in parts:
+							pose.append(node.transform)
+					if frozen[j].is_empty():
+						frozen[j] = pose
+					if frozen[j]==pose:
+						holds[j] += 1
+					else:
+						still = false
+			if t>=cut.DEPLOYED and t<cut.PREPARE:
+				panels_open = cut.hinges.size()==6 and cut.hinges.all(func(leaf: Node3D) -> bool: return absf(leaf.rotation.y)<.01) and not cut.rings[2].visible and absf(cut.petals[0].rotation.x)<.01
+			if t>=cut.READY and t<cut.CHARGE:
+				prepared = cut.rings.all(func(r: Node3D) -> bool: return r.visible) and cut.petals[0].rotation.x< -1. and is_zero_approx(cut.pulse.light_energy)
+			if t>=cut.CHARGED and t<cut.RELEASE:
 				locked_view = view
-				locked = call.cut.rings[2].visible and not call.cut.exhaust.visible and call.cut.petals[0].rotation.x< -1.
-				axis = call.cut.payload.global_transform
-			if call.cut.exhaust.visible and call.cut.frame.visible:
-				var local: Vector3 = axis.affine_inverse()*call.cut.payload.global_position
-				var center: Vector2 = call.cut._uv(call.cut.payload.global_position)
-				descent = descent and center.y>=chase_y-.001 and absf(center.x-.5)<.002
-				chase_y = center.y
-				if call.cut.elapsed<call.cut.CHASE and local.y<-.15:
-					lagged = view.is_equal_approx(locked_view)
-				aligned = aligned and call.cut.payload.global_basis.is_equal_approx(axis.basis) and absf(view.basis.x.y)<.001
+				locked = prepared and cut.rings[2].scale.x<.7 and not cut.exhaust.visible
+				axis = cut.payload.global_transform
+			if cut.exhaust.visible and cut.frame.visible:
+				var local: Vector3 = axis.affine_inverse()*cut.payload.global_position
+				aligned = aligned and cut.payload.global_basis.is_equal_approx(axis.basis) and absf(view.basis.x.y)<.001
 				drift = maxf(drift,Vector2(local.x,local.z).length())
-				for tip in [-1.,1.]:
-					var uv: Vector2 = call.cut._uv(call.cut.payload.to_global(Vector3.UP*tip*call.cut.HALF_LOAF))
-					in_frame = in_frame and Rect2(.04,.04,.92,.92).has_point(uv)
-			launched = launched or (call.cut.exhaust.visible and call.cut.frame.visible and call.cut.payload.position.y< -4.)
+				if t<cut.CHASE and local.y<-.15:
+					lagged = view.is_equal_approx(locked_view)
+					if t<=cut.RELEASE+.06 and cut._uv(cut.payload.to_global(Vector3.UP*cut.HALF_LOAF)).y>1.:
+						launched = true
+				if t>=cut.TRACK:
+					var center: Vector2 = cut._uv(cut.payload.global_position)
+					descent = descent and center.y>=chase_y-.001 and absf(center.x-.5)<.002
+					chase_y = center.y
+					if t>=cut.TRACK+.24:
+						tracked += 1
+						in_frame = in_frame and cut.payload.visible
+						for tip in [-1.,1.]:
+							var uv: Vector2 = cut._uv(cut.payload.to_global(Vector3.UP*tip*cut.HALF_LOAF))
+							in_frame = in_frame and Rect2(.04,.04,.92,.92).has_point(uv)
 		var lid: float = rad_to_deg((call._model.get_node("Move") as Node3D).rotation.x)
 		if call._hold.visible:
 			log.lid.append([t0,lid])
@@ -1864,8 +1892,12 @@ func _part_ultimate() -> void:
 			var expected: AudioStream = strike_script.LOAD_SOUND
 			if call.strike._hit:
 				expected = strike_script.IMPACT_SOUND
-			elif call.strike.t>=call.cut.RELEASE:
+			elif call.strike.t>=cut.RELEASE:
 				expected = strike_script.LAUNCH_SOUND
+			elif call.strike.t>=cut.CHARGE:
+				expected = strike_script.CHARGE_SOUND
+			elif call.strike.t>=cut.PREPARE:
+				expected = strike_script.ARM_SOUND
 			synchronized = synchronized and clip==expected and call.strike._audio.bus==&"SFX"
 			if log.born<0.:
 				log.born = t0
@@ -1880,12 +1912,15 @@ func _part_ultimate() -> void:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
 	_check(orbit_seen and locked and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
-	_check(panels_open and in_frame,"전지판이 펼쳐지고 추적 중에는 바게트 양 끝이 화면 안에 남는다")
-	_check(synchronized and sounds.size()==3,"위성 전개, 발사, 착탄 소리를 각 동작에 한 번씩 맞춘다")
-	_check(strike_script.LOAD_SOUND.get_length()<call.cut.RELEASE and strike_script.LAUNCH_SOUND.get_length()+call.cut.RELEASE<=strike_script.HIT-strike_script.FLASH and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"발사 직전과 착탄 직전의 정적을 지키고 착탄음이 끝날 때까지 재생한다")
+	_check(still and holds.min()>=14 and frozen[0]!=frozen[1] and frozen[1]!=frozen[2],"전개와 낙하 준비와 충전이 끝나면 각각 멈춘다 (프레임 %s)"%[holds])
+	_check(panels_open and prepared and locked,"전지판을 펼친 후 발사관을 열고 가속 링이 모두 준비되면 충전한다")
+	_check(launched and tracked>=75 and in_frame,"0.06초 안에 발사대 화면을 벗어나 대기권에서 다시 빵 전체를 보여 준다 (%d프레임)"%tracked)
+	_check(synchronized and sounds.size()==5,"전개, 장전, 충전, 발사, 착탄마다 전용 소리를 한 번씩 맞춘다")
+	_check(strike_script.LOAD_SOUND.get_length()<cut.PREPARE and cut.PREPARE+strike_script.ARM_SOUND.get_length()<cut.CHARGE and cut.CHARGE+strike_script.CHARGE_SOUND.get_length()<cut.RELEASE-.14,"기계음과 충전음이 각 대기 구간에서 잦아든다")
+	_check(strike_script.LAUNCH_SOUND.get_length()+cut.RELEASE<=strike_script.HIT-strike_script.FLASH and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"착탄 직전에 잠시 조용해지고 착탄음이 끝날 때까지 재생한다")
 	_check(log.resolved>=strike_script.HIT and log.resolved<strike_script.HIT+.04,"자동 정산보다 착탄 판정이 먼저다 (과녁 이후 %.3f초)"%log.resolved)
-	_check(lagged and aligned and camera_step<.42,"카메라가 늦게 따라붙고, 롤과 발사체 자전 없이 이어진다 (최대 이동 %.3f)"%camera_step)
-	_check(descent and chase_y>.64,"카메라가 내려오고, 발사된 빵도 화면 중앙에서 아래로만 멀어진다 (끝 %.3f)"%chase_y)
+	_check(lagged and aligned and camera_step<.42,"카메라가 늦게 따라붙고, 롤과 발사체 자전 없이 이어진다 (준비 중 최대 이동 %.3f)"%camera_step)
+	_check(descent and chase_y>.64,"카메라가 내려오고, 빵이 대기권에서 화면 위로부터 아래로만 내려온다 (끝 %.3f)"%chase_y)
 	_check(drift<.001,"발사대가 반동으로 기울어도 바게트는 조준축을 따라간다 (편차 %.5f)"%drift)
 	_check(call.cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"복귀 후 궤도 화면은 그리지 않는다")
 	_check(log.hold[0]<.12 and log.hold[-1]>.85 and log.hold[-1]<1.05,"호출기가 바로 나왔다가 1초 안에 들어간다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
@@ -1894,7 +1929,7 @@ func _part_ultimate() -> void:
 	_check(absf(span.call(log.lid,.05,.25).min()-call.LID_SHUT)<1. and span.call(log.lid,.42,.60).max()<call.LID_OPEN+14.,"덮개가 닫힌 채 나와서, 누르기 전에 딸깍 열린다 %s"%[span.call(log.lid,.42,.60)])
 	_check(span.call(log.press,.1,.44).max()<.05 and span.call(log.press,.54,.66).min()>.9,"덮개가 열린 다음에 단추를 누른다")
 	_check(span.call(log.stow,.16,.80).min()>.99 and span.call(log.stow,1.2,6.).max()<.01,"들고 있던 것은 내려갔다가 돌아온다")
-	_check(absf(log.born-.6)<.05 and absf(log.struck-6.44)<.06 and log.gone>8.40 and log.gone<8.70,"0.6초에 과녁, 6.44초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(absf(log.born-.6)<.05 and absf(log.struck-9.24)<.06 and absf(log.gone-11.34)<.15,"0.6초에 과녁, 9.24초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
 	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
 	_check(log.free>.85 and log.free<1.,"1초 안에 손이 자유로워진다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
@@ -1921,7 +1956,7 @@ func _part_ultimate() -> void:
 	m.bot_run = true
 	m.bot_way = Vector2.UP
 	var near := 9.
-	for i in int(6.5*FPS):
+	for i in int((strike_script.HIT+.6)*FPS):
 		if is_instance_valid(call.strike):
 			var d: Vector3 = call.strike.position-m.player.at
 			m.player.yaw = atan2(-d.x,-d.z)
@@ -1950,7 +1985,7 @@ func _part_ultimate() -> void:
 	_check(is_equal_approx(call.strike.t,froze),"광장이 멈추면 바게트도 멈춘다")
 	_check(orbit_time>0. and is_equal_approx(call.cut.elapsed,orbit_time) and not call.cut.visible,"멈춘 동안 위성 연출과 발사 시계도 멈춘다")
 	GS.paused = false
-	await _until(func() -> bool: return not is_instance_valid(call.strike) and not call.falling(),8.)
+	await _until(func() -> bool: return not is_instance_valid(call.strike) and not call.falling(),strike_script.SPAN)
 	await _seconds(.5)
 	# 먹이가 모자라면 남은 만큼. 하나도 없으면 쓸 수 없다
 	GS.ultimate_left = 0.
@@ -1960,7 +1995,7 @@ func _part_ultimate() -> void:
 	GS.ultimate_started.connect(func(ctx: Dictionary) -> void: share[0] = ctx.share)
 	_key(KEY_Q)
 	_check(is_equal_approx(share[0],30.) and GS.stock_total()==0,"서른 개뿐이면 서른 개만큼 온다 (%.0f)"%share[0])
-	await _until(func() -> bool: return GS._pending.is_empty(),7.5)
+	await _until(func() -> bool: return GS._pending.is_empty(),call.FIRE+strike_script.HIT+1.)
 	GS.ultimate_left = 0.
 	slot._nope = 0.
 	_key(KEY_Q)
@@ -1976,7 +2011,7 @@ func _part_ultimate() -> void:
 	m._on_title_dismissed()
 	await _seconds(.3)
 	_check(not is_instance_valid(call.strike) and not call.falling() and m.hands.stowed==0.,"다시 시작하면 하늘이 비어 있다")
-	_check(await _until(func() -> bool: return GS._pending.is_empty(),8.)>=0.,"부른 바게트는 그래도 정산된다")
+	_check(await _until(func() -> bool: return GS._pending.is_empty(),call.FIRE+strike_script.HIT+1.)>=0.,"부른 바게트는 그래도 정산된다")
 	# 바게트로 10억을 넘기면, 다 떨어진 뒤에 엔딩이 시작된다
 	await _until(func() -> bool: return m.can_act(),4.)
 	GS.pigeons = IncData.GOAL-1000
