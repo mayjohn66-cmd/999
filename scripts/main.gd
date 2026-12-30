@@ -573,7 +573,8 @@ func _process(delta: float) -> void:
 			hands.hidden = true
 			hands.advance(delta)
 			return
-	hud.hold_celebrations = is_instance_valid(orbital.strike)
+	hud.hold_celebrations = orbital.busy() or is_instance_valid(orbital.strike)
+	hud.call_focus = orbital.focus()
 	var act := can_act()
 	var way := Vector2.ZERO
 	var fast := false
@@ -640,4 +641,4 @@ func _process(delta: float) -> void:
 	orbital.hidden = hands.hidden
 	orbital.look = player.turning
 	orbital.step = player.sway()
-	orbital.advance(delta)
+	orbital.advance(delta,player.look())

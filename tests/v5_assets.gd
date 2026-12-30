@@ -525,7 +525,24 @@ func _flock_models() -> void:
 
 ## 손 도구와 자동 살포기: 받은 모델이 바뀌면 다시 싸야 하고, 움직일 부분이 들어 있어야 한다.
 const MOVES := {"prop_auto_sprinkler": ["Move"], "prop_auto_catapult": ["Move"], "prop_auto_turret": ["Move", "KickL", "KickR"], "prop_auto_kiosk": ["Open"],
-	"tool_slingshot": ["Pull"], "tool_orbital_btn": ["Press", "Move", "Glass"]}
+	"tool_slingshot": ["Pull"], "tool_orbital_btn": ["Button", "Press", "Move", "Glass"]}
+
+## 버튼은 비틀리거나 납작해지지 않고 소켓 안으로 곧게 내려간다.
+func _check_switch(cap: MeshInstance3D) -> void:
+	var call: GDScript = load("res://scripts/orbital_call.gd")
+	var mesh := cap.mesh as ArrayMesh
+	var base: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var down: PackedVector3Array = mesh.surface_get_blend_shape_arrays(0)[cap.find_blend_shape_by_name("Press")][Mesh.ARRAY_VERTEX]
+	var corners := {}
+	var straight := true
+	for i in base.size():
+		var point := base[i]
+		if is_equal_approx(point.y,call.CAP_TOP) and Vector2(point.x,point.z).length()>.01:
+			corners[point] = true
+		var travel := down[i]-point if mesh.blend_shape_mode==Mesh.BLEND_SHAPE_MODE_NORMALIZED else down[i]
+		straight = straight and travel.is_equal_approx(Vector3.DOWN*call.TRAVEL)
+	_check(corners.size()==12,"빨간 단추의 윗면은 평평한 12각형이다")
+	_check(straight,"버튼의 모든 점이 주먹과 같은 거리만큼 수직으로 이동한다")
 
 func _gear() -> void:
 	var gear: GDScript = load("res://scripts/gear_models.gd")
@@ -546,6 +563,8 @@ func _gear() -> void:
 				parts[String(part.mesh.get_blend_shape_name(i))] = true
 			box = part.transform * part.get_aabb() if faces == 0 else box.merge(part.transform * part.get_aabb())
 			faces += part.mesh.surface_get_array_index_len(0) / 3
+			if row.model == "tool_orbital_btn" and part.name == "Button":
+				_check_switch(part)
 			if part.name == "Glass":      # 투명 덮개는 그림이 없다
 				_check(part.get_parent().name == "Move" and part.material_override.shader == gear.CLEAR, row.name + ": 투명 창이 덮개와 함께 열린다")
 				continue

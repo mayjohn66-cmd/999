@@ -58,6 +58,8 @@ const CUES := [
 	"pigeon_swarm_roar",
 	"ending_surrender_fanfare",
 	"stinger_whoosh",
+	"orbit_latch",
+	"orbit_slam",
 ]
 const CALLS := {"chirp":"animal_bird_chirp", "quack":"animal_duck", "hoot":"animal_owl",
 	"bark":"animal_dog_bark", "meow":"animal_cat_meow"}

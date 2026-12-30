@@ -29,7 +29,7 @@ static func path(model: String) -> String:
 ## 모델 하나를 새로 꺼낸다. in_hand면 1인칭 손과 같은 빛을 받는다.
 static func make(model: String, in_hand := false) -> Node3D:
 	var node: Node3D = (MODELS[model] as PackedScene).instantiate()
-	var key := "%s:%s"%[model,in_hand]
+	var base_key := "%s:%s"%[model,in_hand]
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
 		if part.name=="Glass":                    # 투명한 창은 덮개에 붙어 함께 여닫힌다
 			if not _paints.has("glass"):
@@ -42,11 +42,14 @@ static func make(model: String, in_hand := false) -> Node3D:
 			part.position = Vector3.ZERO
 			node.get_node("Move").add_child(part)
 			continue
+		var keycap := model=="tool_orbital_btn" and part.name=="Button"
+		var key := base_key+"/cap" if keycap else base_key
 		if not _paints.has(key):
 			var mat := ShaderMaterial.new()
 			mat.shader = PAINT
 			mat.set_shader_parameter("paint",(part.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
 			mat.set_shader_parameter("in_hand",in_hand)
+			mat.set_shader_parameter("keycap",keycap)
 			_paints[key] = mat
 		part.material_override = _paints[key]
 	return node

@@ -1,6 +1,6 @@
 extends Node3D
 ## 필살기 "궤도 바게트" (v6.6 · Q)의 1인칭: 손에 든 것을 잠깐 내리고, 호출기를 꺼내 덮개를 딸깍 열고, 빨간 단추를 쾅 누른다.
-## 0.6초에 광장의 과녁이 켜지고, 9.94초에 바게트가 꽂히고, 11.82초부터 13.54초까지 위에서부터 부스러진다 (bread_strike.gd). 손은 1초 만에 돌아와 그사이에도 먹이를 던질 수 있다.
+## 꺼내기 → 시선 고정 → 안전 가드 → 주먹 → 신호. 궤도와 착탄은 신호부터 같은 시계를 쓴다.
 
 signal shaken(amount: float)
 signal struck
@@ -10,19 +10,26 @@ const Ground = preload("res://scripts/plaza_ground.gd")
 const Strike = preload("res://scripts/bread_strike.gd")
 const Hands = preload("res://scripts/tool_hands.gd")
 const SIZE := .70
-const AT := Vector3(-.03,-.315,-.95)
-const TURN := Vector3(36,0,0)
-const LOWER := .12                # 들고 있던 것이 화면 아래로 내려가는 시간
-const OUT := Vector2(.05,.28)     # 호출기가 쑥 올라온다
-const LID := .27                  # 덮개가 열리기 시작하는 때
-const LIFT := Vector2(.28,.45)    # 주먹을 치켜든다
-const SLAM := Vector2(.475,.53)   # 내려친다
-const FIRE := .60                 # 과녁이 켜진다
-const AWAY := Vector2(.68,.92)    # 호출기를 도로 넣는다
-const BACK := Vector2(.84,1.06)   # 들고 있던 것이 돌아온다
-const FREE := .95                 # 이때부터 다시 던질 수 있다
-const LID_SHUT := 71.             # 덮개의 각도(도). 0이면 받은 모델이 서 있던 각도다
+const AT := Vector3(-.067,-.190,-1.04)     # 열린 가드를 받치고 내려찍을 때
+const TURN := Vector3(33,-7,-5)
+const LOWER := .14
+const OUT := Vector2(.08,.47)              # 왼손이 먼저 꺼낸다
+const LOOK := Vector2(.14,.63)             # 조금 뒤따라 고개를 숙이고 스위치를 본다
+const LID := 1.04                          # 잠깐 기다린 뒤 가드가 열리기 시작한다
+const OPEN := LID+.23
+const LIFT := Vector2(1.18,1.62)
+const SLAM := Vector2(1.72,1.84)           # 예비 동작 끝 → 주먹이 버튼에 닿는 순간
+const BOTTOM := SLAM.y+.045                # 버튼이 소켓 바닥에 닿는다
+const SIGNAL := 2.055                         # 주먹이 단추에서 떨어진 다음 빛이 올라간다
+const FIRE := 2.10                         # 반동이 보인 뒤 위성에 신호를 보낸다
+const AWAY := Vector2(FIRE+.06,FIRE+.30)
+const BACK := Vector2(FIRE+.24,FIRE+.46)
+const FREE := FIRE+.36
+const LID_SHUT := 71.
 const LID_OPEN := -24.
+const CAP_TOP := .187                      # tools/pack_gear.py의 버튼 높이와 Press 이동량
+const TRAVEL := .065
+const HAMMER := Vector3(-.018,-.146,-.124) # 쥔 손의 새끼손가락 쪽 접촉점 (손 리그 좌표)
 const NEAR := 7.                  # 과녁까지의 거리
 const FAR := 12.5
 const SAFE := 5.6                 # 사람에게서 이보다 가까이에는 떨어뜨리지 않는다
@@ -43,12 +50,13 @@ var _fx: Node3D
 var _hands: Node
 var _hold := Node3D.new()
 var _model: Node3D
+var _cap: ShaderMaterial
+var _sparks := ImmediateMesh.new()
 var _right: Node3D
 var _left: Node3D
 var _right_fingers: DioramaBuilder.Fingers
 var _left_fingers: DioramaBuilder.Fingers
 var _lid := 0.
-var _lid_v := 0.
 var _lag := Vector2.ZERO
 var _swing := 0.                  # 과녁 쪽으로 마저 돌릴 고개(라디안)
 var _turn := 0.
@@ -72,7 +80,19 @@ func setup(camera: Camera3D, swarm: SwarmSim, fx: Node3D, hands: Node) -> void:
 	left.bait.hide()
 	_model = Gear.make(IncData.ultimate().model,true)
 	_model.scale = Vector3.ONE*SIZE
+	var button: MeshInstance3D = _model.get_node("Button")
+	_cap = button.material_override.duplicate()
+	button.material_override = _cap
 	_hold.add_child(_model)
+	var glints := MeshInstance3D.new()
+	glints.mesh = _sparks
+	var gold := StandardMaterial3D.new()
+	gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold.cull_mode = BaseMaterial3D.CULL_DISABLED
+	gold.vertex_color_use_as_albedo = true
+	glints.material_override = gold
+	glints.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hold.add_child(glints)
 	for node: Node3D in [_hold,_right,_left]:
 		node.hide()
 		camera.add_child(node)
@@ -108,7 +128,8 @@ func clear() -> void:
 	_t = -1.
 	_ctx = {}
 	_lid = 0.
-	_lid_v = 0.
+	_lag = Vector2.ZERO
+	_sparks.clear_surfaces()
 	if is_instance_valid(strike):
 		strike.queue_free()
 	strike = null
@@ -130,9 +151,19 @@ func stow() -> float:
 		return 0.
 	return smoothstep(0.,LOWER,_t)*(1.-smoothstep(BACK.x,BACK.y,_t))
 
+## 호출기를 보는 동안만 광장 안내와 조준점을 걷어 낸다.
+func focus() -> float:
+	return smoothstep(0.,.16,_t)*(1.-smoothstep(FIRE+.08,AWAY.y,_t))
+
 ## 하늘을 올려다본다: 빛기둥이 서면 시선이 스르르 들리고 화각이 넓어진다. 떨어지는 순간 쿵 흔들리고, 꽂힌 바게트를 꼭대기까지 본 다음
 ## 천천히 돌아온다. [들린 각도(라디안), 넓어진 화각(도)]
 func gaze() -> Vector2:
+	if _t>=0. and _t<AWAY.y:
+		var nod := smoothstep(LOOK.x,LOOK.y,_t)*(1.-smoothstep(FIRE+.06,AWAY.y,_t))
+		var hit := maxf(0.,_t-SLAM.y)
+		var shock := sin(41.*hit)*exp(-13.*hit)
+		var dip := clampf(_camera.rotation.x+.55,0.,1.50)
+		return Vector2(-dip*nod-deg_to_rad(2.5*shock),-5.*nod+3.*shock)
 	if not is_instance_valid(strike):
 		return Vector2.ZERO
 	var t: float = strike.t
@@ -145,7 +176,7 @@ func gaze() -> Vector2:
 	var thump: float = 0. if after<0. else exp(-6.5*after)*sin(after*21.)
 	return Vector2(deg_to_rad(6.5*up+tip+8.*follow-3.2*thump),6.5*up+7.*maxf(0.,thump))
 
-func advance(delta: float) -> void:
+func advance(delta: float, aim: Vector3) -> void:
 	if _t<0.:
 		return
 	if _t==0. and not _hands.can_stow() and _waited<.6:      # 이미 휘두르기 시작한 먹이는 마저 날려 보낸다
@@ -153,37 +184,56 @@ func advance(delta: float) -> void:
 		return
 	var before := _t
 	_t += delta
-	if before<LID and _t>=LID:
-		Sfx.cue("phone_tab_tap",-6.,1.7)
-	if before<SLAM.y and _t>=SLAM.y:
-		_press()
-	if before<FIRE and _t>=FIRE:
-		_call_down()
-	if _t>=LID and _t<AWAY.y:
-		_swing_lid(delta)
 	_pose(delta)
+	if before<OUT.x and _t>=OUT.x:
+		Sfx.cue("stinger_whoosh",-15.,1.26)
+	if before<LID and _t>=LID:
+		Sfx.cue("orbit_latch",-4.,1.28)
+	if before<OPEN and _t>=OPEN:
+		Sfx.cue("orbit_latch",-6.,.78)
+	if before<SLAM.x and _t>=SLAM.x:
+		Sfx.cue("stinger_whoosh",-10.,1.85)
+	if before<SLAM.y and _t>=SLAM.y:
+		Sfx.cue("orbit_slam",-1.)
+		shaken.emit(.34)
+	if before<FIRE and _t>=FIRE:
+		_call_down(aim)
 	if _t>=BACK.y+.05:
 		_t = -1.
 		_signal.hide()
 
-func _press() -> void:
-	Sfx.play_stinger_stamp(true)
-	shaken.emit(.24)
-	var at := _hold.global_transform*(Vector3(0,.16,0)*SIZE)
-	var up := _camera.global_basis
-	for i in 14:
-		var a := i*2.4
-		_swarm.sprinkle(at,up*Vector3(cos(a)*.9,randf_range(.5,1.4),sin(a)*.5),Color("#ffd257") if i%2 else Color("#fff3c4"),randf_range(.25,.42),.55)
+## 금속 테두리에서 짧게 튀는 빛. 버튼과 같이 내려가며 두께부터 사라진다.
+func _glints(age: float) -> void:
+	if _sparks.get_surface_count()>0:
+		_sparks.clear_surfaces()
+	if age<0. or age>=.135:
+		return
+	var t := age/.135
+	var center := Vector3.UP*_cap_height()
+	var r := lerpf(.057,.215,t)
+	var w := .013*(1.-t*t)
+	_sparks.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 10:
+		var a := TAU*i/10.+.21+.09*sin(i*8.)
+		var ray := Vector3(cos(a),.13,sin(a))
+		var side := Vector3(-ray.z,0,ray.x)*w
+		var length := (.113 if i%2 else .071)*(1.-t)
+		_sparks.surface_set_color(Color("#fff7cc"))
+		_sparks.surface_add_vertex(center+ray*r-side)
+		_sparks.surface_add_vertex(center+ray*r+side)
+		_sparks.surface_set_color(Color("#ffad12"))
+		_sparks.surface_add_vertex(center+ray*(r+length))
+	_sparks.surface_end()
 
-func _call_down() -> void:
-	var at := _target()
-	var button := _hold.global_transform*(Vector3(0,.16,0)*SIZE)
+func _call_down(aim: Vector3) -> void:
+	# 고개를 숙인 연출이 원래의 조준 거리까지 짧게 만들지 않도록 한다.
+	var at := _target(aim)
+	var button := _hold.global_transform*(Vector3.UP*_cap_height())
 	cut.play(button,at)
 	var away := at-_camera.global_position
 	away.y = 0.
 	_ctx.at = at
-	var front := -_camera.global_basis.z
-	var side := Vector2(front.x,front.z).angle_to(Vector2(away.x,away.z))
+	var side := Vector2(aim.x,aim.z).angle_to(Vector2(away.x,away.z))
 	_turn = 0.
 	_swing = -signf(side)*(absf(side)-SIGHT*.35) if absf(side)>SIGHT else 0.
 	strike = Strike.call_down(self,_fx,_swarm,_ctx,at,away.normalized())
@@ -193,11 +243,10 @@ func _call_down() -> void:
 		struck.emit())
 
 ## 떨어질 자리: 보는 쪽에서 가깝고, 바게트가 꽂힐 만큼 넓게 비었고, 벽에 가리지 않는 곳. 앞이 막혔으면 조금씩 옆으로 돌아본다.
-func _target() -> Vector3:
+func _target(aim: Vector3) -> Vector3:
 	var eye := _camera.global_position
-	var want := _swarm.landing(1.,Vector2(NEAR,FAR))
-	var way := -_camera.global_basis.z
-	way = Vector3(way.x,0,way.z).normalized()
+	var want := _swarm.landing(1.,Vector2(NEAR,FAR),aim)
+	var way := Vector3(aim.x,0,aim.z).normalized()
 	var far := clampf(Vector2(want.x-eye.x,want.z-eye.z).length(),NEAR,FAR)
 	var best := Vector3(0,0,-1.) if Vector2(eye.x,eye.z+1.).length()>SAFE else Vector3(0,0,-9.)
 	var least := INF
@@ -239,57 +288,76 @@ func guide(player: RefCounted, delta: float) -> void:
 func body() -> Array:
 	return [strike,strike.girth(),false] if is_instance_valid(strike) and strike.girth()>.1 else []
 
-func _swing_lid(delta: float) -> void:
-	var steps := ceili(delta/.006)
-	var dt := delta/maxi(1,steps)
-	for i in steps:
-		_lid_v += ((1.-_lid)*2600.-_lid_v*52.)*dt
-		_lid += _lid_v*dt
-
 static func _turned(degrees: Vector3) -> Basis:
 	return Basis.from_euler(degrees*PI/180.)
 
-static func _spring(u: float) -> float:
-	u = clampf(u,0.,1.)-1.
-	return 1.+u*u*(2.6*u+1.6)
+func _cap_height() -> float:
+	return SIZE*(CAP_TOP-TRAVEL*smoothstep(SLAM.y,BOTTOM,_t))
 
 func _pose(delta: float) -> void:
 	var shown := _t>=OUT.x and _t<AWAY.y and not hidden
-	for node: Node3D in [_hold,_right,_left]:
-		node.visible = shown
-	var beam := smoothstep(SLAM.y,SLAM.y+.05,_t)*(1.-smoothstep(SLAM.y+.12,SLAM.y+.34,_t))
+	_hold.visible = shown
+	_left.visible = shown
+	_right.visible = shown and _t>=LIFT.x
+	var beam := smoothstep(SIGNAL,FIRE,_t)*(1.-smoothstep(FIRE+.07,AWAY.y,_t))
 	_signal.visible = beam>.01 and not hidden
-	if not shown and not _signal.visible:
+	if not shown:
 		return
 	_lag = _lag.lerp(look,1.-exp(-9.*delta))
 	var off := look-_lag
-	var up := _spring((_t-OUT.x)/(OUT.y-OUT.x))-pow(smoothstep(AWAY.x,AWAY.y,_t),1.4)
-	var press := smoothstep(SLAM.x+.02,SLAM.y,_t)*(1.-smoothstep(.70,.84,_t))
-	var jolt := 0. if _t<SLAM.y else sin((_t-SLAM.y)*46.)*exp(-(_t-SLAM.y)*10.)
-	var tick := clampf(_lid-1.,0.,.4)
+	var draw := smoothstep(OUT.x,OUT.y,_t)
+	var nod := smoothstep(LOOK.x,LOOK.y,_t)
+	var ready := smoothstep(LID-.04,OPEN+.08,_t)
+	var away := smoothstep(AWAY.x,AWAY.y,_t)
+	var latch := maxf(0.,_t-OPEN)
+	var bounce := .11*sin(28.*latch)*exp(-13.*latch)
+	_lid = smoothstep(LID,OPEN,_t)+bounce
 	_model.get_node("Move").rotation.x = deg_to_rad(lerpf(LID_SHUT,LID_OPEN,_lid))
+	var press := smoothstep(SLAM.y,BOTTOM,_t)
 	Gear.morph(_model,"Press",press)
-	var shift := Vector3(-off.x*.08,off.y*.07,0)+step+Vector3(0,-.82,.12)*(1.-up)
-	_hold.transform = Transform3D(_turned(TURN+Vector3(5.*jolt-14.*tick,0,0)),AT+shift+Vector3(0,-.045*press+.018*jolt+.05*tick,0))
-	_left_fingers.hold_bread(.2)
+	var contact := smoothstep(SLAM.x+.052,SLAM.y,_t)*(1.-smoothstep(BOTTOM+.07,SIGNAL,_t))
+	_cap.set_shader_parameter("contact",contact)
+	_cap.set_shader_parameter("flash",beam*.68)
+	# 왼손으로 가슴 앞까지 들어 올려 살짝 돌려 본 뒤, 가드가 튀어 오르면 낮춰 받친다.
+	var inspect := nod*(1.-ready)
+	var at := AT+Vector3(.032,.095,.025)*inspect
+	var turn := TURN+Vector3(20.,5.,8.)*inspect
+	var arc := sin(PI*draw)
+	at += Vector3(-.26,-.87,.18)*(1.-draw)+Vector3(-.072,.07,-.036)*arc
+	turn += Vector3(-19.,-17.,-23.)*(1.-draw)
+	var shift := (Vector3(-off.x*.08,off.y*.07,0)+step)*(1.-.81*nod)
+	var recoil := maxf(0.,_t-BOTTOM)
+	var give := press*(1.-.82*smoothstep(.055,.215,recoil))+.30*sin(42.*recoil)*exp(-13.*recoil)
+	turn += Vector3(-5.,1.,-3.5)*give+Vector3(-11.,0,2.)*bounce
+	at += Vector3(-.013,-.078,-.031)*give+Vector3(0,.035,0)*bounce+Vector3(-.15,-.90,.12)*away
+	_hold.transform = Transform3D(_turned(turn),at+shift)
+	_left_fingers.hold_bread(.32+.33*press)
 	_left.transform = _hold.transform*Transform3D(_turned(Vector3(-72,0,34)),Vector3(-.36,-.12,.05)*SIZE)
-	# 주먹: 옆에서 기다리다 머리 위까지 치켜들고, 단추를 쾅
-	Hands._fist(_right_fingers,1.1)
-	var lift := smoothstep(LIFT.x,LIFT.y,_t)
-	var down := pow(clampf((_t-SLAM.x)/(SLAM.y-SLAM.x),0.,1.),2.)
-	var leave := smoothstep(.70,.88,_t)
-	var over := _hold.transform*(Vector3(0,.19-.09*press,0)*SIZE)+Vector3(-.02,.155,.05)
-	var rest := Vector3(.34,-.05,.10)
-	var high := Vector3(.19,.17,-.045)
-	# 팔꿈치가 먼저 들리고 손목은 한 박자 늦게 따라온다. 접촉 중에는 버튼에 고정한다.
-	var cock := smoothstep(.32,.46,_t)*(1.-down)
-	var spring := sin(PI*leave)
-	var place := rest.lerp(high,lift).lerp(Vector3.ZERO,down).lerp(rest,leave)
-	place += Vector3(.035,.085,-.035)*spring+Vector3(.04,0,0)*sin(PI*lift)
-	var wrist := _right_fingers.flick_wrist(Vector3(11,0,-8)*cock+Vector3(-6,3,4)*spring)
-	var turn := _turned(Vector3(-6,-16,-10)+Vector3(15,4,-10)*lift*(1.-down))
-	_right.transform = Transform3D(turn,over+place-turn*wrist.origin)
+	if _right.visible:
+		_hammer()
+	_glints(_t-SLAM.y)
 	if _signal.visible:
-		var root := _hold.global_transform*(Vector3(0,.13,0)*SIZE)
-		_signal.global_transform = Transform3D(Basis.IDENTITY,root+Vector3.UP*20.)
+		var from := _hold.global_transform*(Vector3.UP*_cap_height())
+		_signal.global_transform = Transform3D(Basis.IDENTITY,from+Vector3.UP*20.)
 		_signal_paint.set_shader_parameter("power",beam)
+
+func _hammer() -> void:
+	var lift := smoothstep(LIFT.x,LIFT.y,_t)
+	var cock := smoothstep(LIFT.x+.14,LIFT.y+.04,_t)
+	var down := pow(clampf((_t-SLAM.x)/(SLAM.y-SLAM.x),0.,1.),2.2)
+	var pull := smoothstep(BOTTOM+.076,FIRE+.037,_t)
+	var closed := smoothstep(.06,.70,lift)
+	Hands._fist(_right_fingers,.58+.52*closed)
+	_right_fingers.pose(0,Vector3(22,29,20)*closed,-4.*closed)
+	# 주먹을 올린 다음 손목이 잠시 멈춘다. 내려찍은 직후에는 버튼과 손날이 함께 움직인다.
+	var wrist := _right_fingers.flick_wrist(Vector3(12.,-4.,-9.)*cock*(1.-down)+Vector3(-6,3,6)*sin(PI*pull))
+	var rest := Vector3(.74,-.63,.08)
+	var high := Vector3(.237,.270,.058)
+	var arc := Vector3(.073,.091,-.05)*sin(PI*lift)
+	var wind := smoothstep(LIFT.y,SLAM.x,_t)
+	var place := (rest.lerp(high,lift)+arc+Vector3(.017,.025,.022)*wind)*(1.-down)
+	place += Vector3(.32,.045,.096)*pull+Vector3(0,.102,0)*sin(PI*pull)
+	var turn := Vector3(-24,19,9)+Vector3(-4,-6,-7)*cock*(1.-down)
+	var facing := _hold.basis*_turned(turn)
+	var contact := _hold.transform*(Vector3.UP*_cap_height())
+	_right.transform = Transform3D(facing,contact+place-facing*(wrist*HAMMER))

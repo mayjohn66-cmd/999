@@ -56,11 +56,11 @@ func _ready() -> void:
 
 ## 보고 있는 바닥. 화단이나 벽이면 던진 방향으로 가장 가까운 빈자리를 쓴다.
 ## 손 도구는 저마다 닿는 거리(range_m)가 다르다.
-func landing(near := 1.0, range_m := REACH) -> Vector3:
+func landing(near := 1.0, range_m := REACH, aim := Vector3.ZERO) -> Vector3:
 	var camera := get_viewport().get_camera_3d()
 	if camera==null:
 		return Ground.nearest(Vector3(0,0,1))
-	var look := -camera.global_basis.z
+	var look := aim if not aim.is_zero_approx() else -camera.global_basis.z
 	var flat := Vector3(look.x,0,look.z).normalized()
 	_turn = Basis(Vector3.UP,atan2(-flat.x,-flat.z))
 	var eye := camera.global_position

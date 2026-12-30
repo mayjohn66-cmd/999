@@ -1842,6 +1842,10 @@ func _part_ultimate() -> void:
 	var launched := false
 	var locked := false
 	var t0 := 0.
+	var inspect_frames := 0
+	var lifted_frames := 0
+	var contact_frames := 0
+	var expected_target: Vector3 = call._target(m.player.look())
 	_key(KEY_Q)
 	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 먹이 100개를 쓰고 90초를 쉰다 (%d개, %.1f초)"%[GS.stock_total(),GS.ultimate_left])
 	_key(KEY_Q)
@@ -1949,6 +1953,23 @@ func _part_ultimate() -> void:
 			log.lid.append([t0,lid])
 			log.press.append([t0,_shape_of(call._model,"Press")])
 			log.hold.append(t0)
+			var clock: float = call._t
+			if clock>=.63 and clock<1.04 and not call._right.visible and call._left.visible:
+				if m.camera.rotation.x<m.player.pitch-.33 and m.hud._play.modulate.a<.01:
+					inspect_frames += 1
+			if call._right.visible:
+				var cap: Vector3 = call._hold.transform * (Vector3.UP*call._cap_height())
+				# 손목이 꺾이면 손날도 손목 뼈와 함께 돈다.
+				var rig = call._right_fingers
+				var bones: Skeleton3D = rig.skeleton
+				var wrist := bones.find_bone("Wrist")
+				var rest: Transform3D = rig.model.transform*bones.get_bone_global_rest(wrist)
+				var posed: Transform3D = rig.model.transform*bones.get_bone_global_pose(wrist)
+				var hand: Vector3 = call._right.transform*posed*rest.affine_inverse()*call.HAMMER
+				if clock>=1.62 and clock<1.72 and hand.y>cap.y+.23:
+					lifted_frames += 1
+				if clock>=1.84 and clock<1.96 and hand.distance_to(cap)<.003:
+					contact_frames += 1
 			var spot: Vector3 = m.camera.to_local(call._model.global_position)
 			_check(spot.z<-.4 and absf(spot.x)<.4,"호출기는 눈앞에 있다 %s"%spot) if i%6==0 else null
 		log.stow.append([t0,m.hands.stowed])
@@ -2018,17 +2039,19 @@ func _part_ultimate() -> void:
 	_check(diagonal and side_frames>=75 and first_nose.x<.4 and first_nose.y<.28 and last_nose.x>.79 and last_nose.y>.72,"대기권을 뚫은 뒤 왼쪽 위부터 오른쪽 아래까지 불길이 이어진다 (%d프레임, %s → %s)"%[side_frames,first_nose,last_nose])
 	_check(drift<.001,"발사대가 반동으로 기울어도 바게트는 조준축을 따라간다 (편차 %.5f)"%drift)
 	_check(call.cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"복귀 후 궤도 화면은 그리지 않는다")
-	_check(log.hold[0]<.12 and log.hold[-1]>.85 and log.hold[-1]<1.05,"호출기가 바로 나왔다가 1초 안에 들어간다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
+	_check(log.hold[0]<.12 and absf(log.hold[-1]-2.40)<.05,"호출기를 꺼내고 신호를 보낸 다음 내린다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
 	var span := func(rows: Array, from: float, to: float) -> Array:
 		return rows.filter(func(row: Array) -> bool: return row[0]>=from and row[0]<=to).map(func(row: Array) -> float: return row[1])
-	_check(absf(span.call(log.lid,.05,.25).min()-call.LID_SHUT)<1. and span.call(log.lid,.42,.60).max()<call.LID_OPEN+14.,"덮개가 닫힌 채 나와서, 누르기 전에 딸깍 열린다 %s"%[span.call(log.lid,.42,.60)])
-	_check(span.call(log.press,.1,.44).max()<.05 and span.call(log.press,.54,.66).min()>.9,"덮개가 열린 다음에 단추를 누른다")
-	_check(span.call(log.stow,.16,.80).min()>.99 and span.call(log.stow,1.2,6.).max()<.01,"들고 있던 것은 내려갔다가 돌아온다")
-	_check(absf(log.born-.6)<.05 and absf(log.struck-9.94)<.06 and absf(log.gone-13.54)<.15,"0.6초에 과녁, 9.94초에 쾅, 그 뒤 부스러진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(inspect_frames>=21 and absf(span.call(log.lid,.14,1.03).min()-call.LID_SHUT)<1.,"닫힌 가드를 잠시 내려다본다 (%d프레임)"%inspect_frames)
+	_check(span.call(log.lid,1.35,1.93).max()<call.LID_OPEN+4. and lifted_frames>=5,"가드를 열고 주먹을 치켜든다 (%d프레임)"%lifted_frames)
+	_check(contact_frames>=6 and log.at.distance_to(expected_target)<.1,"주먹은 버튼을 따라 움직이고 과녁은 시선 연출에 끌려가지 않는다 (%d프레임)"%contact_frames)
+	_check(span.call(log.press,.1,1.83).max()<.05 and span.call(log.press,1.91,2.09).min()>.99,"덮개가 열린 다음에 단추를 누른다")
+	_check(span.call(log.stow,.16,2.22).min()>.99 and span.call(log.stow,2.65,6.).max()<.01,"들고 있던 것은 내려갔다가 돌아온다")
+	_check(absf(log.born-2.10)<.05 and absf(log.struck-11.44)<.06 and absf(log.gone-15.04)<.15,"내려찍은 다음 신호를 보내고 기존 시간대로 착탄과 분해가 이어진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
 	_check(split_frames>=36 and cleared,"윗조각이 먼저 떨어지고 밑동과 충돌까지 차례로 사라진다 (%d프레임)"%split_frames)
 	_check(unobstructed and not m.hud.hold_celebrations and m.hud._banner.visible,"무너지는 바게트를 가리지 않고 기다린 알림이 뒤에 나온다")
 	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
-	_check(log.free>.85 and log.free<1.,"1초 안에 손이 자유로워진다 (%.2f초)"%log.free)
+	_check(absf(log.free-2.46)<.04 and m.hud._play.modulate.a>.99,"호출기를 내린 뒤 손과 안내가 돌아온다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
 	_check(log.look>.05,"떨어지는 바게트를 올려다본다 (%.2f)"%log.look)
 	var want: float = 100.*GS.bait_birds(bait)*250.*1.5*IncData.RUSH
@@ -2046,7 +2069,7 @@ func _part_ultimate() -> void:
 	_stand(Vector3(0,0,7.4),Vector3(0,.8,0))
 	await _seconds(.4)
 	_key(KEY_Q)
-	await _seconds(1.)
+	await _seconds(call.FREE+.1)
 	var reloaded: Vector3 = call.cut.payload.position
 	_check(Vector2(reloaded.x,reloaded.z).length()<.001 and not call.cut.exhaust.visible and call.cut.rings.all(func(r: Node3D) -> bool: return not r.visible),"다시 부른 바게트는 발사관 중앙에서 시작한다")
 	_check(await _throw_once(),"바게트가 떨어지는 동안에도 던진다")
@@ -2069,7 +2092,7 @@ func _part_ultimate() -> void:
 	_stand(Vector3(0,0,11.6),Vector3(0,1.2,30.))         # 길 쪽을 보고 섰다
 	await _seconds(.3)
 	_key(KEY_Q)
-	await _until(func() -> bool: return is_instance_valid(call.strike),2.)
+	await _until(func() -> bool: return is_instance_valid(call.strike),call.FIRE+.5)
 	await _seconds(1.5)
 	var aim: Vector3 = call.strike.position-m.player.at
 	var off: float = absf(angle_difference(m.player.yaw,atan2(-aim.x,-aim.z)))
@@ -2103,7 +2126,7 @@ func _part_ultimate() -> void:
 	GS.stock_changed.emit()
 	GS.ultimate_left = 0.
 	_key(KEY_Q)
-	await _seconds(1.4)
+	await _seconds(call.FIRE+.55)
 	_check(is_instance_valid(call.strike),"떨어지는 중이다")
 	m._on_title_dismissed()
 	await _seconds(.3)

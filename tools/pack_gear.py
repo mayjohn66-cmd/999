@@ -1,11 +1,11 @@
 """기획 쪽에 온 손 도구와 자동 살포기 모델을 게임에 넣을 꼴로 싼다.  python3 tools/pack_gear.py [이름 …]
 
 docs/models/tools/tool_*.glb, docs/models/props/prop_auto_*.glb  →  assets/models/gear/<이름>.glb
-  받은 모델은 비스듬히 서 있고 한 덩어리다. 모양과 그림은 그대로 두고 세 가지만 한다.
+  받은 모델은 비스듬히 서 있고 한 덩어리다. 손에 쥐거나 광장에 놓을 수 있도록 다음과 같이 준비한다.
   1  바로 세운다. 쏘는 쪽이 -Z, 위가 +Y다. 손 도구는 쥐는 자리가, 살포기는 바닥 한가운데가 원점이다.
   2  움직일 곳을 나눈다. 돌거나 휘둘리는 부분은 따로 떼어 "Move"로 두고(그 원점이 회전축이다),
      새총의 고무줄과 호출기의 단추처럼 늘어나고 눌리는 부분은 모프("Pull", "Press")로 만든다.
-     호출기의 덮개("Move")에는 투명한 창("Glass")을 끼운다.
+     호출기는 상판 위의 소켓과 단추를 동심으로 다시 깎고 덮개("Move")에 투명한 창("Glass")을 끼운다.
   3  색 그림만 1024px로 줄여 담는다. 게임이 쓰지 않는 요철과 광택 그림은 뺀다.
 새 모델이 오면 GEAR의 축을 고치고 다시 돌린다 (몇 초). tests/v5_assets.gd가 낡은 것이 있는지 본다.
 NumPy와 Pillow가 필요하다."""
@@ -203,69 +203,105 @@ def slingshot(m):
     return [('Body',ZERO,m.f,{'Pull':np.stack([-.45*m.p[:,0]*t,.55*t,.35*t],1)})]
 
 def button(m):
-    """빨간 단추가 눌리고 덮개가 경첩에서 여닫힌다. 단추는 둥근 단추 위의 점을 모두 받침 가까이로 낮춘다."""
-    red = ((m.hue<.035)|(m.hue>.97))&(m.sat>.75)&(m.val>.45)&(m.c[:,1]>.06)
-    dome = m.p[np.unique(m.f[red])]
-    mid, low = (dome.min(0)+dome.max(0))/2, dome[:,1].min()
-    far = np.hypot(m.p[:,0]-mid[0],m.p[:,2]-mid[2])
-    on = (far<np.ptp(dome[:,0])*np.where(m.p[:,2]>mid[2],.68,.53))&(m.p[:,1]>low+.004)&(m.p[:,1]<dome[:,1].max()+.01)      # 뒤에는 뚜껑이 붙어 있다
-    press = np.zeros_like(m.p)
-    press[on,1] = -.7*(m.p[on,1]-low)
-    lid,frame,glass = cover(m)
-    press = np.concatenate([press,np.zeros((len(m.p)-len(press),3))])
-    return [('Body',ZERO,m.f[~lid],{'Press':press}),('Move',HINGE,frame,{}),('Glass',HINGE,glass,{})]
+    """전선, 손잡이, 모서리 볼트와 경고띠는 원본을 쓴다. 케이스 위는 고정 소켓과 강체 버튼, 경첩으로 나눈다."""
+    height = m.p[m.f,1].max(1)
+    bolt = (abs(m.c[:,0])>.174)&(abs(m.c[:,2])>.185)&(height<=.04)
+    base = [m.f[(height<=.0245)|bolt]]
+    lid, glass, cap = [], [], []
+    sides = 12  # 버튼과 소켓은 앞변이 수평인 같은 정다각형이다.
+    hinge = np.array([0.,.097,-.277])
+    angle = np.radians(-71.)  # 닫힌 자리에서 모델의 기본 자세로. orbital_call.gd의 LID_SHUT과 짝이다.
+    turn = np.array([[1,0,0],[0,np.cos(angle),-np.sin(angle)],[0,np.sin(angle),np.cos(angle)]])
 
-HINGE = np.array([0,.08,-.31])
-def cover(m):
-    """받은 덮개는 단추를 덮기에 작고 막혀 있다. 틀만 단추가 들어갈 크기로 늘리고, 가운데를 뚫어 둥근 투명 창을 끼운다.
-    덮개에서 잰 자리: x 옆, u 경첩에서 뻗은 쪽, v 안쪽(닫으면 아래)."""
-    along = unit((0,.947,.326))
-    inside = np.array([0,-along[2],along[1]])
-    to = lambda p: np.stack([p[...,0],(p-HINGE)@along,(p-HINGE)@inside],-1)
-    back = lambda q: HINGE+np.stack([q[...,0]*1.2,np.zeros(q.shape[:-1]),np.zeros(q.shape[:-1])],-1)+q[...,1:2]*1.36*along+q[...,2:3]*inside
-    c, p = to(m.c), to(m.p)
-    lid = ((c[:,1]>.012)&(c[:,2]<.06)&(m.c[:,2]<-.12)&(m.c[:,1]>.09))|((m.c[:,1]>.1)&(m.c[:,2]<-.3))
-    a,b,d = (p[m.f[:,k]] for k in range(3))
-    way = np.cross(b-a,d-a)
-    way = way[:,2]/np.maximum(np.linalg.norm(way,axis=1),1e-12)
-    plate = lid&(((way>.8)&(c[:,2]<-.028))|((way<-.8)&(c[:,2]<-.045)))          # 안팎의 막힌 판
-    frame = m.f[lid&~plate]
-    moved = np.unique(m.f[lid])
-    outer = [(-.137,.012),(.115,.012),(.187,.08),(.187,.345),(.117,.395),(-.12,.393),(-.189,.345),(-.189,.078)]
-    hole = [(-.10,.062),(.10,.058),(.14,.095),(.142,.305),(.112,.366),(-.10,.370),(-.141,.33),(-.141,.093)]
-    # 틀의 윗면과 창의 안쪽 벽
-    ring = np.array([(x,u,-.074) for x,u in outer]+[(x,u,-.074) for x,u in hole]+[(x,u,-.074) for x,u in hole]+[(x,u,-.036) for x,u in hole])
-    faces = []
-    for i in range(8):
-        j = (i+1)%8
-        faces += [(i,8+i,j),(j,8+i,8+j),(16+i,24+i,16+j),(16+j,24+i,24+j)]
-    # 둥근 창: 테두리에서 가운데로 갈수록 둥글고 높다
-    edge = []
-    for i in range(8):
-        (x0,u0),(x1,u1) = hole[i],hole[(i+1)%8]
-        edge += [(x0+(x1-x0)*k/4,u0+(u1-u0)*k/4) for k in range(4)]
-    edge = np.array(edge)
-    mid = edge.mean(0)
-    turn = np.arctan2(edge[:,1]-mid[1],edge[:,0]-mid[0])
-    oval = np.stack([np.cos(turn)*.146,np.sin(turn)*.158],-1)
-    rows = []
-    for r in (1.,.93,.82,.66,.46,.24):
-        flat = mid+(edge-mid)*r*r+oval*r*(1-r)
-        rows.append(np.concatenate([flat,np.full((len(flat),1),-.066-.090*(1-r**2.6))],1))
-    dome = np.concatenate(rows+[[(*mid,-.156)]])
-    n, tip = len(edge), len(dome)-1
-    skin = []
-    for k in range(len(rows)-1):
-        for i in range(n):
-            j = (i+1)%n
-            skin += [(k*n+i,(k+1)*n+i,k*n+j),(k*n+j,(k+1)*n+i,(k+1)*n+j)]
-    skin += [((len(rows)-1)*n+i,tip,(len(rows)-1)*n+(i+1)%n) for i in range(n)]
-    m.p[moved] = back(p[moved])
-    # 틀의 색: 받은 덮개에서 가장 흔한 밝은 회색 자리를 짚는다
-    light = np.flatnonzero(plate&(way<-.8)&(m.sat<.2)&(m.val>.5))
-    spot = m.uv[m.f[light[np.argsort(m.val[light])[len(light)//2]]]].mean(0)
-    top = m.add(back(ring),faces,spot)
-    return lid,np.concatenate([frame,top]),m.add(back(dome),skin,spot)
+    # 원본 그림에서 고른 단색 자리. 면의 굴곡은 텍스처에 그려진 명암 대신 실제 법선으로 보인다.
+    ink, steel, grey, silver, light = (633,429),(519,756),(51,520),(878,204),(259,113)
+    gold, dark, red, warm = (704,733),(893,519),(188,547),(184,520)
+    def add(part, points, faces, color):
+        points = np.asarray(points)
+        if part is lid or part is glass:
+            points = (points-hinge)@turn.T+hinge
+        part.append(m.add(points,faces,(np.asarray(color)+.5)/SIDE))
+
+    def ring(r,y,n,faceted=False):
+        if n==8 and not faceted:   # 케이스와 맞물리는 모따기 사각형
+            x,z = np.array([(.65,1),(1,.65),(1,-.65),(.65,-1),(-.65,-1),(-1,-.65),(-1,.65),(-.65,1)]).T
+        else:
+            a = (np.arange(n)+(.5 if faceted else 0.))*(2*np.pi/n)
+            x,z = np.sin(a), np.cos(a)
+        return np.stack([r*x,np.full(n,y),r*z],1)
+
+    def band(part, a,b,color,faceted=False):
+        n = len(a)
+        faces = []
+        for k in range(n):
+            j = (k+1)%n
+            faces.append((k,j,n+k))
+            if not np.array_equal(b[k],b[j]):
+                faces.append((j,n+j,n+k))
+        points = np.concatenate([a,b])
+        if faceted:  # 단추의 빗면마다 법선을 나눠 모서리를 살린다
+            points = points[faces].reshape(-1,3)
+            faces = np.arange(len(points)).reshape(-1,3)
+        add(part,points,faces,color)
+
+    def profile(part, n, start, rows, faceted=False):
+        a = ring(*start,n,faceted)
+        for r,y,color in rows:
+            b = ring(r,y,n,faceted)
+            band(part,a,b,color,faceted)
+            a = b
+
+    # 상판 이음새와 소켓. 안쪽 검은 홈 아래까지 단추가 이동할 공간을 둔다.
+    profile(base,8,(.247,.018),[(.247,.029,ink),(.238,.037,grey),(.222,.037,steel),
+        (.206,.075,grey),(.198,.082,light),(.0,.082,silver)])
+    # 가드는 소켓을 피해 바깥쪽의 고무 받침에 닿는다.
+    profile(base,8,(.209,.070),[(.204,.096,ink),(.194,.096,steel),(.194,.081,ink)])
+    profile(base,sides,(.192,.081),[(.188,.090,grey),(.179,.094,light),(.166,.094,steel),(.161,.088,ink),(.0,.088,ink)],faceted=True)
+    # 짙은 밑단, 수직 옆면, 넓은 빗면, 평평한 윗면을 한 덩어리로 내린다.
+    profile(cap,sides,(.147,.010),[(.147,.103,dark),(.155,.112,red),(.155,.144,red),
+        (.106,.182,warm),(.096,.187,red),(0.,.187,red)],faceted=True)
+
+    # 경첩 받침과 금속 핀. 양쪽 축받이는 본체에 있고 가운데 통만 뚜껑과 함께 돈다.
+    def block(part, center, size, color):
+        p = np.array([(x,y,z) for x in (-.5,.5) for y in (-.5,.5) for z in (-.5,.5)])
+        f = []
+        for a,b,c,d in [(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]:
+            f.extend([(a,b,c),(a,c,d)])
+        add(part,p*size+center,f,color)
+    block(base,(0,.024,-.288),(.38,.014,.092),grey)
+    block(base,(0,.034,-.285),(.264,.020,.067),steel)
+    for sign in (-1,1):
+        block(base,(sign*.105,.067,-.277),(.043,.064,.052),grey)
+    def barrel(r,x):
+        return ring(r,x,12)[:,[1,0,2]]*[1,-1,1]+hinge
+    for lo,hi,tint in [(-.14,-.127,gold),(-.127,-.082,silver),(-.082,.082,steel),(.082,.127,silver),(.127,.14,gold)]:
+        part = lid if tint==steel else base
+        r = .022 if tint==gold else .033
+        band(part,barrel(r,lo),barrel(r,hi),tint)
+        band(part,barrel(r,hi),barrel(0,hi),grey)
+        band(part,barrel(r,lo)[::-1],barrel(0,lo),grey)
+    block(lid,(0,.109,-.243),(.134,.032,.070),steel)
+    # 가드 안팎의 경사, 고무 패킹과 앞쪽의 작은 잠금쇠
+    profile(lid,8,(.225,.097),[(.231,.103,steel),(.231,.128,grey),(.224,.136,light),
+        (.192,.136,silver),(.183,.133,grey),(.177,.127,steel),(.177,.106,ink),
+        (.184,.097,steel),(.209,.097,grey),(.225,.097,steel)])
+    block(lid,(0,.113,.232),(.116,.036,.020),steel)
+    block(lid,(0,.119,.243),(.072,.014,.006),gold)
+    # 같은 경계에서 시작하는 볼록한 투명창. 단추와 틀 양쪽에 여유를 둔다.
+    edge = ring(.177,.123,8)
+    edge = np.array([a+(b-a)*k/4 for a,b in zip(edge,np.roll(edge,-1,0)) for k in range(4)])
+    a = edge.copy()
+    for r in (.94,.81,.65,.46,.24,0.):
+        b = edge*r
+        b[:,1] = .123+.117*(1.-r**3.2)
+        band(glass,a,b,silver)
+        a = b
+
+    button_faces = np.concatenate(cap)
+    press = np.zeros_like(m.p)
+    press[np.unique(button_faces),1] = -.065
+    return [('Body',ZERO,np.concatenate(base),{}),('Button',ZERO,button_faces,{'Press':press}),
+            ('Move',hinge,np.concatenate(lid),{}),('Glass',hinge,np.concatenate(glass),{})]
 
 ## 이름 → 받은 모델에서 본 앞과 위, 원점(바로 세운 자리에서 잰 곳. 손 도구는 쥐는 자리, 살포기는 바닥 한가운데), 나누는 법.
 ## 앞과 위는 좌우 대칭과 넓은 면의 방향으로 쟀다. 앞을 지키고 위를 다듬되, level이면 위를 지킨다.

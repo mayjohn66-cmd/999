@@ -30,6 +30,7 @@ var cross: Control                # 조준점: 왼쪽 반원은 모아 던지기
 var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문 · 살포기를 채우면 새 친구까지 남은 먹이)
 var settings_panel: SettingsPanel
 var phone_open := false
+var call_focus := 0.          # 호출기와 주먹을 바라보는 동안 조준점과 안내를 잠시 걷는다
 var hold_celebrations := false   # 궤도 연출부터 바게트가 부스러질 때까지 새 알림을 대기시킨다
 var cinematic := false            # 엔딩과 인트로: 정보를 모두 감춘다
 var _root: Control
@@ -304,6 +305,7 @@ func _next_banner() -> void:
 
 ## 축하가 겹치면 한 번에 하나씩: 단계 카드 → 새로 온 동물 → 축하 글. 폰이나 메뉴를 보는 동안은 기다린다.
 func _process(delta: float) -> void:
+	_play.modulate.a = 1. - call_focus
 	_play.visible = not GameState.title_active and not cinematic
 	if not _play.visible or toast.advance(delta) or GameState.paused or phone_open:
 		return
