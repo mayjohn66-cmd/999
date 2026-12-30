@@ -1,7 +1,7 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform float clock;
-uniform float fall;
+uniform float breach;
 uniform bool entry;
 uniform float progress;
 uniform vec2 nose;
@@ -52,28 +52,32 @@ vec3 surface(vec2 q, float depth){
 
 vec3 orbit(vec2 p){
 	float push = crane;
-	vec2 st = p+vec2(-.085*push,.68*fall-.21*push);
-	// 카메라가 내려가면 지평선도 아래로 물러난다. 추적할 때만 아래의 지구가 시야에 들어온다.
-	float zoom = 1.-.72*fall*fall;
-	vec2 q = (p-vec2(.19-.13*push,.16+.20*push+.04*closeup-1.24*fall))*zoom-vec2(0.,2.);
+	// 발사 순간에도 별과 지평선은 장전이 끝난 구도에 남는다.
+	vec2 st = p-vec2(.085*push,.21*push);
+	vec2 q = p-vec2(.19-.13*push,2.16+.20*push+.04*closeup);
 	float d = length(q)-2.;
 	vec3 c;
 	if(d<0.){
 		c = surface(q,-d);
 		c = mix(c,vec3(.48,.83,1.),exp(d*10.));
-		c = mix(c,vec3(.05,.27,.56),fall*.54);
 	}else{
 		float dust = stars(st,43.)+stars(st*1.19+.38,16.);
 		c = mix(vec3(.008,.018,.079),vec3(.04,.122,.29),p.y+.5);
 		c += vec3(.27,.25,.65)*.12*noise(st*4.)+vec3(.76,.88,1.)*dust;
 		c += vec3(.064,.45,1.)*(.53*exp(-d*8.)+.5*exp(-d*39.));
 	}
-	// 지평선을 스치는 얇은 푸른 대기층이 가까워진다.
-	float air = smoothstep(.12,.31,fall);
-	c += vec3(.21,.60,.88)*air*exp(-abs(d)*14.);
-	c += vec3(.64,.92,1.)*exp(-abs(d)*(142.-air*90.));
+	c += vec3(.64,.92,1.)*exp(-abs(d)*142.);
+	// 포구의 잔광이 사라진 뒤 멀리 대기층에 번지는 섬광으로 다음 컷을 잇는다.
+	if(breach>0.){
+		vec2 air = vec2(p.x,d*3.5);
+		float wave = abs(length(air)-.48*breach);
+		float front = exp(-wave*115.)+.47*exp(-wave*24.);
+		float shine = exp(-length(air)*8.)+exp(-abs(d)*196.-abs(p.x)*5.);
+		c += sin(PI*breach)*front*vec3(.43,.81,1.);
+		c += breach*shine*vec3(1.,.86,.58);
+	}
 	// 광원은 패널 옆 수평선에서 떠오르고 대기권 진입 전에 사라진다.
-	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push-.68*fall);
+	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push);
 	float radius = length(sun);
 	float dawn = (1.-closeup)*(1.-smoothstep(.28,.39,push));
 	c += dawn*(vec3(1.,.51,.13)*(.61*exp(-radius*5.)+exp(-radius*20.))

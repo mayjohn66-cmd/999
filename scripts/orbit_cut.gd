@@ -8,8 +8,6 @@ const READY := PREPARE+1.20
 const CHARGE := READY+.32
 const CHARGED := CHARGE+1.36
 const RELEASE := CHARGED+.26
-const CHASE := RELEASE+.105
-const TRACK := RELEASE+.25
 const ENTRY := RELEASE+.70          # 대기층을 뚫는 소리와 함께 측면으로 컷
 const LENGTH := RELEASE+2.24
 const RETURN := LENGTH-.092
@@ -402,14 +400,12 @@ func _sample(t: float) -> void:
 	_fly(t,fire,draw,launch)
 	var crane := .35*level+.52*lowered+.13*draw
 	var close := .82*lowered+.18*draw
-	var chase := smoothstep(CHASE,TRACK,t)
-	var descent := clampf((t-TRACK)/(ENTRY-TRACK),0.,1.)
 	var pass_by := clampf((t-ENTRY)/(RETURN-ENTRY),0.,1.)
 	if t<ENTRY:
-		_camera_path(crane,close,chase,descent)
+		_camera_path(crane,close)
 	else:
 		_entry_camera(pass_by)
-	_illuminate(t,deploy,crane,close,charge,chase,descent,pass_by)
+	_illuminate(t,deploy,crane,close,charge,pass_by)
 
 func _deploy(deploy: float, level: float, charge: float, fire: float, sway: float) -> void:
 	antenna.rotation.z = .54-.94*smoothstep(.08,.94,deploy)+.09*sway
@@ -453,26 +449,30 @@ func _arm(aim: float, charge: float, draw: float, fire: float, recoil: float) ->
 		var dt := maxf(0.,aim-.49-delay)
 		var brake := .055*sin(24.*dt)*(1.-smoothstep(.04,.17,dt))
 		petals[i].rotation.x = -1.23*opened-brake+.14*draw-.19*recoil
+	# 조준이 끝나고 장전 자세가 멈춘 뒤, 포구부터 아래로 한 단씩 통전한다.
+	var focus := smoothstep(.69,.98,charge)
 	for i in coils.size():
-		var power := smoothstep(.02+i*.16,.49+i*.16,charge)*(1.-smoothstep(0.,.28,fire))
-		var current := 1.-smoothstep(.01,.105,absf(charge-.65-i*.115))
+		var start := .02+.245*i
+		var light_up := smoothstep(start,start+.185,charge)
+		var power := smoothstep(start,start+.295,charge)*(1.-smoothstep(0.,.28,fire))
+		var current := sin(PI*light_up)
+		var surge := maxf(current,sin(PI*focus))
 		var coil := coils[i]
 		coil.scale = Vector3(1.+power*.105,1.+power*.23,1.+power*.105)
 		coil.rotation.y = (.105+.23*power+.42*draw)*(1. if i!=1 else -1.)
 		coil.material_override.set_shader_parameter("power",power)
-		coil.material_override.set_shader_parameter("surge",current)
-		# 가속 링이 먼저 정위치에 걸리고, 충전할 때만 안으로 조인다.
-		var order := rings.size()-1-i
-		var travel := smoothstep(.30+order*.13,.78+order*.10,aim)
+		coil.material_override.set_shader_parameter("surge",surge)
+		# 각 링은 자기 자리에서 부풀어 멈춘다. 마지막에 세 단이 함께 발사축을 조인다.
 		var burst := clampf((fire-i*.018)/.19,0.,1.)
-		var radius := .42+.53*sin(PI*travel)+.43*travel-.19*draw+2.85*burst+.067*current
+		var radius := .32+.58*light_up+.145*current-.245*focus+2.85*burst
 		var ring := rings[i]
-		ring.position.y = -.65-(.60+i*.54)*travel-.47*burst+.07*draw
+		ring.position.y = -1.25-.54*i+.13*(1.-light_up)+.07*focus-.47*burst
 		ring.scale = Vector3(radius,1.,radius)
-		ring.visible = travel>.01 and burst<1.
-		ring.material_override.set_shader_parameter("surge",maxf(current,sin(PI*burst)))
-		ring.material_override.set_shader_parameter("phase",(.27 if i!=1 else -.27)*(travel+draw*.73))
-		ring.material_override.set_shader_parameter("fade",smoothstep(0.,.24,travel)*(.53+.47*power)*(1.-burst))
+		ring.visible = light_up>0. and burst<1.
+		var mat := ring.material_override as ShaderMaterial
+		mat.set_shader_parameter("surge",maxf(surge,sin(PI*burst)))
+		mat.set_shader_parameter("phase",(.23 if i!=1 else -.23)*(light_up+.58*draw+.31*focus))
+		mat.set_shader_parameter("fade",light_up*(.84+.16*charge)*(1.-burst))
 	var pull := smoothstep(.01,.63,charge)*(1.-smoothstep(.90,1.,charge))
 	for i in motes.size():
 		var mote := motes[i]
@@ -498,11 +498,10 @@ func _fly(t: float, fire: float, draw: float, launch: Transform3D) -> void:
 	var flight := (100.+9.*fire)*fire
 	var axis := Vector3.DOWN*(1.31-.22*draw+flight)
 	payload.global_transform = launch*Transform3D(Basis(Vector3.UP,LOAF_TURN*draw),axis)
-	# 아래로 스쳐 지나가는 카메라가 빵을 거꾸로 훑지 않도록 잔광 속에서 시점을 넘긴다.
-	payload.visible = fire<.08 or t>=TRACK
-	# 우주에서 튀는 입자는 대기 진입 시 공기 마찰로 생기는 연소 궤적으로 전환한다.
-	exhaust.visible = fire>0. and t<ENTRY
-	if exhaust.visible and payload.visible:
+	# 발사대는 그대로 두고, 화면을 벗어난 빵은 별도의 대기권 쇼트에서만 다시 보인다.
+	payload.visible = fire<.08 or t>=ENTRY
+	exhaust.visible = fire>0. and fire<.08
+	if exhaust.visible:
 		for i in sparks.size():
 			var u := fposmod(fire*2.45+i*.163,1.)
 			var radius := .20+(.38+.38*sin(i*4.2))*u
@@ -510,22 +509,15 @@ func _fly(t: float, fire: float, draw: float, launch: Transform3D) -> void:
 			spark.position = Vector3(cos(i*2.4)*radius,.70+u*minf(3.4,flight+.35),sin(i*2.4)*radius)
 			spark.scale = Vector3(.78,1.+u*3.3,.78)*maxf(.001,sin(u*PI))
 
-func _camera_path(crane: float, close: float, chase: float, descent: float) -> void:
-	# 전개와 장전이 끝날 때마다 기체와 함께 시선도 멈춘다. 수평축과 롤은 바꾸지 않는다.
+func _camera_path(crane: float, close: float) -> void:
+	# 발사 후에도 충전 완료 시점의 위치와 화각을 유지한다. 반동은 기체에만 준다.
 	var azimuth := lerpf(.24,.045,crane)
-	var elevation := lerpf(.19,-.50,crane)+.56*chase+.39*descent
-	var distance := lerpf(12.8,8.58,close)
+	var elevation := lerpf(.19,-.50,crane)
+	var distance := lerpf(12.8,9.15,close)
 	var aspect := float(stage.size.x)/maxf(1.,stage.size.y)
 	var framing := lerpf(maxf(1.,1.58/aspect),maxf(1.,.86/aspect),close)
-	var half_fov := tan(deg_to_rad(17.5+4.5*chase+2.*descent))*framing
-	var target := Vector3(-.42*(1.-crane),lerpf(.23,-.90,crane),0.)
-	if chase>0.:
-		# 발사관을 지나 지구를 먼저 잡는다. 화면 위에서 진입한 바게트가 아래로 앞질러 간다.
-		distance = lerpf(distance,13.6-4.3*smoothstep(.18,.98,descent),chase)
-		var screen_y := -.165+.74*descent+.105*pow(descent,4.)
-		var slope := (screen_y-.5)*2.*half_fov
-		var offset := slope*distance/(cos(elevation)-slope*sin(elevation))
-		target.y = lerpf(target.y,payload.global_position.y+offset,chase)
+	var half_fov := tan(deg_to_rad(17.5))*framing
+	var target := Vector3(-.42*(1.-crane),lerpf(.23,-.37,crane),0.)
 	camera.fov = 2.*rad_to_deg(atan(half_fov))
 	camera.position = target+Vector3.BACK.rotated(Vector3.RIGHT,-elevation).rotated(Vector3.UP,azimuth)*distance
 	camera.look_at(target,Vector3.UP)
@@ -550,15 +542,14 @@ func _entry_camera(u: float) -> void:
 func _uv(point: Vector3) -> Vector2:
 	return camera.unproject_position(point)/Vector2(stage.size)
 
-func _illuminate(t: float, deploy: float, crane: float, close: float, charge: float, chase: float, descent: float, pass_by: float) -> void:
+func _illuminate(t: float, deploy: float, crane: float, close: float, charge: float, pass_by: float) -> void:
 	var fire := t-RELEASE
 	var power := smoothstep(.02,.92,charge)*(1.-smoothstep(0.,.15,fire))
-	var fall := .155*chase+.153*smoothstep(.40,1.,descent)
 	var entry := t>=ENTRY
 	sky.material.set_shader_parameter("entry",entry)
 	sky.material.set_shader_parameter("progress",pass_by)
 	sky.material.set_shader_parameter("clock",t)
-	sky.material.set_shader_parameter("fall",fall)
+	sky.material.set_shader_parameter("breach",smoothstep(RELEASE+.39,ENTRY,t))
 	sky.material.set_shader_parameter("crane",crane)
 	sky.material.set_shader_parameter("closeup",close)
 	sky.material.set_shader_parameter("charge",power)
@@ -566,10 +557,8 @@ func _illuminate(t: float, deploy: float, crane: float, close: float, charge: fl
 	light.set_shader_parameter("deploy",deploy)
 	light.set_shader_parameter("charge",charge)
 	light.set_shader_parameter("fire",fire)
-	light.set_shader_parameter("chase",chase)
-	light.set_shader_parameter("descent",descent)
 	light.set_shader_parameter("entry",entry)
-	# 추적 중에는 카메라 밖에 있는 포구를 투영하지 않는다.
+	# 화면을 벗어난 물체는 투영하지 않는다.
 	if t<DEPLOYED:
 		light.set_shader_parameter("sensor",_uv(lens.to_global(Vector3.UP*.215)))
 	if fire<=.19:
@@ -607,7 +596,7 @@ func _transition(t: float) -> void:
 		# 압축파가 렌즈를 덮을 때 측면으로 넘어간다.
 		breach = true
 		strength = .88*smoothstep(ENTRY-.072,ENTRY,t)*(1.-smoothstep(ENTRY,ENTRY+.098,t))
-		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))
+		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF)) if t>=ENTRY else Vector2(.5,.90)
 	elif t>RETURN-.104:
 		strength = smoothstep(RETURN-.104,RETURN,t)*(1.-smoothstep(RETURN,LENGTH,t))
 		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF)) if space else _ground_uv(return_at)

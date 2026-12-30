@@ -14,7 +14,9 @@ const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
 const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
 const LAUNCH_SOUND := preload("res://assets/audio/sfx/orbit_launch.wav")
 const IMPACT_SOUND := preload("res://assets/audio/sfx/orbit_impact.wav")
-const AIM := Orbit.LENGTH+.11     # 측면 추적을 마친 뒤 광장 상공에 진입
+const ARRIVAL_PAUSE := .70        # 광장 복귀 후 과녁만 보이는 한 박자
+const WHISTLE := Orbit.LENGTH+ARRIVAL_PAUSE
+const AIM := WHISTLE+.11          # 낙하음이 먼저 들리고 광장 상공에 바게트가 보인다
 const FALL := .85                 # 떨어지는 시간
 const HOLD := .14                 # 땅에 닿기 직전 낙하만 잠깐 멈춘다
 const FLASH := .19
@@ -179,8 +181,10 @@ func _process(delta: float) -> void:
 	if before<Orbit.LENGTH:
 		orbit_advanced.emit(t)
 	_audio.volume_db = -80. if Sfx.muted else 0.
-	if _audio.stream_paused != GameState.paused:
-		_audio.stream_paused = GameState.paused
+	# 발사음의 대기권 통과와 낙하 휘파람 사이, 소리가 잦아든 지점에서만 간격을 늘린다.
+	var quiet := GameState.paused or (t>=Orbit.LENGTH and t<WHISTLE)
+	if _audio.stream_paused != quiet:
+		_audio.stream_paused = quiet
 	if GameState.paused:
 		_flash.hide()
 		_loaf.material_override = _crust
@@ -241,8 +245,10 @@ func _shape() -> void:
 	_ring.set_shader_parameter("power",1. if after<0. else 1.-smoothstep(STUCK-.5,STUCK+CRUMBLE,after))
 	_ring.set_shader_parameter("burst",0. if after<0. else minf(1.,after/.10))
 	# 빛기둥: 넓게 내리꽂혔다가 가늘어지고, 바게트가 지나가면 꺼진다
-	var on := smoothstep(.04,.20,t)*(1.-smoothstep(AIM+.22,HIT-FLASH,t))
-	var wide := (lerpf(2.7,1.35,smoothstep(.10,AIM,t))+.10*sin(t*26.))*size
+	# 복귀 섬광이 걷히면 기둥이 가늘어지고 낙하 직전에 다시 밝아진다.
+	var wait := smoothstep(Orbit.RETURN,Orbit.LENGTH+.19,t)*(1.-smoothstep(WHISTLE-.20,AIM,t))
+	var on := smoothstep(.04,.20,t)*(1.-smoothstep(AIM+.22,HIT-FLASH,t))*(1.-.62*wait)
+	var wide := (lerpf(2.7,1.35,smoothstep(.10,AIM,t))+.10*sin(t*26.))*(1.-.58*wait)*size
 	for beam: MeshInstance3D in [_beam,_core]:
 		beam.visible = on>.01
 		beam.scale = Vector3(wide,1.,wide)
