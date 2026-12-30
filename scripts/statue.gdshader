@@ -1,24 +1,12 @@
 shader_type spatial;
-render_mode specular_disabled, diffuse_lambert_wrap;
+render_mode unshaded, cull_disabled;
 global uniform float plaza_time;     // 광장이 멈추면 같이 멈추는 시계 (main.gd)
-// 비둘기상: gold 0 화강암, 1 황금. 황금일 때는 반짝이는 띠가 훑고 지나간다.
+global uniform vec4 plaza_tint : source_color;     // 하늘의 빛깔 (park_props.set_light)
+// 비둘기상: gold 0 화강암, 1 황금. 광장의 저폴리 물건처럼 면마다 한 색이다 (facet.gdshader와 같은 셈).
+// 황금일 때는 햇빛을 되쏘는 면이 걸어갈 때마다 바뀌고, 반짝이는 띠가 훑고 지나간다.
 uniform float gold : hint_range(0.,1.) = 0.;
 uniform bool trim = false;           // 왕관과 메달. 돌일 때는 숨는다
 varying vec3 at;
-
-float hash(vec3 p) {
-	return fract(sin(dot(p,vec3(12.98,78.23,37.72)))*43758.5453);
-}
-
-// 칸 사이를 부드럽게 이은 얼룩. 돌결이 네모나게 끊기지 않는다.
-float cloud(vec3 p) {
-	vec3 c = floor(p);
-	vec3 f = fract(p);
-	f = f*f*(3.-2.*f);
-	vec2 k = vec2(0.,1.);
-	return mix(mix(mix(hash(c),hash(c+k.yxx),f.x),mix(hash(c+k.xyx),hash(c+k.yyx),f.x),f.y),
-		mix(mix(hash(c+k.xxy),hash(c+k.yxy),f.x),mix(hash(c+k.xyy),hash(c+k.yyy),f.x),f.y),f.z);
-}
 
 void vertex() {
 	at = VERTEX;
@@ -26,17 +14,15 @@ void vertex() {
 }
 
 void fragment() {
-	float up = clamp(dot(NORMAL,VIEW),0.,1.);
-	vec3 tone = COLOR.rgb;
-	float light = dot(tone,vec3(.33));
-	float fleck = cloud(at*74.);
-	vec3 stone = vec3(.66,.69,.72)*light*(.94+.10*cloud(at*7.)+.05*fleck-.13*smoothstep(.76,.88,fleck));
-	vec3 ramp = mix(vec3(.62,.33,.05),vec3(1.,.72,.16),smoothstep(.05,.65,up));
-	ramp = mix(ramp,vec3(1.,.93,.58),smoothstep(.72,.98,up));
-	vec3 metal = trim ? tone*mix(.72,1.12,up) : ramp*(.45+.55*light);
-	float sweep = fract((at.y*.55+at.x*.35-plaza_time*.22));
-	metal += vec3(1.,.95,.7)*smoothstep(.03,0.,abs(sweep-.5))*.45;
-	ALBEDO = mix(stone,metal*.86,gold)*(trim ? 1. : 1.14);
-	EMISSION = metal*.10*gold;
-	ROUGHNESS = .6;
+	vec3 tone = pow(COLOR.rgb,vec3(1./2.2));
+	vec3 sun = (VIEW_MATRIX*vec4(-.42,.80,.43,0.)).xyz;
+	float lit = max(-.35,dot(NORMAL,sun));
+	vec3 stone = tone*vec3(.83,.84,.835)*(.78+.32*lit);
+	vec3 metal = trim ? tone*(.80+.30*lit) : mix(vec3(.70,.38,.05),vec3(1.,.80,.24),clamp(.30+.70*lit,0.,1.))*(.45+.62*tone.r);
+	float metallic = trim ? step(.60,tone.r)*step(.50,tone.g) : 1.;      // 끈과 보석은 금이 아니다
+	metal = mix(metal,vec3(1.,.96,.74),.75*metallic*smoothstep(.80,.98,dot(reflect(-VIEW,NORMAL),normalize(sun))));
+	float sweep = fract(at.y*.55+at.x*.35-plaza_time*.22);
+	metal += vec3(1.,.95,.7)*(step(abs(sweep-.5),.020)+step(abs(sweep-.555),.006))*.30;
+	vec3 c = mix(stone,metal,gold);
+	ALBEDO = (OUTPUT_IS_SRGB ? c : pow(clamp(c,vec3(0.),vec3(1.5)),vec3(2.2)))*plaza_tint.rgb;
 }

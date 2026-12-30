@@ -82,6 +82,7 @@ func _import(scene: PackedScene, height: float) -> Array:
 	return parts
 
 func set_light(tint: Color) -> void:
+	RenderingServer.global_shader_parameter_set("plaza_tint",tint)       # 살포기(facet.gdshader)와 동상(statue.gdshader)
 	_paint.set_shader_parameter("tint",tint)
 	for mat in _painted:
 		mat.set_shader_parameter("tint",tint)
@@ -94,7 +95,6 @@ func _albedo(id: String, material: BaseMaterial3D) -> ShaderMaterial:
 	mat.set_shader_parameter("vehicle",id=="car_compact")
 	mat.set_shader_parameter("tree",id=="tree_round")
 	mat.set_shader_parameter("wood",id=="bench")
-	mat.set_shader_parameter("soft",material.resource_name.begins_with("park_"))      # tools/pack_props.py가 싼 모델
 	return _lit(mat)
 
 ## 정류장의 유리와 분수대의 물낯 (모델 속 이름이 Glass, Pool)

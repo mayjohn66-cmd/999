@@ -19,7 +19,7 @@
 | `park_nopigeon_sign.glb` | 1.452 | "비둘기 맛집" 입간판 옆. 꼭대기에 비둘기가 앉는다 |
 | `park_fountain.glb` | 2.20 | 동상과 마주 보는 분수대. 떨어지는 물은 `scripts/plaza_fountain.gd`가 그린다 |
 | `park_bus_stop.glb` | 2.612 | 큰길 쪽 입구의 오른쪽 버스정류장. 의자가 광장을 본다 |
-| `park_bus_sign.glb` | 2.42 | 정류장 옆 버스 표지판 (`python3 tools/build_bus_sign.py`) |
+| `park_bus_sign.glb` | 2.42 | 정류장 옆 버스 표지판 |
 
 `tests/juice_plaza.tscn`은 실제 프로젝트 파일에 손대지 않고 임시 장면으로 교체 경로, 위치 보정, 점령과 초기화, 유일 동물 귀환을 확인합니다. `-- --capture` 인자로 실행하면 `user://`에 관찰용 화면도 기록합니다.
 
@@ -27,7 +27,9 @@
 
 `공원의자`, `나무`, `가로등`, `덤불`, `심볼`, `차량`, `동상` GLB를 위 표 순서로 변환했습니다. 원본은 게임 실행에 필요하지 않습니다. 이 7개 원본에서만 다시 만들려면 NumPy가 설치된 Python 환경에서 `python tools/prepare_park.py "원본 폴더"`를 실행합니다. 같은 이름으로 교체한 모델도 덮어쓰므로 원본 7종을 다시 만들 때만 사용하세요.
 
-자판기부터 버스정류장까지 여섯은 `docs/models/props/prop_*.glb`를 `python3 tools/pack_props.py`로 싼 것입니다 (`packed.json`에 받은 파일의 도장이 남습니다). 돌아가고 기운 모델을 바로 세우고, 색 그림만 1024로 줄여 담고, 번진 얼룩을 지웁니다. 정류장의 유리(`Glass`)와 분수대의 물낯(`Pool`)은 이름이 붙은 다른 메시라서 `scripts/park_props.gd`가 비치는 재질을 입힙니다. `.import`는 `assets/models/gear/gear_import.gd`로 그림을 압축합니다. 새 소품이 오면 `tools/pack_props.py`의 `PROPS`에 한 줄, `scripts/plaza_layout.gd`에 높이와 자리를 더합니다.
+자판기부터 버스 표지판까지 일곱은 `python3 tools/build_props.py [이름]`으로 빚은 저폴리입니다. 벤치나 가로등과 결이 맞도록 그림 없이 각진 면에 한 색씩 칠했고, 그늘은 점 색에 구워 두었습니다. 생김새는 기획에서 온 모델(`docs/models/props/prop_*.glb`)을 따랐습니다. 그 파일이 바뀌면 `tests/v5_assets.gd`가 알려 주므로, 새 생김새를 보고 도구를 고쳐 다시 돌립니다 (`tools/facet_seen.json`에 본 파일의 도장이 남습니다). 정류장의 유리(`Glass`)와 분수대의 물낯(`Pool`)은 이름이 붙은 다른 메시라서 `scripts/park_props.gd`가 비치는 재질을 입힙니다.
+
+새 물건을 더할 때는 `tools/facet.py`의 붓을 씁니다. 상자는 `block`, 통은 `turned`, 막대는 `beam`과 `rod`, 구멍 난 벽은 `wall`과 `pocket`입니다. 높이와 자리는 `scripts/plaza_layout.gd`에 적습니다. 비둘기상(`tools/build_statue.py`)과 자동 살포기(`tools/build_gear.py`, `assets/models/gear`)도 같은 붓으로 빚습니다. 살포기와 비둘기상은 움직이거나 황금으로 바뀌므로 그늘을 굽지 않고, `scripts/facet.gdshader`와 `scripts/statue.gdshader`가 면마다 그늘을 줍니다.
 
 - 모델별 바닥 기울기와 정면을 보정하고 기본 색상 텍스처는 원본 PNG 그대로 유지합니다.
 - 가로등의 뾰족한 하부와 깨진 유리면을 교체하고 상단에 새가 앉을 가로대를 붙였습니다. 심볼의 빈 원 안에는 날개와 해 문양을 넣었습니다.

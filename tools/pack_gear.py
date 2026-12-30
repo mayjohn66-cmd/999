@@ -1,11 +1,10 @@
-"""기획 쪽에 온 손 도구와 자동 살포기 모델을 게임에 넣을 꼴로 싼다.  python3 tools/pack_gear.py [이름 …]
+"""기획 쪽에 온 손 도구 모델을 게임에 넣을 꼴로 싼다.  python3 tools/pack_gear.py [이름 …]
 
-docs/models/tools/tool_*.glb, docs/models/props/prop_auto_*.glb  →  assets/models/gear/<이름>.glb
+docs/models/tools/tool_*.glb  →  assets/models/gear/<이름>.glb      (자동 살포기는 tools/build_gear.py가 저폴리로 빚는다)
   받은 모델은 비스듬히 서 있고 한 덩어리다. 모양과 그림은 그대로 두고 세 가지만 한다.
-  1  바로 세운다. 쏘는 쪽이 -Z, 위가 +Y다. 손 도구는 쥐는 자리가, 살포기는 바닥 한가운데가 원점이다.
-  2  움직일 곳을 나눈다. 돌거나 휘둘리는 부분은 따로 떼어 "Move"로 두고(그 원점이 회전축이다),
-     새총의 고무줄과 호출기의 단추처럼 늘어나고 눌리는 부분은 모프("Pull", "Press")로 만든다.
-     호출기의 덮개("Move")에는 투명한 창("Glass")을 끼운다.
+  1  바로 세운다. 쏘는 쪽이 -Z, 위가 +Y, 쥐는 자리가 원점이다.
+  2  움직일 곳을 나눈다. 새총의 고무줄과 호출기의 단추처럼 늘어나고 눌리는 부분은 모프("Pull", "Press")로 만들고,
+     호출기의 덮개는 따로 떼어 "Move"로 둔다 (그 원점이 경첩이다). 덮개에는 투명한 창("Glass")을 끼운다.
   3  색 그림만 1024px로 줄여 담는다. 게임이 쓰지 않는 요철과 광택 그림은 뺀다.
 새 모델이 오면 GEAR의 축을 고치고 다시 돌린다 (몇 초). tests/v5_assets.gd가 낡은 것이 있는지 본다.
 NumPy와 Pillow가 필요하다."""
@@ -135,68 +134,6 @@ ZERO = np.zeros(3)
 def whole(m):
     return [('Body',ZERO,m.f,{})]
 
-def tidy(m, moves, small=14):
-    """색과 자리로 고르면 모서리에서 조각이 떨어진다. 이웃과 끊긴 작은 조각은 붙어 있던 쪽으로 돌려보낸다."""
-    _,spot = np.unique(np.round(m.p,4),axis=0,return_inverse=True)
-    corner = spot.ravel()[m.f]
-    moves = moves.copy()
-    for side in (True,False):
-        faces = np.flatnonzero(moves==side)
-        group = np.arange(spot.max()+1)
-        def root(i):
-            while group[i]!=i:
-                group[i] = group[group[i]]
-                i = group[i]
-            return i
-        for a,b,c in corner[faces]:
-            group[root(a)] = group[root(b)] = root(c)
-        which = np.array([root(i) for i in corner[faces][:,0]])
-        name,count = np.unique(which,return_counts=True)
-        other = np.unique(corner[moves!=side])
-        for g in name[count<small]:
-            piece = faces[which==g]
-            if np.isin(corner[piece],other).any():
-                moves[piece] = not side
-    return moves
-
-def split(m, moves, pivot):
-    moves = tidy(m,moves)
-    return [('Body',ZERO,m.f[~moves],{}),('Move',np.asarray(pivot,float),m.f[moves],{})]
-
-def sprinkler(m):
-    """노란 삼발이는 서 있고, 그 위의 네 팔과 빵가루 병이 돈다."""
-    legs = (m.hue>.1)&(m.hue<.17)&(m.sat>.75)&(m.c[:,1]<.21)
-    return split(m,(m.c[:,1]>.2)&~legs,(0,.2,0))
-
-def catapult(m):
-    """숟가락 팔(과 목에 묶인 밧줄)이 밧줄 다발을 축으로 넘어간다."""
-    low, high = np.array([0,.17,-.28]), np.array([0,.8,.65])
-    along = unit(high-low)
-    t = (m.c-low)@along
-    off = (m.c-low-t[:,None]*along)@np.array([0,along[2],-along[1]])
-    x = abs(m.c[:,0])
-    shaft = (x<.062)&(off>-.12)&(off<.07)&(t>.25)
-    root = (x<.05)&(off>-.08)&(off<.02)&(t<=.25)&(m.sat>.7)
-    spoon = (x<.2)&(off>-.13)&(t>.66)
-    rope = (x<.045)&(m.c[:,2]>.31)&(m.c[:,1]>.235)&(m.c[:,1]<.62)&(m.sat<.7)
-    return split(m,shaft|root|spoon|rope,(0,.235,-.15))
-
-def kiosk(m):
-    """빵이 나오는 서랍이 앞으로 열린다."""
-    move = np.zeros_like(m.p)
-    move[(m.p[:,2]<-.375)&(m.p[:,1]>.125)&(m.p[:,1]<.45)] = (0,0,-.1)
-    return [('Body',ZERO,m.f,{'Open':move})]
-
-def turret(m):
-    """줄무늬 받침은 서 있고 그 위가 통째로 돈다. 쏠 때 포구가 한 쪽씩 뒤로 밀린다."""
-    body,head = split(m,m.c[:,1]>.243,(0,.24,0))
-    morphs = {}
-    for name,side in (('KickL',-1),('KickR',1)):
-        move = np.zeros_like(m.p)
-        move[(m.p[:,2]<-.57)&(m.p[:,0]*side>0)] = (0,0,.13)
-        morphs[name] = move
-    return [body,(*head[:3],morphs)]
-
 def slingshot(m):
     """고무줄과 가죽을 갈래 높이까지 들어 뒤로 당긴다. 갈래에서 멀수록 더 따라온다."""
     t = np.clip((m.p[:,2]-.16)/(.76-.16),0,1)
@@ -267,7 +204,7 @@ def cover(m):
     top = m.add(back(ring),faces,spot)
     return lid,np.concatenate([frame,top]),m.add(back(dome),skin,spot)
 
-## 이름 → 받은 모델에서 본 앞과 위, 원점(바로 세운 자리에서 잰 곳. 손 도구는 쥐는 자리, 살포기는 바닥 한가운데), 나누는 법.
+## 이름 → 받은 모델에서 본 앞과 위, 원점(바로 세운 자리에서 잰 쥐는 자리), 나누는 법.
 ## 앞과 위는 좌우 대칭과 넓은 면의 방향으로 쟀다. 앞을 지키고 위를 다듬되, level이면 위를 지킨다.
 GEAR = {
     'tool_basket': dict(ahead=(.549,-.405,-.701),up=(0,.866,-.5),level=True,at=None,cut=whole),
@@ -277,14 +214,10 @@ GEAR = {
     'tool_bazooka': dict(ahead=(.74,-.355,-.571),up=(-.02,.95,-.36),at=(.058,.07,.28),cut=whole),
     'tool_drone_remote': dict(ahead=(-.204,-.33,.925),up=(-.32,.911,.261),at=(-.084,.42,.12),cut=whole),
     'tool_orbital_btn': dict(ahead=(-.68,.42,.6),up=(0,.81,-.588),level=True,at=(-.069,.42,-.2),cut=button),
-    'prop_auto_sprinkler': dict(ahead=(0,0,-1),at=(0,0,0),cut=sprinkler),
-    'prop_auto_catapult': dict(ahead=(.643,0,-.765),at=(.006,0,-.05),cut=catapult),
-    'prop_auto_kiosk': dict(ahead=(-.62,0,-.784),at=(.02,0,.015),cut=kiosk),
-    'prop_auto_turret': dict(ahead=(.677,0,-.735),at=(.005,0,.165),cut=turret),
 }
 
 def source(name):
-    return ROOT/'docs/models'/('tools' if name.startswith('tool') else 'props')/(name+'.glb')
+    return ROOT/'docs/models/tools'/(name+'.glb')
 
 def stand(name):
     """받은 모델을 바로 세워 원점을 옮긴다."""

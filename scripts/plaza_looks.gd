@@ -355,14 +355,12 @@ func _statue_body(parent: Node3D, gold: float) -> Node3D:
 	parent.add_child(model)
 	for node: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for i in node.mesh.get_surface_count():
-			var mat := ShaderMaterial.new()
-			mat.shader = preload("res://scripts/statue.gdshader")
-			mat.set_shader_parameter("gold",gold)
-			mat.set_shader_parameter("trim",node.mesh.surface_get_material(i).resource_name=="Fine")
-			mat.next_pass = ToonFactory._get_outline_pass(.010) if i==0 else null
-			node.set_surface_override_material(i,mat)
-			_statue_mats.append(mat)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/statue.gdshader")
+		mat.set_shader_parameter("gold",gold)
+		mat.set_shader_parameter("trim",node.name==&"Fine")
+		node.material_override = mat
+		_statue_mats.append(mat)
 	return model
 
 func _statue(fresh: bool) -> void:

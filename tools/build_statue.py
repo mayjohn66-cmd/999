@@ -1,67 +1,112 @@
 """광장 비둘기상: 5,000마리에 돌로 서고 5,000만 마리에 황금으로 바뀐다. 10억 마리 뒤에는 구청 옥상에 크게 올라간다.
-왕관과 메달은 따로 칠할 수 있게 두 번째 재질(Fine)에 담는다.  python3 tools/build_statue.py"""
-import sys
+광장의 나무나 벤치처럼 큼직한 면으로 깎았다. 앞은 -Z, 원점은 두 발 사이다.
+돌일 때 감추는 왕관과 메달은 따로 "Fine" 부품이다. 몸의 색은 밝기만 담고, 돌빛과 금빛은 scripts/statue.gdshader가 입힌다.
+  python3 tools/build_statue.py   →  assets/models/park/billigeon_statue.glb"""
+from math import cos, pi, sin, tau
 from pathlib import Path
 
-import numpy as np
+import glb_kit as glb
+from facet import at, face, flat, lift, loft, ngon, part, rect, rim, rod, slab, turned, unlit
 
-sys.path.insert(0, str(Path(__file__).parent))
-from clay_kit import Model, ball, blend, brick, ring, rope, sm    # noqa: E402
+OUT = Path(__file__).resolve().parents[1]/'assets/models/park/billigeon_statue.glb'
+STONE, NECK, WING, PLUME, BEAK, FOOT = 'e2e2e2', 'b4b4b4', ('ececec', 'cdcdcd', 'aeaeae'), 'bcbcbc', 'a6a6a6', 'c2c2c2'
+WHITE, PUPIL = 'ffffff', '3a3a3a'
+GOLD, DEEP, RUBY, SKY = 'ffc93c', 'd98a16', 'ff5a4c', '63c8ff'
 
-OUT = Path(__file__).parent.parent/'assets/models/park/billigeon_statue.glb'
+
+def skin(rows, sides, color):
+    """세모난 면으로 두른 겉면. rows는 아래에서 위로 (높이, 가로 반지름, 세로 반지름, 가운데의 앞뒤 자리). 층마다 반 칸씩 어긋나 있다."""
+    rings = [[(w*sin(tau*(k+.5*(i % 2))/sides), y, z+d*cos(tau*(k+.5*(i % 2))/sides)) for k in range(sides)] for i, (y, w, d, z) in enumerate(rows)]
+    for i, (lo, hi) in enumerate(zip(rings, rings[1:])):
+        for k in range(sides):
+            n = (k+1) % sides
+            if i % 2 == 0:
+                face([lo[k], lo[n], hi[k]], color(i))
+                face([lo[n], hi[n], hi[k]], color(i+1))
+            else:
+                face([lo[k], lo[n], hi[n]], color(i))
+                face([lo[k], hi[n], hi[k]], color(i+1))
+    face(rings[0][::-1], color(0))
+    face(rings[-1], color(len(rows)-1))
 
 
-def statue():
-    m = Model('Statue', {'Root': (None, (0, 0, 0))})
-    grey = '#ffffff'
+def bird():
+    skin([(.100, .110, .120, .000), (.150, .205, .222, -.022), (.245, .258, .312, -.046), (.355, .272, .334, -.034), (.465, .258, .292, .010),
+          (.565, .220, .228, .062), (.645, .180, .176, .098), (.715, .170, .163, .122), (.795, .192, .184, .140), (.880, .178, .170, .140),
+          (.945, .118, .114, .140), (.974, .050, .050, .140)], 10, lambda i: NECK if i in (5, 6) else STONE)
+    for s in (-1, 1):
+        # 날개: 깃을 세 겹으로 포갠다. 뒤로 갈수록 몸에 붙는다
+        with at(.222*s, .455, .095, ry=17*s, rz=7*s):
+            for i, line in enumerate(([(-.06, .035), (-.30, -.06), (-.56, -.205), (-.44, -.205), (-.47, -.262), (-.33, -.235), (-.33, -.290), (-.19, -.245), (-.06, -.20)],
+                                      [(.03, .060), (-.18, .00), (-.40, -.125), (-.30, -.135), (-.31, -.195), (-.19, -.180), (-.17, -.232), (-.05, -.205), (.05, -.140)],
+                                      [(.10, .040), (.03, .078), (-.10, .055), (-.24, -.040), (-.165, -.060), (-.155, -.120), (-.060, -.110), (-.020, -.160), (.085, -.110), (.130, -.030)])):
+                c = WING[2-i]
+                deep = .022+.020*i
+                mid = (sum(p[0] for p in line)/len(line), sum(p[1] for p in line)/len(line))
+                inner = [(mid[0]+(u-mid[0])*.86, mid[1]+(v-mid[1])*.86) for u, v in line]
+                hug = lambda points, x: [((x-1.5*max(0., u+.11)**2-1.8*max(0., v+.01)**2)*s, v, u) for u, v in points]      # 어깨는 가슴을 감싼다
+                loft([hug(line, -.080), hug(line, deep), hug(inner, deep+.020)], c, caps=(False, True))
+        # 다리와 발가락
+        with at(.105*s, 0, .012):
+            turned([(.040, .062, FOOT), (.050, .118, STONE), (.096, .190, STONE), (.080, .250, STONE)], 7, caps=(True, False))
+            rod((0, .100, 0), (0, .020, .008), .030, FOOT, 6)
+            for a, long in ((-32, .150), (0, .172), (32, .150), (180, .095)):
+                with at(0, 0, .006, ry=a*1.):
+                    loft([lift(rect(w, h, 0, 0, h/2), z, 'z') for w, h, z in ((.050, .050, -.012), (.046, .044, long*.55), (.016, .020, long))], FOOT)
+        # 멍한 왕눈이
+        with at(.094*s, .836, .262, ry=22*s, rx=-4):
+            loft([lift(ngon(r, 10, .5), z, 'z') for r, z in ((.077, -.05), (.077, .030), (.064, .046))], WHITE, caps=(False, True))
+            flat(lift(ngon(.036, 8, .5, -.014*s, .002), .0475, 'z'), PUPIL)
+            flat(lift(ngon(.012, 4, .5, -.014*s-.012, .018), .0485, 'z'), WHITE)
+    # 부리: 끝이 살짝 굽은 위아래 두 쪽
+    loft([lift([(-w, a), (w, a), (w*.8, b), (0, c), (-w*.8, b)], z, 'z') for w, a, b, c, z in
+          ((.050, .742, .776, .806, .285), (.042, .738, .770, .792, .345), (.028, .722, .748, .762, .402), (.007, .698, .708, .714, .434))], BEAK)
+    loft([lift([(-w, a), (w, a), (w, b), (-w, b)], z, 'z') for w, a, b, z in ((.036, .712, .744, .280), (.026, .712, .740, .360), (.010, .712, .722, .392))], NECK)
+    for s in (-1, 1):                                                  # 부리 위의 하얀 살
+        with at(.021*s, .796, .322, rx=-24, rz=-12*s):
+            loft([lift(rect(.036, .050, .010), 0), lift(rect(.024, .036, .008), .020)], WHITE, caps=(False, True))
+    # 꽁지깃
+    for x, turn, long, c in ((-.050, 9, .330, WING[2]), (.050, -9, .330, WING[2]), (0, 0, .362, PLUME)):
+        with at(x, .292, -.225, ry=turn, rx=-14.5):
+            up = .016 if x == 0 else 0
+            loft([lift(rect(w, h, 0, 0, up), -z, 'z') for w, h, z in ((.115, .070, 0), (.128, .040, long*.80), (.084, .030, long))], c)
 
-    def carve(p, c, n):
-        # 목의 깃털 띠는 색을 조금 눌러 새긴 듯 보이게 한다
-        x, y, z = p.T
-        return blend(c, '#9a9a9a', (1-sm(.0, .030, np.abs(y-.640-.05*np.cos(np.arctan2(x, -z)*9))))*.55*sm(.02, .09, np.hypot(x, z)))
-    body = m.part(cell=.0165, paint=carve)
-    body.add(ball((0, .345, .055), (.262, .245, .325), (20, 0, 0)), grey, 'Root')
-    body.add(ball((0, .430, -.105), (.232, .215, .200)), grey, 'Root', .10)
-    body.add(rope([(0, .52, -.105), (0, .72, -.125)], [.190, .158]), grey, 'Root', .09)
-    body.add(ball((0, .800, -.140), (.188, .172, .182)), grey, 'Root', .06)
-    body.pair(lambda s: ball((.112*s, .175, .02), (.090, .092, .100)), grey, 'Root', .05)
-    for x in (-.075, 0, .075):
-        body.add(rope([(x*.7, .285, .30), (x, .235, .545)], [.058, .034]), grey, 'Root', .02)
-    beak = m.part(cell=.0095, soft=.006)
-    beak.add(rope([(0, .765, -.300), (0, .750, -.395), (0, .712, -.425)], [.044, .031, .011]), '#c9c9c9', 'Root', 0)
-    beak.pair(lambda s: ball((.021*s, .800, -.322), (.027, .021, .032)), grey, 'Root', .012)
-    # 날개: 깃을 세 겹으로 포갠다
-    wing = m.part(cell=.0135, soft=.006)
-    for i, (y, z, a, b) in enumerate([(.440, -.01, .150, .205), (.370, .095, .125, .210), (.315, .210, .090, .195)]):
-        wing.pair(lambda s: ball(((.246+.012*i)*s, y, z), (.044, a, b), (24, 7*s, 0)), ['#f4f4f4', '#e4e4e4', '#d4d4d4'][i], 'Root', .008)
-    for k in range(3):
-        wing.pair(lambda s: rope([((.274-.012*k)*s, .310-.045*k, .17+.02*k), ((.160-.02*k)*s, .270-.040*k, .45+.015*k)], [.032, .016]), '#d8d8d8', 'Root', .008)
-    # 멍한 왕눈이: 볼록한 눈알에 파낸 눈동자
-    eye = m.part(cell=.0080, soft=.003)
-    eye.pair(lambda s: ball((.098*s, .838, -.262), (.071, .076, .058), (0, -20*s, 0)), '#ffffff', 'Root', 0)
-    eye.pair(lambda s: ball((.094*s, .842, -.312), (.031, .034, .016), (0, -14*s, 0)), '#383838', 'Root', .001)
-    eye.pair(lambda s: ball((.084*s, .858, -.325), (.0105, .0115, .008)), '#ffffff', 'Root', 0)
-    # 발
-    feet = m.part(cell=.0120, soft=.006)
-    feet.pair(lambda s: rope([(.100*s, .13, .0), (.100*s, .035, -.01)], [.038, .032]), '#d6d6d6', 'Root', 0)
-    for a in (-.55, 0, .55):
-        feet.pair(lambda s, a=a: rope([(.100*s, .030, -.01), (.100*s+np.sin(a)*.13, .022, -.01-np.cos(a)*.15)], [.030, .021]), '#d6d6d6', 'Root', .015)
-    feet.pair(lambda s: rope([(.100*s, .030, 0), (.100*s, .022, .095)], [.029, .018]), '#d6d6d6', 'Root', .015)
-    # 왕관과 목에 건 메달
-    crown = m.part(cell=.0095, soft=.004, line=False, ao=.6)
-    crown.add(ring((0, .955, -.130), .112, .018, (-6, 0, 0)), '#ffd24a', 'Root', 0)
-    for i in range(6):
-        a = i/6*2*np.pi+np.pi/6
-        x, z = .114*np.cos(a), -.130+.114*np.sin(a)
-        crown.add(rope([(x, .960, z), (x*1.14, 1.062, -.130+.130*np.sin(a))], [.029, .008]), '#ffd24a', 'Root', .010)
-        crown.add(ball((x*1.17, 1.076, -.130+.133*np.sin(a)), .019), '#ff6a5a' if i % 2 else '#7fd4ff', 'Root', 0)
-    crown.add(ball((0, .500, -.302), (.070, .070, .018), (-14, 0, 0)), '#ffd24a', 'Root', 0)
-    crown.add(ring((0, .500, -.312), .059, .009, (76, 0, 0)), '#e39a1c', 'Root', 0)
-    for pts in ([(-.026, .525), (.025, .525), (.022, .500)], [(-.034, .490), (.034, .490)], [(0, .490), (0, .466)]):
-        crown.add(rope([(-x, y, -.322-(y-.50)*.24) for x, y in pts], [.0070]*len(pts)), '#a5620c', 'Root', 0)     # "구"
-    return m
+
+def fine():
+    # 왕관
+    with at(0, .930, .130, rx=5):
+        n, low, high = 12, .124, .142
+        base = lambda r, y: [(r*sin(tau*k/n), y, r*cos(tau*k/n)) for k in range(n)]
+        tips = lambda r, a, b: [(r*(1. if k % 2 else 1.05)*sin(tau*k/n), a if k % 2 else b, r*(1. if k % 2 else 1.05)*cos(tau*k/n)) for k in range(n)]
+        loft([base(low+.012, -.012), base(low+.012, .022)], DEEP, caps=(True, False))
+        loft([base(low, .020), tips(high, .062, .126)], GOLD, caps=(False, False))
+        loft([base(low-.014, .020), tips(high-.012, .062, .126)], DEEP, caps=(False, False), inward=True)
+        for k in range(6):
+            a = tau*k/6
+            with at(.152*sin(a), .136, .152*cos(a)):
+                for (p, q) in ((.0, 1), (.0, -1)):
+                    loft([[(.021*cos(tau*i/4), 0, .021*sin(tau*i/4)) for i in range(4)], [(.002*cos(tau*i/4), .024*q, .002*sin(tau*i/4)) for i in range(4)]],
+                         RUBY if k % 2 else SKY, caps=(False, True))
+    # 목에 건 메달: 목 뒤로 넘긴 빨간 끈과 식빵을 새긴 금판
+    for s in (-1, 1):
+        hem, nape, back = ((.006, .545, .318), (.062, .560, .306)), ((.090, .676, .258), (.136, .668, .232)), ((.104, .702, .212), (.152, .692, .184))
+        for (a, b), (d, c) in ((hem, nape), (nape, back)):
+            face([(x*s, y, z) for x, y, z in (a, b, c, d)][::s], RUBY)
+    with at(0, .492, .300, rx=-10):
+        slab(ngon(.080, 10, .5), -.010, .020, DEEP, 'z')
+        loft([lift(ngon(r, 10, .5), z, 'z') for r, z in ((.074, .018), (.064, .030))], GOLD, caps=(False, True))
+        bread = [(-.40, -.50), (.40, -.50), (.42, .06), (.50, .20), (.47, .38), (.33, .49), (-.33, .49), (-.47, .38), (-.50, .20), (-.42, .06)]
+        slab([(x*.070, y*.070) for x, y in bread], .028, .037, DEEP, 'z')
+        flat(lift([(x*.050, y*.050) for x, y in bread], .0375, 'z'), 'fff0bd')
 
 
 if __name__ == '__main__':
-    points, tris = statue().export(OUT)
-    print(f'statue: 점 {points}, 삼각형 {tris}')
+    glb.parts.clear()
+    with unlit(), at(ry=180):                                          # 앞을 +Z로 빚어 돌려 놓는다
+        bird()
+        with part('Fine'):
+            fine()
+    glb.export(OUT, normals=True)
+    points = [p for verts, _ in glb.parts.values() for p, _ in verts]
+    low, high = (tuple(round(f(v), 3) for v in zip(*points)) for f in (min, max))
+    print(f'statue: 면 { {name: len(ids)//3 for name, (_, ids) in glb.parts.items()} }, 상자 {low} ~ {high}')

@@ -2918,7 +2918,7 @@ func _part_looks() -> void:
 	_click()
 	await _seconds(1.5)
 	# 눈높이에 있는 것: 황금 동상의 꼬리 (받침보다 뒤로 나온다)
-	var gold: MeshInstance3D = m.looks.made.statue.find_children("Statue","MeshInstance3D",true,false)[0]
+	var gold: MeshInstance3D = m.looks.made.statue.find_child("Body",false,false).find_children("Body","MeshInstance3D",true,false)[0]
 	var tail: float = statue.z-(gold.global_transform*gold.get_aabb()).position.z
 	var stop: float = await _charge(statue,Vector3(-.2,0,-3.4))
 	_check(tail>1.5 and stop>tail+.1 and stop<tail+.8,"동상 꼬리 밑으로 눈이 들어가지 않는다 (꼬리 %.2fm, 멈춘 곳 %.2fm)"%[tail,stop])

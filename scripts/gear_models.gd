@@ -1,7 +1,7 @@
 extends RefCounted
 ## 손 도구 7종과 자동 살포기 4종의 모델 (ADR-048 · ADR-049).
-## assets/models/gear의 파일은 받은 모델을 tools/pack_gear.py로 바로 세워 싼 것이다. 앞은 −Z,
-## 손 도구의 원점은 쥐는 자리, 살포기의 원점은 바닥 한가운데. 움직이는 부분은 "Move" 노드나 모프로 들어 있다.
+## 손 도구는 받은 모델을 tools/pack_gear.py로 바로 세워 싼 것이고, 살포기는 광장 소품과 결을 맞춰 tools/build_gear.py로 빚은 저폴리다.
+## 앞은 −Z, 손 도구의 원점은 쥐는 자리, 살포기의 원점은 바닥 한가운데. 움직이는 부분은 "Move" 노드나 모프로 들어 있다.
 
 const DIR := "res://assets/models/gear/"
 ## 처음 꺼낼 때 화면이 멈칫하지 않게 스크립트와 함께 읽어 둔다.
@@ -19,6 +19,7 @@ const MODELS := {
 	"prop_auto_turret": preload("res://assets/models/gear/prop_auto_turret.glb"),
 }
 const PAINT := preload("res://scripts/gear.gdshader")
+const FACET := preload("res://scripts/facet.gdshader")
 const CLEAR := preload("res://scripts/glass.gdshader")
 
 static var _paints := {}               # 파일 이름 → 재질
@@ -26,10 +27,10 @@ static var _paints := {}               # 파일 이름 → 재질
 static func path(model: String) -> String:
 	return DIR+model+".glb"
 
-## 모델 하나를 새로 꺼낸다. in_hand면 1인칭 손과 같은 빛을 받는다.
-static func make(model: String, in_hand := false) -> Node3D:
+## 모델 하나를 새로 꺼낸다. in_hand면 1인칭 손과 같은 빛을 받고, indoors면 광장의 하늘빛을 받지 않는다.
+static func make(model: String, in_hand := false, indoors := false) -> Node3D:
 	var node: Node3D = (MODELS[model] as PackedScene).instantiate()
-	var key := "%s:%s"%[model,in_hand]
+	var key := "%s:%s:%s"%[model,in_hand,indoors]
 	for part: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
 		if part.name=="Glass":                    # 투명한 창은 덮개에 붙어 함께 여닫힌다
 			if not _paints.has("glass"):
@@ -44,9 +45,14 @@ static func make(model: String, in_hand := false) -> Node3D:
 			continue
 		if not _paints.has(key):
 			var mat := ShaderMaterial.new()
-			mat.shader = PAINT
-			mat.set_shader_parameter("paint",(part.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture)
-			mat.set_shader_parameter("in_hand",in_hand)
+			var art := (part.mesh.surface_get_material(0) as BaseMaterial3D).albedo_texture
+			if art!=null:
+				mat.shader = PAINT
+				mat.set_shader_parameter("paint",art)
+				mat.set_shader_parameter("in_hand",in_hand)
+			else:                                   # 그림 없이 점마다 색을 담은 저폴리
+				mat.shader = FACET
+				mat.set_shader_parameter("indoors",indoors)
 			_paints[key] = mat
 		part.material_override = _paints[key]
 	return node
@@ -64,7 +70,7 @@ static func photo_model(id: String) -> Node3D:
 	if row.is_empty():
 		row = IncData.get_dispenser(id)
 	var holder := Node3D.new()
-	var model: Node3D = _open_hand() if id==IncData.START_TOOL else make(row.model)
+	var model: Node3D = _open_hand() if id==IncData.START_TOOL else make(row.model,false,true)
 	holder.add_child(model)
 	model.basis = Basis.from_euler(PHOTO_TURN[id]*PI/180.,EULER_ORDER_ZXY)
 	return holder
@@ -94,7 +100,7 @@ static func outline(holder: Node3D) -> PackedVector3Array:
 			up = up.get_parent()
 		for s in part.mesh.get_surface_count():
 			var arrays := part.mesh.surface_get_arrays(s)
-			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if hand else PackedVector2Array()
 			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			for i in points.size():
 				if not hand or uv[i].y>.5:          # 손 그림에서 소매는 위쪽 절반, 살은 아래쪽 절반

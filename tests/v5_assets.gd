@@ -371,7 +371,7 @@ func _face_tone(a: Array, art: Image, at: Vector2) -> Color:
 	return tone
 
 ## 게임을 켤 때 불러오는 모델은 그림이 가벼워야 한다. 큰 그림이 든 모델은 assets/models/lean_import.gd로 들인다
-## (.import의 import_script/path). 2048 그림을 그대로 들이면 모델 하나가 48~64MB를 쓴다.
+## (.import의 import_script/path). 2048 그림을 그대로 들이면 모델 하나가 48~64MB를 쓴다. 광장에 선 저폴리 물건에는 그림이 아예 없다.
 func _lean_models() -> void:
 	for path: String in load("res://scripts/boot.gd").PARTS:
 		if path.get_extension() != "glb":
@@ -387,7 +387,10 @@ func _lean_models() -> void:
 						pictures[art] = art.get_image().get_data_size() / 1048576.
 		one.free()
 		var weight: float = pictures.values().reduce(func(a: float, b: float) -> float: return a + b, 0.)
-		_check(weight > 1. and weight < 4., "%s: 그림이 1~4MB여야 하는데 %.1fMB다" % [path.get_file(), weight])
+		if path.contains("/park/") or path.contains("prop_auto_"):
+			_check(pictures.is_empty(), "%s: 저폴리인데 그림이 %.1fMB 들었다" % [path.get_file(), weight])
+		else:
+			_check(weight > 1. and weight < 4., "%s: 그림이 1~4MB여야 하는데 %.1fMB다" % [path.get_file(), weight])
 
 ## 새를 한쪽에서 본 작은 그림(36 x 36). 한 칸은 네 자리의 평균이라 화면에서 멀리 볼 때처럼 잔무늬가 섞인다.
 ## 새가 없는 칸은 알파가 0이다. pose 0은 선 자세, 1~3은 나는 자세.
@@ -523,70 +526,120 @@ func _flock_models() -> void:
 			_check(toon.flock_mesh(species, true, level).mesh.get_surface_count() == 1, "%s 모델 %d에 산타 모자를 얹는다" % [species, level])
 		print("%s 먼 모델 (면, 겹치는 윤곽, 색의 차): %s" % [species, " / ".join(rows)])
 
-## 손 도구와 자동 살포기: 받은 모델이 바뀌면 다시 싸야 하고, 움직일 부분이 들어 있어야 한다.
+## 손 도구: 받은 모델이 바뀌면 다시 싸야 하고, 움직일 부분이 들어 있어야 한다.
 const MOVES := {"prop_auto_sprinkler": ["Move"], "prop_auto_catapult": ["Move"], "prop_auto_turret": ["Move", "KickL", "KickR"], "prop_auto_kiosk": ["Open"],
 	"tool_slingshot": ["Pull"], "tool_orbital_btn": ["Press", "Move", "Glass"]}
 
 func _gear() -> void:
 	var gear: GDScript = load("res://scripts/gear_models.gd")
 	var packed := _json(gear.DIR + "packed.json")
-	var rows := IncData.tools().slice(1) + [IncData.ultimate()] + IncData.dispensers()
-	_check(packed.size() == rows.size(), "도구와 살포기 모델 %d개" % packed.size())
-	for row: Dictionary in rows:
-		var hand: bool = row.id.begins_with("tool")
-		var from := "res://docs/models/%s/%s.glb" % ["tools" if hand else "props", row.model]
-		_check(packed.get(row.model, "") == FileAccess.get_md5(from), row.name + ": 새 모델이 왔다. python3 tools/pack_gear.py 를 돌린다")
-		var node: Node3D = gear.make(row.model, hand)
-		var parts := {}
-		var box := AABB()
-		var faces := 0
-		for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
-			parts[String(part.name)] = true
-			for i in part.mesh.get_blend_shape_count():
-				parts[String(part.mesh.get_blend_shape_name(i))] = true
-			box = part.transform * part.get_aabb() if faces == 0 else box.merge(part.transform * part.get_aabb())
-			faces += part.mesh.surface_get_array_index_len(0) / 3
+	var tools := IncData.tools().slice(1) + [IncData.ultimate()]
+	_check(packed.size() == tools.size(), "손 도구 모델 %d개" % packed.size())
+	for row: Dictionary in tools:
+		_check(packed.get(row.model, "") == FileAccess.get_md5("res://docs/models/tools/%s.glb" % row.model), row.name + ": 새 모델이 왔다. python3 tools/pack_gear.py 를 돌린다")
+		var node: Node3D = gear.make(row.model, true)
+		var made := _measure(node)
+		for part: MeshInstance3D in made.meshes:
 			if part.name == "Glass":      # 투명 덮개는 그림이 없다
 				_check(part.get_parent().name == "Move" and part.material_override.shader == gear.CLEAR, row.name + ": 투명 창이 덮개와 함께 열린다")
 				continue
 			var art: Image = part.material_override.get_shader_parameter("paint").get_image()
 			_check(art.get_size() == Vector2i(1024, 1024) and art.is_compressed() and art.has_mipmaps(), row.name + ": 그림을 압축해 들였다")
-		for move: String in MOVES.get(row.model, []):
-			_check(parts.has(move), "%s: 움직이는 부분 %s (%s)" % [row.name, move, parts.keys()])
-		_check(faces > 3000 and faces < 7000, "%s: 면 %d" % [row.name, faces])
-		if hand:
-			_check(box.get_longest_axis_size() > .7 and box.get_longest_axis_size() < 1.4 and box.grow(.02).has_point(Vector3.ZERO), "%s: 쥐는 자리가 도구 안에 있다 %s" % [row.name, box])
-		else:
-			_check(absf(box.size.y - row.tall) < .02 and absf(box.position.y) < .01, "%s: 표의 키대로 바닥에 선다 %.2fm" % [row.name, box.size.y])
-		_check(gear.PHOTO_TURN.has(row.id), row.name + ": 상품 사진의 각도")
+		_check(made.faces > 3000 and made.faces < 7000, "%s: 면 %d" % [row.name, made.faces])
+		_check(made.box.get_longest_axis_size() > .7 and made.box.get_longest_axis_size() < 1.4 and made.box.grow(.02).has_point(Vector3.ZERO), "%s: 쥐는 자리가 도구 안에 있다 %s" % [row.name, made.box])
+		_moves(gear, row, made)
 		node.free()
 
-## 받은 광장 소품: 받은 파일이 바뀌면 다시 싸야 하고, 배치표의 높이대로 바닥 한가운데에 서야 한다.
+func _moves(gear: GDScript, row: Dictionary, made: Dictionary) -> void:
+	for move: String in MOVES.get(row.model, []):
+		_check(made.names.has(move), "%s: 움직이는 부분 %s (%s)" % [row.name, move, made.names])
+	_check(gear.PHOTO_TURN.has(row.id), row.name + ": 상품 사진의 각도")
+
+## 모델의 메시, 부품과 모프의 이름, 면의 수, 바닥 한가운데에서 잰 상자
+func _measure(node: Node3D) -> Dictionary:
+	var out := {"meshes": [], "names": [], "faces": 0, "box": AABB()}
+	for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var box := part.transform * part.get_aabb()
+		out.box = box if out.meshes.is_empty() else out.box.merge(box)
+		out.meshes.append(part)
+		out.names.append(String(part.name))
+		out.faces += part.mesh.surface_get_array_index_len(0) / 3
+		for i in part.mesh.get_blend_shape_count():
+			out.names.append(String(part.mesh.get_blend_shape_name(i)))
+	return out
+
+## 광장에 선 물건은 벤치나 가로등처럼 그림 없이 각진 면에 한 색씩 칠한 저폴리다. 받은 모델을 그대로 넣으면 그림이 흐릿해서 겉돈다.
+func _low_poly(name: String, made: Dictionary, least: int, most: int) -> void:
+	_check(made.faces > least and made.faces < most, "%s: 면 %d" % [name, made.faces])
+	for part: MeshInstance3D in made.meshes:
+		var paint := part.mesh.surface_get_material(0) as BaseMaterial3D
+		_check(part.mesh.get_surface_count() == 1 and (paint == null or paint.albedo_texture == null), "%s %s: 그림이 없다" % [name, part.name])
+		var arrays := part.mesh.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+		var tones := {}
+		for c in colors:
+			tones[c.to_rgba32()] = true
+		_check(tones.size() > 1 or part.name in ["Glass", "Pool"], "%s %s: 점마다 색이 있다 (%d가지)" % [name, part.name, tones.size()])
+
+## 광장 소품과 자동 살포기, 비둘기상
 func _props() -> void:
+	var seen := _json("res://tools/facet_seen.json")
+	_check(seen.size() == 10, "생김새를 따른 원본 %d개" % seen.size())
+	for name: String in seen:
+		_check(seen[name] == FileAccess.get_md5("res://docs/models/props/%s.glb" % name),
+			name + ": 새 모델이 왔다. 생김새를 보고 tools/%s 를 고쳐 돌린다" % ("build_gear.py" if name.begins_with("prop_auto") else "build_props.py"))
 	var layout: GDScript = load("res://scripts/plaza_layout.gd")
 	var placed: Dictionary = layout.placements()
-	var packed := _json("res://assets/models/park/packed.json")
-	_check(packed.size() == 6, "받은 광장 소품 %d개" % packed.size())
-	for name: String in packed:
-		var id: String = packed[name].id
-		_check(packed[name].source == FileAccess.get_md5("res://docs/models/props/%s.glb" % name), name + ": 새 모델이 왔다. python3 tools/pack_props.py 를 돌린다")
+	for id: String in ["vending", "trash_bin", "mailbox", "nopigeon_sign", "fountain", "bus_stop", "bus_sign"]:
 		_check(not placed.get(id, []).is_empty(), id + ": 광장에 자리가 있다")
 		var node: Node3D = load("res://assets/models/park/park_%s.glb" % id).instantiate()
-		var box := AABB()
-		var parts := []
-		for part: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
-			parts.append(String(part.name))
-			box = part.get_aabb() if parts.size() == 1 else box.merge(part.get_aabb())
-			if part.name != "Body":
-				continue
-			var faces: int = part.mesh.surface_get_array_index_len(0) / 3
-			_check(faces > 3000 and faces < 7000, "%s: 면 %d" % [id, faces])
-			var art: Image = part.mesh.surface_get_material(0).albedo_texture.get_image()
-			_check(art.get_size() == Vector2i(1024, 1024) and art.is_compressed() and art.has_mipmaps(), id + ": 그림을 압축해 들였다")
-		_check(parts == {"bus_stop": ["Body", "Glass"], "fountain": ["Body", "Pool"]}.get(id, ["Body"]), "%s: 유리와 물낯이 따로 있다 %s" % [id, parts])
-		_check(absf(box.size.y - layout.ITEMS[id]) < .005 and absf(box.position.y) < .005, "%s: 배치표의 높이 %.3fm" % [id, box.size.y])
-		_check(absf(box.get_center().x) < .01 and absf(box.get_center().z) < .01, "%s: 한가운데 %s" % [id, box.get_center()])
+		var made := _measure(node)
+		_low_poly(id, made, 300, 2000)
+		_check(made.names == {"bus_stop": ["Body", "Glass"], "fountain": ["Body", "Pool"]}.get(id, ["Body"]), "%s: 유리와 물낯이 따로 있다 %s" % [id, made.names])
+		_check(absf(made.box.size.y - layout.ITEMS[id]) < .005 and absf(made.box.position.y) < .005, "%s: 배치표의 높이 %.3fm" % [id, made.box.size.y])
+		_check(absf(made.box.get_center().x) < .01 and absf(made.box.get_center().z) < .01, "%s: 한가운데 %s" % [id, made.box.get_center()])
 		node.free()
+	var gear: GDScript = load("res://scripts/gear_models.gd")
+	var feeders: GDScript = load("res://scripts/plaza_feeders.gd")
+	for row: Dictionary in IncData.dispensers():
+		var node: Node3D = gear.make(row.model)
+		var made := _measure(node)
+		_low_poly(row.name, made, 800, 3000)
+		_moves(gear, row, made)
+		_check(absf(made.box.size.y - row.tall) < .02 and absf(made.box.position.y) < .01, "%s: 표의 키대로 바닥에 선다 %.2fm" % [row.name, made.box.size.y])
+		# 빵이 나오는 자리가 모델에 있다: 투석기의 바가지, 포탑의 두 포구, 배급기의 서랍
+		var move: MeshInstance3D = node.find_child("Move", true, false)
+		match String(row.pattern):
+			"spin_4way":
+				_check(move.position.is_equal_approx(Vector3(0, .2, 0)), row.name + ": 가운데 기둥을 축으로 돈다")
+			"arc_lob":
+				_check(_near(move, feeders.CUP) < .16 and move.get_aabb().has_point(feeders.CUP), "%s: 빵이 바가지에 담긴다 (%.2f)" % [row.name, _near(move, feeders.CUP)])
+			"chute_pour":
+				_check(_near(made.meshes[0], feeders.CHUTE) < .16, "%s: 서랍에서 쏟아진다 (%.2f)" % [row.name, _near(made.meshes[0], feeders.CHUTE)])
+			"turret_360":
+				for side: float in [-1., 1.]:
+					var at: Vector3 = feeders.MUZZLE * Vector3(side, 1, 1)
+					_check(_near(move, at) < .16 and absf(move.get_aabb().position.z - at.z) < .05, "%s: 포구에서 나간다 (%.2f)" % [row.name, _near(move, at)])
+		node.free()
+	var bird: Node3D = load("res://assets/models/park/billigeon_statue.glb").instantiate()
+	var statue := _measure(bird)
+	_low_poly("비둘기상", statue, 800, 2000)
+	_check(statue.names == ["Body", "Fine"] and absf(statue.box.position.y) < .01, "비둘기상: 돌일 때 감출 왕관과 메달이 따로 있다 %s" % [statue.names])
+	bird.free()
+	# 살포기와 비둘기상은 하늘빛을 온 화면이 함께 쓰는 값으로 받는다. 그 이름이 프로젝트 설정에서 빠지면 하얗게 뜬다
+	for file in DirAccess.get_files_at("res://scripts"):
+		if file.ends_with(".gdshader"):
+			for line in FileAccess.get_file_as_string("res://scripts/" + file).split("\n"):
+				if line.begins_with("global uniform"):
+					var name := line.get_slice(" ", 3).trim_suffix(";")
+					_check(ProjectSettings.has_setting("shader_globals/" + name), "%s: project.godot에 %s가 있다" % [file, name])
+
+## 그 자리에서 가장 가까운 점까지의 거리
+func _near(part: MeshInstance3D, at: Vector3) -> float:
+	var best := INF
+	for p: Vector3 in part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		best = minf(best, p.distance_to(at))
+	return best
 
 ## 화면에 쓰는 글꼴에 없는 글자가 섞이면 네모로 보인다.
 func _words() -> void:

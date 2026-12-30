@@ -1,6 +1,6 @@
 extends MeshInstance3D
 ## 분수대에서 움직이는 물: 위 접시에서 가운데 접시로, 다시 수반으로 넘쳐 떨어지는 물과 꼭대기에서 퍼지는 여덟 물줄기.
-## 물낯 셋은 모델에 들어 있다 (tools/pack_props.py의 Pool). 아래 숫자는 그 모델에서 잰 (가운데에서의 거리, 높이)다.
+## 물낯 셋은 모델에 들어 있다 (tools/build_props.py의 Pool). 아래 숫자는 그 모델에서 잰 (가운데에서의 거리, 높이)다.
 ## 물밑에는 행운의 동전이 가라앉아 있다. 물줄기는 모두 불투명한 만화 물이라 한 번에 그린다.
 
 const Fall = preload("res://scripts/fountain_fall.gdshader")
