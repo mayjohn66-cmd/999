@@ -1815,6 +1815,11 @@ func _part_ultimate() -> void:
 	var prepared := false
 	var tracked := 0
 	var chase_y := -1.
+	var side_pose := Basis.IDENTITY
+	var side_frames := 0
+	var first_nose := Vector2.ZERO
+	var last_nose := Vector2.ZERO
+	var diagonal := true
 	var synchronized := true
 	var sounds: Array[AudioStream] = []
 	var launched := false
@@ -1857,24 +1862,38 @@ func _part_ultimate() -> void:
 				locked_view = view
 				locked = prepared and cut.rings[2].scale.x<.7 and not cut.exhaust.visible
 				axis = cut.payload.global_transform
-			if cut.exhaust.visible and cut.frame.visible:
+			if t>=cut.RELEASE and cut.frame.visible:
 				var local: Vector3 = axis.affine_inverse()*cut.payload.global_position
-				aligned = aligned and cut.payload.global_basis.is_equal_approx(axis.basis) and absf(view.basis.x.y)<.001
+				aligned = aligned and cut.payload.global_basis.is_equal_approx(axis.basis)
+				if t<cut.ENTRY:
+					aligned = aligned and absf(view.basis.x.y)<.001
 				drift = maxf(drift,Vector2(local.x,local.z).length())
 				if t<cut.CHASE and local.y<-.15:
-					lagged = view.is_equal_approx(locked_view)
+					lagged = cut.exhaust.visible and view.is_equal_approx(locked_view)
 					if t<=cut.RELEASE+.06 and cut._uv(cut.payload.to_global(Vector3.UP*cut.HALF_LOAF)).y>1.:
 						launched = true
-				if t>=cut.TRACK:
+				if t>=cut.TRACK and t<cut.ENTRY:
 					var center: Vector2 = cut._uv(cut.payload.global_position)
 					descent = descent and center.y>=chase_y-.001 and absf(center.x-.5)<.002
 					chase_y = center.y
-					if t>=cut.TRACK+.24:
-						tracked += 1
-						in_frame = in_frame and cut.payload.visible
-						for tip in [-1.,1.]:
-							var uv: Vector2 = cut._uv(cut.payload.to_global(Vector3.UP*tip*cut.HALF_LOAF))
-							in_frame = in_frame and Rect2(.04,.04,.92,.92).has_point(uv)
+				if t>=cut.TRACK+.24:
+					tracked += 1
+					var tail: Vector2 = cut._uv(cut.payload.to_global(Vector3.UP*cut.HALF_LOAF))
+					var nose: Vector2 = cut._uv(cut.payload.to_global(Vector3.DOWN*cut.HALF_LOAF))
+					var bounds := Rect2(.04,.04,.92,.92)
+					in_frame = in_frame and cut.payload.visible and bounds.has_point(tail) and bounds.has_point(nose)
+					if t>=cut.ENTRY:
+						if side_frames==0:
+							side_pose = view.basis
+							first_nose = nose
+						# 컷 전환은 한 번만. 빵은 자전하지 않고, 꼬리가 실제 빵의 왼쪽 위에 붙는다.
+						diagonal = diagonal and view.basis.is_equal_approx(side_pose) and nose.x>tail.x and nose.y>tail.y
+						diagonal = diagonal and nose.x>last_nose.x and nose.y>last_nose.y
+						var trail: ShaderMaterial = cut.sky.material
+						diagonal = diagonal and not cut.exhaust.visible and trail.get_shader_parameter("entry")
+						diagonal = diagonal and nose.is_equal_approx(trail.get_shader_parameter("nose")) and tail.is_equal_approx(trail.get_shader_parameter("tail"))
+						side_frames += 1
+						last_nose = nose
 		var lid: float = rad_to_deg((call._model.get_node("Move") as Node3D).rotation.x)
 		if call._hold.visible:
 			log.lid.append([t0,lid])
@@ -1919,8 +1938,9 @@ func _part_ultimate() -> void:
 	_check(strike_script.LOAD_SOUND.get_length()<cut.PREPARE and cut.PREPARE+strike_script.ARM_SOUND.get_length()<cut.CHARGE and cut.CHARGE+strike_script.CHARGE_SOUND.get_length()<cut.RELEASE-.14,"기계음과 충전음이 각 대기 구간에서 잦아든다")
 	_check(strike_script.LAUNCH_SOUND.get_length()+cut.RELEASE<=strike_script.HIT-strike_script.FLASH and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"착탄 직전에 잠시 조용해지고 착탄음이 끝날 때까지 재생한다")
 	_check(log.resolved>=strike_script.HIT and log.resolved<strike_script.HIT+.04,"자동 정산보다 착탄 판정이 먼저다 (과녁 이후 %.3f초)"%log.resolved)
-	_check(lagged and aligned and camera_step<.42,"카메라가 늦게 따라붙고, 롤과 발사체 자전 없이 이어진다 (준비 중 최대 이동 %.3f)"%camera_step)
-	_check(descent and chase_y>.64,"카메라가 내려오고, 빵이 대기권에서 화면 위로부터 아래로만 내려온다 (끝 %.3f)"%chase_y)
+	_check(lagged and aligned and camera_step<.42,"카메라가 늦게 따라붙고 컷 안에서 시야와 발사체가 돌지 않는다 (준비 중 최대 이동 %.3f)"%camera_step)
+	_check(descent and chase_y>.60,"측면 컷 직전까지 카메라와 빵은 아래로만 내려온다 (끝 %.3f)"%chase_y)
+	_check(diagonal and side_frames>=75 and first_nose.x<.4 and first_nose.y<.28 and last_nose.x>.79 and last_nose.y>.72,"대기권을 뚫은 뒤 왼쪽 위부터 오른쪽 아래까지 불길이 이어진다 (%d프레임, %s → %s)"%[side_frames,first_nose,last_nose])
 	_check(drift<.001,"발사대가 반동으로 기울어도 바게트는 조준축을 따라간다 (편차 %.5f)"%drift)
 	_check(call.cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"복귀 후 궤도 화면은 그리지 않는다")
 	_check(log.hold[0]<.12 and log.hold[-1]>.85 and log.hold[-1]<1.05,"호출기가 바로 나왔다가 1초 안에 들어간다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])

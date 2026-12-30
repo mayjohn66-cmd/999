@@ -10,7 +10,8 @@ const CHARGED := CHARGE+1.36
 const RELEASE := CHARGED+.26
 const CHASE := RELEASE+.105
 const TRACK := RELEASE+.25
-const LENGTH := RELEASE+1.90
+const ENTRY := RELEASE+.70          # 대기층을 뚫는 소리와 함께 측면으로 컷
+const LENGTH := RELEASE+2.24
 const RETURN := LENGTH-.092
 const HALF_LOAF := 1.06
 const LOAF_TURN := -.12
@@ -402,9 +403,13 @@ func _sample(t: float) -> void:
 	var crane := .35*level+.52*lowered+.13*draw
 	var close := .82*lowered+.18*draw
 	var chase := smoothstep(CHASE,TRACK,t)
-	var descent := clampf((t-TRACK)/(RETURN-TRACK),0.,1.)
-	_camera_path(crane,close,chase,descent)
-	_illuminate(t,deploy,crane,close,charge,chase,descent)
+	var descent := clampf((t-TRACK)/(ENTRY-TRACK),0.,1.)
+	var pass_by := clampf((t-ENTRY)/(RETURN-ENTRY),0.,1.)
+	if t<ENTRY:
+		_camera_path(crane,close,chase,descent)
+	else:
+		_entry_camera(pass_by)
+	_illuminate(t,deploy,crane,close,charge,chase,descent,pass_by)
 
 func _deploy(deploy: float, level: float, charge: float, fire: float, sway: float) -> void:
 	antenna.rotation.z = .54-.94*smoothstep(.08,.94,deploy)+.09*sway
@@ -495,7 +500,8 @@ func _fly(t: float, fire: float, draw: float, launch: Transform3D) -> void:
 	payload.global_transform = launch*Transform3D(Basis(Vector3.UP,LOAF_TURN*draw),axis)
 	# 아래로 스쳐 지나가는 카메라가 빵을 거꾸로 훑지 않도록 잔광 속에서 시점을 넘긴다.
 	payload.visible = fire<.08 or t>=TRACK
-	exhaust.visible = fire>0.
+	# 우주에서 튀는 입자는 대기 진입 시 공기 마찰로 생기는 연소 궤적으로 전환한다.
+	exhaust.visible = fire>0. and t<ENTRY
 	if exhaust.visible and payload.visible:
 		for i in sparks.size():
 			var u := fposmod(fire*2.45+i*.163,1.)
@@ -515,8 +521,8 @@ func _camera_path(crane: float, close: float, chase: float, descent: float) -> v
 	var target := Vector3(-.42*(1.-crane),lerpf(.23,-.90,crane),0.)
 	if chase>0.:
 		# 발사관을 지나 지구를 먼저 잡는다. 화면 위에서 진입한 바게트가 아래로 앞질러 간다.
-		distance = lerpf(distance,13.6-5.5*smoothstep(.05,.74,descent),chase)
-		var screen_y := -.165+.58*(1.-pow(1.-descent,6.))+.29*descent
+		distance = lerpf(distance,13.6-4.3*smoothstep(.18,.98,descent),chase)
+		var screen_y := -.165+.74*descent+.105*pow(descent,4.)
 		var slope := (screen_y-.5)*2.*half_fov
 		var offset := slope*distance/(cos(elevation)-slope*sin(elevation))
 		target.y = lerpf(target.y,payload.global_position.y+offset,chase)
@@ -524,16 +530,35 @@ func _camera_path(crane: float, close: float, chase: float, descent: float) -> v
 	camera.position = target+Vector3.BACK.rotated(Vector3.RIGHT,-elevation).rotated(Vector3.UP,azimuth)*distance
 	camera.look_at(target,Vector3.UP)
 
+# 같은 비행축을 고정된 측면 시점에서 잡는다. 카메라를 회전시키는 중간 프레임은 없다.
+# 선단을 기준으로 구도를 잡아 처음에는 빠르게 스치고, 추적한 뒤에는 다시 앞질러 간다.
+func _entry_camera(u: float) -> void:
+	var aspect := float(stage.size.x)/maxf(1.,stage.size.y)
+	var catch_up := 1.-pow(1.-u,7.)
+	var rush := pow(u,5.)
+	var x := .215+.38*catch_up+.246*u+.078*rush
+	var y := .152+.246*catch_up+.235*u+.17*rush
+	var width := minf(aspect,1.90)
+	var span := minf(1.,aspect/1.06)
+	var distance := (16.+10.*catch_up-13.*rush)/span
+	var height := 2.*distance*tan(deg_to_rad(21.))
+	var view := Basis(Vector3.UP,.14)*Basis(Vector3.RIGHT,-.14)*Basis(Vector3.BACK,deg_to_rad(-61.))
+	var nose := payload.to_global(Vector3.DOWN*HALF_LOAF)
+	camera.fov = 42.
+	camera.transform = Transform3D(view,nose+view*Vector3((.5-x)*width*height,(y-.5)*height,distance))
+
 func _uv(point: Vector3) -> Vector2:
 	return camera.unproject_position(point)/Vector2(stage.size)
 
-func _illuminate(t: float, deploy: float, crane: float, close: float, charge: float, chase: float, descent: float) -> void:
+func _illuminate(t: float, deploy: float, crane: float, close: float, charge: float, chase: float, descent: float, pass_by: float) -> void:
 	var fire := t-RELEASE
 	var power := smoothstep(.02,.92,charge)*(1.-smoothstep(0.,.15,fire))
-	var fall := .155*chase+.845*smoothstep(.12,.96,descent)
+	var fall := .155*chase+.153*smoothstep(.40,1.,descent)
+	var entry := t>=ENTRY
+	sky.material.set_shader_parameter("entry",entry)
+	sky.material.set_shader_parameter("progress",pass_by)
 	sky.material.set_shader_parameter("clock",t)
 	sky.material.set_shader_parameter("fall",fall)
-	sky.material.set_shader_parameter("descent",descent)
 	sky.material.set_shader_parameter("crane",crane)
 	sky.material.set_shader_parameter("closeup",close)
 	sky.material.set_shader_parameter("charge",power)
@@ -543,14 +568,20 @@ func _illuminate(t: float, deploy: float, crane: float, close: float, charge: fl
 	light.set_shader_parameter("fire",fire)
 	light.set_shader_parameter("chase",chase)
 	light.set_shader_parameter("descent",descent)
+	light.set_shader_parameter("entry",entry)
 	# 추적 중에는 카메라 밖에 있는 포구를 투영하지 않는다.
 	if t<DEPLOYED:
 		light.set_shader_parameter("sensor",_uv(lens.to_global(Vector3.UP*.215)))
 	if fire<=.19:
 		light.set_shader_parameter("muzzle",_uv(cannon.to_global(Vector3.DOWN*.78)))
 	if payload.visible:
-		light.set_shader_parameter("tail",_uv(payload.to_global(Vector3.UP*HALF_LOAF)))
-		light.set_shader_parameter("nose",_uv(payload.to_global(Vector3.DOWN*HALF_LOAF)))
+		var tail := _uv(payload.to_global(Vector3.UP*HALF_LOAF))
+		var nose := _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))
+		light.set_shader_parameter("tail",tail)
+		light.set_shader_parameter("nose",nose)
+		if entry:
+			sky.material.set_shader_parameter("tail",tail)
+			sky.material.set_shader_parameter("nose",nose)
 	_transition(t)
 
 func _ground_uv(point: Vector3) -> Vector2:
@@ -568,9 +599,15 @@ func _transition(t: float) -> void:
 	radiance.visible = space
 	var strength := 0.
 	var center := Vector2(.5,.5)
+	var breach := false
 	if t<UPLINK+.12:
 		strength = smoothstep(0.,UPLINK,t)*(1.-smoothstep(UPLINK,UPLINK+.12,t))
 		center = _uv(lens.global_position) if space else _ground_uv(uplink_at)
+	elif t>ENTRY-.072 and t<ENTRY+.098:
+		# 압축파가 렌즈를 덮을 때 측면으로 넘어간다.
+		breach = true
+		strength = .88*smoothstep(ENTRY-.072,ENTRY,t)*(1.-smoothstep(ENTRY,ENTRY+.098,t))
+		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))
 	elif t>RETURN-.104:
 		strength = smoothstep(RETURN-.104,RETURN,t)*(1.-smoothstep(RETURN,LENGTH,t))
 		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF)) if space else _ground_uv(return_at)
@@ -579,6 +616,7 @@ func _transition(t: float) -> void:
 		center = _uv(cannon.to_global(Vector3.DOWN*.78))
 	flash.visible = strength>.001
 	if flash.visible:
+		flash.material.set_shader_parameter("breach",breach)
 		flash.material.set_shader_parameter("center",center)
 		flash.material.set_shader_parameter("strength",strength)
 		flash.material.set_shader_parameter("signal_beam",not space)

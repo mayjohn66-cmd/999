@@ -11,6 +11,7 @@ uniform float fire;
 uniform float deploy;
 uniform float chase;
 uniform float descent;
+uniform bool entry;
 
 // 서로 다른 길이의 궤적이 진행축 바깥으로 빠르게 스친다.
 float streamers(vec2 p, float travel){
@@ -68,7 +69,7 @@ void fragment() {
 		float slip = sin(3.14159*chase);
 		c += slip*(ice*.33+vec3(.64,.47,.06))*streamers((UV-.5)*aspect*vec2(36.,1.1),fire*9.);
 	}
-	if (descent > 0.) {
+	if (descent > 0. && !entry) {
 		vec2 axis = (tail-nose)*aspect;
 		float size = max(length(axis),.001);
 		vec2 dir = axis/size;
@@ -76,9 +77,9 @@ void fragment() {
 		float y = dot(q,dir);
 		float x = dot(q,vec2(-dir.y,dir.x));
 		float jet = .64+.36*smoothstep(.025,.14,descent);
-		float heat = smoothstep(.18,.39,descent);
+		float heat = smoothstep(.54,.81,descent);
 		// 대기층에 닿아 압축파가 양옆으로 번지고 뒤쪽에 얇은 충격운이 흐른다.
-		float cross_time = clamp((descent-.26)/.24,0.,1.);
+		float cross_time = clamp((descent-.70)/.30,0.,1.);
 		if (cross_time>0. && cross_time<1.) {
 			vec2 edge = vec2(x,(y+1.-.82*cross_time)*3.);
 			float d = abs(length(edge)-(.12+1.7*cross_time));
@@ -107,6 +108,26 @@ void fragment() {
 			float rays = streamers(wind*vec2(39.,1.55),fire*5.3);
 			c += vec3(.62,.92,1.)*rays*heat*smoothstep(.12,.54,abs(wind.x));
 		}
+	}
+	// 측면 추적에서는 빵 앞의 압축된 공기와 윤곽만 밝힌다. 연기와 불꽃은 빵 뒤에 남는다.
+	if (entry) {
+		vec2 axis = (tail-nose)*aspect;
+		float size = max(length(axis),.001);
+		vec2 dir = axis/size;
+		vec2 q = (UV-nose)*aspect;
+		float along = dot(q,dir)/size;
+		float across = dot(q,vec2(-dir.y,dir.x))/size;
+		float d = length(vec2(along,across));
+		float flicker = .93+.065*sin(57.*fire)+.045*sin(86.*fire);
+		float rim = abs(length(vec2(across,min(along-.14,0.)))-.148-.048*max(along,0.));
+		float hot = exp(-rim*56.)*(1.-smoothstep(.30,1.3,along));
+		c += flicker*(vec3(1.,.89,.42)*hot+vec3(1.,.68,.15)*exp(-d*3.5)*.72);
+		c += vec3(1.,1.,.87)*exp(-d*d*36.)*1.86;
+		float core = exp(-abs(across)*5.5)*smoothstep(.65,1.,along)*(1.-smoothstep(1.1,2.8,along));
+		c += vec3(1.,.70,.39)*core*.76;
+		c += vec3(1.,.92,.62)*(.125*exp(-length(q)*12.)+.33*exp(-abs(q.y)*380.-abs(q.x)*12.));
+		float bow = abs(abs(across)-.16-.19*along-.012*sin(along*17.-fire*52.));
+		c += vec3(.63,.89,1.)*.67*exp(-bow*78.)*smoothstep(.02,.3,along)*(1.-smoothstep(.42,1.95,along));
 	}
 	COLOR = vec4(c,1.);
 }

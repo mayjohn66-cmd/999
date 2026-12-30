@@ -2,7 +2,10 @@ shader_type canvas_item;
 render_mode unshaded;
 uniform float clock;
 uniform float fall;
-uniform float descent;
+uniform bool entry;
+uniform float progress;
+uniform vec2 nose;
+uniform vec2 tail;
 uniform float closeup;
 uniform float crane;
 uniform float charge;
@@ -47,8 +50,7 @@ vec3 surface(vec2 q, float depth){
 	return mix(night,c,day);
 }
 
-void fragment(){
-	vec2 p = (UV-.5)*vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.);
+vec3 orbit(vec2 p){
 	float push = crane;
 	vec2 st = p+vec2(-.085*push,.68*fall-.21*push);
 	// 카메라가 내려가면 지평선도 아래로 물러난다. 추적할 때만 아래의 지구가 시야에 들어온다.
@@ -62,37 +64,148 @@ void fragment(){
 		c = mix(c,vec3(.05,.27,.56),fall*.54);
 	}else{
 		float dust = stars(st,43.)+stars(st*1.19+.38,16.);
-		c = mix(vec3(.008,.018,.079),vec3(.04,.122,.29),UV.y);
+		c = mix(vec3(.008,.018,.079),vec3(.04,.122,.29),p.y+.5);
 		c += vec3(.27,.25,.65)*.12*noise(st*4.)+vec3(.76,.88,1.)*dust;
 		c += vec3(.064,.45,1.)*(.53*exp(-d*8.)+.5*exp(-d*39.));
 	}
-	// 지평선을 스치는 얇은 푸른 대기층. 진입한 뒤에는 상공의 구름 사이로 지난다.
-	float entry = smoothstep(.12,.31,fall)*(1.-smoothstep(.40,.77,fall));
-	c += vec3(.21,.60,.88)*entry*exp(-abs(d)*14.);
-	c += vec3(.64,.92,1.)*exp(-abs(d)*(142.-entry*90.));
+	// 지평선을 스치는 얇은 푸른 대기층이 가까워진다.
+	float air = smoothstep(.12,.31,fall);
+	c += vec3(.21,.60,.88)*air*exp(-abs(d)*14.);
+	c += vec3(.64,.92,1.)*exp(-abs(d)*(142.-air*90.));
 	// 광원은 패널 옆 수평선에서 떠오르고 대기권 진입 전에 사라진다.
 	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push-.68*fall);
 	float radius = length(sun);
 	float dawn = (1.-closeup)*(1.-smoothstep(.28,.39,push));
 	c += dawn*(vec3(1.,.51,.13)*(.61*exp(-radius*5.)+exp(-radius*20.))
 		+vec3(1.,.95,.77)*(1.-smoothstep(.031,.051,radius)+.62*exp(-abs(sun.y)*260.-abs(sun.x)*5.)));
-	// 지표 가까운 구름은 뒤로, 높은 구름은 옆으로 퍼져 렌즈를 통과한다.
-	if(fall>.26){
-		float rush = smoothstep(.26,1.,fall);
-		vec2 path = p-vec2(0.,.19);
-		vec2 cloud = path*vec2(4.1,3.7)*(1.23-.86*rush)+vec2(15.83,1.9*fall);
-		float v = noise(cloud)+.46*noise(cloud*2.55)+.18*noise(cloud*6.6);
-		float edge = smoothstep(.06,.58,length(path*vec2(1.,.32)));
-		float mist = smoothstep(.58,1.06,v)*smoothstep(.20,.68,length(path)+.38*rush)*(.16+.84*edge);
-		c = mix(c,vec3(.53,.76,.95)+vec3(.39,.22,.05)*smoothstep(.78,1.14,v),mist*rush);
-		// 고도가 낮아질 때 가까운 구름은 더 빠르게 위로 스친다. 중앙에는 빵이 지날 길을 남긴다.
-		float pass = smoothstep(.60,1.,descent);
-		vec2 wisps = vec2(path.x*3.8,path.y*1.85+2.8*pass);
-		float billow = noise(wisps+7.)+.50*noise(wisps*2.6)+.22*noise(wisps*6.4);
-		float near_cloud = smoothstep(.78,1.26,billow)*smoothstep(.10,.62,abs(p.x)+.13*pass);
-		c = mix(c,vec3(.76,.88,.98)+vec3(.22,.12,.02)*smoothstep(.92,1.26,billow),near_cloud*pass);
-	}
 	float vignette = smoothstep(.24,1.1,length(p));
 	float dim = charge;
-	COLOR = vec4(c*(1.-.34*vignette-.27*dim),1.);
+	return c*(1.-.34*vignette-.27*dim);
+}
+
+// 측면 쇼트. 먼 구름은 수평선에 눌리고 가까운 구름은 렌즈를 더 빨리 스친다.
+float vapor(vec2 q) {
+	mat2 turn = mat2(vec2(1.73,1.27),vec2(-1.27,1.73));
+	float n = .52*noise(q);
+	q = turn*q;
+	n += .26*noise(q);
+	q = turn*q;
+	n += .14*noise(q);
+	return n+.08*noise(turn*q);
+}
+
+vec3 clouds(vec3 sea, vec2 uv, float depth, float speed){
+	// 같은 구름에서 광원 쪽 모서리와 그 아래의 푸른 그림자를 따로 잡는다.
+	vec2 q = uv*vec2(3.5,5.8)/(depth+.21)+vec2(speed,12.);
+	q += .66*vec2(noise(q*.81),noise(q*.7+12.));
+	float bulk = vapor(q);
+	float wisp = vapor(q*5.3);
+	float height = bulk+.36*(wisp-.5);
+	float cover = smoothstep(.46,.70,height);
+	float shade = smoothstep(.47,.72,vapor(q+vec2(-.04,.095)));
+	float rim = clamp(.38+3.5*(height-shade*.20-.37),0.,1.);
+	vec3 cloud = mix(vec3(.32,.44,.72),vec3(.93,.966,1.),rim);
+	return mix(sea*(1.-.40*shade),cloud,cover);
+}
+
+vec3 atmosphere(vec2 p){
+	float u = progress;
+	float dive = pow(u,5.);
+	float travel = .52*u+.51*dive;
+	float horizon = .022+.14*p.x+.056*p.x*p.x-.136*u-.28*dive;
+	float depth = p.y-horizon;
+	vec2 sun = vec2(.25-.21*u-.16*dive,-.235-.174*u-.32*dive);
+	vec2 flare = p-sun;
+	float r = length(flare);
+	vec3 c;
+	if(depth<0.){
+		vec2 st = p+vec2(.17*u,.136*u+.28*dive);
+		c = mix(vec3(.024,.041,.137),vec3(.089,.24,.54),exp(depth*4.3));
+		c += vec3(.21,.29,.40)*exp(depth*12.);
+		c += vec3(.75,.84,1.)*(stars(st,52.)+.6*stars(st*1.2,24.))*smoothstep(.1,.45,-depth);
+	}else{
+		vec2 uv = vec2(p.x,.62-depth);
+		vec2 water = uv*vec2(9.,22.)/(depth+.51)+vec2(1.6*travel,13.);
+		float wave = noise(water*4.3)+.52*noise(water*11.3)+.20*noise(water*24.);
+		float glint = abs(flare.x+.15*p.y+.072*(wave-.86))/(.083+.23*depth);
+		c = mix(vec3(.025,.093,.24),vec3(.09,.32,.49),vapor(water*.36));
+		c += vec3(1.,.82,.55)*exp(-glint*glint*1.6)*(.20+1.43*pow(wave*.63,3.));
+		c = clouds(c,uv,depth,travel*4.8);
+		vec2 mist = uv*vec2(1.9,2.9)/(depth+.18)+vec2(8.*travel,5.8);
+		float fog = smoothstep(.50,.78,vapor(mist)+.26*(noise(mist*17.)-.5));
+		c = mix(c,vec3(.68,.78,.98),.51*fog);
+	}
+	// 역광을 받는 얇은 대기층, 바다에 길게 맺히는 햇빛.
+	float haze = exp(-abs(depth)*(depth>0.?5.2:12.));
+	c = mix(c,vec3(.48,.70,1.),.90*haze);
+	c += vec3(.17,.23,.32)*exp(-abs(depth+.038)*34.);
+	c += vec3(1.,.88,.70)*(.13*exp(-r*4.)+.68*exp(-r*16.)+1.08*exp(-r*50.));
+	c += vec3(1.,.98,.74)*(1.-smoothstep(.011,.031,r)+.10*exp(-abs(flare.x)*280.-r*9.));
+	c += vec3(.30,.44,.84)*exp(-length(p+sun*.33)*21.)*.45;
+	c += vec3(.15,.11,.06)*exp(-abs(flare.y)*342.-abs(flare.x)*11.);
+	c += vec3(.042,.033,.016)*exp(-abs(r-.075)*130.);
+	// 마지막에 카메라 앞을 비껴 지나가는 구름층. 지표보다 빠르게 위로 흐른다.
+	if(u>.68){
+		float rush = (u-.68)/.32;
+		vec2 q = p+vec2(1.02,.61)*rush-vec2(.45,.43);
+		vec2 path = vec2(.54*q.x-.87*q.y,.87*q.x+.54*q.y);
+		float billow = vapor(path*vec2(5.,2.6)+vec2(2.16,15.2));
+		float thin = noise(path*vec2(23.,10.));
+		float opacity = smoothstep(.49,.81,billow+.22*(thin-.5))*smoothstep(.0,.80,rush);
+		c = mix(c,mix(vec3(.58,.73,.94),vec3(.98,.98,1.),billow),.72*opacity*smoothstep(-.08,.28,depth));
+	}
+	return c*(1.-.28*smoothstep(.47,1.18,length(p)));
+}
+
+
+// 선단부터 꼬리까지 실제로 투영된 축을 따라 백열 → 불길 → 재와 연기로 식는다.
+vec3 wake(vec3 sky, vec2 pixel, vec2 axis){
+	float size = max(.001,length(axis));
+	vec2 dir = axis/size;
+	float s = dot(pixel,dir);
+	float side = dot(pixel,vec2(-dir.y,dir.x));
+	if(s<0. || abs(side)>.23) return sky;
+	float heat = 1.-smoothstep(.07,.78,s);
+	float drift = 1.45*progress+.35*pow(progress,5.);
+	float age = smoothstep(.06,1.15,s);
+	float width = .010+.009*heat+.035*age+.051*size;
+	// 연기의 소용돌이는 발사체보다 늦게 밀려난다.
+	vec2 uv = vec2(s-drift,side)*vec2(19.,26.);
+	float gust = noise(vec2(uv.x*.36,4.))-.5;
+	float y = side+gust*width*(.064+.48*age);
+	float n = vapor(uv+vec2(0.,.36*s));
+	float curls = vapor(uv*2.16+vec2(.2*progress,2.));
+	float radius = .72+1.04*(n-.4)+.51*(curls-.45);
+	float edge = radius-abs(y)/width;
+	float smoke = smoothstep(-.27,.24,edge)*smoothstep(.10,.40,s);
+	float light = clamp(.30+.35*y/width+.9*(curls-.46)+.52*(n-.46),0.,1.);
+	vec3 ash = mix(vec3(.068,.071,.12),vec3(.70,.71,.77),light);
+	ash = mix(ash,vec3(.97,.55,.22),heat*.72);
+	vec3 c = mix(sky,ash,smoke*.98);
+	// 선단의 백색 심지와 그 양옆으로 갈라지는 얇은 증기 줄기.
+	float hot = 1.-smoothstep(.17,.51+.34*n,s);
+	float flame = exp(-abs(y)/width*(1.4+.48*sin(uv.x*1.27)));
+	float body = smoothstep(-.17,.32,edge)*hot;
+	float fleck = smoothstep(.49,.79,curls)*heat;
+	vec3 orange = vec3(1.,.37,.026);
+	vec3 gold = vec3(1.,.83,.34);
+	c = mix(c,mix(orange,gold,clamp(.32*heat+.86*fleck+.7*flame*flame,0.,1.)),body);
+	c += (orange*.45+gold*fleck)*heat*flame;
+	float filament = exp(-abs(y)*195.)+.41*exp(-abs(y)*59.);
+	c += vec3(1.,.89,.72)*filament*(1.-smoothstep(.065,.48,s));
+	float slip = exp(-abs(abs(side)-.13*size-.031*s-.002*sin(uv.x*1.6))*435.);
+	c += vec3(.64,.82,1.)*.57*slip*(1.-smoothstep(.08,.64,s));
+	return mix(sky,c,smoothstep(0.,.95*size,s)*(1.-smoothstep(.16,.23,abs(side))));
+}
+
+void fragment(){
+	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.);
+	vec2 p = (UV-.5)*aspect;
+	vec3 c;
+	if(entry){
+		c = wake(atmosphere(p),(UV-nose)*aspect,(tail-nose)*aspect);
+	}else{
+		c = orbit(p);
+	}
+	COLOR = vec4(c,1.);
 }
