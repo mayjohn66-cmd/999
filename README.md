@@ -74,6 +74,8 @@ Godot 실행 파일 이름이 `godot`이 아니면 첫 두 줄 앞에 `GODOT=경
 | `tests/` `tools/` | 테스트, 그리고 모델과 표를 만드는 도구 |
 | `docs/` | 기획 문서와 원본 그림, 모델, 표 |
 
+벤치나 자판기 같은 광장의 물건을 블렌더에서 고치는 방법과 부품 이름은 [`assets/models/park/README.md`](assets/models/park/README.md)에 있습니다.
+
 글꼴의 사용 조건은 `assets/fonts/` 안의 `OFL`, `NOTICE` 파일에 있습니다.
 
 ## 브랜치
