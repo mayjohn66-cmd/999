@@ -2,4 +2,4 @@ dispenser_id,tier,name_ko,base_cost,cost_mult,max_level,interval_lv1_sec,interva
 auto_01_sprinkler,1,빵가루 스프링클러,12000,2.3,10,4.0,1.0,20,10,2,3,1.1,spin_4way,0.55,rat,초반엔 직접 E키로 빵 충전! 업그레이드할수록 회전·배급이 빨라지고 시궁쥐 합류 시 자동 충전.,prop_auto_sprinkler.glb
 auto_02_catapult,2,미니 식빵 투석기,150000,2.5,10,5.0,1.4,40,20,4,3,2.8,arc_lob,0.85,hamster,호퍼에 빵을 채워두면 포물선으로 발사! 레벨업으로 장전 가속, 햄스터 합류 시 자동 장전.,prop_auto_catapult.glb
 auto_03_feeder_booth,3,24시 무인 식빵 배급기,2200000,2.7,10,3.5,0.8,80,40,8,4,8.5,chute_pour,1.45,chipmunk,대용량 호퍼에서 빵이 줄줄이 배출! 레벨업 시 고속 배급, 다람쥐 합류 시 자동 리필.,prop_auto_kiosk.glb
-auto_04_bread_turret,4,구포 360° 빵 회전 포탑,35000000,3.0,10,2.5,0.5,200,100,20,2,28.0,turret_360,1.30,korean_squirrel,360도 회전 대왕빵 자동 포격! 레벨업 시 연사 가속, 청솔모 합류 시 대왕빵 탄약 자동 장전.,prop_auto_turret.glb
+auto_04_bread_turret,4,360° 빵 회전 포탑,35000000,3.0,10,2.5,0.5,200,100,20,2,28.0,turret_360,1.30,korean_squirrel,360도 회전 대왕빵 자동 포격! 레벨업 시 연사 가속, 청솔모 합류 시 대왕빵 탄약 자동 장전.,prop_auto_turret.glb
