@@ -8,6 +8,8 @@ const READY := PREPARE+1.20
 const CHARGE := READY+.32
 const CHARGED := CHARGE+1.36
 const RELEASE := CHARGED+.26
+const TURN_DELAY := .19            # 빵이 먼저 사라지고 포신 반동이 가라앉은 뒤 고개만 돌린다
+const TURN_END := .605
 const ENTRY := RELEASE+.70          # 대기층을 뚫는 소리와 함께 측면으로 컷
 const BOOST := ENTRY+.70           # 측면 카메라가 따라붙은 뒤 한 번 더 가속
 const LENGTH := RELEASE+2.24
@@ -358,7 +360,7 @@ func _fit() -> void:
 	var bounds := relay.picture.size
 	if bounds.y<=0.:
 		return
-	# 중계 화면의 3D만 두 배로 그려 축소한다. 캡션과 배경은 화면 해상도로 유지한다.
+	# 작은 창에서는 영상을 두 배로 그려 축소하고, 테두리와 표시등은 원래 해상도를 쓴다.
 	var extra := bounds if relay.active else Vector2.ZERO
 	frame.offset_right = extra.x
 	frame.offset_bottom = extra.y
@@ -372,27 +374,14 @@ func stop() -> void:
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	relay.finish()
 
-func play(at := Vector3.ZERO, relay_hit := 0.) -> void:
+func play(at := Vector3.ZERO, small := false) -> void:
 	return_at = at
 	elapsed = 0.
-	relay.begin(at,relay_hit)
+	relay.begin(small)
 	_fit()
 	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	show()
 	_sample(0.)
-
-static func end_time(relay_hit: float) -> float:
-	return relay_hit+Relay.TAIL if relay_hit>0. else LENGTH
-
-func _phase(t: float) -> String:
-	if t<PREPARE: return "위성 전개"
-	if t<READY: return "목표 조준"
-	if t<CHARGE: return "조준 완료"
-	if t<CHARGED: return "충전 %d%%" % floori(100.*(t-CHARGE)/(CHARGED-CHARGE))
-	if t<RELEASE: return "충전 100%"
-	if t<ENTRY: return "바게트 발사"
-	if t<RETURN: return "대기권 진입"
-	return "광장 상공"
 
 ## 지상과 같은 시계를 써서 발사음과 반동, 복귀가 한 프레임에 맞물린다.
 func advance(seconds: float) -> void:
@@ -400,20 +389,15 @@ func advance(seconds: float) -> void:
 		return
 	if not GameState.paused:
 		elapsed = seconds
-	if elapsed>=end_time(relay.hit):
+	if elapsed>=(RETURN if relay.active else LENGTH):
 		stop()
 		return
 	visible = not GameState.paused and not (relay.active and obscured)
 	if not visible:
 		stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		relay.ground.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	if relay.active:
-		relay.update_feed(elapsed,UPLINK,RETURN,_phase(elapsed))
-		if elapsed>=RETURN:
-			relay.picture.hide()
-			stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
-			return
+		relay.update_feed(elapsed,UPLINK,RETURN)
 	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_sample(elapsed)
 
@@ -444,11 +428,18 @@ func _sample(t: float) -> void:
 	var crane := .35*level+.52*lowered+.13*draw
 	var close := .82*lowered+.18*draw
 	var pass_by := clampf((t-ENTRY)/(RETURN-ENTRY),0.,1.)
+	var turn := 0.
 	if t<ENTRY:
 		_camera_path(crane,close,smoothstep(.30,.95,charge))
+		# 발사관 자리에서 위치·화각을 잠근 채, 지구 쪽으로 사라진 빵을 늦게 찾는다.
+		turn = smoothstep(TURN_DELAY,TURN_END,fire)
+		if turn>0.:
+			var down := Basis.looking_at(payload.global_position-camera.global_position,Vector3.UP)
+			camera.basis = camera.basis.slerp(down,turn)
 	else:
 		_entry_camera(pass_by,rail)
 		sky.material.set_shader_parameter("rail",_uv(rail))
+	sky.material.set_shader_parameter("tilt_down",turn)
 	_illuminate(t,deploy,crane,close,charge,pass_by)
 
 func _deploy(deploy: float, level: float, charge: float, fire: float, sway: float) -> void:
@@ -547,8 +538,8 @@ func _fly(t: float, fire: float, draw: float, launch: Transform3D) -> Vector3:
 	var dt := maxf(0.,t-BOOST)
 	var extra := Vector3.DOWN*(42.*dt*dt)
 	payload.global_transform = launch*Transform3D(Basis(Vector3.UP,LOAF_TURN*draw),axis+extra)
-	# 발사대는 그대로 두고, 화면을 벗어난 빵은 별도의 대기권 쇼트에서만 다시 보인다.
-	payload.visible = fire<.08 or t>=ENTRY
+	# 카메라가 돌아오기까지 프레임을 벗어난 채 같은 축을 따라 낙하한다.
+	payload.visible = fire<.08 or fire>=TURN_DELAY
 	exhaust.visible = fire>0. and fire<.08
 	if exhaust.visible:
 		for i in sparks.size():
@@ -605,10 +596,11 @@ func _illuminate(t: float, deploy: float, crane: float, close: float, charge: fl
 	light.set_shader_parameter("charge",charge)
 	light.set_shader_parameter("fire",fire)
 	light.set_shader_parameter("entry",entry)
+	light.set_shader_parameter("reacquire",smoothstep(.44,.56,fire) if not entry else 0.)
 	# 재진입 때는 빵이 화면을 빠져나간 후에도 궤적을 잇도록 양 끝을 투영한다.
 	if t<DEPLOYED:
 		light.set_shader_parameter("sensor",_uv(lens.to_global(Vector3.UP*.215)))
-	if fire<=.19:
+	if fire<=TURN_DELAY:
 		light.set_shader_parameter("muzzle",_uv(cannon.to_global(Vector3.DOWN*.78)))
 	if payload.visible:
 		var tail := _uv(payload.to_global(Vector3.UP*HALF_LOAF))

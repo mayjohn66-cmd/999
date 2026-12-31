@@ -154,6 +154,7 @@ func toss(id: String, from: Vector3, to: Vector3, delay := 0., seconds := .42, a
 ## 살포기와 손 도구가 뿌리는 먹이: 조각마다 from 떠나는 곳 · to 떨어지는 곳 · delay 떠나는 때 · dur 나는 시간 · arc 솟는 높이가 다르다.
 ## big이 있으면 가장 긴 쪽이 그만한(m) 통째 먹이로 난다. 첫 조각이 바닥에 닿으면 정산하고, cosmetic은 보이기만 한다.
 ## along은 날아가는 동안 자리를 알려 주고 boom은 바닥에 닿는 순간 부른다. points를 주면 새와 동전은 그 자리들을 쓴다.
+## lump는 거대 압축빵이다. 이것이 나는 동안에는 함께 던진 작은 조각이 먼저 닿아도 정산하지 않는다 (ctx.lump).
 func spray(ctx: Dictionary, shots: Array[Dictionary], points: Array[Vector3] = []) -> void:
 	if points.is_empty():
 		for shot in shots:
@@ -262,6 +263,8 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 		return false
 	if fb.has("gone"):
 		_burst(dst,food.color,3)
+		if fb.has("boom"):
+			(fb.boom as Callable).call(dst)
 		specks.drop(bit)
 		return true
 	if not fb.landed:
@@ -272,7 +275,7 @@ func _advance_bait(fb: Dictionary, delta: float) -> bool:
 			_burst(dst,food.color,4 if fb.has("whole") else 1)
 		else:
 			_burst(dst,food.color,Bait.CRUMBS[k] if fb.index==0 else 3)
-		if fb.index==0:
+		if fb.index==0 and ctx.has("lump")==fb.has("lump"):
 			if not fb.get("small",false):
 				Sfx.play_bait_land(food.family,k)
 			_points = fb.points
@@ -309,19 +312,22 @@ func _on_throw_resolved(ctx: Dictionary, result: Dictionary) -> void:
 		return
 	var more: int = maxi(0,int(ctx.used)-int(ctx.tool.breads)) if by_hand else 0      # 모아 던지면 그만큼 더 몰려든다
 	flock.attract(points[0],points,ctx.get("crowd",46+mini(60,4*more) if by_hand else 12),.42 if by_hand else 0.)
-	_invite(result.birds,points,5+mini(4,more/3) if by_hand else 1)
+	var near := _around(points)
+	_invite(result.birds,points,5+mini(4,more/3) if by_hand else 1,near)
 	if by_hand and not result.coins.is_empty():
 		Sfx.play_coo()
 	var after := 0. if GameState.helps("instant_coin_drop") else COIN_AFTER
+	if by_hand:
+		near.append_array(coins.around(points[0],_reach(points)))
 	for i in result.coins.size():
 		var from := points[i%points.size()]
-		coins.drop(result.coins[i],from,after+.13*i,_open_side(from) if by_hand else Vector3.INF)
+		coins.drop(result.coins[i],from,after+.13*i,_open_side(from,near) if by_hand else Vector3.INF)
 
 ## 궤도 바게트가 떨어졌다: 구덩이에서 동전이 분수처럼 솟고, 광장과 지붕의 새가 모두 달려든다.
 func _erupt(ctx: Dictionary, result: Dictionary, points: Array[Vector3]) -> void:
 	var at: Vector3 = ctx.get("at",points[0])
 	flock.stampede(at,points)
-	_invite(result.birds,points,10)
+	_invite(result.birds,points,10,_around(points))
 	Sfx.cue("pigeon_swarm_roar",-9.)
 	var way: Vector3 = coins.player-at
 	var home := atan2(way.z,way.x)
@@ -330,8 +336,47 @@ func _erupt(ctx: Dictionary, result: Dictionary, points: Array[Vector3]) -> void
 		var end := Ground.nearest(at+Vector3(cos(a),0,sin(a))*randf_range(2.8,maxf(4.2,way.length()*.85)),.22)
 		coins.drop(result.coins[i],at+Vector3(cos(a),0,sin(a))*.8,.06+.05*i,end,randf_range(3.4,5.6),randf_range(.95,1.3))
 
-## 동전이 떨어질 곳: 모여 선 새에 가리지 않게, 먹이에서 사람 쪽으로 조금 나온 가장 빈 자리
-func _open_side(from: Vector3) -> Vector3:
+## 즉발 기습 휘파람: 지붕과 바닥의 새가 사람 앞으로 한꺼번에 몰려와 내려앉고, 동전이 톡톡 튀어 오른다.
+func swoop(birds: int, won: Array[int]) -> Vector3:
+	var at := landing(.85)
+	var points: Array[Vector3] = []
+	for i in 14:
+		points.append(_spot(at,Vector3(cos(i*2.4),0,sin(i*2.4))*(.30+.17*i)))
+	flock.stampede(at,points,45)
+	var near := _around(points)
+	_invite(birds,points,9,near)
+	Sfx.cue("pigeon_swarm_roar",-13.)
+	near.append_array(coins.around(points[0],_reach(points)))
+	for i in won.size():
+		var from := points[(i*2)%points.size()]
+		coins.drop(won[i],from,.55+.06*i,_open_side(from,near),1.7,.7)
+	return at
+
+## 먹이가 떨어진 자리 둘레에서 새와 동전이 설 곳을 찾는 거리
+func _reach(points: Array[Vector3]) -> float:
+	var far := 0.
+	for p in points:
+		far = maxf(far,p.distance_to(points[0]))
+	return far+3.
+
+## 그 둘레에 있는 새들 [x, z, 몸 반지름]. 자리를 고를 때마다 광장의 새를 모두 훑지 않도록 한 번만 추려 둔다.
+func _around(points: Array[Vector3]) -> PackedVector3Array:
+	var out: PackedVector3Array = flock.around(points[0],_reach(points))
+	for v in _visitors:
+		out.append(Vector3(v.stand.x,v.stand.z,flock.girth(v.tier)))
+	return out
+
+## 그 자리에서 가장 가까운 것의 몸까지 남는 거리. enough보다 좁은 것이 드러나면 더 보지 않는다.
+static func room_at(p: Vector3, near: PackedVector3Array, enough := -INF) -> float:
+	var least := INF
+	for o in near:
+		least = minf(least,Vector2(o.x-p.x,o.y-p.z).length()-o.z)
+		if least<=enough:
+			break
+	return least
+
+## 동전이 떨어질 곳: 모여 선 새에 가리지 않게, 먹이에서 사람 쪽으로 조금 나온 가장 빈 자리. 고른 자리는 near에 보탠다.
+func _open_side(from: Vector3, near: PackedVector3Array) -> Vector3:
 	var out := coins.player-from
 	out.y = 0.
 	out = out.normalized() if out.length()>.5 else _turn*Vector3.BACK
@@ -339,20 +384,14 @@ func _open_side(from: Vector3) -> Vector3:
 	var most := -INF
 	for k in 12:                      # 자리가 없으면 조금씩 더 사람 쪽으로 나온다
 		var p := Ground.nearest(from+out.rotated(Vector3.UP,randf_range(-1.,1.))*randf_range(.7,1.25+.05*k),.22)
-		var free := minf(_elbow(p),coins.gap(p)-.1)
+		var free := room_at(p,near,most)
 		if free>most:
 			most = free
 			best = p
 		if free>.35:
 			break
+	near.append(Vector3(best.x,best.z,coins.WIDE))
 	return best
-
-## 그 자리에서 가장 가까운 새의 몸까지 남는 거리
-func _elbow(p: Vector3) -> float:
-	var least := flock.elbow(p)
-	for v in _visitors:
-		least = minf(least,Vector2(v.stand.x-p.x,v.stand.z-p.z).length()-flock.girth(v.tier))
-	return least
 
 ## 먹으러 온 새의 자리. 바닥의 새들이 비켜 준다.
 func room() -> Array[Vector4]:
@@ -360,19 +399,22 @@ func room() -> Array[Vector4]:
 	for v in _visitors:
 		if v.t>0.:
 			out.append(Vector4(v.stand.x,v.stand.y,v.stand.z,flock.girth(v.tier)+.12))
+	for fb in _flying:
+		if fb.landed and fb.has("lump"):
+			out.append(Vector4(fb.end.x,fb.end.y,fb.end.z,float(fb.big)*.40))
 	return out
 
 ## 새로 온 비둘기를 대표하는 몇 마리는 관절 모델로 와서 먹고, 그 색의 자리가 있으면 그대로 무리에 낀다.
-func _invite(birds: int, points: Array[Vector3], most: int) -> void:
+func _invite(birds: int, points: Array[Vector3], most: int, near: PackedVector3Array) -> void:
 	var top := IncData.top_tier(GameState.pigeons)
 	var list := Mix.arrivals(birds,top,mini(most,MAX_VISITORS-_visitors.size()))
 	if _debut>=0 and not list.is_empty():
 		list[0] = _debut
 		_debut = -1
 	for n in list.size():
-		_visit(list[n],points[n%points.size()],n)
+		_visit(list[n],points[n%points.size()],n,near)
 
-func _visit(tier: int, piece: Vector3, n: int) -> void:
+func _visit(tier: int, piece: Vector3, n: int, near: PackedVector3Array) -> void:
 	var seed_value := randf()
 	var tall := flock.height(tier,seed_value)
 	var body := tall/ToonFactory.BIRD_TALL
@@ -388,7 +430,7 @@ func _visit(tier: int, piece: Vector3, n: int) -> void:
 		var p := piece+dir*(reach+.04*attempt)
 		if not Ground.open(p.x,p.z):
 			continue
-		var free := _elbow(p)
+		var free := room_at(p,near,room_best)
 		if free>room_best:
 			room_best = free
 			outward = dir
@@ -397,6 +439,7 @@ func _visit(tier: int, piece: Vector3, n: int) -> void:
 			break
 	if stand==Vector3.INF:
 		return
+	near.append(Vector3(stand.x,stand.z,flock.girth(tier)))
 	piece = Vector3(stand.x-outward.x*reach,piece.y,stand.z-outward.z*reach)      # 부리 앞의 부스러기
 	var run := randf()<.42
 	var start := Vector3.ZERO

@@ -1,12 +1,12 @@
 #!/bin/bash
-# v6.6 시험을 한꺼번에 돌린다 (한 번에 3개씩).  bash tests/run_v5.sh [갈래 …]
-# 갈래를 적지 않으면 전부: rules assets fingers sim-fast sim-busy sim-calm walk throw coins …
+# v6.9 시험을 한꺼번에 돌린다 (한 번에 3개씩).  bash tests/run_v5.sh [갈래 …]
+# 갈래를 적지 않으면 전부. 가장 오래 걸리는 시간 시험(sim-*, 아홉 판씩)부터 시작해야 빨리 끝난다.
 # GODOT=godot 실행 파일을 바꿀 때 쓴다. HOME은 임시 폴더라서 내 저장 파일은 건드리지 않는다.
 cd "$(dirname "$0")/.." || exit 1
 GODOT=${GODOT:-godot}
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-ALL="flock colors charge ultimate toast whistle sky helpers feeders refill tools manners friends spec_walk spec_throw first throw bread ending neighbors snack coins looks skip load title phone walk street rules assets fingers sim-fast sim-busy sim-calm"
+ALL="sim-fast sim-calm sim-busy flock colors charge ultimate talk mods toast whistle sky helpers feeders refill tools manners friends spec_walk spec_throw first throw bread ending neighbors snack coins looks skip load title phone walk street rules assets fingers"
 
 one() {
 	local home; home=$(mktemp -d -p "$OUT")
@@ -22,7 +22,7 @@ one() {
 	local state=통과
 	grep -q "^$ok" "$log" || state=실패
 	grep -q "SCRIPT ERROR\|Parse Error\|Assertion failed" "$log" && state=실패
-	printf '%s  %-10s %3d초  %s\n' "$state" "$1" $((SECONDS-began)) "$(grep -m1 "개 확인" "$log")"
+	printf '%s  %-10s %3d초  %s\n' "$state" "$1" $((SECONDS-began)) "$(grep -m1 "개 확인\|: 평균 " "$log")"
 	if [ $state = 실패 ]; then
 		grep "FAIL: \|SCRIPT ERROR\|Parse Error\|Assertion\|   at: " "$log" | awk '!seen[$0]++' | head -14 | cut -c1-230 | sed 's/^/        /'
 		touch "$OUT/failed"

@@ -1,7 +1,7 @@
 extends Node
 
 ## ============================================================================
-## 빌리전 v6.6 게임 상태 (Autoload: GameState) — ADR-042 · 044 · 046 · 047 · 048 · 049
+## 빌리전 v6.9 게임 상태 (Autoload: GameState) — ADR-042 · 044 · 046 · 047 · 048 · 049
 ## 날짜 · 페이즈 · 마감 · 게임오버 · 동물 판매가 없다. 광장 한 곳에서 실시간으로 돌아간다.
 ##
 ##   begin_throw(n) → bait_throw_started → (손과 먹이가 날아감) → resolve_throw(ctx)
@@ -10,6 +10,8 @@ extends Node
 ##   자동 살포기: fill_tank(id)로 가방의 먹이를 빵통에 옮겨 담으면 돈다 → dispenser_fired(id, ctx) → resolve_throw(ctx)
 ##   필살기: begin_ultimate() → ultimate_started → (궤도 바게트가 떨어짐) → resolve_throw(ctx) → 피버
 ##   휘파람: do_whistle() → 피버와 쿨타임. 앵무새가 있으면 잠시 뒤 whistle_echoed
+##   스킬 개조: 스킬을 배우거나 써 보면 mod_due()가 그 묶음의 이름을 준다. 이웃이 찾아와 셋을 권하고 pick_mod(id)로 하나를 고른다.
+##     고른 것은 던지기 · 휘파람 · 살포기 · 필살기의 규칙을 바꾼다. 어디가 바뀌는지는 has_mod(id)를 찾으면 된다.
 ##   동물 동료 28종은 배수를 올리지 않는다. 뒤지기 · 빵통 채우기 · 배달 · 선물처럼 귀찮은 일을 대신 한다.
 ##     helper_interval(id)마다 광장의 동물이 일하고, 다 하면 helper_find · helper_gift를 부른다.
 ##     빵통은 처음에 손으로 채운다. 채운 먹이가 어느 만큼 쌓이면 담당 동물이 찾아와, pack_errand(id)로 가방에서 빵을 챙겨 deliver_errand(id)로 붓는다.
@@ -19,7 +21,8 @@ extends Node
 ## ============================================================================
 
 const SAVE_PATH := "user://billigeon_v5_save.json"
-const SAVE_VERSION := 8
+const SAVE_VERSION := 9
+const OLD_WON := 5                # v8까지는 비둘기 한 마리에 ₩10이었다. 지금은 ₩50이라, 그때 모은 돈도 이만큼 늘려 잇는다
 const AUTOSAVE_SECONDS := 12.0
 ## 기기 설정은 저장 파일과 따로 둔다 (새 게임을 시작해도 남는다)
 const SETTINGS_PATH := "user://gugudan_settings.cfg"
@@ -51,9 +54,13 @@ signal ultimate_grew(level: int)                       # 필살기를 사거나(
 signal ultimate_started(ctx: Dictionary)
 signal ultimate_ready                                  # 필살기를 다시 쓸 수 있음
 signal rush_changed(seconds: float)                    # 궤도 바게트가 떨어져 비둘기 대군이 몰려옴 (0 = 끝남)
+signal aura_changed(seconds: float)                    # 꽂힌 바게트가 황금빛을 뿜기 시작함 (0 = 끝남)
+signal mod_picked(id: String)                          # 스킬 개조를 골랐음
 signal bait_reordered(id: String, n: int)              # 코끼리 땃쥐가 떨어진 먹이를 주문했음
 signal whistle_echoed                                  # 앵무새가 휘파람을 한 번 더 따라 불렀음
 signal whistle_ready                                   # 휘파람을 다시 불 수 있음
+signal whistle_snapped(birds: int, coins: Array[int])  # 즉발 기습 휘파람에 비둘기가 한꺼번에 몰려왔음
+signal coin_rained(value: int)                         # 황금 음표 샤워: 하늘에서 금화가 떨어짐. 한 번의 값
 signal fever_changed(mult: float, seconds: float)
 signal skin_unlocked(id: String)
 signal skin_changed(id: String, on: bool)
@@ -79,6 +86,7 @@ var dispensers := {}            # 광장에 세운 살포기 → 단계 (세우�
 var tanks := {}                 # 살포기 → 빵통에 든 것 [[먹이, 수], …]. 먼저 넣은 것부터 나온다
 var skins := {}                 # 스킨 → 켜짐
 var auto_reorder := true        # 고른 먹이가 떨어지면 바로 주문 (코끼리 땃쥐가 온 뒤부터)
+var mods := {}                  # 고른 스킬 개조 → 고른 순서
 var counts := {}                # throws · charged(모아 던지기) · picked(손수 주운 동전) · fills(손수 채운 빵통) · fed_살포기(거기에 손으로 넣은 먹이) · ultimates · rummages · whistles · pets · buys
 var liked := {}
 var ending_seen := false
@@ -87,9 +95,11 @@ var play_seconds := 0.0
 # --- 저장하지 않는 값 ---------------------------------------------------------
 var throw_locked := false
 var whistle_cooldown_remaining := 0.0   # 휘파람을 다시 불 수 있을 때까지 남은 초
+var whistle_waited := 0.0       # 다시 불 수 있게 된 뒤로 참은 초. 즉발 기습 휘파람은 참은 만큼 더 많이 온다
 var fever_left := 0.0           # 휘파람 피버가 남은 초
 var ultimate_left := 0.0        # 필살기를 다시 쓸 수 있을 때까지 남은 초
 var rush_left := 0.0            # 비둘기 대군 폭주가 남은 초
+var aura_left := 0.0            # 꽂힌 바게트의 황금빛이 남은 초 (잔향 빵가루 오오라)
 var has_saved_run := false
 var save_enabled := true
 var settings := SETTING_DEFAULTS.duplicate()
@@ -107,6 +117,7 @@ var _locked_by := 0             # 지금 손을 쓰고 있는 던지기의 번�
 var _pending := {}              # 던진 번호 → ctx
 var _carry := 0.0               # 소수점 아래 마릿수
 var _echo_wait := 0.0           # 앵무새가 따라 부르기까지 남은 초 (0 = 없음)
+var _rain_wait := 0.0           # 다음 금화가 떨어지기까지 남은 초 (황금 음표 샤워)
 var _tossed := {}               # 먹이 → 맨손 한 줌 가운데 던진 조각
 var _torn := {}                 # 먹이 → 큰 빵에서 이미 뜯어 던진 조각
 var _auto_wait := {}            # 살포기 → 다음에 뿌리기까지 남은 초
@@ -138,15 +149,26 @@ func advance(delta: float) -> void:
 		whistle_cooldown_remaining = maxf(0.0, whistle_cooldown_remaining - delta)
 		if whistle_cooldown_remaining == 0.0:
 			whistle_ready.emit()
+	else:
+		whistle_waited = minf(whistle_waited + delta, IncData.SNAP_WAIT)
 	if _echo_wait > 0.0:
 		_echo_wait = maxf(0.0, _echo_wait - delta)
 		if _echo_wait == 0.0:
 			_whistle_fever()
 			whistle_echoed.emit()
 	if fever_left > 0.0:
+		if has_mod("mod_whistle_coinrain"):
+			_rain_wait -= delta
+			while _rain_wait <= 0.0:
+				_rain_wait += IncData.RAIN_EVERY
+				_rain()
 		fever_left = maxf(0.0, fever_left - delta)
 		if fever_left == 0.0:
 			fever_changed.emit(1.0, 0.0)
+	if aura_left > 0.0:
+		aura_left = maxf(0.0, aura_left - delta)
+		if aura_left == 0.0:
+			aura_changed.emit(0.0)
 	if rush_left > 0.0:
 		rush_left = maxf(0.0, rush_left - delta)
 		if rush_left == 0.0:
@@ -201,6 +223,7 @@ func reset_run() -> void:
 	_tossed = {}
 	_torn = {}
 	auto_reorder = true
+	mods = {}
 	skins = {}
 	counts = {}
 	liked = {}
@@ -208,9 +231,12 @@ func reset_run() -> void:
 	play_seconds = 0.0
 	throw_locked = false
 	whistle_cooldown_remaining = 0.0
+	whistle_waited = 0.0
 	ultimate_left = 0.0
 	rush_left = 0.0
+	aura_left = 0.0
 	_echo_wait = 0.0
+	_rain_wait = 0.0
 	_pending = {}
 	fever_left = 0.0
 	_dirty = 0.0
@@ -308,18 +334,26 @@ func ability(stat: String, level := -1) -> float:
 		"coin_pickup_radius": return IncData.PICK_RADIUS + more                        # 동전을 줍는 거리(m)
 		"rummage_cooldown_mult": return IncData.RUMMAGE_COOLDOWN * (1.0 + more)        # 뒤진 곳이 다시 차는 시간(초)
 		"whistle_radius": return IncData.WHISTLE_RADIUS + more
-		"whistle_fever_mult": return IncData.WHISTLE_FEVER + more
-		"whistle_fever_duration": return IncData.WHISTLE_FEVER_SECONDS + more
-		"whistle_cooldown_mult": return IncData.WHISTLE_COOLDOWN * (1.0 + more)        # 다시 불 때까지(초)
+		"whistle_fever_mult":
+			var bonus: float = IncData.WHISTLE_FEVER + more - 1.0
+			return 1.0 + bonus * (IncData.RAIN_FEVER if has_mod("mod_whistle_coinrain") else 1.0)
+		"whistle_fever_duration": return (IncData.WHISTLE_FEVER_SECONDS + more) * (IncData.SYMPHONY_FEVER if has_mod("mod_whistle_symphony") else 1.0)
+		"whistle_cooldown_mult":                                                       # 다시 불 때까지(초)
+			return IncData.WHISTLE_COOLDOWN * (1.0 + more) * (IncData.SYMPHONY_COOLDOWN if has_mod("mod_whistle_symphony") else IncData.SNAP_COOLDOWN if has_mod("mod_whistle_snap") else 1.0)
 		"bait_bag_capacity_mult":                                                      # 가방에 담을 수 있는 먹이
 			var n := upgrade_level(def.id) if level < 0 else level
 			return IncData.BAG_MAX if n >= def.max else floorf(IncData.BAG * pow(def.step, n))
 		"extra_throw_pieces", "pigeons_per_piece_bonus", "charge_throw_max_pieces": return more
 	return 1.0 + more                                                                  # 나머지는 곱하는 값이다
 
-## 던지는 빠르기: 내 스펙 "빠른 손목 스냅" × 손에 든 도구
-func throw_speed() -> float:
-	return tool().rate / ability("throw_cooldown_mult")
+## 던지는 빠르기: 내 스펙 "빠른 손목 스냅" × 손에 든 도구 × 스킬 개조. single은 모으지 않고 톡 던질 때.
+func throw_speed(single := true) -> float:
+	var speed: float = tool().rate / ability("throw_cooldown_mult")
+	if has_mod("mod_throw_minigun"):
+		speed *= IncData.MINIGUN_SPEED
+	elif single and has_mod("mod_throw_megaloaf"):
+		speed /= IncData.MEGALOAF_SINGLE
+	return speed
 
 func bag_size() -> int:
 	return int(ability("bait_bag_capacity_mult"))
@@ -330,12 +364,13 @@ func pick_radius() -> float:
 func whistle_radius() -> float:
 	return ability("whistle_radius")
 
-## 휘파람 피버와 비둘기 대군 폭주일 때 비둘기가 몇 배로 오는지
+## 휘파람 피버와 비둘기 대군 폭주, 황금빛 오오라일 때 비둘기가 몇 배로 오는지
 func fever_mult() -> float:
 	return (ability("whistle_fever_mult") if fever_left > 0.0 else 1.0) * _rush()
 
+## 궤도 바게트가 불러온 배율: 비둘기와 동전에 함께 곱한다
 func _rush() -> float:
-	return IncData.RUSH if rush_left > 0.0 else 1.0
+	return (IncData.RUSH if rush_left > 0.0 else 1.0) * (IncData.AURA if aura_left > 0.0 else 1.0)
 
 ## ============================================================================
 ## 먹이: 사기 · 고르기 · 던지기
@@ -459,31 +494,52 @@ func can_throw() -> bool:
 	return in_play() and not throw_locked and stock_of(selected_bait) > 0
 
 ## 한 번 던지는 데 걸리는 시간(초)
-func throw_seconds() -> float:
-	return IncData.THROW_SECONDS / throw_speed()
+func throw_seconds(single := true) -> float:
+	return IncData.THROW_SECONDS / throw_speed(single)
 
 ## 송풍기는 꾹 누르고 있는 동안 쉬지 않고 쏜다. 나머지는 꾹 눌러 와르르를 배우면 모았다가 놓을 때 던진다.
 func streams() -> bool:
 	return tool().mode == "hold_minigun"
 
 func can_charge() -> bool:
-	return not streams() and ability("charge_throw_max_pieces") > 0.0
+	return not streams() and _charge_level() > 0
+
+## 꾹 눌러 와르르를 배운 단계. 기관총 손목을 고르면 모으는 재주는 없어진다. 송풍기는 모으지 않고 바람이 세지는 도구라 그대로다.
+func _charge_level() -> int:
+	return 0 if has_mod("mod_throw_minigun") and not streams() else upgrade_level(IncData.upgrade_for("charge_throw_max_pieces").id)
 
 ## 한 번에 던지는 먹이의 수: 그냥 던지면 도구가 쓰는 만큼, 꾹 누르면 most까지
 func throw_least() -> int:
 	return int(tool().breads)
 
 func throw_most() -> int:
-	var more := int(ability("charge_throw_max_pieces"))
+	var more := int(ability("charge_throw_max_pieces", _charge_level()))
 	if streams():
-		return IncData.BLOWER_MOST + upgrade_level(IncData.upgrade_for("charge_throw_max_pieces").id)
+		return IncData.BLOWER_MOST + _charge_level()
 	return throw_least() - 1 + more if more > 0 else throw_least()
 
 ## held초 동안 누르고 있으면 한 번에 던질 수. 소수점 아래는 다음 하나가 차오른 만큼이다 (조준점의 왼쪽 반원).
 func charged(held: float) -> float:
-	var one := IncData.BLOWER_SPIN if streams() else IncData.CHARGE_PART * throw_seconds() / throw_least()
+	var one := IncData.BLOWER_SPIN if streams() else IncData.CHARGE_PART * throw_seconds(false) / throw_least()
+	if has_mod("mod_throw_firework"):
+		one *= IncData.FIREWORK_CHARGE
 	var past := held if streams() else maxf(0.0, held - IncData.CHARGE_AFTER)
 	return minf(minf(throw_most(), maxi(1, stock_of(selected_bait))), throw_least() + past / one)
+
+## 끝까지 모아 던질 때 스킬 개조가 하는 일: "megaloaf" 한 덩어리로 뭉친다, "firework" 떨어져서 한 번 더 터진다, "" 없음.
+func finisher() -> String:
+	return "megaloaf" if has_mod("mod_throw_megaloaf") else "firework" if has_mod("mod_throw_firework") else ""
+
+func _finish_birds(finish: String) -> float:
+	return IncData.MEGALOAF_BIRDS if finish == "megaloaf" else IncData.FIREWORK_BIRDS if finish == "firework" else 1.0
+
+## 지금 살 수 있는 가장 좋은 먹이를 가득 모아 던지기를 이어 갈 때 1초에 오는 비둘기 (피버와 폭주는 뺀 것)
+func hand_rate() -> float:
+	var n := throw_most()
+	var wait := throw_seconds(n == throw_least())
+	if not streams():
+		wait *= 1.0 + IncData.CHARGE_PART * (n - throw_least()) / throw_least() * (IncData.FIREWORK_CHARGE if has_mod("mod_throw_firework") else 1.0)
+	return bait_birds(best_bait()) * n * hand_power() * (_finish_birds(finisher()) if n > throw_least() else 1.0) / wait
 
 ## 먹이를 n개(적지 않으면 도구가 쓰는 만큼) 던진다. 모자라면 남은 것을 다 던지고 그만큼만 온다.
 ## 맨손으로 빨리 던지는 과자와 사료는 하나를 quick번에 나눠 던진다. 다 던져야 하나가 준다.
@@ -495,6 +551,7 @@ func begin_throw(n := 0) -> Dictionary:
 	var portion := portion_of(id)
 	var want := clampi(n, throw_least(), throw_most())
 	var used := mini(want, stock_of(id))
+	var finish := finisher() if used > throw_least() and want >= mini(throw_most(), stock_of(id)) else ""
 	var share := float(used)
 	var tossed := int(_tossed.get(id, 0))
 	if equipped_tool_id == IncData.START_TOOL and int(bait.quick) > 1:
@@ -515,9 +572,10 @@ func begin_throw(n := 0) -> Dictionary:
 		_tally("charged")
 	var last := stock_of(id) == used
 	var ctx := {
-		"throw_id": _throw_serial, "bait_def": bait, "helper": "", "tool": tool(), "power": hand_power(), "share": share,
+		"throw_id": _throw_serial, "bait_def": bait, "helper": "", "tool": tool(), "share": share,
+		"power": hand_power() * _finish_birds(finish),
 		"pieces": int(tool().pieces) + int(ability("extra_throw_pieces")), "portion": portion, "portions": int(bait.size), "used": used, "is_last": last,
-		"late": throw_failsafe_sec,
+		"late": throw_failsafe_sec, "speed": throw_speed(want <= throw_least()), "finish": finish,
 	}
 	_pending[_throw_serial] = ctx
 	_use(id, used)
@@ -530,9 +588,9 @@ func unlock_throw(throw_id: int) -> void:
 	if throw_id == _locked_by:
 		throw_locked = false
 
-## 사람이 던진 먹이 하나마다 곱하는 배율: 손에 든 도구 × 더 날아가는 조각
+## 사람이 던진 먹이 하나마다 곱하는 배율: 손에 든 도구 × 더 날아가는 조각 (방치형 완전 자동화를 고르면 조금 준다)
 func hand_power() -> float:
-	return tool().birds * _more_pieces()
+	return tool().birds * _more_pieces() * (IncData.IDLE_HAND if has_mod("mod_disp_idleking") else 1.0)
 
 func _more_pieces() -> float:
 	return 1.0 + IncData.PIECE * ability("extra_throw_pieces")
@@ -570,6 +628,9 @@ func resolve_throw(ctx: Dictionary) -> Dictionary:
 			rush_left = IncData.RUSH_SECONDS
 			rush_changed.emit(rush_left)
 			_whistle_fever()
+			if has_mod("mod_orbital_aura"):
+				aura_left = IncData.AURA_SECONDS
+				aura_changed.emit(aura_left)
 	# 소수점 아래는 다음으로 넘긴다 (식빵 카드의 "+5"면 적어도 5마리)
 	_carry += birds_for(ctx.bait_def, ctx.share, ctx.power)
 	var gain := int(floorf(_carry + .000001))
@@ -578,7 +639,7 @@ func resolve_throw(ctx: Dictionary) -> Dictionary:
 	ground_value += won
 	var pieces := 1
 	if by_hand:
-		pieces = IncData.TOOL_COIN_COUNT[ctx.tool.tier - 1]
+		pieces = IncData.TOOL_COIN_COUNT[ctx.tool.tier - 1] / int(ctx.get("shots", 1))
 		if pieces > 1:                   # 모아 던지면 동전도 와르르 떨어진다
 			pieces += clampi(ctx.used - int(ctx.tool.breads), 0, IncData.CHARGE_COINS)
 	var result := {"birds": gain, "coins": split_coins(won, pieces)}
@@ -679,23 +740,117 @@ func do_whistle() -> bool:
 	whistle_cooldown_remaining = ability("whistle_cooldown_mult")
 	if helps("whistle_echo"):
 		_echo_wait = IncData.companion_for("whistle_echo").value
-	_whistle_fever()
+	_whistle_fever(whistle_waited)
+	whistle_waited = 0.0
 	_tally("whistles")
 	_check_companions()
 	_touch()
 	return true
 
-func _whistle_fever() -> void:
+func _whistle_fever(waited := 0.0) -> void:
+	if has_mod("mod_whistle_snap"):
+		_snap(waited)
+		return
 	fever_left = ability("whistle_fever_duration")
 	fever_changed.emit(fever_mult(), fever_left)
 	_touch()
+
+## 즉발 기습 휘파람: 피버 대신 한꺼번에 몰려오는 비둘기. 피버였다면 손으로 던져 더 왔을 만큼이고, 적어도 가득 모아 한 번 던진 만큼은 온다.
+## 그래서 피버 비둘기와 피버 시간을 키우면 이것도 함께 는다. 다시 불 수 있게 된 뒤 참은(waited초) 만큼 더 온다: 쉴 새 없이 불지 않아도 손해가 아니다.
+func snap_birds(mult: float = ability("whistle_fever_mult"), seconds: float = ability("whistle_fever_duration"), waited := 0.0) -> int:
+	var fever := minf(seconds, ability("whistle_cooldown_mult") / IncData.SNAP_COOLDOWN)
+	var least := bait_birds(best_bait()) * throw_most() * hand_power()
+	var more := lerpf(1.0, IncData.SNAP_WAITED, pow(clampf(waited / IncData.SNAP_WAIT, 0.0, 1.0), 2.0))
+	return maxi(1, roundi(maxf(least, hand_rate() * (mult - 1.0) * fever * IncData.SNAP_PART) * more * _rush()))
+
+## 황금 음표를 키웠으면 몰려온 비둘기가 동전도 떨어뜨린다.
+func snap_won(birds: int, mult: float = ability("whistle_coin_mult")) -> int:
+	return roundi(birds * IncData.WON_PER_BIRD * (mult - 1.0) / 10.0) * 10
+
+func _snap(waited: float) -> void:
+	var birds := snap_birds(ability("whistle_fever_mult"), ability("whistle_fever_duration"), waited)
+	var won := snap_won(birds)
+	var coins: Array[int] = []
+	if won > 0:
+		ground_value += won
+		coins = split_coins(won, 6)
+	add_pigeons(birds)
+	whistle_snapped.emit(birds, coins)
+	_touch()
+
+## 황금 음표 샤워로 한 번에 떨어지는 금화의 값: ₩500부터. 그동안 손으로 던져 버는 돈을 따라 커진다.
+func rain_coin() -> int:
+	return maxi(1, roundi(hand_rate() * IncData.WON_PER_BIRD * ability("whistle_coin_mult") * IncData.RAIN_PART * IncData.RAIN_EVERY / 500.0)) * 500
+
+func _rain() -> void:
+	var value := rain_coin()
+	ground_value += value
+	coin_rained.emit(value)
+
+## ============================================================================
+## 스킬 개조 (v6.9): 스킬을 배우거나 써 본 바로 뒤에 이웃이 찾아와 셋을 권한다. 하나를 고르면 그 묶음은 끝이고, 바꿀 수 없다
+## ============================================================================
+func has_mod(id: String) -> bool:
+	return mods.has(id)
+
+## 그 묶음(throw · whistle · dispenser · orbital)에서 고른 것. 아직이면 빈 이름.
+func mod_in(group: String) -> String:
+	for id: String in mods:
+		if IncData.get_mod(id).group == group:
+			return id
+	return ""
+
+## 이웃이 찾아오기까지 [해 본 만큼, 해 볼 만큼]. 스킬을 사야 하는 것은 [0, 1]에서 [1, 1]이 되고, 휘파람은 표에 적힌 만큼 불어 봐야 한다 (whistle_10).
+func mod_steps(group: String) -> Array[int]:
+	var needs: String = IncData.mods_in(group)[0].needs
+	if needs.begins_with("whistle_"):
+		return [count("whistles"), needs.trim_prefix("whistle_").to_int()]
+	var have := not dispensers.is_empty() if needs == "any_dispenser" else ultimate > 0 if needs == IncData.ultimate().id else upgrade_level(needs) > 0
+	return [int(have), 1]
+
+## 이 묶음을 권하러 올 때가 되었는지 (이미 골랐으면 오지 않는다)
+func mod_ready(group: String) -> bool:
+	if mod_in(group) != "":
+		return false
+	var steps := mod_steps(group)
+	return steps[0] >= steps[1]
+
+## 지금 찾아올 이웃이 권하는 묶음. 여럿이면 표에서 앞의 것부터. 없으면 빈 이름.
+func mod_due() -> String:
+	for group in IncData.mod_groups():
+		if mod_ready(group):
+			return group
+	return ""
+
+func pick_mod(id: String) -> bool:
+	var def := IncData.get_mod(id)
+	if def.is_empty() or not mod_ready(def.group):
+		return false
+	mods[id] = mods.size() + 1
+	# 돌고 있던 것도 새 규칙에 맞춘다
+	if id == "mod_whistle_snap" and fever_left > 0.0:
+		fever_left = 0.0
+		fever_changed.emit(1.0, 0.0)
+	whistle_cooldown_remaining = minf(whistle_cooldown_remaining, ability("whistle_cooldown_mult"))
+	ultimate_left = minf(ultimate_left, ultimate_cooldown())
+	for machine: String in _auto_wait:
+		_auto_wait[machine] = minf(_auto_wait[machine], dispenser_every(machine))
+	mod_picked.emit(id)
+	_touch()
+	save_game()
+	return true
+
+## 이제 쓸모없어진 강화 (기관총 손목을 고르면 꾹 눌러 와르르. 송풍기를 들었을 때만 바람이 세지므로 살 수 있다)
+func upgrade_shut(id: String) -> bool:
+	return has_mod("mod_throw_minigun") and not streams() and id == IncData.upgrade_for("charge_throw_max_pieces").id
 
 ## ============================================================================
 ## 동료가 대신 하는 일
 ## ============================================================================
 ## 동물이 얼마나 부지런한지 (1 = 보통). 카피바라가 오면 모두 25% 짧은 간격으로 일한다.
 func helper_pace() -> float:
-	return 1.0 / (1.0 - float(IncData.companion_for("helper_harmony").value)) if helps("helper_harmony") else 1.0
+	var pace := 1.0 / (1.0 - float(IncData.companion_for("helper_harmony").value)) if helps("helper_harmony") else 1.0
+	return pace * (IncData.IDLE_SPEED if has_mod("mod_disp_idleking") else 1.0)
 
 ## 몇 초마다 뒤지거나 선물하는지
 func helper_interval(id: String) -> float:
@@ -736,7 +891,19 @@ func helper_gift(id: String) -> Dictionary:
 ## 몇 초마다 뿌리는지. 한 단계마다 같은 비율로 빨라진다.
 func dispenser_every(id: String, level := dispenser_level(id)) -> float:
 	var def := IncData.get_dispenser(id)
-	return def.slow * pow(def.fast / def.slow, (maxi(level, 1) - 1.0) / (def.max - 1.0))
+	return def.slow * pow(def.fast / def.slow, (maxi(level, 1) - 1.0) / (def.max - 1.0)) / _machine_speed()
+
+func _machine_speed() -> float:
+	return IncData.OVERCLOCK_SPEED if has_mod("mod_disp_overclock") else IncData.ECO_SPEED if has_mod("mod_disp_eco") else IncData.IDLE_SPEED if has_mod("mod_disp_idleking") else 1.0
+
+## 한 번 뿌릴 때 쓰는 먹이와, 그 먹이가 제 몫을 하는 만큼 (오버클럭이면 더 쓰고도 비둘기는 그대로 온다)
+func dispenser_breads(id: String) -> int:
+	return ceili(int(IncData.get_dispenser(id).breads) * (IncData.OVERCLOCK_BREADS if has_mod("mod_disp_overclock") else 1.0))
+
+## 먹이 하나마다 곱하는 배율
+func dispenser_power(id: String) -> float:
+	var def := IncData.get_dispenser(id)
+	return float(def.birds) * float(def.breads) / dispenser_breads(id) * (IncData.ECO_BIRDS if has_mod("mod_disp_eco") else 1.0)
 
 func tank_size(id: String, level := dispenser_level(id)) -> int:
 	var def := IncData.get_dispenser(id)
@@ -794,7 +961,7 @@ func _pour(id: String, bait: String, n: int) -> void:
 func errand_ready(id: String) -> bool:
 	if not tank_low(id) or _errands.has(id):
 		return false
-	var least := int(IncData.get_dispenser(id).breads) * IncData.ERRAND_LEAST
+	var least := dispenser_breads(id) * IncData.ERRAND_LEAST
 	return stock_total() - ceili(stock_of(selected_bait) * .5) >= least \
 		or helps("auto_reorder_bait") and auto_reorder and affordable(selected_bait, ceili(bag_size() * IncData.REORDER_PART)) >= least
 
@@ -839,13 +1006,13 @@ func cancel_errand(id: String) -> void:
 func _spread(id: String) -> void:
 	var def := IncData.get_dispenser(id)
 	var row: Array = tanks[id][0]
-	var n := mini(int(row[1]), int(def.breads))
+	var n := mini(int(row[1]), dispenser_breads(id))
 	row[1] -= n
 	if row[1] < 1:
 		tanks[id].pop_front()
 	if tanks[id].is_empty():
 		tanks.erase(id)
-	dispenser_fired.emit(id, {"throw_id": -1, "bait_def": IncData.get_bait(row[0]), "helper": id, "share": float(n), "power": float(def.birds),
+	dispenser_fired.emit(id, {"throw_id": -1, "bait_def": IncData.get_bait(row[0]), "helper": id, "share": float(n), "power": dispenser_power(id),
 		"pieces": int(def.pieces), "used": n})
 	if not tanks.has(id):
 		tank_changed.emit(id)
@@ -861,11 +1028,17 @@ func ultimate_price() -> int:
 
 ## 한 번 쓰고 다시 쓸 수 있을 때까지(초)
 func ultimate_cooldown(level := ultimate) -> float:
-	return IncData.ULTIMATE_COOLDOWN - IncData.ULTIMATE_FASTER * (maxi(level, 1) - 1)
+	return (IncData.ULTIMATE_COOLDOWN - IncData.ULTIMATE_FASTER * (maxi(level, 1) - 1)) \
+		* (IncData.HEAVY_COOLDOWN if has_mod("mod_orbital_heavy") else IncData.TRIPLE_COOLDOWN if has_mod("mod_orbital_triple") else 1.0)
+
+## 먹이 하나의 힘이 맨손의 몇 배인지 (3연타면 세 발을 더한 것)
+func ultimate_blow(level := ultimate) -> float:
+	return IncData.ultimate().birds * (1.0 + IncData.ULTIMATE_POWER * (maxi(level, 1) - 1)) \
+		* (IncData.HEAVY_BIRDS if has_mod("mod_orbital_heavy") else IncData.AURA_HIT if has_mod("mod_orbital_aura") else 3.0 * IncData.TRIPLE_BIRDS if has_mod("mod_orbital_triple") else 1.0)
 
 ## 먹이 하나마다 곱하는 배율
 func ultimate_power(level := ultimate) -> float:
-	return IncData.ultimate().birds * (1.0 + IncData.ULTIMATE_POWER * (maxi(level, 1) - 1)) * _more_pieces()
+	return ultimate_blow(level) * _more_pieces()
 
 func buy_ultimate() -> bool:
 	var price := ultimate_price()
@@ -881,15 +1054,26 @@ func can_ultimate() -> bool:
 	return in_play() and ultimate > 0 and ultimate_left <= 0.0 and stock_of(selected_bait) > 0
 
 ## 고른 먹이 100개(모자라면 있는 만큼)를 뭉쳐 하늘로 올린다. 손에 든 도구는 그대로 쓴다.
+## 3연타 융단이면 셋으로 나뉘어 떨어진다. 둘째와 셋째는 첫째의 more에 들어 있고, 저마다 떨어질 때 정산한다.
 func begin_ultimate() -> Dictionary:
 	if not can_ultimate():
 		return {}
 	var id := selected_bait
 	var used := mini(int(IncData.ultimate().breads), stock_of(id))
-	_throw_serial += 1
-	var ctx := {"throw_id": _throw_serial, "bait_def": IncData.get_bait(id), "helper": "", "tool": IncData.ultimate(), "power": ultimate_power(),
-		"share": float(used), "pieces": 1, "used": used, "ultimate": ultimate, "late": throw_failsafe_sec}
-	_pending[_throw_serial] = ctx
+	var shots := 3 if has_mod("mod_orbital_triple") else 1
+	var ctx := {}
+	var left := used
+	for i in shots:
+		_throw_serial += 1
+		var part := ceili(float(left) / (shots - i))
+		left -= part
+		var one := {"throw_id": _throw_serial, "bait_def": IncData.get_bait(id), "helper": "", "tool": IncData.ultimate(), "power": ultimate_power(),
+			"share": float(used) / shots, "pieces": 1, "used": part, "ultimate": ultimate, "late": throw_failsafe_sec + i, "shot": i, "shots": shots, "more": []}
+		_pending[_throw_serial] = one
+		if i == 0:
+			ctx = one
+		else:
+			ctx.more.append(one)
 	ultimate_left = ultimate_cooldown()
 	_tally("ultimates")
 	_use(id, used)
@@ -908,7 +1092,7 @@ func upgrade_price(id: String) -> int:
 
 func buy_upgrade(id: String) -> bool:
 	var price := upgrade_price(id)
-	if upgrade_maxed(id) or money < price:
+	if upgrade_maxed(id) or upgrade_shut(id) or money < price:
 		return false
 	_spend(price, "upgrade")
 	upgrades[id] = upgrade_level(id) + 1
@@ -1031,7 +1215,7 @@ func to_save() -> Dictionary:
 	# JSON의 숫자는 실수라 큰 정수가 어긋난다. 마릿수와 돈은 글자로 적는다.
 	var out := {"version": SAVE_VERSION, "stock": bag, "selected": selected_bait, "stage": stage, "companions": companions,
 		"upgrades": upgrades, "tools": tools.keys(), "equipped_tool_id": equipped_tool_id, "ultimate": ultimate,
-		"dispensers": dispensers, "tanks": tanks, "skins": skins, "auto_reorder": auto_reorder,
+		"dispensers": dispensers, "tanks": tanks, "skins": skins, "auto_reorder": auto_reorder, "mods": mods,
 		"liked": liked.keys(), "ending_seen": ending_seen, "play_seconds": play_seconds,
 		"pigeons": str(pigeons), "money": str(money), "earned": str(money_earned), "ground": str(ground_value)}
 	var tally := {}
@@ -1061,7 +1245,7 @@ static func read_save() -> Dictionary:
 	if not data is Dictionary:
 		return {}
 	match int(data.get("version", 0)):
-		SAVE_VERSION, 7, 6: return data
+		SAVE_VERSION, 8, 7, 6: return data
 		5: return _from_v5(data)
 	return {}
 
@@ -1138,6 +1322,12 @@ func from_save(data: Dictionary) -> void:
 		else:
 			_pour(id, best_bait("bread").id, tank_size(id))      # v7까지는 빵통을 공짜로 채웠다
 	auto_reorder = bool(data.get("auto_reorder", true))
+	var picked := _levels(data.get("mods", {}), IncData.mods())
+	var order := picked.keys()
+	order.sort_custom(func(a: String, b: String) -> bool: return picked[a] < picked[b])
+	for id: String in order:
+		if mod_in(IncData.get_mod(id).group) == "":
+			mods[id] = mods.size() + 1
 	for id: String in data.get("skins", {}):
 		if not IncData.get_skin(id).is_empty() and skin_open(id):
 			skins[id] = bool(data.skins[id])
@@ -1151,6 +1341,10 @@ func from_save(data: Dictionary) -> void:
 		liked[id] = true
 	ending_seen = bool(data.get("ending_seen", false))
 	play_seconds = float(data.get("play_seconds", 0.0))
+	if int(data.get("version", SAVE_VERSION)) < 9:       # 돈의 크기가 바뀌었다. 돌려준 돈까지 모두 함께 늘린다
+		money *= OLD_WON
+		money_earned *= OLD_WON
+		ground_value *= OLD_WON
 	selected_bait = str(data.get("selected", IncData.START_BAIT))
 	if stock_of(selected_bait) == 0:
 		var left := stock_list()

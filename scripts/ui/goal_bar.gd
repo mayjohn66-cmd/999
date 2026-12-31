@@ -16,6 +16,7 @@ var _flash := 0.0
 var _fever := 1.0
 var _fever_left := 0.0
 var _fever_full := 1.0
+var _golden := false              # 피버와 대군은 지나가고 꽂힌 바게트의 황금빛만 남았다
 
 func _ready() -> void:
 	name = "Goal"
@@ -33,17 +34,17 @@ func _ready() -> void:
 	Ink.outline(_goal,6,Color("#1A1A20"))
 	add_child(_goal)
 	GameState.pigeons_changed.connect(_on_pigeons)
-	GameState.fever_changed.connect(_on_fever)
-	GameState.rush_changed.connect(func(_seconds: float) -> void: _on_fever(GameState.fever_mult(),maxf(GameState.fever_left,GameState.rush_left)))
+	GameState.fever_changed.connect(func(_mult: float, _seconds: float) -> void: _sync())
+	GameState.rush_changed.connect(func(_seconds: float) -> void: _sync())
+	GameState.aura_changed.connect(func(_seconds: float) -> void: _sync())
 	GameState.milestone_reached.connect(func(_stage: int) -> void: _flash = 1.)
 	snap()
 
 func snap() -> void:
 	_total = GameState.pigeons
 	_shown = _total
-	_fever = GameState.fever_mult()
-	_fever_left = maxf(GameState.fever_left,GameState.rush_left)
-	_fever_full = maxf(_fever_left,.1)
+	_fever_left = 0.
+	_sync()
 	_text()
 
 func _on_pigeons(total: int, added: int) -> void:
@@ -51,10 +52,15 @@ func _on_pigeons(total: int, added: int) -> void:
 	if added>0:
 		_pop = 1.
 
-func _on_fever(mult: float, seconds: float) -> void:
-	_fever = mult
-	_fever_left = seconds
-	_fever_full = maxf(seconds,.1)
+## 휘파람 피버 · 비둘기 대군 · 황금빛 오오라 가운데 하나라도 남아 있으면 지금 몇 배인지와 남은 시간을 보여 준다.
+func _sync() -> void:
+	var short := maxf(GameState.fever_left,GameState.rush_left)
+	var left := maxf(short,GameState.aura_left)
+	if left>_fever_left+.05:           # 새로 켜졌거나 늘었으면 막대를 다시 가득 채운다. 하나만 먼저 끝났으면 이어서 준다
+		_fever_full = left
+	_fever = GameState.fever_mult()
+	_fever_left = left
+	_golden = short<=0.
 	queue_redraw()                   # 끝났다는 소식이면 표시를 지운다
 
 func _text() -> void:
@@ -93,8 +99,6 @@ func _process(delta: float) -> void:
 		queue_redraw()
 	if _fever_left>0. and not GameState.paused:
 		_fever_left = maxf(0.,_fever_left-delta)
-		if _fever_left<=0. and GameState.fever_mult()>1.:       # 피버는 끝났지만 비둘기 대군은 아직 몰려오는 중
-			_on_fever(GameState.fever_mult(),maxf(GameState.fever_left,GameState.rush_left))
 		queue_redraw()
 
 func _draw() -> void:
@@ -135,9 +139,9 @@ func _draw() -> void:
 		body.bg_color = ink
 		body.set_corner_radius_all(9)
 		draw_style_box(body,chip)
-		body.bg_color = Color("#ff5d3a")
+		body.bg_color = Color("#f0a400") if _golden else Color("#ff5d3a")
 		body.set_corner_radius_all(6)
 		draw_style_box(body,Rect2(chip.position+Vector2(3,3),Vector2(maxf(8.,(chip.size.x-6)*_fever_left/_fever_full),chip.size.y-6)))
-		var words := "피버 ×%s" % (str(int(_fever)) if is_equal_approx(_fever,roundf(_fever)) else "%.1f"%_fever)
+		var words := ("황금빛 ×%s" if _golden else "피버 ×%s") % ("%.2f"%_fever).rstrip("0").trim_suffix(".")      # 1.25, 1.5, 3
 		draw_string_outline(Ink.BOLD,chip.position+Vector2(0,20),words,HORIZONTAL_ALIGNMENT_CENTER,chip.size.x,17,5,ink)
 		draw_string(Ink.BOLD,chip.position+Vector2(0,20),words,HORIZONTAL_ALIGNMENT_CENTER,chip.size.x,17,Color.WHITE)

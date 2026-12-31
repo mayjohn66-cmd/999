@@ -54,3 +54,7 @@ plaza_time={
 "type": "float",
 "value": 0.0
 }
+plaza_tint={
+"type": "color",
+"value": Color(1, 1, 1, 1)
+}

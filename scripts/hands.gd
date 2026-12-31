@@ -201,7 +201,7 @@ func advance(delta: float) -> void:
 		tools.advance(delta)
 		return
 	# 빠른 손목 스냅: 뜯고 던지는 동작만 빨라지고, 남은 빵을 먹는 동작은 그대로다.
-	_quick = 1. if eating_now() else GameState.throw_speed()
+	_quick = 1. if eating_now() else float(_throw.get("speed",GameState.throw_speed()))
 	if stowed>0. and _tearing():
 		_quick = 0.
 	_animate_throw(delta*_quick)

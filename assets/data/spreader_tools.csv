@@ -1,9 +1,9 @@
 tool_id,tier,name_ko,cost,fire_mode,bait_cost_per_shot,pieces_per_shot,fire_rate_mult,pigeon_mult,visual_scale_mult,desc_ko,model_ref
 tool_01_hand,1,맨손,0,single,1,1,1.0,1.0,1.0,클릭당 빵 1개 소모해 톡톡 투척 (차징 해금 시 홀드로 여러 개 동시 투척).,fp_hand
-tool_02_basket,2,시장 빨간 소쿠리,3500,fan_shotgun,3,3,1.10,1.3,1.0,클릭당 빵 3개를 한꺼번에 부채꼴 산탄으로 와르르 털어 뿌린다.,tool_basket.glb
-tool_03_slingshot,3,나무 새총,25000,sniper_bounce,2,2,1.25,2.2,1.2,빵 2개를 뭉쳐 초장거리 저격! 착지 시 바운스 빵가루 충격파!,tool_slingshot.glb
-tool_04_racket,4,테니스 라켓,180000,smash_burst,4,4,1.45,3.8,1.1,빵 4개를 연속 토스해 고속 포핸드 스매시 4연타!,tool_racket.glb
-tool_05_blower,5,빵 송풍기 (블로워),1500000,hold_minigun,1,3,2.80,6.5,1.0,좌클릭 홀드 연사! 발당 빵 1개씩 초고속으로 소모하며 폭풍 난사!,tool_blower.glb
-tool_06_bazooka,6,빵 바주카 (에어캐논),18000000,giant_cannon,10,1,1.30,18.0,2.5,빵 10개를 한 방에 압축 포격! 2.5배 거대 대왕빵 충격파 & 동전 분수!,tool_bazooka.glb
-tool_07_drone,7,빵 폭격 드론 리모컨,220000000,drone_rain,25,10,1.60,52.0,1.2,호출당 빵 25개 소모! 광장 상공 드론에서 빵 소나기 융단폭격!,tool_drone_remote.glb
-tool_08_orbital,8,구포 궤도 바게트 호출기 (필살기),3500000000,ultimate_orbital,100,1,1.00,250.0,8.0,[필살기 · Q키 발동 · Lv.1~5 강화 가능] 쿨타임 90초→45초! 버튼 강타 → 하늘 조준 레이저 → 버스 크기 초대형 바게트 운석 낙하 & 광장 전역 빵가루 충격파!,tool_orbital_btn.glb
+tool_02_basket,2,시장 빨간 소쿠리,9300,fan_shotgun,3,3,1.10,1.3,1.0,클릭당 빵 3개를 한꺼번에 부채꼴 산탄으로 와르르 털어 뿌린다.,tool_basket.glb
+tool_03_slingshot,3,나무 새총,160000,sniper_bounce,2,2,1.25,2.2,1.2,빵 2개를 뭉쳐 초장거리 저격! 착지 시 바운스 빵가루 충격파!,tool_slingshot.glb
+tool_04_racket,4,테니스 라켓,3300000,smash_burst,4,4,1.45,3.8,1.1,빵 4개를 연속 토스해 고속 포핸드 스매시 4연타!,tool_racket.glb
+tool_05_blower,5,빵 송풍기 (블로워),38000000,hold_minigun,1,3,2.80,6.5,1.0,좌클릭 홀드 연사! 발당 빵 1개씩 초고속으로 소모하며 폭풍 난사!,tool_blower.glb
+tool_06_bazooka,6,빵 바주카 (에어캐논),700000000,giant_cannon,10,1,1.30,18.0,2.5,빵 10개를 한 방에 압축 포격! 2.5배 거대 대왕빵 충격파 & 동전 분수!,tool_bazooka.glb
+tool_07_drone,7,빵 폭격 드론 리모컨,3300000000,drone_rain,25,10,1.60,52.0,1.2,호출당 빵 25개 소모! 광장 상공 드론에서 빵 소나기 융단폭격!,tool_drone_remote.glb
+tool_08_orbital,8,구포 궤도 바게트 호출기 (필살기),10000000000,ultimate_orbital,100,1,1.00,250.0,8.0,[필살기 · Q키 발동 · Lv.1~5 강화 가능] 쿨타임 90초→45초! 버튼 강타 → 하늘 조준 레이저 → 버스 크기 초대형 바게트 운석 낙하 & 광장 전역 빵가루 충격파!,tool_orbital_btn.glb

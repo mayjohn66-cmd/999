@@ -3,7 +3,7 @@ extends Node3D
 ## 그림 하나로 모아 그려서 많이 나와도 화면 그리기 두 번이면 된다.
 
 enum {NOTE, NOTES, HEART, LEAF, STAR, PUFF, BANG, FEATHER}
-const MOST := 220
+const MOST := 320
 const RINGS := 12
 const PRICES := 6                 # 한꺼번에 뜨는 "+₩" 글씨
 const RING_COLORS := ["#ff7f9e","#ffb35c","#ffdf52","#5fd6a0","#4fb4ff","#a58bff"]

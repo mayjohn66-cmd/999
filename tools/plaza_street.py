@@ -12,6 +12,7 @@ from math import cos, sin, pi, tau
 from random import Random
 
 import glb_kit as glb
+from facet import baked, baked_box, part
 
 INK = '344654'
 CREAM = 'fff3dc'
@@ -129,7 +130,7 @@ def shop(pen, k, h, wall, trim, tint, door, frame, goods, curtains):
     z = FRONT
     pen.box(cx, h/2-.4, z+3.5, SHOP_W-.05, h+.8, 7., wall)
     for x in (x0+.16, x1-.16):
-        pen.box(x, h/2, z-.03, .27, h, .20, trim)
+        pen.box(x, h/2, z-.03, .278, h, .20, trim)               # 벽 옆면보다 4mm 밖으로
     pen.box(cx, h-.08, z+3.36, SHOP_W+.08, .30, 7.22, trim)
     pen.box(cx, h-.29, z-.10, SHOP_W+.02, .10, .22, tint)
     # 유리 진열장: 안쪽 벽, 선반과 물건, 문
@@ -667,8 +668,7 @@ def edge():
 
 
 def bus():
-    """마을버스. 앞이 +Z, 문은 오른쪽(-X). plaza_bus.glb로 따로 굽는다."""
-    pen = Pen('Bus', 5)
+    """마을버스. 앞이 +Z, 문은 왼쪽(-X). plaza_bus.glb로 따로, 이름 붙은 부품으로 나누어 굽는다 (부품 이름표: assets/models/park/README.md)."""
     green, dark, cream, glass = '86c452', '4f8f3a', 'fff6dc', '4f7d96'
     outline = []
     for cx, cy, a0 in ((.77, 2.13, 0), (-.77, 2.13, 1), (-.80, .50, 2), (.80, .50, 3)):
@@ -686,55 +686,69 @@ def bus():
     zs = [(-2.72, .90), (-2.60, .985), (-2.30, 1.), (2.30, 1.), (2.60, .985), (2.74, .90)]
     rings = [ring(*row) for row in zs]
     n = len(outline)
-    for a, b in zip(rings, rings[1:]):
-        for k in range(n):
-            q = [a[k-1], a[k], b[k], b[k-1]]
-            y = sum(p[1] for p in q)/4
-            x = sum(p[0] for p in q)/4
-            c = cream if y > 1.245 else dark if y > 1.155 else green
-            lit = 1.08 if y > 2.2 else .70 if y < .45 else .97 if x > 0 else .90
-            pen.face(q, glb.scale(glb.rgb(c), lit))
-    for cap, tone in ((rings[0], .86), (rings[-1], 1.)):
-        low = [p for p in cap if p[1] <= 1.25]
-        pen.face(cap, glb.scale(glb.rgb(cream), tone))
-        pen.face(low, glb.scale(glb.rgb(green), tone))
-    # 옆 창문 다섯 칸, 오른쪽 앞은 문
-    for s in (-1, 1):
+    with part('Shell', '차체'):
+        for a, b in zip(rings, rings[1:]):
+            for k in range(n):
+                q = [a[k-1], a[k], b[k], b[k-1]]
+                y = sum(p[1] for p in q)/4
+                x = sum(p[0] for p in q)/4
+                c = cream if y > 1.245 else dark if y > 1.155 else green
+                lit = 1.08 if y > 2.2 else .70 if y < .45 else .97 if x > 0 else .90
+                baked(q, c, lit)
+        for cap, tone in ((rings[0], .86), (rings[-1], 1.)):           # 앞뒤 면: 1.24m에서 위아래로 나눈다 (겹치면 자글거린다)
+            baked([p for p in cap if p[1] >= 1.23], cream, tone)
+            baked([p for p in cap if p[1] <= 1.25], green, tone)
+    # 옆 창문 다섯 칸, 왼쪽 앞은 문
+    for s, side, ko in ((-1, 'Left', '왼쪽'), (1, 'Right', '오른쪽')):
         x = s*.997
         for i in range(5):
             z0 = -2.24+i*.90
             door = s < 0 and i == 4
             y0, y1 = (.42, 2.02) if door else (1.34, 2.02)
-            pen.face([(x, y0, z0), (x, y0, z0+.80), (x, y1, z0+.80), (x, y1, z0)], 'cfe6ee' if door else glass)
-            pen.face([(x*1.003, y1-.13, z0), (x*1.003, y1-.13, z0+.80), (x*1.003, y1, z0+.80), (x*1.003, y1, z0)], '3b5f76')
-            pen.face([(x*1.004, y0+.05, z0+.14), (x*1.004, y0+.05, z0+.28), (x*1.004, y1-.16, z0+.56), (x*1.004, y1-.16, z0+.42)], '9cc7d8')
-            if door:
-                pen.box(x, 1.22, z0+.40, .03, 1.62, .05, INK)
-        for z in (-1.62, 1.62):
-            wheel = [(z+.44*cos(k*tau/14), .40+.44*sin(k*tau/14)) for k in range(14)]
-            pen.face([(x*1.002, b, a) for a, b in wheel], '3f5f34')
-            for r, c, out in ((.37, '2d3440', 1.03), (.20, 'd5dadd', 1.045), (.07, '8b949b', 1.06)):
-                pen.face([(x*out, .37+r*sin(k*tau/14), z+r*cos(k*tau/14)) for k in range(14)], c)
-            tyre = [(.37+.37*sin(k*tau/14), z+.37*cos(k*tau/14)) for k in range(14)]
-            for k in range(14):
-                pen.face([(x*.80, *tyre[k-1]), (x*.80, *tyre[k]), (x*1.03, *tyre[k]), (x*1.03, *tyre[k-1])], '232833')
+            with part('Door' if door else f'Window{side}{i+1}', '문' if door else ko+' 창문'):
+                baked([(x, y0, z0), (x, y0, z0+.80), (x, y1, z0+.80), (x, y1, z0)], 'cfe6ee' if door else glass)
+                baked([(x*1.003, y1-.13, z0), (x*1.003, y1-.13, z0+.80), (x*1.003, y1, z0+.80), (x*1.003, y1, z0)], '3b5f76')
+                baked([(x*1.004, y0+.05, z0+.14), (x*1.004, y0+.05, z0+.28), (x*1.004, y1-.16, z0+.56), (x*1.004, y1-.16, z0+.42)], '9cc7d8')
+                if door:
+                    baked_box(x, 1.22, z0+.40, .03, 1.62, .05, INK)
+        for z, where in ((-1.62, 'Rear'), (1.62, 'Front')):
+            name = f'{ko} {"앞" if z > 0 else "뒤"}바퀴'
+            with part(f'Arch{where}{side}', name+' 덮개'):
+                baked([(x*1.002, .40+.44*sin(k*tau/14), z+.44*cos(k*tau/14)) for k in range(14)], '3f5f34')
+            with part(f'Wheel{where}{side}', name, (x*.915, .37, z)):
+                for r, c, out in ((.37, '2d3440', 1.03), (.20, 'd5dadd', 1.045), (.07, '8b949b', 1.06)):
+                    baked([(x*out, .37+r*sin(k*tau/14), z+r*cos(k*tau/14)) for k in range(14)], c)
+                tyre = [(.37+.37*sin(k*tau/14), z+.37*cos(k*tau/14)) for k in range(14)]
+                for k in range(14):
+                    baked([(x*.80, *tyre[k-1]), (x*.80, *tyre[k]), (x*1.03, *tyre[k]), (x*1.03, *tyre[k-1])], '232833')
     # 앞뒤 얼굴
     z = 2.752
-    pen.face([(-.80, 1.26, z), (.80, 1.26, z), (.74, 1.94, z), (-.74, 1.94, z)], glass)
-    pen.face([(-.52, 1.30, z+.004), (-.24, 1.30, z+.004), (.10, 1.90, z+.004), (-.18, 1.90, z+.004)], '9cc7d8')
-    pen.box(0, 2.09, z, 1.30, .24, .03, '263246')
-    for s in (-1, 1):
-        pen.face([(s*.62+.15*cos(k*tau/12), .84+.15*sin(k*tau/12), z+.01) for k in range(12)], 'fff3c0')
-        pen.face([(s*.62+.10*cos(k*tau/12), .84+.10*sin(k*tau/12), z+.014) for k in range(12)], 'ffffff')
-        pen.box(s*1.10, 1.72, 2.50, .10, .30, .12, INK)
-        pen.box(s*1.03, 1.86, 2.50, .14, .04, .05, INK)
-        pen.box(s*.70, .80, -2.735, .16, .26, .03, 'e34b3c')
-    pen.box(0, .84, z, .74, .10, .02, dark)
-    pen.box(0, .48, 2.72, 1.72, .16, .12, 'dfe3e0')
-    pen.box(0, .48, -2.70, 1.72, .16, .12, 'dfe3e0')
-    pen.box(0, .60, z+.03, .52, .15, .02, CREAM)
-    pen.face([(-.72, 1.34, -2.735), (.72, 1.34, -2.735), (.68, 1.96, -2.735), (-.68, 1.96, -2.735)], glass)
-    pen.box(0, 2.38, -.4, .9, .12, 1.5, 'e9ecec')
+    with part('Windshield', '앞 유리'):
+        baked([(-.80, 1.26, z), (.80, 1.26, z), (.74, 1.94, z), (-.74, 1.94, z)], glass)
+        baked([(-.52, 1.30, z+.004), (-.24, 1.30, z+.004), (.10, 1.90, z+.004), (-.18, 1.90, z+.004)], '9cc7d8')
+    with part('RouteSign', '앞의 행선판'):
+        baked_box(0, 2.09, z, 1.30, .24, .03, '263246')
+    for s, side, ko in ((-1, 'Left', '왼쪽'), (1, 'Right', '오른쪽')):
+        with part('Headlight'+side, ko+' 앞등'):
+            baked([(s*.62+.15*cos(k*tau/12), .84+.15*sin(k*tau/12), z+.01) for k in range(12)], 'fff3c0')
+            baked([(s*.62+.10*cos(k*tau/12), .84+.10*sin(k*tau/12), z+.014) for k in range(12)], 'ffffff')
+        with part('Mirror'+side, ko+' 거울'):
+            baked_box(s*1.10, 1.72, 2.50, .10, .30, .12, INK)
+            baked_box(s*1.03, 1.86, 2.50, .14, .04, .05, INK)
+        with part('Taillight'+side, ko+' 뒷등'):
+            baked_box(s*.70, .80, -2.735, .16, .26, .03, 'e34b3c')
+    with part('Grille', '앞 그릴'):
+        baked_box(0, .84, z, .74, .10, .02, dark)
+    with part('BumperFront', '앞 범퍼'):
+        baked_box(0, .48, 2.72, 1.72, .16, .12, 'dfe3e0')
+    with part('BumperRear', '뒤 범퍼'):
+        baked_box(0, .48, -2.70, 1.72, .16, .12, 'dfe3e0')
+    with part('Plate', '앞 번호판'):
+        baked_box(0, .60, z+.03, .52, .15, .02, CREAM)
+    with part('RearWindow', '뒤 유리'):
+        baked([(-.72, 1.34, -2.735), (.72, 1.34, -2.735), (.68, 1.96, -2.735), (-.68, 1.96, -2.735)], glass)
+    with part('Cooler', '지붕의 에어컨'):
+        baked_box(0, 2.38, -.4, .9, .12, 1.5, 'e9ecec')
 
 
 def build():

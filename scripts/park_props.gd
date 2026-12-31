@@ -1,7 +1,7 @@
 extends Node3D
 
-## Static GLBs face +Z. Bake their nested transforms once, then instance the
-## mesh parts. Embedded cameras, lights and animation players stay out of play.
+## 광장에 선 물건들. 파일은 앞이 +Z이고 부품과 색으로 나뉘어 있다. 불러올 때 한 덩어리로 묶어(low_poly.gd) 종류마다 한 번에 그린다.
+const LowPoly = preload("res://scripts/low_poly.gd")
 const Layout = preload("res://scripts/plaza_layout.gd")
 const DefaultModels = preload("res://assets/models/park/gupo_props.glb")
 
@@ -13,12 +13,14 @@ const CONTACT := {
 	"fountain": Vector2(4.0,3.9), "mailbox": Vector2(.86,.80), "bus_stop": Vector2(3.9,2.5), "bus_sign": Vector2(.86,.82),
 	"nopigeon_sign": Vector2(.66,.66)
 }
+## 한 자리에만 서고 옆모습이 잘 보이는 물건은 세우는 각도(plaza_layout.gd)에 맞춰 그늘을 준다. 나머지는 앞을 +Z로 둔 채로 준다.
+const TURNED := {"vending":-90.,"fountain":-90.}
 
 var _paint: ShaderMaterial
 var _leaves := ShaderMaterial.new()
 var _painted: Array[ShaderMaterial] = []
-var _touchable := {}               # 종류 → [[MultiMesh, 부품 위치]]
-var _parts := {}                   # 종류 → 부품 메쉬
+var _touchable := {}               # 종류 → [[MultiMesh, 덩어리의 자리]]
+var _parts := {}                   # 종류 → 덩어리 [[메쉬, 자리, 갈래, 재질]]
 var _poses := {}                   # 종류 → 놓인 자리
 var _contacts := {}                # 지면에 남는 그늘. 공중에 뜨면 옅어진다
 var _water: Array[MeshInstance3D] = []
@@ -34,10 +36,10 @@ func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 		var path := directory+"park_"+id+".glb"
 		var parts: Array = []
 		if ResourceLoader.exists(path,"PackedScene"):
-			parts = _import(load(path),Layout.ITEMS[id])
+			parts = _import(load(path),Layout.ITEMS[id],LowPoly.SUN.rotated(Vector3.UP,-deg_to_rad(TURNED.get(id,0.))))
 		if parts.is_empty():
 			var mesh: MeshInstance3D = defaults.get_node(NodePath(id))
-			parts = [[mesh.mesh,mesh.transform,[]]]
+			parts = [[mesh.mesh,mesh.transform,"paint",null]]
 		_parts[id] = parts
 		_place(self,id,parts,points[id])
 	for spot: Array in points.fountain:
@@ -48,63 +50,54 @@ func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 		add_child(water)
 	defaults.free()
 
-func _collect(node: Node, parent: Transform3D, parts: Array) -> void:
-	var tr := parent
-	if node is Node3D:
-		if not node.visible:
-			return
-		tr *= node.transform
-	if node is MeshInstance3D and node.mesh and node.mesh.get_surface_count()>0:
-		var materials := []
-		for i in node.mesh.get_surface_count():
-			materials.append(node.get_active_material(i))
-		parts.append([node.mesh,tr,materials,String(node.name)])
-	for child in node.get_children():
-		_collect(child,tr,parts)
-
-func _import(scene: PackedScene, height: float) -> Array:
+## 부품으로 나뉜 파일을 덩어리로 묶고, 바닥 한가운데에 맞춰 배치표의 키로 세운다 → [[메쉬, 자리, 갈래, 그림이 붙은 재질]]
+func _import(scene: PackedScene, height: float, sun: Vector3) -> Array:
 	if not scene or not scene.can_instantiate():
 		return []
 	var source := scene.instantiate()
-	var parts := []
-	_collect(source,Transform3D.IDENTITY,parts)
+	var skins: Array = LowPoly.weld(source,sun)[0].skins
 	source.free()
-	if parts.is_empty():
+	if skins.is_empty():
 		return []
-	var bounds: AABB = parts[0][1]*parts[0][0].get_aabb()
-	for part in parts:
-		bounds = bounds.merge(part[1]*part[0].get_aabb())
+	var bounds: AABB = skins[0].mesh.get_aabb()
+	for skin: Dictionary in skins:
+		bounds = bounds.merge(skin.mesh.get_aabb())
 	if not bounds.is_finite() or bounds.size.y < .0001:
 		return []
 	var pivot := bounds.get_center()
 	pivot.y = bounds.position.y
 	var ratio := height/bounds.size.y
 	var normalize := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*ratio),-pivot*ratio)
-	for part in parts:
-		part[1] = normalize*part[1]
-	return parts
+	return skins.map(func(skin: Dictionary) -> Array: return [skin.mesh,normalize,skin.kind,skin.art])
 
 func set_light(tint: Color) -> void:
+	RenderingServer.global_shader_parameter_set("plaza_tint",tint)       # 살포기(facet.gdshader)
 	_paint.set_shader_parameter("tint",tint)
 	for mat in _painted:
 		mat.set_shader_parameter("tint",tint)
 
+## 그림이 붙은 부품은 칠한 그대로 보인다.
 func _albedo(id: String, material: BaseMaterial3D) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scripts/plaza_prop.gdshader")
 	mat.set_shader_parameter("paint",material.albedo_texture)
-	mat.set_shader_parameter("foliage",id in ["tree_round","bush_cluster"])
 	mat.set_shader_parameter("vehicle",id=="car_compact")
-	mat.set_shader_parameter("tree",id=="tree_round")
-	mat.set_shader_parameter("wood",id=="bench")
-	mat.set_shader_parameter("soft",material.resource_name.begins_with("park_"))      # tools/pack_props.py가 싼 모델
 	return _lit(mat)
 
-## 정류장의 유리와 분수대의 물낯 (모델 속 이름이 Glass, Pool)
-func _clear(part: String) -> ShaderMaterial:
+## 정류장의 유리와 분수대의 물낯
+func _clear(kind: String) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://scripts/fountain_pool.gdshader") if part=="Pool" else preload("res://scripts/entrance_glass.gdshader")
+	mat.shader = preload("res://scripts/fountain_pool.gdshader") if kind=="water" else preload("res://scripts/entrance_glass.gdshader")
 	return _lit(mat)
+
+## 덩어리에 입힐 재질. 갈래(kind)와 그림이 붙은 재질(art)은 low_poly.gd가 알려 준다.
+func skin(id: String, kind: String, art: BaseMaterial3D) -> ShaderMaterial:
+	match kind:
+		"paint":
+			return _leaves if id=="tree_round" else _paint
+		"art":
+			return _albedo(id,art)
+	return _clear(kind)
 
 ## 하늘의 빛깔을 함께 받는다.
 func _lit(mat: ShaderMaterial) -> ShaderMaterial:
@@ -127,24 +120,7 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") 
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.use_colors = id=="car_compact"
 		batch.instance_count = points.size()
-		var mesh: Mesh = part[0]
-		var generated: bool = part[2].is_empty()
-		if not generated and mesh is ArrayMesh:
-			# Override only our private copy. Never recolour the imported resource.
-			mesh = mesh.duplicate()
-			for i in part[2].size():
-				var mat: Material = part[2][i]
-				if part[3] in ["Glass","Pool"]:
-					mat = _clear(part[3])
-				elif mat is BaseMaterial3D and mat.albedo_texture and (mat.resource_name=="GupoPaint" or mat.resource_name.begins_with("park_")):
-					mat = _albedo(id,mat)
-				elif mat is BaseMaterial3D and not mat.albedo_texture and (mesh.surface_get_format(i)&Mesh.ARRAY_FORMAT_COLOR):
-					mat = _leaves if id=="tree_round" else _paint
-				elif batch.use_colors and mat is BaseMaterial3D:
-					mat = mat.duplicate()
-					mat.vertex_color_use_as_albedo = true
-				mesh.surface_set_material(i,mat)
-		batch.mesh = mesh
+		batch.mesh = part[0]
 		for j in placements.size():
 			batch.set_instance_transform(j,placements[j]*part[1])
 			if batch.use_colors:
@@ -156,8 +132,7 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") 
 			_touchable[key] = []
 			_poses[key] = placements
 		_touchable[key].append([batch,part[1]])
-		if generated:
-			model.material_override = _paint
+		model.material_override = skin(id,part[2],part[3])
 		root.add_child(model)
 	if CONTACT.has(id):
 		var shade := _ground_contacts(root,id,placements)
@@ -166,7 +141,7 @@ func _place(parent: Node3D, id: String, parts: Array, points: Array, key := "") 
 		else:
 			_contacts[id] = shade
 
-## 길 위를 움직이는 같은 소품 여러 개. 돌려받은 [[MultiMesh, 부품 위치]]로 매 프레임 자리를 옮긴다.
+## 길 위를 움직이는 같은 소품 여러 개. 돌려받은 [[MultiMesh, 덩어리의 자리]]로 매 프레임 자리를 옮긴다.
 func fleet(parent: Node3D, id: String, many: int, key: String) -> Array:
 	var points: Array = []
 	for i in many:

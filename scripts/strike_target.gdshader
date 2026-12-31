@@ -7,6 +7,8 @@ uniform float open = 1.;
 uniform float close = 0.;
 uniform float power = 1.;
 uniform float burst = 0.;
+uniform bool relay = false;
+uniform float warning = 0.;
 uniform vec3 gold : source_color = vec3(1., .72, .05);
 uniform vec3 deep : source_color = vec3(.80, .36, .02);
 uniform vec3 light : source_color = vec3(1., .97, .78);
@@ -53,6 +55,29 @@ void fragment() {
 		float inner = 1. - smoothstep(edge * .62 - px, edge * .62, r);
 		ALBEDO = mix(dirt * 1.5, dirt, inner);
 		ALPHA = crack * (.62 + .22 * inner) * power;
+	} else if (relay) {
+		// 가느다란 거리계만 두었다가 상공 진입 시 사선 띠와 안쪽을 향하는 네 화살표를 펼친다.
+		float size = max(.001,open*mix(.34,.93,warning));
+		vec2 q = p/size;
+		r = length(q);
+		float px = max(.003,fwidth(r)*.85);
+		float spin = plaza_time*.22;
+		float pulse = warning*(.5+.5*sin(plaza_time*13.));
+		float rim = band(r,.970,.015,px);
+		float stripes = band(r,.88,.053,px)*dash(a,32.,.48,spin+r*.78);
+		float reticle = band(r,.60,.022,px)*dash(a,4.,.44,-spin);
+		float pip = 1.-smoothstep(.058,.075+px,r);
+		float inner = band(r,.19,.020,px);
+		vec2 k = vec2(max(abs(q.x),abs(q.y)),min(abs(q.x),abs(q.y)));
+		float tip = mix(.42,.61,warning)-pulse*.075;
+		float arrow = (1.-smoothstep(.035,.04+px,abs(k.x-tip-k.y*.78)))*(1.-smoothstep(.09,.11+px,k.y));
+		float core = max(max(pip,inner),max(arrow,reticle));
+		float ring = max(rim,stripes*warning);
+		float glow = 1.-smoothstep(.81,1.05,r);
+		ALBEDO = mix(vec3(.94,.086,.036),vec3(1.,.27,.049),warning*pulse);
+		ALBEDO = mix(ALBEDO,vec3(1.,.79,.19),max(arrow,stripes*warning));
+		ALBEDO = mix(ALBEDO,light,pip);
+		ALPHA = max(max(ring,core),glow*(.07+warning*.10+pulse*.10))*power;
 	} else {
 		vec2 q = p / max(open, .001);
 		r = length(q);

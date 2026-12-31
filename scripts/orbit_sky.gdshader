@@ -10,6 +10,7 @@ uniform vec2 rail;
 uniform float closeup;
 uniform float crane;
 uniform float charge;
+uniform float tilt_down;
 
 float hash(vec2 p){
 	vec3 q = fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -53,13 +54,16 @@ vec3 surface(vec2 q, float depth){
 
 vec3 orbit(vec2 p){
 	float push = crane;
-	// 발사 순간에도 별과 지평선은 장전이 끝난 구도에 남는다.
-	vec2 st = p-vec2(.085*push,.21*push);
-	vec2 q = p-vec2(.19-.13*push,2.16+.20*push+.04*closeup);
-	float d = length(q)-2.;
+	// 카메라의 틸트와 함께 수평선이 위로 지나가며 바로 아래 구름과 바다가 보인다.
+	float dip = 2.22*tilt_down;
+	float radius_earth = 2.+1.75*tilt_down;
+	vec2 st = p-vec2(.085*push,.21*push-dip);
+	vec2 q = p-vec2(.19-.13*push,radius_earth+.16+.20*push+.04*closeup-dip);
+	float d = length(q)-radius_earth;
 	vec3 c;
 	if(d<0.){
 		c = surface(q,-d);
+		c = mix(c,c*vec3(.62,.77,.84)+vec3(.035,.11,.19),tilt_down);
 		c = mix(c,vec3(.48,.83,1.),exp(d*10.));
 	}else{
 		float dust = stars(st,43.)+stars(st*1.19+.38,16.);

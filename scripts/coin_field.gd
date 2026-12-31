@@ -68,13 +68,23 @@ func drop(value: int, at: Vector3, delay := 0.0, end := Vector3.INF, high := .92
 	items.append({"value":value,"kind":Money.kind_of(value),"from":Vector3(at.x,end.y+.06,at.z),
 		"end":end,"p":at,"t":-delay,"seed":randf(),"state":"pop","claim":"","count":1,"high":high,"fly":fly})
 
-## 그 자리에서 가장 가까운 동전까지의 거리
-func gap(p: Vector3) -> float:
-	var least := INF
+## 황금 음표 샤워: 하늘에서 금화 하나가 end로 곧장 떨어져 통통 튄다. 값이 커져도 늘 금화다.
+const RAIN_HIGH := 8.5
+const RAIN_FALL := .78
+
+func rain(value: int, end: Vector3, delay := 0.) -> void:
+	items.append({"value":value,"kind":"coin500","from":end+Vector3.UP*RAIN_HIGH,"end":end,"p":end+Vector3.UP*RAIN_HIGH,"t":-delay,"seed":randf(),
+		"state":"pop","claim":"","count":1,"high":0.,"fly":RAIN_FALL,"sky":true})
+
+const WIDE := .1                       # 자리를 고를 때 동전 하나가 차지하는 반지름
+
+## at에서 reach 안에 놓였거나 떨어질 동전들 [x, z, 반지름]
+func around(at: Vector3, reach: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
 	for c in items:
-		if c.state in ["pop","rest"]:
-			least = minf(least,Vector2(c.end.x-p.x,c.end.z-p.z).length())
-	return least
+		if (c.state=="pop" or c.state=="rest") and absf(c.end.x-at.x)<reach and absf(c.end.z-at.z)<reach:
+			out.append(Vector3(c.end.x,c.end.z,WIDE))
+	return out
 
 ## 동물이 멀리서 찾아낸 동전: 이미 지갑에 들어갔고, 그 자리에서 톡 솟았다가 사라진다.
 func show_found(value: int, at: Vector3) -> void:
@@ -231,7 +241,7 @@ func _process(delta: float) -> void:
 				var fly: float = c.get("fly",.5)
 				var u := clampf(t/fly,0.,1.)
 				var high: float = c.get("high",.925)
-				p = c.from.lerp(end,smoothstep(0.,1.,u) if high<1. else u)
+				p = c.from.lerp(end,u*u if c.has("sky") else smoothstep(0.,1.,u) if high<1. else u)
 				t = maxf(0.,t-fly+.5)           # 바닥에 닿은 다음은 모두 똑같다
 				if u<1.:
 					p.y += 4.*high*u*(1.-u)
@@ -283,7 +293,7 @@ func _process(delta: float) -> void:
 					take(c,c.has("friend"))
 					continue
 		c.p = p
-		if c.state in ["pop","rest"] and t>.34:
+		if c.state in ["pop","rest"] and t>(.52 if c.has("sky") else .34):          # 하늘에서 떨어지는 것은 바닥에 닿은 다음에
 			var near := Vector2(p.x-player.x,p.z-player.z).length()
 			if near<reach and absf(end.y-player.y)<2.2:
 				c.state = "pull"

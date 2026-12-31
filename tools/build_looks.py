@@ -1,4 +1,4 @@
-"""마릿수에 따라 광장에 생기는 것들의 부품: 입간판, 비둘기상 받침, 구청 이름 간판, 현수막 봉, 애드벌룬, 깃대.
+"""마릿수에 따라 광장에 생기는 것들의 부품: 입간판, 구청 이름 간판, 현수막 봉, 애드벌룬, 깃대.
 광장 건물과 같은 정점 색 저폴리라서 같은 재질을 쓴다.  python3 tools/build_looks.py"""
 from math import cos, sin, pi, tau
 from pathlib import Path
@@ -8,7 +8,6 @@ import glb_kit as glb
 INK = '303f49'
 CREAM = 'f8efdc'
 WOOD = 'b77b45'
-STONE = 'cfc8ba'
 STEEL = '7d8f99'
 GOLD = 'e2b04c'
 
@@ -53,13 +52,6 @@ def hinge():
         box(x, .022, 0, .10, .02, .14, INK)
     box(-.47, -.80, 0, .018, .018, .52, STEEL)
     box(.47, -.80, 0, .018, .018, .52, STEEL)
-
-
-def plinth():
-    turned([(0, .98, 'a39b8d'), (.13, .98, 'b3ab9c'), (.13, .84, 'c0b8a9'), (.23, .84, 'c0b8a9'), (.27, .66, 'b5ada0'),
-            (.36, .62, 'b9b1a4'), (.86, .57, 'c3bbae'), (.90, .70, 'cfc8bb'), (1.00, .72, 'd3ccbf'), (1.03, .67, 'd6d0c4')], 8)
-    box(0, .60, .560, .66, .34, .035, '8a6a2c')
-    box(0, .60, .575, .60, .28, .030, 'e8c46a')
 
 
 def name_sign():
@@ -146,7 +138,7 @@ def topiary():
     turned(rows, 12)
 
 
-PIECES = {'DoorLeaf': door_leaf, 'DoorMat': door_mat, 'Topiary': topiary, 'SignBoard': sign_board, 'Hinge': hinge, 'Plinth': plinth, 'NameSign': name_sign, 'Rod': rod,
+PIECES = {'DoorLeaf': door_leaf, 'DoorMat': door_mat, 'Topiary': topiary, 'SignBoard': sign_board, 'Hinge': hinge, 'NameSign': name_sign, 'Rod': rod,
           'BalloonA': lambda: balloon(['e8483c', 'fff6e4']), 'BalloonB': lambda: balloon(['2f86c9', 'ffd24a']), 'Pole': pole}
 
 if __name__ == '__main__':

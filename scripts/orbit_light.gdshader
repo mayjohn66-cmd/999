@@ -9,6 +9,7 @@ uniform vec2 tail;
 uniform vec2 nose;
 uniform float charge;
 uniform float fire;
+uniform float reacquire;
 uniform float deploy;
 uniform bool entry;
 
@@ -52,6 +53,15 @@ void fragment() {
 		float line = smoothstep(-.05,.0,p.y)*fade;
 		float width = .003+.014*burst;
 		c += line*(vec3(1.,.96,.76)*exp(-abs(p.x)/width)*2.4+gold*exp(-abs(p.x)*17.)*.60);
+	}
+	// 발사대에서 멀어지는 바게트의 뒤끝에만 짧은 불씨를 두어 방향을 잇는다.
+	if (reacquire>0. && !entry) {
+		vec2 v = (UV-tail)*aspect;
+		vec2 dir = normalize((tail-nose)*aspect+vec2(0.,-.00001));
+		float s = max(0.,dot(v,dir));
+		float plume = length(v-dir*s*.89);
+		c += reacquire*(vec3(1.,.48,.05)*1.25*exp(-plume*125.)+
+			vec3(1.,.91,.59)*1.7*exp(-plume*300.)+vec3(.56,.23,.05)*exp(-length(v)*27.));
 	}
 	// 측면 추적에서는 빵 앞의 압축된 공기와 윤곽만 밝힌다. 연기와 불꽃은 빵 뒤에 남는다.
 	if (entry) {

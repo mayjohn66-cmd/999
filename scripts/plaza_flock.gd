@@ -567,15 +567,16 @@ func vacate(at: Vector3, reach: float) -> void:
 # ---------------------------------------------------------------------------
 # 자리 나누기: 가운데(_center)에서 해바라기 씨처럼 퍼지고, 막힌 칸은 건너뛴다
 # ---------------------------------------------------------------------------
-## 그 자리에서 가장 가까운 바닥 새의 몸까지 남는 거리. 먹으러 가는 새는 설 자리로 센다. 많이 모이면 빈자리가 없으니 재지 않는다.
-func elbow(p: Vector3) -> float:
-	var least := INF
+## at에서 reach 안에 있는 바닥 새들 [x, z, 몸 반지름]. 먹으러 가는 새는 설 자리로 센다. 많이 모이면 빈자리가 없으니 재지 않는다.
+func around(at: Vector3, reach: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
 	if count.x>240:
-		return least
+		return out
 	for i in count.x:
-		var at := _goal[i] if _st[i]==B.FEED or _st[i]==B.FLY else positions[i]
-		least = minf(least,Vector2(at.x-p.x,at.z-p.z).length()-_radius[i])
-	return least
+		var p := _goal[i] if _st[i]==B.FEED or _st[i]==B.FLY else positions[i]
+		if absf(p.x-at.x)<reach and absf(p.z-at.z)<reach:
+			out.append(Vector3(p.x,p.z,_radius[i]))
+	return out
 
 func girth(tier: int) -> float:
 	return _belly[tier]*float(_tiers[tier].tall)

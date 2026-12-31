@@ -1,12 +1,13 @@
 extends Control
 class_name GuguMarket
-## 구구마켓 (v6.6 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
+## 구구마켓 (v6.9 · ADR-046 ~ 049). 탭 다섯: 먹이 마트 / 장비 거래 / 구구도감 / 동네생활 / 내 스펙.
 ## 연회색 바탕에 흰 카드를 얹는다 (docs/references/phone_upgrade_ui_spec.png). 카드 한 장에는 이름, 효과 한 줄, 값만 적는다.
 ## 값 단추를 누르고 있으면 계속 산다. 먹이 마트 위에는 가방에 든 수와 한 번에 가득 담는 단추, 코끼리 땃쥐가 오면 자동 재주문 단추가 있다.
 ## 구구도감은 그림 칸을 눌러 본다. 아직 오지 않은 친구는 그림자와 ???로 두고, 오는 조건과 얼마나 찼는지를 보여 준다.
 ## MarketPhone.app(350×626) 안에 산다. 숫자는 모두 GameState에서 읽는다.
 
 const UISkin = preload("res://scripts/ui_skin.gd")
+const Skill = preload("res://scripts/ui/skill_words.gd")
 const ORANGE := Color("#ff6f0f")
 const INK := Color("#1e1e24")
 const SUB := Color("#7b818b")
@@ -25,7 +26,7 @@ const TABS := [
 	{"id": "home", "label": "장비 거래", "icon": "gear", "chips": [["hand", "손 도구"], ["auto", "자동 살포기"]]},
 	{"id": "dex", "label": "구구도감", "icon": "book", "chips": [["friend", "동물 친구"], ["color", "비둘기 종류"], ["skin", "스킨"]]},
 	{"id": "comm", "label": "동네생활", "icon": "comm", "chips": [["feed", "동네생활"]]},
-	{"id": "upgrade", "label": "내 스펙", "icon": "my", "chips": [["stat", "스텟"], ["bait", "먹이"], ["whistle", "휘파람"]]},
+	{"id": "upgrade", "label": "내 스펙", "icon": "my", "chips": [["stat", "스텟"], ["bait", "먹이"], ["whistle", "휘파람"], ["mod", "스킬 개조"]]},
 ]
 ## 내 스펙 카드에 적는 말: [무엇이 오르는지, 값 앞에 붙는 말, 값 뒤에 붙는 말]
 const SPEC := {
@@ -326,7 +327,7 @@ func news(id: String, which := "") -> bool:
 			return _unseen(which)
 		"upgrade":
 			return IncData.upgrades().any(func(u: Dictionary) -> bool:
-				return which in ["",u.group] and not GameState.upgrade_maxed(u.id) and GameState.money>=GameState.upgrade_price(u.id))
+				return which in ["",u.group] and not GameState.upgrade_maxed(u.id) and not GameState.upgrade_shut(u.id) and GameState.money>=GameState.upgrade_price(u.id))
 	return false
 
 ## 새로 온 친구나 비둘기가 도감에서 기다리는지
@@ -374,7 +375,7 @@ func refresh() -> void:
 ## 목록에 들어갈 카드가 바뀌었는지 (새 먹이가 열렸을 때)
 var _filled := ""
 func _key() -> String:
-	return "%s:%s:%d"%[tab,chip[tab],GameState.stage]
+	return "%s:%s:%d:%d"%[tab,chip[tab],GameState.stage,GameState.mods.size()]
 
 func _fill() -> void:
 	_filled = _key()
@@ -396,6 +397,7 @@ func _fill() -> void:
 		"dex" when chip.dex=="skin": _fill_skins()
 		"dex": _fill_book(chip.dex)
 		"comm": _fill_comm()
+		"upgrade" when chip.upgrade=="mod": _fill_mods()
 		"upgrade": _fill_spec(chip.upgrade)
 	_gap(7.)
 
@@ -718,7 +720,7 @@ static func tool_words(tool: Dictionary) -> String:
 func _show_ultimate(card: Dictionary) -> void:
 	var level := GameState.ultimate
 	var grows := level>0 and not GameState.ultimate_maxed()
-	card.text.text = UISkin.keep("하늘에서 초대형 바게트가 떨어져요" if level==0 else "먹이 %d개로 비둘기 %s배"%[IncData.ultimate().breads,_short(_blow(level))])
+	card.text.text = UISkin.keep("하늘에서 초대형 바게트가 떨어져요" if level==0 else "먹이 %d개로 비둘기 %s배"%[IncData.ultimate().breads,_short(GameState.ultimate_blow(level))])
 	card.now.text = "%s초마다"%_short(GameState.ultimate_cooldown(level))
 	card.next.visible = grows
 	if grows:
@@ -731,10 +733,6 @@ func _show_ultimate(card: Dictionary) -> void:
 		_face(card,"done","완성")
 	else:
 		_price(card,GameState.ultimate_price(),"강화" if level>0 else "사기")
-
-## 먹이 하나의 힘이 맨손의 몇 배인지
-static func _blow(level: int) -> float:
-	return IncData.ultimate().birds*(1.+IncData.ULTIMATE_POWER*(level-1))
 
 ## 자동 살포기 넷은 사면 광장에 놓이고, 그다음부터는 한 단계씩 키운다.
 func _fill_dispensers() -> void:
@@ -750,7 +748,7 @@ func _fill_dispensers() -> void:
 func _show_dispenser(card: Dictionary, machine: Dictionary) -> void:
 	var level := GameState.dispenser_level(machine.id)
 	var grows := level>0 and not GameState.dispenser_maxed(machine.id)
-	card.text.text = UISkin.keep("먹이 %d개로 +%s"%[machine.breads,_dispenser_birds(machine)])
+	card.text.text = UISkin.keep("먹이 %d개로 +%s"%[GameState.dispenser_breads(machine.id),_dispenser_birds(machine)])
 	card.now.text = "%s초%s"%[_short(GameState.dispenser_every(machine.id,level)),"" if grows else "마다 뿌려요"]
 	card.next.visible = grows
 	card.room.text = "빵통에 먹이 %s개"%IncData.comma(GameState.tank_size(machine.id,level))
@@ -768,7 +766,7 @@ func _show_dispenser(card: Dictionary, machine: Dictionary) -> void:
 
 ## 살포기가 고른 먹이로 한 번 뿌리면 오는 비둘기. 잠깐 켜지는 피버는 빼고 적는다.
 static func _dispenser_birds(machine: Dictionary) -> String:
-	return IncData.fmt_birds(int(maxf(1.,GameState.birds_for(GameState.selected_def(),machine.breads,machine.birds)/GameState.fever_mult())))
+	return IncData.fmt_birds(int(maxf(1.,GameState.birds_for(GameState.selected_def(),GameState.dispenser_breads(machine.id),GameState.dispenser_power(machine.id))/GameState.fever_mult())))
 
 ## ---------------------------------------------------------------------------
 ## 3. 구구도감: 동물 친구 28 · 비둘기 8종 · 스킨
@@ -1051,13 +1049,140 @@ func _show_spec(card: Dictionary, up: Dictionary) -> void:
 	var words := "%s %s"%[SPEC[up.stat][0],spec_value(up.stat,level)]
 	if level<up.max:
 		words = "%s %s%s → %s"%[SPEC[up.stat][0],SPEC[up.stat][1],_amount(up.stat,level),spec_value(up.stat,level+1)]
+	if GameState.has_mod("mod_whistle_snap") and SNAPPED.has(up.stat):      # 피버가 없으므로 한 번 불 때 무엇이 느는지로 적는다
+		words = "%s %s"%[SNAPPED[up.stat],_snapped(up.stat,level)]
+		if level<up.max:
+			words += " → %s"%_snapped(up.stat,level+1)
+	var shut := GameState.upgrade_shut(up.id)
+	if shut:
+		words = "기관총 손목은 모으지 않아요"
 	card.text.text = words
 	card.text.add_theme_font_size_override("font_size",_fit(words,156.,13,11))
 	card.gauge.queue_redraw()
 	if level>=up.max:
 		_face(card,"done","완성")
+	elif shut:
+		_face(card,"lock","안 써요")
 	else:
 		_price(card,GameState.upgrade_price(up.id),"강화")
+
+## 즉발 기습 휘파람을 골랐을 때 한 번 불면 오는 비둘기와 떨어지는 동전 (잠깐 켜지는 폭주는 뺀다)
+const SNAPPED := {"whistle_fever_mult": "한 번 불면", "whistle_fever_duration": "한 번 불면", "whistle_coin_mult": "한 번 불면"}
+static func _snapped(stat: String, level: int) -> String:
+	var mult: float = GameState.ability("whistle_fever_mult",level) if stat=="whistle_fever_mult" else GameState.ability("whistle_fever_mult")
+	var seconds: float = GameState.ability("whistle_fever_duration",level) if stat=="whistle_fever_duration" else GameState.ability("whistle_fever_duration")
+	var birds := GameState.snap_birds(mult,seconds)
+	return IncData.fmt_won_short(GameState.snap_won(birds,GameState.ability(stat,level))) if stat=="whistle_coin_mult" else IncData.fmt_birds(birds)
+
+## 스킬 개조: 이웃에게서 고른 것 넷. 아직 고르지 않은 자리는 누가 언제 찾아오는지 적는다.
+func _fill_mods() -> void:
+	var top := _sheet()
+	top.name = "Card_mod_next"
+	var words := _text(UISkin.keep(mod_news()),15,INK,true)
+	words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	top.add_child(words)
+	_list.add_child(top.get_parent())
+	for group in IncData.mod_groups():
+		_mod_slot(group,GameState.mod_in(group))
+
+func _mod_slot(group: String, id: String) -> void:
+	var def := IncData.get_mod(id) if id!="" else IncData.mods_in(group)[0]
+	var look: Array = Skill.LOOK[group]
+	var sheet := _sheet()
+	sheet.name = "Card_"+(id if id!="" else "mod_empty_"+group)
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation",11)
+	sheet.add_child(row)
+	var frame := Panel.new()
+	frame.custom_minimum_size = Vector2(62,62)
+	frame.size_flags_vertical = SIZE_SHRINK_BEGIN
+	frame.mouse_filter = MOUSE_FILTER_IGNORE
+	frame.add_theme_stylebox_override("panel",UISkin.flat(SLOT,12,0))
+	row.add_child(frame)
+	var picture := TextureRect.new()
+	picture.texture = UISkin.tex(def.art) if id!="" else _head(def.npc)
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT,PRESET_MODE_MINSIZE,5)
+	picture.mouse_filter = MOUSE_FILTER_IGNORE
+	picture.modulate = Color.WHITE if id!="" else SHADOW
+	frame.add_child(picture)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.mouse_filter = MOUSE_FILTER_IGNORE
+	words.add_theme_constant_override("separation",4)
+	row.add_child(words)
+	var pill := _text(def.group_name,11,Color(look[2]),true)
+	var paper := UISkin.flat(Color(look[0]),8,0)
+	paper.content_margin_left = 7
+	paper.content_margin_right = 7
+	paper.content_margin_top = 2
+	paper.content_margin_bottom = 3
+	pill.add_theme_stylebox_override("normal",paper)
+	pill.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	words.add_child(pill)
+	if id=="":
+		words.add_child(_text(def.npc_name+("이" if (def.npc_name.unicode_at(def.npc_name.length()-1)-0xac00)%28>0 else "가")+" 찾아와요",16,INK,true))
+		var line := _text(UISkin.keep(mod_wait(group)),13,SUB)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		words.add_child(line)
+		var steps := GameState.mod_steps(group)
+		var gauge: Control = _bar(func() -> float: return _filled_part(GameState.mod_steps(group)[0],steps[1])) if steps[1]>1 else null
+		if gauge!=null:
+			words.add_child(gauge)
+		var fresh := func(card: Dictionary) -> void:
+			card.text.text = UISkin.keep(mod_wait(group))
+			if card.gauge!=null:
+				var now := GameState.mod_steps(group)
+				card.gauge.visible = now[0]<now[1]
+				card.gauge.queue_redraw()
+		cards["mod_"+group] = {"id":"mod_"+group,"root":sheet.get_parent(),"text":line,"gauge":gauge,"refresh":fresh}
+		fresh.call(cards["mod_"+group])
+	else:
+		words.add_child(_text(def.name,17,INK,true))
+		var told := Skill.both(id)
+		for i in 2:
+			var line := HBoxContainer.new()
+			line.mouse_filter = MOUSE_FILTER_IGNORE
+			line.add_theme_constant_override("separation",6)
+			var ink := Color("#0b7a4e") if i==0 else Color("#c22b2b")
+			var mark := Control.new()
+			mark.mouse_filter = MOUSE_FILTER_IGNORE
+			mark.custom_minimum_size = Vector2(11,17)
+			mark.draw.connect(func() -> void:
+				var way := 1. if i==0 else -1.
+				mark.draw_colored_polygon(PackedVector2Array([Vector2(5.5,10.-5.*way),Vector2(11.,10.+4.*way),Vector2(0.,10.+4.*way)]),ink))
+			line.add_child(mark)
+			var said := _text(UISkin.keep(told[i]),13,ink,true)
+			said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			said.size_flags_horizontal = SIZE_EXPAND_FILL
+			line.add_child(said)
+			words.add_child(line)
+	_list.add_child(sheet.get_parent())
+
+static func mod_news() -> String:
+	return "스킬 넷을 모두 바꿨어요!" if GameState.mods.size()>=IncData.mod_groups().size() else "스킬을 배워서 써 보면 이웃이 찾아와 더 재미있게 바꿔 줘요"
+
+## 이 자리의 이웃이 언제 찾아오는지
+static func mod_wait(group: String) -> String:
+	var steps := GameState.mod_steps(group)
+	if steps[0]>=steps[1]:
+		return "광장에서 꾹 눌러 모아 던져 보세요!" if group=="throw" and GameState.count("charged")==0 else "휴대폰을 닫으면 곧 와요!"
+	match group:
+		"throw": return "“%s”를 배우면 와요"%IncData.get_upgrade(IncData.mods_in(group)[0].needs).name
+		"whistle": return "휘파람을 %d번 불면 와요 (%d / %d)"%[steps[1],steps[0],steps[1]]
+		"dispenser": return "자동 살포기를 처음 세우면 와요"
+	return "필살기 궤도 바게트를 사면 와요"
+
+## 이웃의 얼굴 (아직 오지 않아 그림자로 보인다)
+static func _head(npc: String) -> Texture2D:
+	var cut := AtlasTexture.new()
+	cut.atlas = load("res://assets/portraits/npc_%s_neutral.png"%npc)
+	cut.region = Rect2(116,18,280,280)
+	return cut
 
 static func _amount(stat: String, level: int) -> String:
 	var v := GameState.ability(stat,level)
