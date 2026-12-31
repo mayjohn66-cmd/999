@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform float view_aspect = 1.777778;
 uniform float clock;
 uniform bool entry;
 uniform float progress;
@@ -196,7 +197,7 @@ vec3 wake(vec3 sky, vec2 pixel, vec2 axis, vec2 aspect){
 }
 
 void fragment(){
-	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.);
+	vec2 aspect = vec2(view_aspect,1.);
 	vec2 p = (UV-.5)*aspect;
 	vec3 c;
 	if(entry){

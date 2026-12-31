@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode blend_add, unshaded;
+uniform float view_aspect = 1.777778;
 
 // 투영된 발사구와 빵 양 끝을 따라가는 광원. 좌표 단위는 화면 높이.
 uniform vec2 sensor;
@@ -12,7 +13,7 @@ uniform float deploy;
 uniform bool entry;
 
 void fragment() {
-	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.);
+	vec2 aspect = vec2(view_aspect, 1.);
 	vec2 p = (UV - muzzle) * aspect;
 	float burst = step(0.,fire)*(1.-smoothstep(.009,.14,fire));
 	float power = smoothstep(.05,.88,charge)*(.64+.075*sin((charge-.105)*TAU/.245));

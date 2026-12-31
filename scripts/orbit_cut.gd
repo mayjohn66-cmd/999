@@ -14,6 +14,7 @@ const LENGTH := RELEASE+2.24
 const RETURN := LENGTH-.092
 const HALF_LOAF := 1.06
 const LOAF_TURN := -.12
+const Relay = preload("res://scripts/ui/orbit_relay.gd")
 const INK := "182640"
 const BLUE := "2959a2"
 const WHITE := "edf4ff"
@@ -24,6 +25,8 @@ const AMBER := "d46b19"
 const SHELL := "c6d7e9"
 
 var return_at := Vector3.ZERO
+var relay := Relay.new()
+var obscured := false
 var stage := SubViewport.new()
 var frame := SubViewportContainer.new()
 var sky := ColorRect.new()
@@ -62,10 +65,12 @@ func _ready() -> void:
 	radiance.material.shader = preload("res://scripts/orbit_light.gdshader")
 	flash.material = ShaderMaterial.new()
 	flash.material.shader = preload("res://scripts/orbit_transition.gdshader")
+	add_child(relay)
 	for item: Control in [sky,frame,radiance,flash]:
-		add_child(item)
+		relay.picture.add_child(item)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		item.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	relay.picture.resized.connect(_fit)
 	frame.stretch = true
 	stage.own_world_3d = true
 	stage.transparent_bg = true
@@ -75,6 +80,7 @@ func _ready() -> void:
 	stage.add_child(camera)
 	stage.add_child(bus)
 	camera.current = true
+	_fit()
 	for sign_x in [-1,1]:
 		var sun := DirectionalLight3D.new()
 		stage.add_child(sun)
@@ -348,29 +354,67 @@ func _build() -> void:
 		var spark := _drum(exhaust,0.,.021,.18,LIGHT if i%3==0 else "ffdd62",true)
 		sparks.append(spark)
 
+func _fit() -> void:
+	var bounds := relay.picture.size
+	if bounds.y<=0.:
+		return
+	# 중계 화면의 3D만 두 배로 그려 축소한다. 캡션과 배경은 화면 해상도로 유지한다.
+	var extra := bounds if relay.active else Vector2.ZERO
+	frame.offset_right = extra.x
+	frame.offset_bottom = extra.y
+	frame.scale = Vector2.ONE*(.5 if relay.active else 1.)
+	for overlay: ColorRect in [sky,radiance,flash]:
+		overlay.material.set_shader_parameter("view_aspect",bounds.x/bounds.y)
+
 func stop() -> void:
 	elapsed = -1.
 	hide()
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	relay.finish()
 
-func play(at := Vector3.ZERO) -> void:
+func play(at := Vector3.ZERO, relay_hit := 0.) -> void:
 	return_at = at
 	elapsed = 0.
+	relay.begin(at,relay_hit)
+	_fit()
 	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	show()
 	_sample(0.)
+
+static func end_time(relay_hit: float) -> float:
+	return relay_hit+Relay.TAIL if relay_hit>0. else LENGTH
+
+func _phase(t: float) -> String:
+	if t<PREPARE: return "위성 전개"
+	if t<READY: return "목표 조준"
+	if t<CHARGE: return "조준 완료"
+	if t<CHARGED: return "충전 %d%%" % floori(100.*(t-CHARGE)/(CHARGED-CHARGE))
+	if t<RELEASE: return "충전 100%"
+	if t<ENTRY: return "바게트 발사"
+	if t<RETURN: return "대기권 진입"
+	return "광장 상공"
 
 ## 지상과 같은 시계를 써서 발사음과 반동, 복귀가 한 프레임에 맞물린다.
 func advance(seconds: float) -> void:
 	if elapsed<0.:
 		return
-	visible = not GameState.paused
-	if not visible:
-		return
-	elapsed = seconds
-	if elapsed>=LENGTH:
+	if not GameState.paused:
+		elapsed = seconds
+	if elapsed>=end_time(relay.hit):
 		stop()
 		return
+	visible = not GameState.paused and not (relay.active and obscured)
+	if not visible:
+		stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		relay.ground.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	if relay.active:
+		relay.update_feed(elapsed,UPLINK,RETURN,_phase(elapsed))
+		if elapsed>=RETURN:
+			relay.picture.hide()
+			stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			return
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_sample(elapsed)
 
 func _sample(t: float) -> void:
@@ -597,7 +641,7 @@ func _transition(t: float) -> void:
 		breach = true
 		strength = .76*(1.-smoothstep(ENTRY,ENTRY+.098,t))
 		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))
-	elif t>RETURN-.104:
+	elif t>RETURN-.104 and not relay.active:
 		strength = smoothstep(RETURN-.104,RETURN,t)*(1.-smoothstep(RETURN,LENGTH,t))
 		# 빵이 먼저 사라진 뒤 꼬리가 화면을 빠져나간 가장자리에서 광장으로 잇는다.
 		if space:

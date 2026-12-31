@@ -2131,6 +2131,7 @@ func _part_ultimate() -> void:
 	_key(KEY_Q)
 	await _seconds(call.FREE+.1)
 	var reloaded: Vector3 = call.cut.payload.position
+	_check(GS.count("ultimates")==2 and not call.broadcast and cut.frame.size==root.get_visible_rect().size,"두 번째 호출도 전체 화면이다")
 	_check(Vector2(reloaded.x,reloaded.z).length()<.001 and not call.cut.exhaust.visible and call.cut.rings.all(func(r: Node3D) -> bool: return not r.visible),"다시 부른 바게트는 발사관 중앙에서 시작한다")
 	_check(await _throw_once(),"바게트가 떨어지는 동안에도 던진다")
 	m.bot_run = true
@@ -2154,6 +2155,7 @@ func _part_ultimate() -> void:
 	_key(KEY_Q)
 	await _until(func() -> bool: return is_instance_valid(call.strike),call.FIRE+.5)
 	await _seconds(1.5)
+	_check(GS.count("ultimates")==3 and not cut.relay.active and cut.frame.size==root.get_visible_rect().size,"세 번째 호출까지 위성을 전체 화면으로 보여 준다")
 	var aim: Vector3 = call.strike.position-m.player.at
 	var off: float = absf(angle_difference(m.player.yaw,atan2(-aim.x,-aim.z)))
 	_check(aim.length()>call.SAFE-.1 and off<.75,"과녁이 화면 안에 들어온다 (%.1fm, %.0f도)"%[aim.length(),rad_to_deg(off)])
@@ -2173,24 +2175,58 @@ func _part_ultimate() -> void:
 	GS.stock_changed.emit()
 	var share := [0.]
 	GS.ultimate_started.connect(func(ctx: Dictionary) -> void: share[0] = ctx.share)
+	var previous_birds: int = log.birds
+	var yaw: float = m.player.yaw
 	_key(KEY_Q)
 	_check(is_equal_approx(share[0],30.) and GS.stock_total()==0,"서른 개뿐이면 서른 개만큼 온다 (%.0f)"%share[0])
+	await _seconds(call.FREE+.45)
+	var relay: Control = cut.relay
+	var window := relay.get_global_rect()
+	_check(GS.count("ultimates")==4 and call.broadcast and relay.active and cut.visible and cut.frame.visible,"네 번째부터 왼쪽 위에 중계를 켠다")
+	_check(window.position.x>=0. and window.position.y>=0. and not window.intersects(m.hud.goal.get_global_rect()) and window.end.y<root.get_visible_rect().size.y*.5,"중계 창은 목표 막대와 조준점을 비운다")
+	_check(m.can_act() and not call.busy() and m.hud.call_focus==0. and call.gaze().is_zero_approx() and is_equal_approx(yaw,m.player.yaw),"중계 카메라가 플레이어의 시선과 조작을 가져가지 않는다")
+	m.hud.toggle_menu()
+	var stopped: float = cut.elapsed
+	await _seconds(.25)
+	_check(not cut.visible and is_equal_approx(stopped,cut.elapsed) and cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"메뉴에서는 중계와 위성 카메라가 멈춘다")
+	m.hud.close_menu()
+	await _seconds(.15)
+	_check(cut.visible and cut.elapsed>stopped and is_equal_approx(cut.elapsed,call.strike.t),"메뉴를 닫으면 같은 시각에서 중계가 이어진다")
+	await _until(func() -> bool: return cut.elapsed>=cut.RETURN+.12,cut.LENGTH)
+	_check(relay.field.is_visible_in_tree() and not cut.frame.is_visible_in_tree() and cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"재진입 뒤에 위성을 끄고 광장 상공에서 생중계한다")
+	_check(relay.ground.find_world_3d()==root.find_world_3d() and relay.ground.get_camera_3d()==relay.eye and root.get_camera_3d()==m.camera,"같은 광장을 다른 카메라로 보고 있다")
+	var prop := MeshInstance3D.new()
+	prop.layers = 5
+	m.camera.add_child(prop)
+	_check(prop.layers==relay.HAND_LAYER and (relay.eye.cull_mask & prop.layers)==0,"중계 도중 손에 쥔 물건은 상공에서 보이지 않는다")
+	m.camera.remove_child(prop)
+	m.camera.add_child(prop)
+	prop.reparent(m)
+	_check(prop.layers==5,"손에서 광장으로 옮긴 물건은 원래 표시 층으로 즉시 돌아간다")
+	prop.free()
+	await _until(func() -> bool: return call.strike._flash.visible,2.5)
+	_check(call.strike._flash.visible and call.strike._flash.get_parent().custom_viewport==relay.ground,"흑백 섬광은 중계 화면에만 나온다")
 	await _until(func() -> bool: return GS._pending.is_empty(),call.FIRE+strike_script.HIT+1.)
+	_check(call.strike._hit and relay.field.is_visible_in_tree() and is_equal_approx(relay.hit,strike_script.HIT),"착탄 순간까지 중계를 유지하고 실제 시각에 정산한다")
+	_check(relay.arrivals>0 and relay.arrivals==log.birds-previous_birds,"착탄 자막에는 이번 필살기로 모인 마릿수만 나온다")
 	GS.ultimate_left = 0.
 	slot._nope = 0.
 	_key(KEY_Q)
-	_check(GS.ultimate_left==0. and slot._nope>.5,"먹이가 없으면 부를 수 없다")
+	_check(GS.ultimate_left==0. and slot._nope>.5 and GS.count("ultimates")==4,"먹이가 없어 실패한 호출은 세지 않는다")
 	await _until(func() -> bool: return not call.falling() and not is_instance_valid(call.strike),6.)
+	_check(not cut.visible and relay.ground.render_target_update_mode==SubViewport.UPDATE_DISABLED and relay._hands.is_empty(),"충격파를 본 뒤 보조 카메라를 끄고 손의 표시 층을 돌려놓는다")
 	# 떨어지는 도중에 이어하기를 하면 모두 치워지고, 먹이는 잃지 않는다
 	GS.stock = {"bread_soboro":500}
 	GS.stock_changed.emit()
 	GS.ultimate_left = 0.
 	_key(KEY_Q)
 	await _seconds(call.FIRE+.55)
-	_check(is_instance_valid(call.strike),"떨어지는 중이다")
+	_check(is_instance_valid(call.strike) and relay.active and cut.frame.is_visible_in_tree(),"다섯 번째 호출도 작은 창에서 시작한다")
+	_check(await _throw_once(),"위성 중계 중에도 손으로 먹이를 던질 수 있다")
+	_check(relay.arrivals==0,"중계 중 추가로 던진 먹이는 착탄 마릿수에 합산하지 않는다")
 	m._on_title_dismissed()
 	await _seconds(.3)
-	_check(not is_instance_valid(call.strike) and not call.falling() and m.hands.stowed==0.,"다시 시작하면 하늘이 비어 있다")
+	_check(not is_instance_valid(call.strike) and not call.falling() and m.hands.stowed==0. and not cut.visible and not relay.active,"다시 시작하면 하늘과 중계 창이 모두 비워진다")
 	_check(await _until(func() -> bool: return GS._pending.is_empty(),call.FIRE+strike_script.HIT+1.)>=0.,"부른 바게트는 그래도 정산된다")
 	# 바게트로 10억을 넘기면, 다 떨어진 뒤에 엔딩이 시작된다
 	await _until(func() -> bool: return m.can_act(),4.)

@@ -47,6 +47,7 @@ var t := 0.
 var _up := Vector3.UP             # 바게트가 누운 쪽: 코에서 꼬리로
 var _stand := Basis.IDENTITY      # 칼집 난 쪽이 사람을 보게 세운 방향
 var _audio := AudioStreamPlayer.new()
+var _relay_view: SubViewport
 var _hit := false
 var _fled := false
 var _spill := 0.
@@ -80,8 +81,9 @@ static func warm() -> void:
 	Money.mesh("coin500")
 
 ## at에 부른다. away는 사람이 바라보는 쪽(평평하게), level은 필살기의 단계.
-static func call_down(parent: Node, effects: Node3D, sim: SwarmSim, shot: Dictionary, at: Vector3, away: Vector3) -> Node3D:
+static func call_down(parent: Node, effects: Node3D, sim: SwarmSim, shot: Dictionary, at: Vector3, away: Vector3, relay_view: SubViewport = null) -> Node3D:
 	var strike: Node3D = new()
+	strike._relay_view = relay_view
 	strike.fx = effects
 	strike.swarm = sim
 	strike.ctx = shot
@@ -102,6 +104,8 @@ func _ready() -> void:
 	_play_clip(LOAD_SOUND)
 	var layer := CanvasLayer.new()
 	layer.layer = 5
+	if _relay_view:
+		layer.custom_viewport = _relay_view
 	add_child(layer)
 	layer.add_child(_flash)
 	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -177,10 +181,15 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	wave.clear()
 
+func _sync_volume() -> void:
+	# 중계되는 위성 소리는 광장 소리보다 한 발 물리고, 낙하음은 지상에서 그대로 받는다.
+	var level := -6. if _relay_view and t<Orbit.LENGTH else 0.
+	_audio.volume_db = -80. if Sfx.muted else level
+
 # 각 단계의 첫 프레임에 효과음을 붙여 정지 구간을 비운다. 장면을 바꾸면 함께 정지한다.
 func _play_clip(clip: AudioStream) -> void:
 	_audio.stream = clip
-	_audio.volume_db = -80. if Sfx.muted else 0.
+	_sync_volume()
 	if DisplayServer.get_name() != "headless":
 		_audio.play()
 
@@ -188,9 +197,9 @@ func _process(delta: float) -> void:
 	var before := t
 	if not GameState.paused:
 		t += delta
-	if before<Orbit.LENGTH:
+	if before<Orbit.end_time(HIT if _relay_view else 0.):
 		orbit_advanced.emit(t)
-	_audio.volume_db = -80. if Sfx.muted else 0.
+	_sync_volume()
 	# 발사음의 대기권 통과와 낙하 휘파람 사이, 소리가 잦아든 지점에서만 간격을 늘린다.
 	var quiet := GameState.paused or (t>=Orbit.LENGTH and t<WHISTLE)
 	if _audio.stream_paused != quiet:
@@ -271,11 +280,13 @@ func _shape() -> void:
 	_loaf.visible = t>=AIM and after<STUCK
 	_flash.visible = after >= -FLASH and after < 0.
 	if _flash.visible:
-		_loaf.material_override = _ink
-		var cam := get_viewport().get_camera_3d()
+		if not _relay_view:
+			_loaf.material_override = _ink
+		var view: Viewport = _relay_view if _relay_view else get_viewport()
+		var cam := view.get_camera_3d()
 		var focus := Vector2(.5,.6)
 		if cam and not cam.is_position_behind(global_position):
-			focus = cam.unproject_position(global_position)/get_viewport().get_visible_rect().size
+			focus = cam.unproject_position(global_position)/view.get_visible_rect().size
 		_flash.material.set_shader_parameter("center",focus.clamp(Vector2.ZERO,Vector2.ONE))
 		_flash.material.set_shader_parameter("phase",1.+after/FLASH)
 	elif _loaf.material_override == _ink:

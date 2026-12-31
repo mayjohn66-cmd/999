@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+uniform float view_aspect = 1.777778;
 
 // 재진입에서 광장으로 돌아올 때만 과녁 쪽으로 빛기둥을 남긴다.
 uniform vec2 center;
@@ -8,7 +9,7 @@ uniform bool ground_return;
 uniform bool breach;
 
 void fragment(){
-	vec2 p = (UV-center)*vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.);
+	vec2 p = (UV-center)*vec2(view_aspect,1.);
 	float radius = length(p);
 	float veil = strength*strength;
 	float ray = exp(-abs(p.x)*19.)*(1.-smoothstep(0.,.09,p.y));

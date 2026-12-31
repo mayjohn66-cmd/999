@@ -9,6 +9,7 @@ const Gear = preload("res://scripts/gear_models.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Strike = preload("res://scripts/bread_strike.gd")
 const Hands = preload("res://scripts/tool_hands.gd")
+const RELAY_FROM := 4
 const SIZE := .70
 const AT := Vector3(-.067,-.190,-1.04)     # 열린 가드를 받치고 내려찍을 때
 const TURN := Vector3(33,-7,-5)
@@ -37,7 +38,11 @@ const SIGHT := .42                # 과녁이 이 각도(라디안) 밖에 잡�
 const TURN_FAST := 2.4            # 고개를 돌려 주는 가장 빠른 속도(라디안/초)
 const TURN_OWN := .5              # 직접 이만큼 빠르게 둘러보면 손을 뗀다
 
-var hidden := false               # 폰이나 메뉴가 화면을 덮었다
+var hidden := false:              # 폰이나 메뉴가 화면을 덮었다
+	set(value):
+		hidden = value
+		cut.obscured = value
+var broadcast := false
 var look := Vector2.ZERO
 var step := Vector3.ZERO
 var strike: Node3D                # 광장에 떨어지고 있는 바게트
@@ -87,9 +92,17 @@ func setup(camera: Camera3D, swarm: SwarmSim, fx: Node3D, hands: Node) -> void:
 	_camera.add_child(cut)
 	Strike.warm()
 	GameState.ultimate_started.connect(_begin)
+	GameState.throw_resolved.connect(_report)
+
+# 중계 중 따로 던진 먹이나 자동 살포기의 정산은 자막에 넣지 않는다.
+func _report(ctx: Dictionary, result: Dictionary) -> void:
+	if cut.relay.active and ctx.has("ultimate") and ctx.throw_id==_ctx.throw_id:
+		cut.relay.arrivals = result.birds
 
 func _begin(ctx: Dictionary) -> void:
 	clear()
+	# begin_ultimate가 성공한 횟수. 이어하기에서도 같은 회차의 연출을 유지한다.
+	broadcast = GameState.count("ultimates")>=RELAY_FROM
 	# 손에 남은 동작이 끝나기를 기다려도 착탄 전에 예비 정산이 일어나지 않게 한다.
 	ctx.late = maxf(ctx.late,FIRE+Strike.HIT+1.)
 	_ctx = ctx
@@ -99,6 +112,7 @@ func _begin(ctx: Dictionary) -> void:
 ## 장면을 바꿀 때: 떨어지던 것도 모두 치운다.
 func clear() -> void:
 	cut.stop()
+	broadcast = false
 	_t = -1.
 	_ctx = {}
 	_lid = 0.
@@ -136,7 +150,8 @@ func gaze() -> Vector2:
 		var shock := sin(41.*hit)*exp(-13.*hit)
 		var dip := clampf(_camera.rotation.x+.55,0.,1.50)
 		return Vector2(-dip*nod-deg_to_rad(2.5*shock),-5.*nod+3.*shock)
-	if not is_instance_valid(strike):
+	# 중계 중에는 광장에서 계속 조준할 수 있게 한다. 호출기만 내려다보고 시선을 돌려준다.
+	if broadcast or not is_instance_valid(strike):
 		return Vector2.ZERO
 	var t: float = strike.t
 	var after: float = t-Strike.HIT
@@ -176,17 +191,17 @@ func advance(delta: float, aim: Vector3) -> void:
 func _call_down(aim: Vector3) -> void:
 	# 고개를 숙인 연출이 원래의 조준 거리까지 짧게 만들지 않도록 한다.
 	var at := _target(aim)
-	cut.play(at)
+	cut.play(at,Strike.HIT if broadcast else 0.)
 	var away := at-_camera.global_position
 	away.y = 0.
 	_ctx.at = at
 	var side := Vector2(aim.x,aim.z).angle_to(Vector2(away.x,away.z))
 	_turn = 0.
-	_swing = -signf(side)*(absf(side)-SIGHT*.35) if absf(side)>SIGHT else 0.
-	strike = Strike.call_down(self,_fx,_swarm,_ctx,at,away.normalized())
+	_swing = -signf(side)*(absf(side)-SIGHT*.35) if not broadcast and absf(side)>SIGHT else 0.
+	strike = Strike.call_down(self,_fx,_swarm,_ctx,at,away.normalized(),cut.relay.ground if broadcast else null)
 	strike.orbit_advanced.connect(cut.advance)
 	strike.struck.connect(func() -> void:
-		shaken.emit(1.)
+		shaken.emit(.30 if broadcast else 1.)
 		struck.emit())
 
 ## 떨어질 자리: 보는 쪽에서 가깝고, 바게트가 꽂힐 만큼 넓게 비었고, 벽에 가리지 않는 곳. 앞이 막혔으면 조금씩 옆으로 돌아본다.
