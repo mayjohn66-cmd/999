@@ -64,12 +64,17 @@ var _chunks: Node3D = preload("res://assets/models/baits/long/orbit_crumbs.scn")
 var _crust: Material
 var _ink := ShaderMaterial.new()
 var _flash := ColorRect.new()
+var _gust: ColorRect
+var _pressure := ShaderMaterial.new()
+var recoil := 0.                 # 후폭풍이 플레이어에게 닿은 뒤의 짧은 반동
 var _mark := MeshInstance3D.new()
 var _beam := MeshInstance3D.new()
 var _core := MeshInstance3D.new()
 var _loaf := MeshInstance3D.new()
 var _fire := MeshInstance3D.new()
 var _wave := MeshInstance3D.new()
+var _wake := MeshInstance3D.new()
+var _wind := ShaderMaterial.new()
 var _slabs := MeshInstance3D.new()
 var _coins := MultiMeshInstance3D.new()
 var _throws: Array[Array] = []    # 금화마다 [뜨는 때, 나가는 속도, 도는 축, 도는 빠르기]
@@ -131,6 +136,15 @@ func _ready() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.material = ShaderMaterial.new()
 	_flash.material.shader = preload("res://scripts/strike_flash.gdshader")
+	# 3연타는 첫 파동만 렌즈를 스친다. HUD보다 아래에서 광장 화면을 한 번만 읽는다.
+	if _primary:
+		_gust = ColorRect.new()
+		_gust.hide()
+		add_child(_gust)
+		_gust.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_gust.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pressure.shader = preload("res://scripts/strike_pressure.gdshader")
+		_gust.material = _pressure
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE*2.
 	quad.orientation = PlaneMesh.FACE_Y
@@ -187,6 +201,15 @@ func _ready() -> void:
 	_dust.shader = preload("res://scripts/strike_wave.gdshader")
 	_wave.mesh = wall
 	_wave.material_override = _dust
+	var rim := wall.duplicate() as CylinderMesh
+	rim.radial_segments = 160
+	rim.rings = 12
+	_wind.shader = preload("res://scripts/strike_wake.gdshader")
+	_wind.set_shader_parameter("size",clampf(bulk,.85,1.25))
+	_wind.render_priority = 2
+	_wake.mesh = rim
+	_wake.material_override = _wind
+	_wake.extra_cull_margin = 4.
 	_slabs.mesh = _broken()
 	_coins.multimesh = MultiMesh.new()
 	_coins.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -199,7 +222,7 @@ func _ready() -> void:
 		var a := i*2.4
 		var up := lerpf(6.4,10.6,fposmod(i*.618,1.))
 		_throws.append([.012*i*fposmod(i*.37,1.),Vector3(cos(a),0,sin(a))*lerpf(1.7,5.2,fposmod(i*.755,1.))+Vector3.UP*up,Vector3(sin(a),.4,cos(a)).normalized(),lerpf(7.,14.,fposmod(i*.29,1.))])
-	for node: GeometryInstance3D in [_mark,_beam,_core,_loaf,_fire,_wave,_slabs,_coins]:
+	for node: GeometryInstance3D in [_mark,_beam,_core,_loaf,_fire,_wave,_wake,_slabs,_coins]:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	_shade = preload("res://scripts/soft_shadow.gd").add(self,Vector2(1,1),Vector3.UP*.02,.5)
@@ -237,6 +260,8 @@ func _process(delta: float) -> void:
 		_audio.stream_paused = quiet
 	if GameState.paused:
 		_flash.hide()
+		if _primary:
+			_gust.hide()
 		_loaf.material_override = _crust
 		return
 	if before<HIT-FLASH and t>=HIT-FLASH:
@@ -247,8 +272,6 @@ func _process(delta: float) -> void:
 		_play_clip(CHARGE_SOUND)
 	elif before<Orbit.PREPARE and t>=Orbit.PREPARE:
 		_play_clip(ARM_SOUND)
-	if before<HIT-.42 and t>=HIT-.42:
-		approach.dust(fx,position,bulk)
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true
 		swarm.flock.startle(position,RING*size*.8,70)
@@ -320,7 +343,8 @@ func _shape() -> void:
 	if _relay:
 		approach.warning(t-Orbit.RETURN,clampf(bulk,.88,1.2))
 		_ring.set_shader_parameter("warning",alert)
-	approach.downdraft(-after,bulk)
+	var stop_motion := not _relay and _primary
+	approach.twinkle(-after,FLASH,stop_motion,bulk)
 	_ring.set_shader_parameter("open",(1.+.22*sin(PI*spread))*(1.-pow(1.-spread,3.)))
 	_ring.set_shader_parameter("close",clampf(t/HIT,0.,1.))
 	_ring.set_shader_parameter("power",1. if after<0. else 1.-smoothstep(stay-.5,stay+CRUMBLE,after))
@@ -349,19 +373,18 @@ func _shape() -> void:
 		_light.set_shader_parameter("power",bright*(.62+.08*sin(t*3.6)))
 	# 바게트
 	_loaf.visible = t>=AIM and after<stay
-	_flash.visible = not _relay and _primary and after >= -FLASH and after < 0.
+	_flash.visible = stop_motion and after >= -FLASH and after < 0.
 	if _flash.visible:
 		_loaf.material_override = _ink
 		var view := get_viewport()
 		var cam := view.get_camera_3d()
 		var focus := Vector2(.5,.6)
 		if cam and not cam.is_position_behind(global_position):
-			focus = cam.unproject_position(global_position)/view.get_visible_rect().size
+			focus = cam.unproject_position(approach.glint.global_position)/view.get_visible_rect().size
 		_flash.material.set_shader_parameter("center",focus.clamp(Vector2.ZERO,Vector2.ONE))
 		_flash.material.set_shader_parameter("phase",1.+after/FLASH)
 	elif _loaf.material_override == _ink:
 		_loaf.material_override = _crust
-	var stop_motion := not _relay and _primary
 	var held := clampf(after+FLASH,0.,HOLD) if stop_motion else 0.
 	var u := clampf((t-AIM-held)/(FALL if stop_motion else FALL+HOLD),0.,1.)
 	# 과녁 위 한 뼘을 남겨 흑백 프레임 동안 멈추고, 마지막 세 프레임에 지면을 뚫는다.
@@ -397,7 +420,7 @@ func _shape() -> void:
 	var flare := 1.+1.1*smoothstep(0.,.16,after)
 	_fire.scale = Vector3(flare*.84,1.-.55*smoothstep(0.,.16,after),flare*.84)*bulk
 	_flame.set_shader_parameter("power",smoothstep(0.,.12,u)*(1.-smoothstep(.02,.16,after)))
-	if u>0. and u<1. and t>=_spill:
+	if u>0. and u<1. and t>=_spill and not _flash.visible:
 		_spill = t+.016
 		_trail(position+_up*(back+LONG*bulk*randf_range(.7,1.1)))
 	# 빵가루 충격파: 광장 끝까지 퍼지며 낮아진다
@@ -405,13 +428,52 @@ func _shape() -> void:
 	var r := wave.radius(far)
 	if after>=0.:
 		wave.advance(after)
+		if _primary:
+			_backwash(after)
+	_wake.visible = after>0. and after<.94
+	if _wake.visible:
+		_wake.scale = Vector3(r,1.,r)
+		_wind.set_shader_parameter("age",after)
+		_wind.set_shader_parameter("power",smoothstep(0.,.044,after)*(1.-smoothstep(.18,.94,after)))
 	_wave.visible = after>0. and far<1.
 	if _wave.visible:
-		var tall := lerpf(2.5,.55,far)
-		_wave.scale = Vector3(r,tall,r)
+		var tall := lerpf(2.5,.55,far)+.84*sin(PI*minf(after/.62,1.))*bulk
+		var dust_radius := wave.radius(clampf((after-.067)/wave.TRAVEL,0.,1.))
+		_wave.scale = Vector3(dust_radius,tall,dust_radius)
 		_wave.position.y = tall*.5-.05
-		_dust.set_shader_parameter("power",minf(1.,after/.05)*pow(1.-far,.8))
-		_dust.set_shader_parameter("lumps",roundf(clampf(r*1.6,9.,40.)))
+		_dust.set_shader_parameter("power",smoothstep(.032,.13,after)*pow(1.-far,.8))
+		_dust.set_shader_parameter("lumps",roundf(28.*clampf(size,.78,1.3)))
+
+## 파동이 실제로 카메라를 통과할 때만 굴절과 반동을 준다. 중계는 시점을 움직이지 않는다.
+func _backwash(after: float) -> void:
+	_gust.hide()
+	recoil = 0.
+	if after>=wave.TRAVEL+.38:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if not camera:
+		return
+	var delta := global_position-camera.global_position
+	var distance := Vector2(delta.x,delta.z).length()
+	var age := after-wave.arrival(distance)
+	if age<-.045 or age>=.38 or distance>=wave.reach:
+		return
+	var strength := (1.-smoothstep(.53,1.,distance/wave.reach))*clampf(bulk,.75,1.25)
+	if not _relay and age>0.:
+		recoil = sin(age*21.)*exp(-age*9.)*strength
+	var center := global_position+Vector3.UP*.87
+	if camera.is_position_behind(center):
+		return
+	var uv := camera.unproject_position(center)/get_viewport().get_visible_rect().size
+	var fade := 1.-smoothstep(.47,.8,(uv-Vector2(.5,.5)).length())
+	var kick := smoothstep(-.045,.046,age)*(1.-smoothstep(.055,.32,age))
+	var power := kick*strength*fade*(.52 if _relay else 1.)
+	if power<.01:
+		return
+	_gust.show()
+	_pressure.set_shader_parameter("origin",uv)
+	_pressure.set_shader_parameter("power",minf(1.,power))
+	_pressure.set_shader_parameter("age",age)
 
 func _trail(at: Vector3) -> void:
 	var side := Vector3(randf_range(-1,1),0,randf_range(-1,1))

@@ -1778,6 +1778,7 @@ func _part_charge() -> void:
 class TreeProbe extends Node3D:
 	var tops := [Vector3.UP,Vector3.UP]
 	var planted := true
+	var gusts: Array[Vector3] = []
 
 	func add_to_wave(wave: RefCounted) -> void:
 		wave.add_prop("tree_round",0,Vector3(7,0,-4))
@@ -1787,7 +1788,8 @@ class TreeProbe extends Node3D:
 		tops[i] = turn.y
 		planted = planted and is_zero_approx(height)
 
-	func shower(_at: Vector3, _count: int) -> void: pass
+	func shower(_at: Vector3, _count: int, _color: Color, wind: Vector3) -> void:
+		gusts.append(wind)
 	func shoo(_at: Vector3, _distance: float) -> void: pass
 
 func _check_trees() -> void:
@@ -1801,6 +1803,9 @@ func _check_trees() -> void:
 	_check(away.dot(probe.tops[0])>.08 and probe.tops[1]==Vector3.UP,"충격파가 닿은 쪽만 바게트에서 멀어지는 방향으로 휜다")
 	wave.advance(.65)
 	_check(away.dot(probe.tops[1])<-.04 and probe.planted,"반대편 가로수는 뿌리를 들지 않고 반대 방향으로 휜다")
+	_check(probe.gusts.size()==2 and away.dot(probe.gusts[0])>3. and away.dot(probe.gusts[1])<0.,"나뭇잎은 착탄점 반대 방향으로 날아간다")
+	for distance in [1.2,5.,11.,18.,25.]:
+		_check(is_equal_approx(wave.radius(wave.arrival(distance)/wave.TRAVEL),distance),"나무와 플레이어에게 같은 압력선이 도달한다")
 	wave.advance(2.5)
 	_check(probe.tops==[Vector3.UP,Vector3.UP],"반동이 끝나면 두 나무가 똑바로 선다")
 	wave.sweep(probe,probe,probe)
@@ -1849,6 +1854,11 @@ func _part_ultimate() -> void:
 	var before: int = GS.pigeons
 	var bait: Dictionary = IncData.get_bait("bread_soboro")
 	var flash_frames := 0
+	var glints := [0,0]
+	var shock_clean := true
+	var crest := false
+	var recoil_seen := false
+	var release_clean := false
 	var flash_after_hit := false
 	var orbit_seen := false
 	var panels_open := false
@@ -2085,6 +2095,18 @@ func _part_ultimate() -> void:
 				ground_wait += 1
 				waiting = waiting and not cut.visible and call.strike._mark.visible and not call.strike._loaf.visible
 				waiting = waiting and not call.strike._hit and not call.strike._flash.visible and log.resolved<0.
+			var shot_now: Node3D = call.strike
+			if shot_now.approach.glint.visible:
+				var phase: float = shot_now.approach._cel.get_shader_parameter("phase")
+				glints[0 if phase<-.5 else 1] += 1
+				shock_clean = shock_clean and phase<0. and not shot_now._flash.visible and not shot_now._hit
+			if shot_now._wake.visible:
+				crest = crest or shot_now._wake.scale.x>shot_now._wave.scale.x
+				shock_clean = shock_clean and shot_now._hit
+			if shot_now._gust.visible and shot_now.recoil>.05:
+				recoil_seen = true
+			if shot_now.t>strike_script.HIT+1.8:
+				release_clean = not shot_now._wake.visible and not shot_now._gust.visible and shot_now.recoil==0.
 			if call.strike._flash.visible:
 				flash_frames += 1
 				flash_after_hit = flash_after_hit or call.strike._hit or call.cut.visible
@@ -2142,6 +2164,8 @@ func _part_ultimate() -> void:
 	_check(absf(log.born-2.10)<.05 and absf(log.struck-11.44)<.06 and absf(log.gone-15.04)<.15,"내려찍은 다음 신호를 보내고 기존 시간대로 착탄과 분해가 이어진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
 	_check(split_frames>=36 and cleared,"윗조각이 먼저 떨어지고 밑동과 충돌까지 차례로 사라진다 (%d프레임)"%split_frames)
 	_check(unobstructed and not m.hud.hold_celebrations and m.hud._banner.visible,"무너지는 바게트를 가리지 않고 기다린 알림이 뒤에 나온다")
+	_check(glints[0]>=7 and glints[1]>=7 and shock_clean,"두 번의 반짝임이 흑백 작화 전에 끝난다")
+	_check(crest and recoil_seen and release_clean,"먼지보다 압력선이 먼저 지나가고 반동과 화면 효과가 풀린다")
 	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
 	_check(absf(log.free-2.46)<.04 and m.hud._play.modulate.a>.99,"호출기를 내린 뒤 손과 안내가 돌아온다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
@@ -2238,15 +2262,18 @@ func _part_ultimate() -> void:
 	_check(not cut.visible and not relay.active and cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"낙하 영상 뒤에는 중계를 끝낸다")
 	_check(shot.approach.signpost.visible and shot._ring.get_shader_parameter("warning")>.5,"상공에 도달하면 바닥 위험 구역을 펼치고 삼각 표지를 띄운다")
 	await _until(func() -> bool: return shot.t>=strike_script.HIT-.30,2.5)
-	_check(not shot._hit and shot.approach.flecks.visible and not shot.approach.signpost.visible,"충돌 직전에는 경고 표지 대신 기류와 불티를 보인다")
+	_check(not shot._hit and shot.approach.glint.visible and not shot.approach.signpost.visible and shot.approach._cel.get_shader_parameter("phase")<0.,"경고 표지 뒤에 별빛이 반짝인다")
 	var moving := true
+	var local_cuts := 0
 	for frame in ceili(.5*FPS):
 		if shot._hit:
 			break
+		if shot.approach.glint.visible and shot.approach._cel.get_shader_parameter("phase")>=0.:
+			local_cuts += 1
 		var prior: float = shot._loaf.position.y
 		await process_frame
 		moving = moving and not shot._flash.visible and shot._loaf.position.y<prior
-	_check(shot._hit and moving and not cut.visible and not shot.approach.flecks.visible,"중계 후에는 화면을 멈추지 않고 계속 낙하하며 착탄 때 불티가 끝난다")
+	_check(shot._hit and moving and not cut.visible and not shot.approach.glint.visible and local_cuts>=9,"중계 뒤에는 화면을 멈추지 않고 착탄점에서만 쇼크 코마가 터진다")
 	_check(log.birds>previous_birds and GS._pending.is_empty(),"중계가 닫혀도 실제 충돌 시각에만 정산한다")
 	GS.ultimate_left = 0.
 	slot._nope = 0.

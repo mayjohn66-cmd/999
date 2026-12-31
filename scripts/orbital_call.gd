@@ -170,7 +170,10 @@ func gaze() -> Vector2:
 		var tap: float = 0. if age<0. else exp(-6.5*age)*sin(age*21.)*lerpf(1.,one.bulk,.6)
 		if absf(tap)>absf(thump):
 			thump = tap
-	return Vector2(deg_to_rad(6.5*up+tip+8.*follow-3.2*thump),6.5*up+7.*maxf(0.,thump))
+	# 충돌의 첫 반동 뒤, 압력파가 눈앞에 닿았을 때만 두 번째로 짧게 밀린다.
+	var gust: float = strike.recoil
+	return Vector2(deg_to_rad(6.5*up+tip+8.*follow-3.2*thump+2.45*gust),
+		6.5*up+7.*maxf(0.,thump)+8.*gust)
 
 func advance(delta: float, aim: Vector3) -> void:
 	for row in _queue:
@@ -226,7 +229,7 @@ func _drop(ctx: Dictionary, at: Vector3) -> void:
 	strikes.append(one)
 	one.tree_exiting.connect(func() -> void: strikes.erase(one))
 	one.struck.connect(func() -> void:
-		shaken.emit(one.bulk*(.30 if broadcast else 1.))
+		shaken.emit(one.bulk*(.30 if broadcast else .76))
 		struck.emit(one))
 
 ## 3연타 융단: 첫 자리의 왼쪽과 오른쪽으로 벌려, 셋이 서로 가리지 않고 한 화면에 나란히 꽂히는 빈 바닥. 옆이 막혔으면 앞뒤로 비킨다.

@@ -119,11 +119,13 @@ func leaves(at: Vector3, count := 9, color := Color("#7cc242")) -> void:
 			color.lightened(randf_range(0,.25)),{"fall":4.6,"drag":1.4,"spin":randf_range(-6,6)})
 
 ## 흔든 나무에서 잎이 팔랑팔랑 떨어진다
-func shower(at: Vector3, count := 16, color := Color("#7cc242")) -> void:
+func shower(at: Vector3, count := 16, color := Color("#7cc242"), wind := Vector3.ZERO) -> void:
 	for i in count:
 		var a := TAU*i/count+randf_range(-.3,.3)
 		var far := randf_range(.5,1.5)
-		spawn(LEAF,at+Vector3(cos(a)*far,randf_range(-.5,.5),sin(a)*far),Vector3(cos(a)*.4,randf_range(-.2,.6),sin(a)*.4),
+		var offset := Vector3(cos(a)*far,randf_range(-.5,.5),sin(a)*far)
+		var drift := Vector3(cos(a)*.4,randf_range(-.2,.6),sin(a)*.4)
+		spawn(LEAF,at+offset,drift+wind*(.55+far*.48),
 			randf_range(1.3,2.1),randf_range(.12,.20),color.lightened(randf_range(0,.28)),
 			{"delay":randf_range(0.,.28),"fall":1.9,"drag":1.5,"spin":randf_range(-5,5),"sway":.9})
 

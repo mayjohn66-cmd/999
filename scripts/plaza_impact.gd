@@ -7,7 +7,7 @@ const EASE := 2.2
 const GRAVITY := 12.8
 const REBOUND := .26              # 첫 착지 속도의 일부만 돌려준다
 const BEND_TIME := 1.02
-const MAX_BEND := 10.5
+const MAX_BEND := 14.
 # 가장 가까운 곳에서 들리는 높이(m). 화단과 정류장, 주차된 차는 작게 반응한다.
 const LIFT := {
 	"trash_bin":.53, "bench":.39, "mailbox":.36, "nopigeon_sign":.42,
@@ -37,6 +37,11 @@ var _responses: Array[Response] = []
 
 func radius(progress: float) -> float:
 	return lerpf(START,reach,1.-pow(1.-progress,EASE))
+
+# 소품, 나무, 카메라의 반동이 모두 같은 파면에서 시작된다.
+func arrival(distance: float) -> float:
+	var fraction := clampf((distance-START)/(reach-START),0.,1.)
+	return TRAVEL*(1.-pow(1.-fraction,1./EASE))
 
 func sweep(props: Node3D, fx: Node3D, flock: Node3D) -> void:
 	_props = props
@@ -69,7 +74,7 @@ func _add(at: Vector3, height: float, id: String, index: int, mount: Node3D) -> 
 	s.axis = Vector3.UP.cross(offset).normalized() if distance>.001 else Vector3.RIGHT
 	# radius의 역함수로 도달 시각을 미리 구한다. 한 프레임에 여러 물체를 지나도 순서를 유지한다.
 	var fraction := clampf((distance-START)/(reach-START),0.,1.)
-	s.start = TRAVEL*(1.-pow(1.-fraction,1./EASE))
+	s.start = arrival(distance)
 	s.strength = (1.-.65*fraction)*(1.-smoothstep(.78,1.,fraction))
 	s.height = height*s.strength
 	s.flight = sqrt(8.*s.height/GRAVITY)
@@ -79,7 +84,8 @@ func _arrive(s: Response) -> void:
 	match s.id:
 		"tree_round":
 			var out := s.axis.cross(Vector3.UP)
-			_fx.shower(s.at+Vector3.UP*2.1+out*.36*s.strength,ceili(5.*s.strength))
+			var wind := (out*6.4+Vector3.UP*1.7)*s.strength
+			_fx.shower(s.at+Vector3.UP*2.1+out*.36*s.strength,ceili(8.*s.strength),Color("#8abb37"),wind)
 			_flock.shoo(s.at+Vector3.UP*3.7,.85)
 		"lamppost": _flock.shoo(s.at+Vector3.UP*3.6,.55)
 		"nopigeon_sign": _flock.shoo(s.at+Vector3.UP*1.452,.4)
@@ -103,7 +109,7 @@ func advance(age: float) -> void:
 			_arrive(s)
 		if s.id=="tree_round" and t<BEND_TIME:
 			# 빠르게 밀렸다가 한 번 반대편으로 넘어가고, 잔떨림이 가라앉는다.
-			var bend := smoothstep(0.,.19,t)-1.20*smoothstep(.19,.56,t)
+			var bend := smoothstep(0.,.155,t)-1.20*smoothstep(.155,.56,t)
 			bend += .24*smoothstep(.56,.81,t)-.04*smoothstep(.81,BEND_TIME,t)
 			_pose(s,0.,deg_to_rad(MAX_BEND)*s.strength*bend)
 		elif t<s.flight:
