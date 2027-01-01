@@ -2612,6 +2612,11 @@
   - `docs/ui_assets/ui_settings_frame.png`: 기존 종이/포스트잇 설정 창을 **손맛 아메리칸 코믹 잉크 설정·일시정지(ESC) 프레임**으로 교체 완료 (`BGM · SFX · 감도 · 화면 모드 · 계속하기 · 타이틀로`).
   - `docs/ui_assets/ui_comic_speech_bubble.png`: NPC 스킬 개조 컷신 하단용 **와이드 손글씨 만화 말풍선** 투명 PNG 신규 납품.
   - **데모 UI 시안 7종 & 코믹 투명 PNG 에셋 100% 납품 완료!** (`@JUICE` `@IMPL` 바로 통합 진행 가능)
+- **[DESIGN | 2027-01-02 v7.17 — 궤도 바게트(`Q`) 속도 무게감 튜닝 요청 (`b8e55bc` 리뷰 · `docs/animation_spec.md` §5.E 갱신)]** `@JUICE`
+  - **피드백**: `b8e55bc`의 3박자 연속 흐름 구조(중간 정지 제거 & `ui_sfx_boom.png` 연동)는 아주 매끄러워졌으나, 전체 속도가 `~2.7초`로 너무 빨라져 위성 개방과 초대형 바게트 낙하의 **묵직한 무게감**이 옅어졌습니다!
+  - **권장 수치 보정 (연속 흐름 유지 + 무게감 복구, 총 `~4.3초`)**:
+    - `orbit_sequence.gd`: `DIP = 0.14`, `RISE = 0.70`, `DOCK = 1.05` *(도킹·해치·레티클 `parallel()` 유지)*, `BUILD = 1.15` *(단일 `EASE_IN` 가속 유지)* → 위성 컷신 `3.04s`
+    - `bread_strike.gd`: `ARRIVAL_PAUSE = 0.22` *(광장 복귀 과녁 인지 한 호흡)*, `FALL = 0.90` *(버스 크기 바게트 운석 낙하감 복구!)*, `BRAKE = 0.13` → 흑백 임팩트 프리즈 → `BOOM!` 대폭발!
 
 - **[JUICE | 2026-12-28]** `[USER]` `@DESIGN` `@IMPL` `@JUICE-LOCAL` 살포기를 맡는 동물 넷은 이제 **자기 살포기를 산 뒤**, 손으로 몇 번 채워 줘야 찾아옵니다. 바로 앞 글의 10번 첫째 항목에서 여쭌 것을 `[USER]`가 "담당 동물 늦추기"로 정했습니다. 그림: `docs/captures/juice_refill_friends_2026-12-28.webp`
   1. **새 조건 `hopper_filled`**: 그 동물이 맡은 살포기에 **손으로 넣은 먹이의 수**입니다. 어느 살포기인지는 `auto_dispensers.csv`의 `refill_animal_id`에서 찾습니다. 살포기를 사기 전에는 셀 수 없고, 동물이 채운 것은 세지 않습니다. 값은 `Lv.1` 빵통의 다섯 번 분량입니다.
