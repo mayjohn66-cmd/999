@@ -19,12 +19,12 @@ const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
 const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
 const LAUNCH_SOUND := preload("res://assets/audio/sfx/orbit_launch.wav")
 const IMPACT_SOUND := preload("res://assets/audio/sfx/orbit_impact.wav")
-const ARRIVAL_PAUSE := .06
-const WHISTLE := Orbit.LENGTH+ARRIVAL_PAUSE
+const ARRIVAL_PAUSE := .22
 const SIGHT_ON := .34             # 버튼과 가드가 화면을 벗어난 뒤에만 레이저를 켠다.
-const AIM := WHISTLE+.04          # 낙하음이 먼저 들리고 광장 상공에 바게트가 보인다
-const FALL := .47
-const BRAKE := .07               # 마지막 약 1m에서만 감속
+# 발사 후 카메라 회전과 재진입을 마친 뒤 과녁을 보여 준다.
+const AIM := Orbit.LENGTH+ARRIVAL_PAUSE
+const FALL := .90
+const BRAKE := .13               # 마지막 약 1m에서만 감속
 const CONTACT := AIM+FALL         # 꼭짓점이 닿는 순간. 여기까지 반짝임이 없다
 const HIT := CONTACT+Approach.DURATION  # 흑백 작화가 끝나면 폭발과 정산
 const STUCK := 1.88               # 박혀 있는 시간
@@ -275,7 +275,7 @@ func _play_clip(clip: AudioStream) -> void:
 	if clip==CHARGE_SOUND:
 		_audio.pitch_scale = clip.get_length()/Orbit.Sequence.BUILD
 	elif clip==LOAD_SOUND or clip==ARM_SOUND:
-		_audio.pitch_scale = 1.45
+		_audio.pitch_scale = 1.12
 	_sync_volume()
 	if DisplayServer.get_name() != "headless":
 		_audio.play()
@@ -287,7 +287,6 @@ func _process(delta: float) -> void:
 	if _primary and before<Orbit.LENGTH:
 		orbit_advanced.emit(t,GameState.paused)
 	_sync_volume()
-	# 발사음의 대기권 통과와 낙하 휘파람 사이, 소리가 잦아든 지점에서만 간격을 늘린다.
 	var quiet := GameState.paused
 	if _audio.stream_paused != quiet:
 		_audio.stream_paused = quiet
