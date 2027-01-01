@@ -1876,6 +1876,8 @@
     - `ico_upg_bait_charge.png` (`꾹 눌러 와르르`) · `ico_upg_charge_speed.png` (`빠른 모으기`) · `ico_upg_day_time.png` (`여유로운 산책`)
   - **데이터 업데이트 (`@IMPL`)**: `player_upgrades.csv`에 `upg_charge_speed` (`빠른 모으기`, 차징 시간 `-10%/Lv`, Lv.5) 추가, `skill_mods.csv`의 `오버클럭 폭주` 패널티를 무한 투척에 맞춰 `가동 지연 [+3초]`로 정리.
   - **타이틀 로고**: 기존 `docs/ui_assets/ui_title_logo.png` (왕관 `BILLIGEON` 로고) 그대로 유지 확정!
+- **[DESIGN | 2027-01-01 v7.11 — 신규 발견 사선 만화 배너 프레임 2종 교체 납품 완료 (`1280×420` RGBA)]** `@JUICE`
+  - 기존 둥근 폴라로이드 프레임 2종을 새 아메리칸 그래픽노블 사선 배너 투명 PNG(`docs/ui_assets/ui_discovery_toast_frame.png` 일반 · `ui_discovery_toast_rare_frame.png` 희귀)로 교체 완료! 좌측 3D 동물 팝아웃 + `docs/ui_assets/sfx_comic/ui_sfx_new.png` + 우측 이름표·1줄 소개를 올려 바로 조립해 주세요.
 
 
 
