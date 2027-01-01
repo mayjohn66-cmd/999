@@ -9,6 +9,8 @@ signal struck                     # 바게트가 바닥에 꽂혔다
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
 const Orbit = preload("res://scripts/orbit_cut.gd")
+const Rubble = preload("res://scripts/strike_rubble.gd")
+const Aura = preload("res://scripts/strike_aura.gd")
 const LOAD_SOUND := preload("res://assets/audio/sfx/orbit_load.wav")
 const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
 const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
@@ -38,7 +40,6 @@ const RING := 5.6                 # 과녁의 반지름
 const REACH := 25.                # 충격파가 퍼지는 거리
 ## 고른 개조 → [바게트의 몸집, 과녁과 충격파의 크기]
 const KINDS := {"mod_orbital_heavy": [1.55,1.35], "mod_orbital_triple": [.70,.66]}
-const DIM := 1.3                  # 황금빛이 스러지는 시간
 const GOLD := Color("#ffd257")
 const CREAM := Color("#fff1c9")
 
@@ -76,11 +77,11 @@ var _wave := MeshInstance3D.new()
 var _wake := MeshInstance3D.new()
 var _wind := ShaderMaterial.new()
 var _slabs := MeshInstance3D.new()
+var rubble := Rubble.new()
 var _coins := MultiMeshInstance3D.new()
 var _throws: Array[Array] = []    # 금화마다 [뜨는 때, 나가는 속도, 도는 축, 도는 빠르기]
 var _steam := 0.
-var _glow: ShaderMaterial         # 황금빛 겉옷
-var _pulse := 0.
+var aura: Aura
 var _mote := 0.
 var _seats: Array[Vector3] = []   # 새가 모이는 자리
 var _shade: MeshInstance3D
@@ -96,6 +97,7 @@ var _mid := Vector3.ZERO
 static func warm() -> void:
 	_sheath()
 	_broken()
+	Rubble.tile()
 	Money.mesh("coin500")
 
 ## at에 부른다. away는 사람이 바라보는 쪽(평평하게), level은 필살기의 단계.
@@ -125,6 +127,7 @@ static func call_down(parent: Node, effects: Node3D, sim: SwarmSim, shot: Dictio
 func _ready() -> void:
 	wave.center = position
 	wave.reach = REACH*size
+	wave.impulse = clampf(bulk,.83,1.28)
 	_audio.bus = "SFX"
 	add_child(_audio)
 	_play_clip(LOAD_SOUND)
@@ -181,11 +184,9 @@ func _ready() -> void:
 	_scale = LONG*bulk/box.get_longest_axis_size()
 	_mid = box.get_center()
 	if golden:
-		_glow = ShaderMaterial.new()
-		_glow.shader = preload("res://scripts/bread_glow.gdshader")
-		_glow.render_priority = 1
-		_glow.set_shader_parameter("mid",_mid)
-		_loaf.material_overlay = _glow
+		aura = Aura.new()
+		add_child(aura)
+		aura.setup(_loaf,_mid,_up)
 	_flame.shader = preload("res://scripts/strike_fire.gdshader")
 	_fire.mesh = _sheath()
 	_fire.material_override = _flame
@@ -211,6 +212,8 @@ func _ready() -> void:
 	_wake.material_override = _wind
 	_wake.extra_cull_margin = 4.
 	_slabs.mesh = _broken()
+	rubble.hide()
+	add_child(rubble)
 	_coins.multimesh = MultiMesh.new()
 	_coins.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_coins.multimesh.mesh = Money.mesh("coin500")
@@ -274,6 +277,7 @@ func _process(delta: float) -> void:
 		_play_clip(ARM_SOUND)
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true
+		rubble.prepare(position,swarm.coins.player,bulk,ctx.get("shot",0))
 		swarm.flock.startle(position,RING*size*.8,70)
 	if not _hit and t>=HIT:
 		_hit = true
@@ -281,7 +285,7 @@ func _process(delta: float) -> void:
 	if t>=HIT+stay+CRUMBLE:
 		queue_free()
 		return
-	if golden and t>=HIT+.5 and t<HIT+stay-DIM:
+	if golden and _hit:
 		_shine()
 	if t>=HIT+.35 and t<HIT+stay-.4 and t>=_steam:       # 갓 구운 빵이라 꼭대기에서 김이 모락모락 난다
 		_steam = t+.13
@@ -299,16 +303,13 @@ func _tall() -> float:
 
 ## 황금빛을 뿜는 동안 (잔향 빵가루 오오라): 금빛 고리가 숨 쉬듯 퍼지고, 빛 알갱이가 피어오르고, 새들이 둘레로 자꾸 모여든다.
 func _shine() -> void:
-	if t>=_pulse:
-		_pulse = t+1.6
-		fx.ring(position+Vector3.UP*.07,8.5,1.5,GOLD)
-		fx.ring(position+Vector3.UP*.08,5.5,1.2,CREAM,.16)
+	if aura.advance(t-HIT,stay):
+		fx.ring(position+Vector3.UP*.07,8.5,Aura.PERIOD-.10,GOLD)
 		swarm.flock.attract(position,_seats,46,.10,11.)
-	if t>=_mote:
+	if t>=HIT+Aura.BEGIN and t<HIT+stay-Aura.FADE and t>=_mote:
 		_mote = t+.10
 		var a := randf()*TAU
 		var out := Vector3(cos(a),0,sin(a))
-		fx.spawn(fx.STAR,position+out*randf_range(1.1,3.6)+Vector3.UP*randf_range(.1,1.4),Vector3.UP*randf_range(.7,1.5),randf_range(1.1,1.7),randf_range(.12,.26),GOLD if randf()<.7 else CREAM,{"spin":2.,"sway":.35})
 		swarm.sprinkle(position+_up*_tall()*randf_range(.1,1.)+out*.9*bulk,out*randf_range(.4,1.3)+Vector3.UP*randf_range(.4,1.6),CRUMBS[1],randf_range(.7,1.1),randf_range(1.,1.9))
 
 ## 바게트에서 사람 쪽으로 (평평하게)
@@ -364,13 +365,6 @@ func _shape() -> void:
 		beam.scale = Vector3(wide,1.,wide)
 	_light.set_shader_parameter("power",on*(.80+.12*sin(t*31.)))
 	_heart.set_shader_parameter("power",on*.95)
-	if golden and after>0.:                        # 꽂힌 바게트에서 하늘로 뻗는 황금빛 기둥
-		var bright := smoothstep(.25,1.,after)*(1.-smoothstep(stay-DIM,stay-.1,after))
-		_glow.set_shader_parameter("power",bright*(.78+.22*sin(t*3.6)))
-		_beam.visible = bright>.01
-		_beam.scale = Vector3(2.5,1.,2.5)*(1.+.05*sin(t*3.6))
-		_light.set_shader_parameter("behind",true)
-		_light.set_shader_parameter("power",bright*(.62+.08*sin(t*3.6)))
 	# 바게트
 	_loaf.visible = t>=AIM and after<stay
 	_flash.visible = stop_motion and after >= -FLASH and after < 0.
@@ -428,6 +422,7 @@ func _shape() -> void:
 	var r := wave.radius(far)
 	if after>=0.:
 		wave.advance(after)
+		rubble.advance(after,fx)
 		if _primary:
 			_backwash(after)
 	_wake.visible = after>0. and after<.94

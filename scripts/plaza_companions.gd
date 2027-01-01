@@ -110,7 +110,7 @@ func _add(id: String, at: Vector3, yaw := 0.) -> Dictionary:
 		var held := MeshInstance3D.new()
 		held.visible = false
 		held.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		actor.add_child(held)
+		actor.carrier.add_child(held)
 		row.held = held
 	rows[id] = row
 	return row
@@ -206,7 +206,7 @@ func meet(row: Dictionary, r := 3.1) -> Vector3:
 ## 참새나 토끼가 사람 앞에서 물어 온 것을 준다: 먹이는 가방으로, 동전은 발 앞에.
 func give(row: Dictionary) -> void:
 	var gift := GameState.helper_gift(row.id)
-	var from: Vector3 = row.actor.to_global(row.actor.hand())
+	var from: Vector3 = row.actor.carrier.to_global(row.actor.hand())
 	fx.hearts(row.actor.top(),4,row.actor.tall)
 	fx.stars(row.actor.top(),5)
 	if gift.has("coins"):
@@ -528,10 +528,10 @@ func find(from: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 		var actor: Node3D = row.actor
 		if row.state in ["peek","come","fly"] or Vector2(actor.position.x-feet.x,actor.position.z-feet.z).length()>2.5:
 			continue
-		var to: Vector3 = actor.position+Vector3.UP*actor.tall*.55-from
+		var to: Vector3 = actor.carrier.to_global(Vector3.UP*actor.tall*.55)-from
 		var miss: float = look.cross(to).length()/(actor.tall*.66+.12)
 		if look.dot(to)>0. and miss<1. and miss<best.get("miss",9.):
-			var high: bool = actor.position.y>feet.y+1.4          # 가로등 위에는 손이 닿지 않는다
+			var high: bool = actor.carrier.global_position.y>feet.y+1.4          # 가로등 위나 공중에는 손이 닿지 않는다
 			best = {"miss":miss*.85,"label":IncData.get_companion(id).name+("에게 인사하기" if high else " 쓰다듬기"),"act":pet.bind(id)}
 	return best
 

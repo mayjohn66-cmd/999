@@ -444,7 +444,11 @@ func _on_struck(strike: Node3D) -> void:
 	wave.sweep(spots.props,fx,swarm.flock)
 	looks.quake(wave)
 	feeders.quake(wave)
-	friends.cheer()
+	swarm.flock.loft(wave)
+	for row: Dictionary in friends.rows.values():
+		wave.toss(row.actor)
+	if strays.actor:
+		wave.toss(strays.actor)
 
 ## 휘이이익~ ♪ 비둘기와 동물 동료가 모두 모여들고 피버가 터진다. 아직 숨이 차면 조준점의 오른쪽 반원만 붉게 흔들린다.
 func whistle() -> void:

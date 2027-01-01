@@ -236,7 +236,7 @@ func _refill(row: Dictionary, delta: float) -> void:
 				task.n += 1
 				var food := GameState.errand_food(task.machine)
 				if food!="":
-					crew.feeders.catch_food(task.machine,food,actor.to_global(actor.hand()),0.,_deliver.bind(task.machine) if task.n==3 else Callable())
+					crew.feeders.catch_food(task.machine,food,actor.carrier.to_global(actor.hand()),0.,_deliver.bind(task.machine) if task.n==3 else Callable())
 			if task.t>=1.75:
 				actor.swing(0.)
 				actor.stand(false)

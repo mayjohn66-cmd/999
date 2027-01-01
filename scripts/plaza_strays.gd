@@ -240,7 +240,7 @@ func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 	if actor==null or state!="wait":
 		return {}
 	var gap := Vector2(actor.position.x-feet.x,actor.position.z-feet.z).length()
-	var to: Vector3 = actor.position+Vector3.UP*actor.tall*.5-eye
+	var to: Vector3 = actor.carrier.to_global(Vector3.UP*actor.tall*.5)-eye
 	var miss: float = look.cross(to).length()/(actor.tall*.55+.25+.02*gap)
 	if look.dot(to)<=0. or miss>1.:
 		return {}

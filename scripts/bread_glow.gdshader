@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
-global uniform float plaza_time;
+uniform float beat;
 // 잔향 빵가루 오오라: 꽂혀 있는 바게트의 겉을 덮는 황금빛. 가장자리가 더 밝고, 빛줄기가 밑에서 위로 훑고 올라간다.
 // 빵 모델에는 법선이 없으므로, 길쭉한 축(x)에서 바깥으로 향하는 쪽을 법선으로 삼는다.
 uniform float power = 0.;
@@ -16,6 +16,6 @@ void vertex() {
 
 void fragment() {
 	float rim = pow(1. - clamp(dot(normalize(side), VIEW), 0., 1.), 1.8);
-	float sweep = smoothstep(.84, 1., sin(along * 1.5 - plaza_time * 4.2));
-	ALBEDO = tint * (.04 + .70 * rim + .34 * sweep) * power;
+	float sweep = smoothstep(.78, 1., cos(along * 1.14 - beat * TAU));
+	ALBEDO = (tint * (.055 + .71 * rim) + vec3(1.,.69,.27)*.48*sweep) * power;
 }

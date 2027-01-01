@@ -59,11 +59,11 @@ func setup(creature: String, at := Vector3.ZERO, facing := 0.0, height := .42) -
 	body.scale = Vector3.ONE*size
 	if who in ["cat_base","cat_calico"]:
 		_dance = Node3D.new()
-		add_child(_dance)
+		carrier.add_child(_dance)
 		_dance.add_child(body)
 		_gesture.idle_left = 0
 	else:
-		add_child(body)
+		carrier.add_child(body)
 	_player = body.get_meta("mammal")
 	_skeleton = body.find_children("*","Skeleton3D",true,false)[0]
 	for bone in ["EarL","EarR"]:

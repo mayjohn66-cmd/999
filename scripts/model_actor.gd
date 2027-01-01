@@ -48,7 +48,7 @@ func setup(path: String, at := Vector3.ZERO, facing := 0.0, height := .6, turn_d
 	name = id
 	tall = height
 	body = Node3D.new()
-	add_child(body)
+	carrier.add_child(body)
 	var box: AABB
 	if path.begins_with("rig:"):
 		box = _put_rig(path.substr(4))
@@ -171,13 +171,14 @@ func _play_clip(clip: String, speed := 1.) -> bool:
 
 ## 걷고 날고 먹는 동작. 몸 전체를 움직이는 셈(_toy)이 맡아야 할 일이면 true.
 func _act_out(speed: float) -> bool:
-	if flying():
+	if flying() or (launch_phase>=0. and _bird_flight):
 		if _bird_flight:
-			var edge := minf(.29,float(_flight.long)*.21)
-			var elapsed: float = _flight.t*_flight.long
+			var span: float = _flight.long if flying() else launch_span
+			var edge := minf(.29,span*.21)
+			var elapsed: float = (_flight.t if flying() else launch_phase)*span
 			if elapsed<edge and _player.has_animation(&"Takeoff"):
 				return not _play_clip("Takeoff",_player.get_animation(&"Takeoff").length/edge)
-			if _flight.long-elapsed<edge and _player.has_animation(&"Landing"):
+			if span-elapsed<edge and _player.has_animation(&"Landing"):
 				return not _play_clip("Landing",_player.get_animation(&"Landing").length/edge)
 			# Sparrow has two beats in one loop, gull has a built-in glide.
 			var beats := 2. if id=="sparrow" else 1.

@@ -9,6 +9,12 @@ const Shadow = preload("res://scripts/soft_shadow.gd")
 var id := ""                      # 몸의 이름
 var who := ""                     # 동물의 이름 (IncData.companions의 id나 이웃)
 var body: Node3D
+# 경로와 바닥 그림자는 그대로 두고, 동물과 손에 든 물건만 함께 들어 올린다.
+var carrier := Node3D.new()
+var launch_id := 0
+var launch_phase := -1.
+var launch_span := 0.
+var _shadow: MeshInstance3D
 var tall := 1.0                   # 광장에서의 키(m)
 var girth := .3                   # 다른 동물과 겹치지 않을 반지름(m)
 var yaw := 0.0
@@ -41,6 +47,10 @@ var _gesture := preload("res://scripts/companion_action.gd").new()
 var _look_wait := randf_range(1.6,3.3)
 var _resting := false
 
+func _init() -> void:
+	carrier.name = "Carrier"
+	add_child(carrier)
+
 func _add_look(rig: Skeleton3D) -> void:
 	var skull := rig.find_bone("Head")
 	if skull>=0:
@@ -49,6 +59,7 @@ func _add_look(rig: Skeleton3D) -> void:
 		rig.add_child(_look_layer)
 
 func _place(at: Vector3, facing: float) -> void:
+	_shadow = get_node_or_null("SoftShadow")
 	position = at
 	yaw = facing
 	rotation.y = yaw
@@ -61,7 +72,31 @@ func flying() -> bool:
 
 ## 머리 위 한 뼘
 func top() -> Vector3:
-	return position+Vector3.UP*(tall+.12)
+	return transform*(carrier.transform*(Vector3.UP*(tall+.12)))
+
+## 바람을 맞으면 먼저 뒤로 기울고, 정점을 지나며 발을 앞으로 내밀어 착지한다.
+func ride_wave(away: Vector3, elapsed: float, height: float, strength: float) -> void:
+	var u := clampf(elapsed/launch_span,0.,1.)
+	launch_phase = u if u<1. else -1.
+	var local := basis.inverse()*away
+	var lift := 4.*u*(1.-u)
+	var drift := local*(.74*strength*lift*(1.32-.64*u))
+	var tilt := strength*lift*(.78-1.21*u)
+	var pivot := Vector3.UP*tall*.44
+	var turn := Basis(Vector3.UP.cross(local).normalized(),tilt)
+	carrier.transform = Transform3D(turn,drift+Vector3.UP*height+pivot-turn*pivot)
+	if _shadow:
+		_shadow.scale = Vector3.ONE*(1.-.35*smoothstep(0.,2.4,height))
+
+func ground_wave(source: int) -> void:
+	if launch_id!=source:
+		return
+	launch_id = 0
+	launch_phase = -1.
+	launch_span = 0.
+	carrier.transform = Transform3D.IDENTITY
+	if _shadow:
+		_shadow.scale = Vector3.ONE
 
 ## 길을 찾아 간다. 갈 수 없으면 false.
 func go(to: Vector3, pace: float) -> bool:

@@ -79,7 +79,7 @@ func setup(kind: String, at := Vector3.ZERO, facing := 0.0, height := 1.0, wash 
 	_trim = trim
 	body = (load(look.get("file",FOLDER%kind)) as PackedScene).instantiate()
 	body.scale = Vector3.ONE*size
-	add_child(body)
+	carrier.add_child(body)
 	_skeleton = body.find_children("*","Skeleton3D",true,false)[0]
 	for mesh: MeshInstance3D in _skeleton.find_children("*","MeshInstance3D",true,false):
 		for i in mesh.mesh.get_surface_count():

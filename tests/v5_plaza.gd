@@ -1814,6 +1814,49 @@ func _check_trees() -> void:
 	_check(probe.tops==[Vector3.UP,Vector3.UP],"착탄 연출을 중간에 지우면 기울어진 나무도 복구된다")
 	probe.free()
 
+## 다른 동물은 하던 일을 유지한 채 몸과 들고 있는 것만 뜬다. 연타/취소 때는 주인이던 파동만 풀 수 있다.
+func _check_lift() -> void:
+	var wave := preload("res://scripts/plaza_impact.gd").new()
+	wave.center = Vector3(0,.16,0)
+	wave.reach = 25.
+	wave._fx = m.fx
+	var near := Cast.add(m,"rat_chef",Vector3(3,.16,0),.83)
+	var far := Cast.add(m,"capybara",Vector3(-16,.16,0))
+	var outside := Cast.add(m,"cat_base",Vector3(-27,.16,0))
+	var flying := Cast.add(m,"sparrow",Vector3(-2,.16,0))
+	flying.fly(Vector3(4,.16,3),1.2)
+	var foot := near.transform
+	var held := Node3D.new()
+	near.carrier.add_child(held)
+	held.position = near.hand()
+	var hand := held.global_position
+	var head: Vector3 = near.top()
+	for actor: Node3D in [near,far,outside,flying]:
+		wave.toss(actor)
+	wave.advance(.36)
+	_check(near.carrier.position.y>1.6 and far.launch_id==0,"압력선이 가까운 동물부터 크게 들어 올린다")
+	_check(near.transform==foot and held.global_position.y>hand.y+1. and near.carrier.global_position.x>near.position.x,"발밑 자리는 보존하고 동물과 들고 있던 물건이 함께 밀린다")
+	_check(near.top().y>head.y+1. and near.top().x>head.x,"머리에 이고 있는 동전의 위치도 기울기에 맞춰 뜬다")
+	_check(outside.launch_id==0 and flying.launch_id==0,"충격파가 지나는 중에도 범위 밖이나 비행 중인 동물은 제외한다")
+	var other := preload("res://scripts/plaza_impact.gd").new()
+	other.reach = wave.reach
+	other.center = wave.center
+	other.toss(near)
+	other.advance(.25)
+	other.clear()
+	_check(near.launch_id==wave.get_instance_id(),"연속 착탄은 공중에 있는 동물의 기존 궤적을 끊지 않는다")
+	wave.advance(.97)
+	_check(far.carrier.position.y>.5 and far.carrier.position.x<0.,"먼 동물도 조금 늦게 바깥쪽으로 튄다")
+	wave.advance(2.8)
+	_check(outside.launch_id==0 and flying.launch_id==0 and flying.flying(),"범위 밖과 이미 날던 동물은 건드리지 않는다")
+	_check(near.carrier.transform==Transform3D.IDENTITY and far.carrier.transform==Transform3D.IDENTITY and held.global_position.is_equal_approx(hand),"반동이 끝나면 착지하고 파지 위치도 복구된다")
+	wave.toss(near)
+	wave.advance(.45)
+	wave.clear()
+	_check(near.launch_id==0 and near.carrier.transform==Transform3D.IDENTITY,"도중 취소해도 뜬 채로 남지 않는다")
+	for actor: Node3D in [near,far,outside,flying]:
+		actor.free()
+
 func _part_ultimate() -> void:
 	_check_trees()
 	await _open(func() -> void:
@@ -1823,6 +1866,7 @@ func _part_ultimate() -> void:
 	m.looks.stage = GS.stage
 	var call: Node3D = m.orbital
 	var strike_script: Script = call.Strike
+	_check_lift()
 	var slot: Control = m.hud.baits
 	GS.auto_reorder = false                    # 떨어진 먹이를 저절로 주문하면 셈을 볼 수 없다
 	process_frame.connect(_no_gifts)
@@ -1858,6 +1902,9 @@ func _part_ultimate() -> void:
 	var shock_clean := true
 	var crest := false
 	var recoil_seen := false
+	var lifted := false
+	var scattered := false
+	var settled := false
 	var release_clean := false
 	var flash_after_hit := false
 	var orbit_seen := false
@@ -2105,6 +2152,17 @@ func _part_ultimate() -> void:
 				shock_clean = shock_clean and shot_now._hit
 			if shot_now._gust.visible and shot_now.recoil>.05:
 				recoil_seen = true
+			if shot_now.rubble.visible and not lifted:
+				for bird in m.swarm.flock.count.x:
+					if m.swarm.flock._drift[bird].y>1.:
+						lifted = true
+						break
+			if shot_now.rubble.visible and not scattered:
+				scattered = shot_now._hit and shot_now.rubble._chips.size()>=20 and shot_now.rubble.multimesh.visible_instance_count>0
+			if shot_now.t>strike_script.HIT+2.4:
+				var flock = m.swarm.flock
+				settled = not shot_now.rubble.visible and shot_now.rubble._chips.all(func(chip) -> bool: return chip.landed)
+				settled = settled and flock._gust.slice(0,flock.count.x).count(0)==flock.count.x
 			if shot_now.t>strike_script.HIT+1.8:
 				release_clean = not shot_now._wake.visible and not shot_now._gust.visible and shot_now.recoil==0.
 			if call.strike._flash.visible:
@@ -2166,6 +2224,7 @@ func _part_ultimate() -> void:
 	_check(unobstructed and not m.hud.hold_celebrations and m.hud._banner.visible,"무너지는 바게트를 가리지 않고 기다린 알림이 뒤에 나온다")
 	_check(glints[0]>=7 and glints[1]>=7 and shock_clean,"두 번의 반짝임이 흑백 작화 전에 끝난다")
 	_check(crest and recoil_seen and release_clean,"먼지보다 압력선이 먼저 지나가고 반동과 화면 효과가 풀린다")
+	_check(lifted and scattered and settled,"바닥 새와 파편이 솟았다가 착지하고 연출이 정리된다")
 	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
 	_check(absf(log.free-2.46)<.04 and m.hud._play.modulate.a>.99,"호출기를 내린 뒤 손과 안내가 돌아온다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
@@ -2692,6 +2751,8 @@ func _part_mods() -> void:
 		var clock := 0.
 		var base_end: float = call.FIRE+call.Strike.HIT+call.Strike.CRUMBLE+call.VOLLEY*(row[1]-1)
 		var finish: float = base_end+(IncData.AURA_SECONDS if id=="mod_orbital_aura" else call.Strike.STUCK)
+		var aura_beats := 0
+		var aura_clear := false
 		while clock<finish+.6:
 			await process_frame
 			clock += 1./FPS
@@ -2699,6 +2760,10 @@ func _part_mods() -> void:
 			log.gold = maxf(log.gold,m.sky.gold)
 			log.chip = log.chip or GS.aura_left>0. and m.hud.goal._fever_left>0. and GS.fever_left<=0. and GS.rush_left<=0.
 			for one: Node3D in call.strikes:
+				if one.aura and one.aura.visible:
+					aura_beats = maxi(aura_beats,one.aura._beat+1)
+				if one.aura and one.t>one.HIT+one.stay:
+					aura_clear = not one.aura.visible and not one._beam.visible
 				log.bulk = one.bulk
 				if not log.spots.has(one.position):
 					log.spots.append(one.position)
@@ -2716,10 +2781,12 @@ func _part_mods() -> void:
 				apart = minf(apart,log.spots[a].distance_to(log.spots[b]))
 		_check(apart>call.APART-.1,"%s: 서로 떨어져 꽂힌다 (%.1fm)"%[id,apart])
 		if id=="mod_orbital_aura":
+			_check(aura_beats==9 and aura_clear,"잔향 빵가루는 15초 동안 아홉 번 퍼지고 부스러질 때 고리가 꺼진다")
 			_check(log.gold>.95 and log.chip and absf(log.gone-finish)<.15,"오오라: 15초 동안 꽂혀 금빛을 뿜는다 (%.2f, %.1f초에 사라짐)"%[log.gold,log.gone])
 			await _seconds(1.5)
 			_check(m.sky.gold<.01 and GS.aura_left==0. and not m.hud.goal._fever_left>0.,"오오라: 다 지나면 하늘도 돌아온다 (%.2f)"%m.sky.gold)
 		else:
+			_check(aura_beats==0,"%s: 오오라를 고르지 않았으면 밀 이삭 빛이 생기지 않는다"%id)
 			_check(log.gold<.01 and absf(log.gone-finish)<.15,"%s: 떨어진 뒤 부스러진다 (%.1f초)"%[id,log.gone])
 		var want: float = 100.*row[2]*250.*1.5*IncData.RUSH*(1.5 if id=="mod_orbital_aura" else 1.)
 		_check(absf(got.birds/want-1.)<.40,"%s: 비둘기 %d마리 (셈으로는 %d 안팎)"%[id,got.birds,int(want)])

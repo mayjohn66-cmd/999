@@ -259,7 +259,7 @@ func _process(delta: float) -> void:
 			"carry":
 				# 폴짝 뛰어올라 동물의 머리 위에 차곡차곡 얹힌다.
 				var u := clampf(t/.22,0.,1.)
-				var on: Vector3 = c.who.position+Vector3.UP*(c.who.tall+.13+.085*c.rank+.012*sin(_time*9.+c.rank))
+				var on: Vector3 = c.who.top()+Vector3.UP*(.01+.085*c.rank+.012*sin(_time*9.+c.rank))
 				p = (c.from as Vector3).lerp(on,u)+Vector3.UP*.35*u*(1.-u)
 				size = .8
 				spin = t*3.2+c.rank*.9

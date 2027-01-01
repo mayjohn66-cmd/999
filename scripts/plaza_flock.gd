@@ -106,6 +106,9 @@ var _slot := PackedInt32Array()
 var _level := PackedByteArray()
 var _crumbs := PackedByteArray()  # 1 = 쥐나 살포기의 먹이를 먹는 중. 사람이 던지면 두고 달려간다
 var _landed := PackedFloat32Array()           # 내려앉은 지 몇 초인지
+var _gust := PackedInt64Array()               # 바닥 새를 들어 올린 충격파. 연타 중에는 중복해서 들지 않는다.
+var _launch := PackedVector4Array()           # 정점의 변위 xyz, 파면이 닿는 시각 w
+var _drift := PackedVector3Array()
 var _all: Array = []
 
 var _skins: Array[ShaderMaterial] = []        # 바닥 새의 재질
@@ -134,7 +137,7 @@ func _ready() -> void:
 	_have.resize(Mix.TIERS)
 	_held.resize(Mix.TIERS)
 	_all = [positions,_home,_off,_goal,_from,_focus,_vel,_st,_tier,_air,_bt,_bdur,_seed,_cycle,_yaw,_look,_look_to,
-		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level,_crumbs,_landed]
+		_look_sent,_crouch,_arc,_radius,_pose,_mate,_slot,_level,_crumbs,_landed,_gust,_launch,_drift]
 	for list in _all:
 		list.resize(MAX_GROUND+64)
 	for t in Mix.TIERS:
@@ -332,6 +335,8 @@ func _add(tier: int, at: Vector3, yaw: float) -> int:
 	_level[i] = HIDDEN
 	_crumbs[i] = 0
 	_landed[i] = 9.
+	_gust[i] = 0
+	_drift[i] = Vector3.ZERO
 	_home[i] = Ground.nearest(_center+_spiral(i),0.)
 	_plan_due = true
 	return i
@@ -402,7 +407,7 @@ func _write(i: int) -> void:
 func _frame(i: int) -> Transform3D:
 	var tall := ToonFactory.squash(_landed[i])
 	var wide := 1.5-.5*tall
-	return Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3(wide,tall,wide)*_scale(i)),positions[i])
+	return Transform3D(Basis(Vector3.UP,_yaw[i]).scaled(Vector3(wide,tall,wide)*_scale(i)),positions[i]+_drift[i])
 
 ## 색과 고개 방향. 소용돌이칠 때는 고개 자리에 새마다 다른 씨앗을 넣어 서로 다른 길로 난다.
 func _tint(i: int) -> Color:
@@ -742,6 +747,55 @@ func startle(at: Vector3, reach: float, most := 40) -> int:
 		Sfx.play_wingbeats()
 	return flown
 
+## 먹이 자리와 합류 예약은 보존한다. 이미 공중에 있는 새와 착탄 이후 도착한 새는 제외한다.
+func loft(wave: RefCounted) -> void:
+	wave.released.connect(_ground_gust,CONNECT_ONE_SHOT)
+	var source := wave.get_instance_id()
+	for i in count.x:
+		if _gust[i]!=0 or _air[i]!=0 or _st[i]==B.LEAVE:
+			continue
+		var d: Vector3 = positions[i]-wave.center
+		if absf(d.y)>.8:
+			continue
+		d.y = 0.
+		var r := d.length()
+		if r>=wave.reach:
+			continue
+		var strength := (1.-smoothstep(.25,1.,r/wave.reach))*float(wave.impulse)
+		var high := lerpf(1.35,2.65,_seed[i])*strength
+		if high<.12:
+			continue
+		var out := d.normalized()*strength*lerpf(.52,1.18,_seed[i])
+		# 눈앞에 있는 새가 위로 튀면서 시야를 덮지 않도록 통로를 남긴다.
+		var to_eye := (player-positions[i]).slide(Vector3.UP)
+		if out.dot(to_eye)>0.:
+			out = out.limit_length(maxf(0.,to_eye.length()-1.45))
+		_gust[i] = source
+		_launch[i] = Vector4(out.x,high,out.z,_time+wave.arrival(r))
+
+func _ground_gust(source: int) -> void:
+	for i in count.x:
+		if _gust[i]==source:
+			_gust[i] = 0
+			_drift[i] = Vector3.ZERO
+			_write(i)
+
+func _loft_step(i: int) -> void:
+	var arc := _launch[i]
+	var t := _time-arc.w
+	if t<0.:
+		return
+	var u := t/sqrt(.4*arc.y)
+	if u>=1.:
+		_gust[i] = 0
+		_drift[i] = Vector3.ZERO
+		if not _air[i]:
+			_landed[i] = 0.
+		return
+	var high := 4.*u*(1.-u)
+	var side := high*(1.28-.56*u)
+	_drift[i] = Vector3(arc.x*side,arc.y*high,arc.z*side)
+
 ## 비둘기 대군 폭주: 광장의 새가 모두 point로 달려들고, 지붕의 새도 우르르 날아 내려온다.
 func stampede(point: Vector3, pieces: Array, from_roof := 60) -> void:
 	_move_center(point,2.)
@@ -923,7 +977,9 @@ func _simulate(dt: float) -> void:
 		var level := _level[i]
 		var h := dt
 		var due := true
-		if st<B.FLEE:
+		if _gust[i]!=0:
+			_loft_step(i)
+		elif st<B.FLEE:
 			var skip := every[level]
 			due = (i+_tick)%skip==0
 			if not due and not swept:
@@ -932,7 +988,7 @@ func _simulate(dt: float) -> void:
 		var p := positions[i]
 		if march<0.:
 			# 거리에 맞는 모델을 고른다. 경계에서는 조금 더 멀어져야 바꾸고, 화면 밖의 새는 그리지 않는다.
-			var q := _view*p
+			var q := _view*(p+_drift[i])
 			var want := HIDDEN
 			if absf(q.x)<1.4-q.z*_wide and absf(q.y)<1.4-q.z*_tall:
 				var away := q.length_squared()
@@ -1067,6 +1123,11 @@ func _simulate(dt: float) -> void:
 				p.y = floor_y+fly*.5*_scale(i)*roam
 			else:
 				p.y = move_toward(p.y,floor_y,h*2.4)
+		if _drift[i].y>0.:
+			fly = maxf(fly,smoothstep(0.,.16,_drift[i].y))
+			peck *= 1.-fly
+			_crouch[i] = 0.
+			crouch_to = 0.
 		var pace := Vector2(v.x,v.z).length()
 		if face:
 			_yaw[i] = lerp_angle(_yaw[i],atan2(p.x-_focus[i].x,p.z-_focus[i].z),minf(1.,h*11.))

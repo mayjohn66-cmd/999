@@ -100,7 +100,9 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	var spin := clampf(angle_difference(last_yaw,yaw)/maxf(delta,.001),-6.,6.)
 	last_yaw = yaw
 	var was_airborne := air>0.
-	air = move_toward(air,1. if actor.flying() else 0.,delta*6.)
+	var launched: bool = actor.launch_phase>=0.
+	air = move_toward(air,1. if actor.flying() or launched else 0.,delta*7.)
+	move *= 1.-air
 	alert = lerpf(alert,actor.perk,1.-exp(-delta*8.))
 	pace = lerpf(pace,clampf(speed/actor.tall,0.,6.)*(1.-air),1.-exp(-delta*12.))
 	var run := smoothstep(1.6,4.,pace)
@@ -108,13 +110,15 @@ func advance(actor: Node3D, delta: float, speed: float) -> void:
 	step = fmod(step+TAU*delta*minf(4.6,pace/stride),TAU)
 	if bird and actor.flying():
 		wings.sample(actor._flight.t,actor._flight.long,air)
+	elif bird and launched:
+		wings.sample(actor.launch_phase,actor.launch_span,air)
 	elif bird and was_airborne:
 		wings.sample(1.,0.,air)
 	if feathers:
 		feathers.flap(air,wings.wing*1.58-.84*air,-.37*air*cos(wings.phase)*wings.drive,wings.sweep)
 	var munch: float = actor._munch_t
 	var dip := smoothstep(0.,.32,munch)*(1.-smoothstep(.57,1.,munch))
-	action.advance(delta,actor.moving() or speed>.12 or actor._standing or munch>=0. or actor._hop>0.,upright)
+	action.advance(delta,launched or actor.moving() or speed>.12 or actor._standing or munch>=0. or actor._hop>0.,upright)
 	pose("PlazaRoot",action.root_turn,action.root_lift)
 	if species=="cat":
 		mouth.visible = action.jaw>.04
@@ -171,6 +175,9 @@ func _limb(key: String, side: float, rear: bool, move: float, run: float,
 	if bird:
 		target *= .74
 		target += Vector3(0,.08,.08)*wings.feet
+	elif air>0.:
+		# 앞발과 뒷발을 서로 모아 접고 착지할 때 다시 편다.
+		target += Vector3(side*.018,.105,.068 if not rear else -.072)*air
 	elif arm:
 		target *= .4
 	if grab>0.:
