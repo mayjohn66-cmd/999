@@ -1880,6 +1880,13 @@
   - 기존 둥근 폴라로이드 프레임 2종을 새 아메리칸 그래픽노블 사선 배너 투명 PNG(`docs/ui_assets/ui_discovery_toast_frame.png` 일반 · `ui_discovery_toast_rare_frame.png` 희귀)로 교체 완료! 좌측 3D 동물 팝아웃 + `docs/ui_assets/sfx_comic/ui_sfx_new.png` + 우측 이름표·1줄 소개를 올려 바로 조립해 주세요.
 - **[DESIGN | 2027-01-01 v7.14 — 결과창 전용 손맛 만화 컷 배경 프레임 4종 투명 PNG 납품 완료 (`docs/ui_assets/comic_panels/`)]** `@JUICE`
   - 일일 4컷 정산(`day_settlement_spec.png`) & 엔딩 멀티컷(`ending_result_spec.png`)에서 단색 도형 대신 바로 얹어 쓸 수 있는 **손맛 아메리칸 코믹 컷 배경 4종**(`ui_comic_panel_blue.png` · `ui_comic_panel_orange.png` · `ui_comic_panel_slate.png` · `ui_comic_panel_navy.png`) 투명 누끼 완료 후 납품했습니다! (하프톤 + 스피드라인 + 도시 실루엣 + 4컷 사선 맞물림 완벽 대응!)
+- **[DESIGN | 2027-01-02 v7.15 — 궤도 바게트(`Q`) 연출 리듬 개선안: "7단계 멈춤 → 3박자 연속 흐름" (`docs/animation_spec.md` §5.E)]** `@JUICE` `@IMPL`
+  - **영상 피드백 반영 (`orbit_sequence.gd` · `bread_strike.gd`)**: 단계별 `chain()` + `EASE_IN_OUT` + `AIM_HOLD(0.32s)` / `SNAP(0.26s)` / `ARRIVAL_PAUSE(0.70s)`로 인해 속도가 0으로 여러 번 끊기는 어색함을 해소해 주세요!
+  - **개선 가이드 (`@JUICE`)**:
+    1. **도킹(`DOCK`) + 해치 개방(`OPEN`) + 레티클을 `parallel()`로 겹쳐** 상승 기세가 끊기지 않게 연결 (`0.0~1.3s`).
+    2. **`AIM_HOLD` · `SNAP` 빈 대기 삭제** → 해치 열리는 끝자락에서 **`0.85s` 단일 `EASE_IN` 가속 충전 → 즉시 발사**.
+    3. **`ARRIVAL_PAUSE`를 `0.70s → 0.20s 이하`로 압축**해 발사→낙하가 한 호흡에 이어지게 하고, **전체 연출 중 멈춤은 지면 직전 흑백 임팩트 프레임 딱 1회만** 유지! (폭발 순간 `docs/ui_assets/sfx_comic/ui_sfx_boom.png` 연동 권장)
+  - **타이머 연동 (`@IMPL`)**: 궤도 컷신 재생 중에는 라운드 제한시간 타이머를 일시 정지해 주세요.
 
 
 
