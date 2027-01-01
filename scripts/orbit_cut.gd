@@ -1,19 +1,18 @@
 extends CanvasLayer
 ## 독립된 궤도 촬영 공간. 지상 카메라와 투척 판정은 건드리지 않는다.
-# 0.15초 반동 → 0.6초 상승 → 0.7초 정착 → 1.2초 조준 → 0.32초 정지 → 1.36초 충전 → 0.26초 정지
+# v7.15 상승 → 도킹과 전개 동시 진행 → 가속 충전과 즉시 발사
 const Ascent = preload("res://scripts/orbit_ascent.gd")
 const Sequence = preload("res://scripts/orbit_sequence.gd")
 const ARRIVED := Sequence.ARRIVED
-const PANELS := ARRIVED-.36
+const PREPARE := Sequence.SWAP
 const CHARGE := Sequence.CHARGE
-const CHARGED := Sequence.CHARGED
 const RELEASE := Sequence.RELEASE
-const TURN_DELAY := .19            # 빵이 먼저 사라지고 포신 반동이 가라앉은 뒤 고개만 돌린다
-const TURN_END := .605
-const ENTRY := RELEASE+.70          # 대기층을 뚫는 소리와 함께 측면으로 컷
-const BOOST := ENTRY+.70           # 측면 카메라가 따라붙은 뒤 한 번 더 가속
-const LENGTH := RELEASE+2.24
-const RETURN := LENGTH-.092
+const TURN_DELAY := .10            # 빵이 먼저 사라지고 포신 반동이 가라앉은 뒤 고개만 돌린다
+const TURN_END := .27
+const ENTRY := RELEASE+.30          # 대기층을 뚫는 소리와 함께 측면으로 컷
+const BOOST := ENTRY+.155           # 측면 카메라가 따라붙은 뒤 한 번 더 가속
+const LENGTH := RELEASE+.68
+const RETURN := LENGTH-.05
 const HALF_LOAF := 1.06
 const LOAF_TURN := -.12
 const Relay = preload("res://scripts/ui/orbit_relay.gd")
@@ -472,11 +471,11 @@ func advance(seconds: float, paused := false) -> void:
 	_sample(elapsed)
 
 func _sample(t: float) -> void:
-	# 접힌 전지가 안착 직전에 펼쳐진다. 해치는 안착한 뒤 조준 UI와 동시에 열린다.
-	var deploy := clampf((t-PANELS)/(ARRIVED-PANELS),0.,1.)
+	# 안착 후 구동음이 먼저 나고, 전지판이 완전히 멈춘 뒤 조준을 시작한다.
+	var deploy := motion.hatch
 	var aim := motion.hatch
 	var charge := motion.charge
-	var draw := smoothstep(.17,.94,charge)
+	var draw := smoothstep(.025,.88,charge)
 	var fire := maxf(t-RELEASE,0.) if motion.fired else 0.
 	var recoil := sin(fire*20.)*exp(-fire*8.)
 	# 포신이 먼저 밀리고, 본체와 전지판으로 뒤늦게 충격이 전달된다.
@@ -501,7 +500,7 @@ func _sample(t: float) -> void:
 	var pass_by := clampf((t-ENTRY)/(RETURN-ENTRY),0.,1.)
 	var turn := 0.
 	if t<ENTRY:
-		_camera_path(crane,close,smoothstep(.30,.95,charge),fire)
+		_camera_path(crane,close,smoothstep(.08,.88,charge),fire)
 		# 발사관 자리에서 위치·화각을 잠근 채, 지구 쪽으로 사라진 빵을 늦게 찾는다.
 		turn = smoothstep(TURN_DELAY,TURN_END,fire)
 		if turn>0.:
@@ -567,10 +566,10 @@ func _arm(aim: float, charge: float, draw: float, fire: float, recoil: float, la
 		var dt := maxf(0.,aim-.49-delay)
 		var brake := .055*sin(24.*dt)*(1.-smoothstep(.04,.17,dt))
 		petals[i].rotation.x = -1.23*opened-brake+.14*draw-.19*recoil
-	# 조준이 끝나고 장전 자세가 멈춘 뒤, 포구부터 아래로 한 단씩 통전한다.
-	var focus := smoothstep(.69,.98,charge)
+	# 도킹이 끝나는 순간, 포구부터 아래로 한 단씩 통전한다.
+	var focus := smoothstep(.53,.94,charge)
 	for i in coils.size():
-		var start: float = [.01,.19,.61][i]
+		var start := .02+.245*i
 		var light_up := smoothstep(start,start+.185,charge)
 		var power := smoothstep(start,start+.295,charge)*(1.-smoothstep(0.,.28,fire))
 		var current := sin(PI*light_up)
@@ -581,7 +580,7 @@ func _arm(aim: float, charge: float, draw: float, fire: float, recoil: float, la
 		coil.material_override.set_shader_parameter("power",power)
 		coil.material_override.set_shader_parameter("surge",surge)
 		# 방출된 파면은 포신의 반동에 끌려가지 않고 발사 전의 축을 따라 퍼진다.
-		var wave := clampf((fire-.010*i)/(.37-.031*i),0.,1.)
+		var wave := clampf((fire-.010*i)/(.25-.022*i),0.,1.)
 		var spread := wave*(2.-wave)
 		var radius := .32+.58*light_up+.145*current-.245*focus+(5.15-.50*i)*spread
 		var y := -1.25-.54*i+.13*(1.-light_up)+(.08+.047*i)*focus-.63*spread
@@ -619,7 +618,7 @@ func _fly(t: float, fire: float, draw: float, launch: Transform3D) -> Vector3:
 	var flight := (100.+9.*fire)*fire
 	var axis := Vector3.DOWN*(1.31-.22*draw+flight)
 	var dt := maxf(0.,t-BOOST)
-	var extra := Vector3.DOWN*(42.*dt*dt)
+	var extra := Vector3.DOWN*(820.*dt*dt)
 	payload.global_transform = launch*Transform3D(Basis(Vector3.UP,LOAF_TURN*draw),axis+extra)
 	# 카메라가 돌아오기까지 프레임을 벗어난 채 같은 축을 따라 낙하한다.
 	payload.visible = fire<.08 or fire>=TURN_DELAY
@@ -685,7 +684,7 @@ func _illuminate(t: float, deploy: float, crane: float, close: float, charge: fl
 	light.set_shader_parameter("charge",charge)
 	light.set_shader_parameter("fire",fire)
 	light.set_shader_parameter("entry",entry)
-	light.set_shader_parameter("reacquire",smoothstep(.44,.56,fire) if not entry else 0.)
+	light.set_shader_parameter("reacquire",smoothstep(.20,.26,fire) if not entry else 0.)
 	# 재진입 때는 빵이 화면을 빠져나간 후에도 궤적을 잇도록 양 끝을 투영한다.
 	if t<ARRIVED:
 		light.set_shader_parameter("sensor",_uv(lens.to_global(Vector3.UP*.215)))
@@ -727,13 +726,13 @@ func _transition(t: float) -> void:
 	var strength := 0.
 	var center := Vector2(.5,.5)
 	var breach := false
-	if t>=ENTRY and t<ENTRY+.098:
+	if t>=ENTRY and t<ENTRY+.041:
 		# 측면으로 바뀐 뒤부터 진입하는 바게트의 코에만 섬광을 붙인다.
 		breach = true
-		strength = .76*(1.-smoothstep(ENTRY,ENTRY+.098,t))
+		strength = .76*(1.-smoothstep(ENTRY,ENTRY+.041,t))
 		center = _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))
-	elif t>RETURN-.104 and not relay.active:
-		strength = smoothstep(RETURN-.104,RETURN,t)*(1.-smoothstep(RETURN,LENGTH,t))
+	elif t>RETURN-.045 and not relay.active:
+		strength = smoothstep(RETURN-.045,RETURN,t)*(1.-smoothstep(RETURN,LENGTH,t))
 		# 빵이 먼저 사라진 뒤 꼬리가 화면을 빠져나간 가장자리에서 광장으로 잇는다.
 		if orbital:
 			var delta_uv := _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))-Vector2(.5,.5)

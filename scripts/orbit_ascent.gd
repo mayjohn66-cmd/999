@@ -99,11 +99,11 @@ func sample(t: float, motion: Sequence) -> void:
 		band.visible = u>0. and u<1.
 		band.position = size*Vector2(.5,lerpf(-.26,1.32,u))
 		band.scale = Vector2.ONE*size.y/360.*lerpf(.76,1.65,u)
-		band.modulate.a = sin(PI*u)*.78*smoothstep(.024,.078,absf(crossing))
+		band.modulate.a = sin(PI*u)*.78*smoothstep(.034,.078,absf(crossing))
 	# 누를 때 눈높이를 먼저 낮추고, 화각을 벌리면서 지붕 너머로 시선을 든다.
 	var up := smoothstep(Sequence.DIP,Sequence.DIP+.18,t)
 	var angle := _start.basis.get_euler()
-	angle.x = lerpf(angle.x-.056*motion.dip,-.14,up)-.19*smoothstep(.39,.53,t)+.95*smoothstep(.53,.77,t)
+	angle.x = lerpf(angle.x-.056*motion.dip,-.14,up)-.19*smoothstep(-.36,-.22,crossing)+.95*smoothstep(-.22,.02,crossing)
 	angle.z = lerpf(angle.z,-.024,motion.dip)+.15*motion.widen
 	var lift := HEIGHT*motion.height-.14*motion.dip
 	eye.global_transform = Transform3D(Basis.from_euler(angle),_start.origin+Vector3.UP*lift)

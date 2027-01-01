@@ -70,6 +70,6 @@ void fragment() {
 		}
 	}
 	// 렌즈가 하얗게 덮인 동안에만 두 월드의 렌더링을 교체한다.
-	float white = 1.-smoothstep(.024,.102,abs(crossing));
+	float white = 1.-smoothstep(.034,.102,abs(crossing));
 	COLOR = mix(vec4(c,opacity),vec4(1.),white);
 }

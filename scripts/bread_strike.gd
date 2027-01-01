@@ -19,12 +19,12 @@ const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
 const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
 const LAUNCH_SOUND := preload("res://assets/audio/sfx/orbit_launch.wav")
 const IMPACT_SOUND := preload("res://assets/audio/sfx/orbit_impact.wav")
-const ARRIVAL_PAUSE := .70        # 광장 복귀 후 과녁만 보이는 한 박자
+const ARRIVAL_PAUSE := .06
 const WHISTLE := Orbit.LENGTH+ARRIVAL_PAUSE
 const SIGHT_ON := .34             # 버튼과 가드가 화면을 벗어난 뒤에만 레이저를 켠다.
-const AIM := WHISTLE+.11          # 낙하음이 먼저 들리고 광장 상공에 바게트가 보인다
-const FALL := 1.02
-const BRAKE := .15               # 지면까지 약 90cm가 남는 마지막 9프레임(60fps)에만 감속
+const AIM := WHISTLE+.04          # 낙하음이 먼저 들리고 광장 상공에 바게트가 보인다
+const FALL := .47
+const BRAKE := .07               # 마지막 약 1m에서만 감속
 const CONTACT := AIM+FALL         # 꼭짓점이 닿는 순간. 여기까지 반짝임이 없다
 const HIT := CONTACT+Approach.DURATION  # 흑백 작화가 끝나면 폭발과 정산
 const STUCK := 1.88               # 박혀 있는 시간
@@ -67,6 +67,7 @@ var _spill := 0.
 var _chunks: Node3D = preload("res://assets/models/baits/long/orbit_crumbs.scn").instantiate()
 var _crust: Material
 var _ink := ShaderMaterial.new()
+var _boom: TextureRect
 var _flash := ColorRect.new()
 var _gust: ColorRect
 var _pressure := ShaderMaterial.new()
@@ -145,6 +146,13 @@ func _ready() -> void:
 	_flash.material.shader = preload("res://scripts/strike_flash.gdshader")
 	# 3연타는 첫 파동만 렌즈를 스친다. HUD보다 아래에서 광장 화면을 한 번만 읽는다.
 	if _primary:
+		_boom = TextureRect.new()
+		_boom.texture = preload("res://assets/ui_sfx_boom.png")
+		_boom.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_boom.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_boom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boom.hide()
+		layer.add_child(_boom)
 		_gust = ColorRect.new()
 		_gust.hide()
 		add_child(_gust)
@@ -262,32 +270,30 @@ func _play_clip(clip: AudioStream) -> void:
 	if not _primary and clip!=IMPACT_SOUND:
 		return
 	_audio.stream = clip
-	# 상승 바람이 잦아들고, 안착 직전에 전지판 전개 구동음이 난다.
-	# 짧은 템포에서도 장치가 잠기는 끝소리와 충전의 정점이 들리도록 끝에서 역산한다.
-	var offset := 0.
+	# 긴 녹음은 앞의 타격음을 살리고 다음 박자에서 교체한다.
 	_audio.pitch_scale = 1.
-	if clip==ASCENT_SOUND:
-		_audio.pitch_scale = .38
-	elif clip==LOAD_SOUND:
-		offset = maxf(0.,clip.get_length()-(Orbit.ARRIVED-Orbit.PANELS-.015))
-	elif clip==CHARGE_SOUND:
-		offset = maxf(0.,clip.get_length()-Orbit.Sequence.BUILD)
+	if clip==CHARGE_SOUND:
+		_audio.pitch_scale = clip.get_length()/Orbit.Sequence.BUILD
+	elif clip==LOAD_SOUND or clip==ARM_SOUND:
+		_audio.pitch_scale = 1.45
 	_sync_volume()
 	if DisplayServer.get_name() != "headless":
-		_audio.play(offset)
+		_audio.play()
 
 func _process(delta: float) -> void:
 	var before := t
 	if not GameState.paused:
-		t = Orbit.Sequence.sync_time(t+delta) if t<Orbit.RELEASE else t+delta
+		t = Orbit.Sequence.sync_time(t+delta) if t<HIT else t+delta
 	if _primary and before<Orbit.LENGTH:
 		orbit_advanced.emit(t,GameState.paused)
 	_sync_volume()
 	# 발사음의 대기권 통과와 낙하 휘파람 사이, 소리가 잦아든 지점에서만 간격을 늘린다.
-	var quiet := GameState.paused or (t>=Orbit.LENGTH and t<WHISTLE)
+	var quiet := GameState.paused
 	if _audio.stream_paused != quiet:
 		_audio.stream_paused = quiet
 	if GameState.paused:
+		if _primary:
+			_boom.hide()
 		_flash.hide()
 		approach.glint.hide()
 		if _primary:
@@ -300,9 +306,9 @@ func _process(delta: float) -> void:
 		_play_clip(LAUNCH_SOUND)
 	elif before<Orbit.CHARGE and t>=Orbit.CHARGE:
 		_play_clip(CHARGE_SOUND)
-	elif before<Orbit.ARRIVED and t>=Orbit.ARRIVED:
+	elif before<Orbit.PREPARE and t>=Orbit.PREPARE:
 		_play_clip(ARM_SOUND)
-	elif before<Orbit.PANELS and t>=Orbit.PANELS:
+	elif before<Orbit.Sequence.DIP and t>=Orbit.Sequence.DIP:
 		_play_clip(LOAD_SOUND)
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true
@@ -380,18 +386,29 @@ func _shape() -> void:
 	var spread := clampf((t-start)/.26,0.,1.)
 	var alert := smoothstep(Orbit.RETURN,Orbit.RETURN+.32,t)
 	if _relay:
-		approach.warning(t-Orbit.RETURN,clampf(bulk,.88,1.2))
+		approach.warning((t-Orbit.RETURN)*1.36/(CONTACT-Orbit.RETURN),clampf(bulk,.88,1.2))
 		_ring.set_shader_parameter("warning",alert)
 	approach.contact(t-CONTACT,not _relay and _primary,bulk,_flash)
+	if _primary:
+		_boom.visible = after>=0. and after<.44
+		if _boom.visible:
+			var screen := get_viewport().get_visible_rect().size
+			var cam := get_viewport().get_camera_3d()
+			var at := cam.unproject_position(global_position) if cam and not cam.is_position_behind(global_position) else screen*.5
+			var width := minf(screen.x*.28,screen.y*.45)
+			_boom.size = Vector2.ONE*width
+			_boom.pivot_offset = _boom.size*.5
+			var center := at+Vector2(width*.63,-width*.54)
+			_boom.position = center.clamp(_boom.pivot_offset,screen-_boom.pivot_offset)-_boom.pivot_offset
+			_boom.scale = Vector2.ONE*(.62+.56*smoothstep(0.,.07,after)-.18*smoothstep(.07,.16,after))
+			_boom.modulate.a = 1.-smoothstep(.24,.44,after)
 	_ring.set_shader_parameter("open",(1.+.22*sin(PI*spread))*(1.-pow(1.-spread,3.)))
 	_ring.set_shader_parameter("close",clampf(t/CONTACT,0.,1.))
 	_ring.set_shader_parameter("power",1. if after<0. else 1.-smoothstep(stay-.5,stay+CRUMBLE,after))
 	_ring.set_shader_parameter("burst",0. if after<0. else clampf(after/.14,.001,1.))
 	# 빛기둥: 넓게 내리꽂혔다가 가늘어지고, 바게트가 지나가면 꺼진다
-	# 복귀 섬광이 걷히면 기둥이 가늘어지고 낙하 직전에 다시 밝아진다.
-	var wait := smoothstep(Orbit.RETURN,Orbit.LENGTH+.19,t)*(1.-smoothstep(WHISTLE-.20,AIM,t))
-	var on := smoothstep(Orbit.RETURN,Orbit.LENGTH,t)*(1.-smoothstep(AIM+.22,CONTACT-.18,t))*(1.-.62*wait)
-	var wide := (lerpf(2.7,1.35,smoothstep(.10,AIM,t))+.10*sin(t*26.))*(1.-.58*wait)*size
+	var on := smoothstep(Orbit.RETURN,Orbit.LENGTH,t)*(1.-smoothstep(AIM+.09,CONTACT-.08,t))
+	var wide := (lerpf(2.7,1.35,smoothstep(Orbit.RETURN,AIM,t))+.10*sin(t*26.))*size
 	if _relay:
 		on = smoothstep(SIGHT_ON,SIGHT_ON+.13,t)*(1.-smoothstep(AIM,AIM+.31,t))
 		wide = (.045+.025*alert+.007*sin(t*12.))*clampf(bulk,.84,1.2)

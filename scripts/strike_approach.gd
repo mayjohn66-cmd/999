@@ -1,9 +1,9 @@
 extends Node3D
 ## 광장의 경고, 접촉 후 암전과 흑백 작화. 첫 세 번과 중계가 같은 시계를 쓴다.
 
-const BLACK := .05
-const SPARK := .24
-const CUTS := .16
+const BLACK := .034
+const SPARK := .066
+const CUTS := .08
 const DURATION := BLACK+SPARK+CUTS
 
 var signpost := MeshInstance3D.new()

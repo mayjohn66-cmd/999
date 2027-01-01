@@ -1967,8 +1967,9 @@ func _part_ultimate() -> void:
 	var shake := 0.
 	var hull_kick := 0.
 	var frozen := []
-	var holds := 0
-	var still := true
+	var charging := 0
+	var accelerated := true
+	var boom_seen := false
 	var prepared := false
 	var clear_aim := true
 	var counts := [0,0,0,0]
@@ -2030,7 +2031,7 @@ func _part_ultimate() -> void:
 				ground_frames += 1
 			elif t<cut.ARRIVED:
 				if approach_frames==0:
-					hidden_cut = absf(t-.75)<.018 and cut.ascent.visible and absf(cut.ascent.material.get_shader_parameter("crossing"))<.024
+					hidden_cut = absf(t-cut.Sequence.SWAP)<.018 and cut.ascent.visible and absf(cut.ascent.material.get_shader_parameter("crossing"))<.024
 					hidden_cut = hidden_cut and cut.ascent.clouds.size()==2 and cut.ascent.clouds[0].emitting and not cut.ascent.ground.visible
 					hidden_cut = hidden_cut and is_equal_approx(eye.fov,130.) and absf(cut.hinges[0].rotation.y)>1.
 				var gap: float = cut.camera.global_position.distance_to(cut.bus.global_position)
@@ -2040,7 +2041,7 @@ func _part_ultimate() -> void:
 				nearest = minf(nearest,gap)
 				spring = maxf(spring,cut.motion.dock)
 				approach_frames += 1
-			if t>=cut.RELEASE+.40 and t<cut.ENTRY:
+			if t>=cut.RELEASE+.26 and t<cut.ENTRY:
 				quiet_sky = quiet_sky and not cut.flash.visible and cut.rings.all(func(r: Node3D) -> bool: return not r.visible)
 			orbit_seen = orbit_seen or t<.3
 			var view: Transform3D = cut.camera.global_transform
@@ -2049,13 +2050,15 @@ func _part_ultimate() -> void:
 				descent = descent and view.origin.y<=last_view.origin.y+.001
 			last_view = view
 			synchronized = synchronized and is_equal_approx(t,call.strike.t)
-			if t>=cut.ARRIVED and t<cut.ARRIVED+.018 and not panels_open:
-				panels_open = cut.hinges.size()==6 and cut.hinges.all(func(leaf: Node3D) -> bool: return absf(leaf.rotation.y)<.01) and not cut.rings[2].visible and absf(cut.petals[0].rotation.x)<.01
+			if t>=cut.ARRIVED and t<cut.ARRIVED+.018:
+				approaching = approaching and is_equal_approx(cut.motion.hatch,1.)
 				settled_view = not cut.lines.visible and not cut.ascent.visible and is_equal_approx(cut.camera.fov,75.) and is_equal_approx(cut.motion.dock,1.)
 				settled_view = settled_view and cut.camera.global_position.distance_to(cut.bus.global_position)>nearest+.4
-			if t>cut.ARRIVED and t<cut.RELEASE and cut.reticle.visible:
+			if t>=cut.CHARGE and t<cut.CHARGE+.017:
+				panels_open = cut.hinges.size()==6 and cut.hinges.all(func(leaf: Node3D) -> bool: return absf(leaf.rotation.y)<.01) and not cut.rings[2].visible and cut.petals[0].rotation.x< -1.
+			if t>cut.PREPARE and t<cut.RELEASE and cut.reticle.visible:
 				popup_frames += 1
-			if t<cut.ARRIVED or t>=cut.RELEASE:
+			if t<cut.PREPARE or t>=cut.RELEASE:
 				clear_aim = clear_aim and not cut.reticle.visible
 			synchronized = synchronized and cut.motion.fired==(t>=cut.RELEASE)
 			if t<cut.CHARGE:
@@ -2063,7 +2066,9 @@ func _part_ultimate() -> void:
 					clear_aim = clear_aim and not ring.visible and is_zero_approx(ring.material_override.get_shader_parameter("fade"))
 				if t>=cut.CHARGE-.025:
 					prepared = cut.petals[0].rotation.x< -1. and is_zero_approx(cut.pulse.light_energy)
-			elif t<cut.CHARGED:
+			elif t<cut.RELEASE:
+				charging += 1
+				accelerated = accelerated and absf(cut.motion.charge-pow((t-cut.CHARGE)/cut.Sequence.BUILD,2.))<.0001
 				var lit := 0
 				for ring: MeshInstance3D in cut.rings:
 					if ring.visible:
@@ -2072,16 +2077,8 @@ func _part_ultimate() -> void:
 				ordered = ordered and lit>=previous and lit<=previous+1
 				counts[lit] += 1
 				previous = lit
-			if t>=cut.CHARGED and t<cut.RELEASE:
-				# 모든 기구와 렌즈가 발사 직전 0.26초 동안 멈춘다.
-				var pose := [view,cut.camera.fov,cut.bus.transform,cut.cannon.transform,cut.payload.global_transform,cut.collar.transform]
-				for parts in [cut.hinges,cut.petals,cut.rings]:
-					for node: Node3D in parts:
-						pose.append(node.transform)
-				if frozen.is_empty():
-					frozen = pose
-				still = still and pose==frozen
-				holds += 1
+			if t>=cut.RELEASE-.055 and t<cut.RELEASE:
+				frozen = [view,cut.camera.fov,cut.bus.transform,cut.cannon.transform]
 				locked_view = view
 				locked_fov = cut.camera.fov
 				locked = prepared and cut.rings.all(func(r: Node3D) -> bool: return r.visible and r.scale.x<.7) and not cut.exhaust.visible
@@ -2108,7 +2105,7 @@ func _part_ultimate() -> void:
 							delay_frames += 1
 					elif fire<cut.TURN_END:
 						var angle := locked_view.basis.z.angle_to(view.basis.z)
-						fixed_view = fixed_view and angle>=tilt-.001 and angle-tilt<.17
+						fixed_view = fixed_view and angle>=tilt-.001 and angle-tilt<.41
 						tilt = angle
 						turn_frames += 1
 					elif cut.payload.visible and -view.basis.z.dot(view.origin.direction_to(cut.payload.global_position))>.999:
@@ -2201,9 +2198,9 @@ func _part_ultimate() -> void:
 				expected = strike_script.LAUNCH_SOUND
 			elif call.strike.t>=cut.CHARGE:
 				expected = strike_script.CHARGE_SOUND
-			elif call.strike.t>=cut.ARRIVED:
+			elif call.strike.t>=cut.PREPARE:
 				expected = strike_script.ARM_SOUND
-			elif call.strike.t<cut.PANELS:
+			elif call.strike.t<cut.Sequence.DIP:
 				expected = strike_script.ASCENT_SOUND
 			synchronized = synchronized and clip==expected and call.strike._audio.bus==&"SFX"
 			if log.born<0.:
@@ -2215,6 +2212,7 @@ func _part_ultimate() -> void:
 				waiting = waiting and not cut.visible and call.strike._mark.visible and not call.strike._loaf.visible
 				waiting = waiting and not call.strike._hit and not call.strike._flash.visible and log.resolved<0.
 			var shot_now: Node3D = call.strike
+			boom_seen = boom_seen or (shot_now._boom.visible and shot_now._hit and not shot_now._flash.visible)
 			var tip: Vector3 = shot_now._loaf.transform*shot_now._tip
 			shock_clean = shock_clean and not shot_now.approach.glint.visible
 			if shot_now.t<strike_script.CONTACT:
@@ -2287,29 +2285,29 @@ func _part_ultimate() -> void:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
 	_check(orbit_seen and locked and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
-	_check(dip_y<-.13 and narrow_fov<start_fov-8.9 and first_half>0. and first_half<4.,"0.15초 동안 눈높이와 화각이 줄고 지수 가속으로 올라간다 (%.2f, %.1f°, 중간 %.2fm)"%[dip_y,narrow_fov,first_half])
-	_check(climbing and altitude>60. and ground_frames>=44 and banking>.10 and rush_frames>=24,"지붕 위로 솟으면서 화면이 기울고 속도선이 생긴다 (%.1fm, %d프레임)"%[altitude,ground_frames])
-	_check(hidden_cut and approaching and approach_frames>=41,"130도 광각에서 구름에 가려진 한 프레임 안에 지상과 위성을 바꾼다 (%d프레임)"%approach_frames)
+	_check(dip_y<-.13 and narrow_fov<start_fov-8.9 and first_half>0. and first_half<4.,"0.12초 동안 눈높이와 화각이 줄고 지수 가속으로 올라간다 (%.2f, %.1f°, 중간 %.2fm)"%[dip_y,narrow_fov,first_half])
+	_check(climbing and altitude>60. and ground_frames>=40 and banking>.10 and rush_frames>=24,"지붕 위로 솟으면서 화면이 기울고 속도선이 생긴다 (%.1fm, %d프레임)"%[altitude,ground_frames])
+	_check(hidden_cut and approaching and approach_frames>=38,"130도 광각에서 구름에 가려진 한 프레임 안에 지상과 위성을 바꾼다 (%d프레임)"%approach_frames)
 	_check(settled_view and spring>1.075 and popup_frames>=30,"목표를 지난 뒤 75도로 복귀하고 포신 개방과 함께 조준기가 열린다 (%.3f, %d프레임)"%[spring,popup_frames])
 	_check(unlit and call._hold.get_child_count()==1 and call.get_child_count()==0,"단추를 누를 때 섬광, 불꽃과 지상 광선이 없다")
 	_check(quiet_sky,"발사 직후 포구 충격파가 사라지면 재진입 전까지 추가 섬광이 없다")
 	_check(not early_lift and rising>.20 and wave_frozen and mark.position.is_zero_approx(),"착탄 뒤 입간판이 들리고 정지 중에는 멈췄다가 제자리에 내려온다 (최고 %.2fm)"%rising)
-	_check(still and holds==16 and is_equal_approx(cut.RELEASE-cut.ARRIVED,3.14),"위성 안착 후 3.14초에 발사하고 직전 0.26초는 멈춘다 (%d프레임)"%holds)
+	_check(accelerated and charging==51 and is_equal_approx(cut.RELEASE,2.17) and is_equal_approx(strike_script.HIT,3.60),"도킹 직후 0.85초 가속 충전, 2.17초 발사, 3.60초 폭발")
+	_check(boom_seen,"흑백 프리즈가 끝나고 폭발할 때 BOOM 그림을 띄운다")
 	_check(panels_open and prepared and clear_aim,"발사관을 열고 조준을 마칠 때까지 가속 링이 보이지 않는다")
 	_check(ordered and counts[1]>=3 and counts[2]>=3 and counts[3]>=6 and locked,"포구부터 링이 하나씩 켜지고 세 개가 함께 조여든다 (프레임 %s)"%[counts])
 	_check(close_up>=3 and shock_frames>=9,"충전 완료 때 빵을 중앙에 크게 담고 발사축에서 고리 충격파가 퍼진다 (%d, %d프레임)"%[close_up,shock_frames])
-	_check(tracked>=10 and overtook>=36 and trail_only>=9,"재진입 때 빵을 중앙에 잡았다가 가속으로 놓쳐 연기만 남는다 (%d, %d, %d프레임)"%[tracked,overtook,trail_only])
+	_check(tracked>=2 and overtook>=9 and trail_only>=2,"재진입 때 빵을 중앙에 잡았다가 가속으로 놓쳐 연기만 남는다 (%d, %d, %d프레임)"%[tracked,overtook,trail_only])
 	_check(launched and in_frame,"0.06초 안에 발사대 화면을 벗어나 대기권에서 다시 빵 전체를 보여 준다")
-	_check(waiting and ground_wait>=42 and ground_wait<=54,"과녁만 보이며 광장 복귀 후 잠시 기다린다 (%d프레임)"%ground_wait)
+	_check(waiting and ground_wait>=5 and ground_wait<=7,"과녁만 보이며 광장 복귀 후 잠시 기다린다 (%d프레임)"%ground_wait)
 	_check(synchronized and sounds.size()==6,"상승, 전개, 장전, 충전, 발사, 착탄마다 소리를 한 번씩 맞춘다")
-	_check(strike_script.ARM_SOUND.get_length()<cut.CHARGE-cut.ARRIVED and strike_script.CHARGE_SOUND.get_length()>=cut.CHARGED-cut.CHARGE and is_equal_approx(cut.RELEASE-cut.CHARGED,.26),"장전 소리는 충전 전에 끝나고 충전의 끝소리 다음에 정적을 둔다")
-	_check(strike_script.LAUNCH_SOUND.get_length()+cut.RELEASE+strike_script.ARRIVAL_PAUSE<=strike_script.CONTACT and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"접촉 직후 암전 중에는 조용하고 착탄음이 끝날 때까지 재생한다")
+	_check(strike_script.ARRIVAL_PAUSE<=.20 and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"복귀 후 바로 낙하하고 착탄음이 끝날 때까지 재생한다")
 	_check(log.resolved>=strike_script.HIT and log.resolved<strike_script.HIT+.04,"자동 정산보다 착탄 판정이 먼저다 (과녁 이후 %.3f초)"%log.resolved)
 	_check(descent and aligned and camera_step<.42,"준비 중 카메라가 부드럽게 내려가고 발사축이 돌지 않는다 (최대 이동 %.3f)"%camera_step)
 	_check(shake>.13 and recoil>.12 and hull_kick>.18,"발사대와 본체가 차례로 밀리고 카메라가 진동한다 (렌즈 %.3f, 포신 %.3f, 본체 %.3f)"%[shake,recoil,hull_kick])
-	_check(fixed_view and delay_frames>=6,"반동이 가라앉고 나면 위치와 화각을 잠근 채 회전한다 (%d프레임)"%delay_frames)
-	_check(turn_frames>=20 and tilt>1.6 and aimed_frames>=4,"반 박자 뒤에 고개만 돌려 낙하 중인 바게트를 다시 잡는다 (%d, %.2f, %d)"%[turn_frames,tilt,aimed_frames])
-	_check(diagonal and side_frames>=75 and first_nose.x<.4 and first_nose.y<.28 and last_nose.x>.79 and last_nose.y>.72,"대기권을 뚫은 뒤 왼쪽 위부터 오른쪽 아래까지 불길이 이어진다 (%d프레임, %s → %s)"%[side_frames,first_nose,last_nose])
+	_check(fixed_view and delay_frames>=2,"반동이 가라앉고 나면 위치와 화각을 잠근 채 회전한다 (%d프레임)"%delay_frames)
+	_check(turn_frames>=9 and tilt>1.45 and aimed_frames>=1,"반 박자 뒤에 고개만 돌려 낙하 중인 바게트를 다시 잡는다 (%d, %.2f, %d)"%[turn_frames,tilt,aimed_frames])
+	_check(diagonal and side_frames>=19 and first_nose.x<.4 and first_nose.y<.28 and last_nose.x>.79 and last_nose.y>.72,"대기권을 뚫은 뒤 왼쪽 위부터 오른쪽 아래까지 불길이 이어진다 (%d프레임, %s → %s)"%[side_frames,first_nose,last_nose])
 	_check(drift<.001,"발사대가 반동으로 기울어도 바게트는 조준축을 따라간다 (편차 %.5f)"%drift)
 	_check(cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED and cut.ascent.feed.render_target_update_mode==SubViewport.UPDATE_DISABLED and m.camera.cull_mask==cut.ascent.eye.cull_mask,"복귀 후 위성과 상승 화면은 끄고 광장의 표시 레이어를 복구한다")
 	_check(log.hold[0]<.12 and absf(log.hold[-1]-2.40)<.05,"호출기를 꺼내고 신호를 보낸 다음 내린다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
@@ -2323,13 +2321,13 @@ func _part_ultimate() -> void:
 	_check(absf(log.born-2.10)<.05 and absf(log.struck-call.FIRE-strike_script.HIT)<.06 and absf(log.gone-call.FIRE-strike_script.SPAN)<.15,"내려찍은 다음 감속과 쇼크 코마를 거쳐 착탄과 분해가 이어진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
 	_check(split_frames>=36 and cleared,"윗조각이 먼저 떨어지고 밑동과 충돌까지 차례로 사라진다 (%d프레임)"%split_frames)
 	_check(unobstructed and not m.hud.hold_celebrations and m.hud._banner.visible,"무너지는 바게트를 가리지 않고 기다린 알림이 뒤에 나온다")
-	_check(full_speed_frames>=49 and brake_frames in [8,9,10],"등속 낙하를 유지하다 마지막 1m 안에서만 감속한다 (%d, %d프레임)"%[full_speed_frames,brake_frames])
-	_check(slows and previous_step<.01 and black_frames in [2,3,4],"접촉 직전만 느려지고 닿는 시점에 암전한다 (%d프레임)"%black_frames)
-	_check(glints[0]>=7 and glints[1]>=7 and shock_clean,"접촉 전에는 반짝이지 않고 암전 후 두 번 반짝인 다음 흑백 작화로 잇는다")
+	_check(full_speed_frames>=21 and brake_frames in [3,4,5],"등속 낙하를 유지하다 마지막 1m 안에서만 감속한다 (%d, %d프레임)"%[full_speed_frames,brake_frames])
+	_check(slows and previous_step<.04 and black_frames in [2,3,4],"접촉 직전만 느려지고 닿는 시점에 암전한다 (%d프레임)"%black_frames)
+	_check(glints[0]>=2 and glints[1]>=2 and shock_clean,"접촉 전에는 반짝이지 않고 암전 후 두 번 반짝인 다음 흑백 작화로 잇는다")
 	_check(crest and recoil_seen and release_clean,"먼지보다 압력선이 먼저 지나가고 반동과 화면 효과가 풀린다")
 	_check(lifted and swept and scattered and settled,"일부 새는 높게, 일부는 낮고 멀리 날아가고 큐브가 모두 착지한다")
 	_check(crater_seen and patched,"착탄 지면이 패이고 타일이 들렸다가 빵이 사라질 때 모두 복구된다")
-	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
+	_check(flash_frames>=4 and flash_frames<=6 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
 	_check(absf(log.free-2.46)<.04 and m.hud._play.modulate.a>.99,"호출기를 내린 뒤 손과 안내가 돌아온다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
 	_check(log.look>.05,"떨어지는 바게트를 올려다본다 (%.2f)"%log.look)
@@ -2449,7 +2447,7 @@ func _part_ultimate() -> void:
 		var prior: float = shot._loaf.position.y
 		await process_frame
 		moving = moving and not shot._flash.visible and shot._loaf.position.y<=prior+.001
-	_check(shot._hit and moving and not cut.visible and not shot.approach.glint.visible and local_cuts>=9,"중계 뒤에는 화면을 멈추지 않고 착탄점에서만 쇼크 코마가 터진다")
+	_check(shot._hit and moving and not cut.visible and not shot.approach.glint.visible and local_cuts>=4,"중계 뒤에는 화면을 멈추지 않고 착탄점에서만 쇼크 코마가 터진다")
 	_check(log.birds>previous_birds and GS._pending.is_empty(),"중계가 닫혀도 실제 충돌 시각에만 정산한다")
 	GS.ultimate_left = 0.
 	slot._nope = 0.

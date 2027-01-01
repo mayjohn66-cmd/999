@@ -1,18 +1,14 @@
 extends RefCounted
 ## 발사 시점은 이 구간들의 합으로 정한다. 본편과 예제 모두 같은 타임라인을 이용한다.
-const DIP := .15
-const RISE := .60
+# animation_spec v7.15 §5.E — 스위치 동작이 끝난 순간부터 센다.
+const DIP := .12
+const RISE := .55
 const SWAP := DIP+RISE
-const DOCK := .70
+const DOCK := .65
 const ARRIVED := SWAP+DOCK
-const OPEN := 1.20
-const READY := ARRIVED+OPEN
-const AIM_HOLD := .32
-const CHARGE := READY+AIM_HOLD
-const BUILD := 1.36
-const CHARGED := CHARGE+BUILD
-const SNAP := .26
-const RELEASE := CHARGED+SNAP
+const BUILD := .85
+const CHARGE := ARRIVED
+const RELEASE := CHARGE+BUILD
 const WIDE := 130.
 const NORMAL := 75.
 
@@ -45,17 +41,15 @@ func start(owner: Node) -> void:
 	# 자동 재생을 끄고 advance()에서 게임 시계의 차이만큼만 진행한다.
 	_track = owner.create_tween()
 	_track.pause()
-	_track.tween_property(self,"dip",1.,DIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_track.tween_property(self,"dip",1.,DIP).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_track.chain().tween_property(self,"height",1.,RISE).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	_track.parallel().tween_property(self,"widen",1.,RISE).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_track.chain().tween_callback(_swap)
 	_track.chain().tween_property(self,"dock",1.,DOCK).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_track.parallel().tween_property(self,"restore",1.,DOCK).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_track.chain().tween_property(self,"hatch",1.,OPEN).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_track.parallel().tween_property(self,"popup",1.,.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_track.chain().tween_interval(AIM_HOLD)
-	_track.chain().tween_property(self,"charge",1.,BUILD).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	_track.chain().tween_interval(SNAP)
+	_track.parallel().tween_property(self,"hatch",1.,DOCK).set_trans(Tween.TRANS_LINEAR)
+	_track.parallel().tween_property(self,"popup",1.,DOCK).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_track.chain().tween_property(self,"charge",1.,BUILD).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_track.chain().tween_callback(_launch)
 
 func _swap() -> void:
