@@ -4086,6 +4086,9 @@ func _part_ending() -> void:
 	var said := []                     # [말, 나온 때]
 	var starts := {}                   # 장면이 시작된 때
 	var stretch := [1.,1.]             # 몸이 가장 눌린 때와 늘어난 때
+	var wrists := {}
+	var wrist_step := 0.
+	var cough_clear := false
 	var seen := {"roll":0.,"far":0.,"near":99.,"gloom":0.,"cover":0.,"walk":0.,"perch":-1.,"feathers":0,"frame":null}
 	for i in int(24*FPS):
 		if not starts.has(ending.phase):
@@ -4100,6 +4103,18 @@ func _part_ending() -> void:
 			if ending.pile._crown.down and seen.perch<0.:
 				seen.perch = ending._t
 			var tall: float = mayor._skeleton.get_bone_pose_scale(mayor._bone.Body).y
+			if ending._t>.1 and ending._t<ending.SHOCK+.35:
+				# 몸 전체의 점프와 스트레치를 제외하고 가슴 기준 손목 이동만 검사한다.
+				var rig: Skeleton3D = mayor._skeleton
+				var chest: int = mayor._bone.Chest
+				var local := rig.get_bone_global_rest(chest)*rig.get_bone_global_pose(chest).affine_inverse()
+				for bone in ["HandR","HandL"]:
+					var wrist := local*rig.get_bone_global_pose(mayor._bone[bone]).origin
+					if wrists.has(bone):
+						wrist_step = maxf(wrist_step,wrist.distance_to(wrists[bone]))
+					wrists[bone] = wrist
+					if bone=="HandR" and mayor._cough>.12 and mayor._cough<.20 and wrist.x>.25:
+						cough_clear = true
 			stretch = [minf(stretch[0],tall),maxf(stretch[1],tall)]
 			seen.roll = maxf(seen.roll,absf(mayor.body.rotation.z))
 			var away: float = m.camera.position.distance_to(mayor.position)
@@ -4121,6 +4136,7 @@ func _part_ending() -> void:
 	_check(range(1,ending._cues.size()).all(func(k: int) -> bool: return ending._cues[k][0]>=ending._cues[k-1][0]),"장면의 일들은 때의 차례대로 적혀 있다")
 	_check(seen.walk>2. and Rect2(420,62,440,458).encloses(seen.frame),"걸어 들어와 화면 가운데에 선다 (%.1fm, %s)"%[seen.walk,seen.frame])
 	_check(stretch[1]>1.2 and stretch[0]<.92,"화들짝 놀라 몸이 늘었다 줄어든다 %s"%[stretch])
+	_check(cough_clear and wrist_step<.18,"헛기침 때 손이 옆으로 빠지고 놀랄 때 손목이 튀지 않는다 (최대 %.3fm)"%wrist_step)
 	_check(seen.near<4. and seen.far>8. and seen.gloom>.95 and seen.cover>.95,"멀리 물러나면 하늘이 비둘기로 덮여 어둡다 (%.1f→%.1fm)"%[seen.near,seen.far])
 	_check(absf(rad_to_deg(seen.roll)-22.)<1.5,"버둥거리며 좌우로 %.0f도씩 구른다"%rad_to_deg(seen.roll))
 	_check(seen.feathers>=30,"깃털이 폭발한다 (%d장)"%seen.feathers)

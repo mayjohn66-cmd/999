@@ -22,7 +22,8 @@ const YIELD := 10.
 const STAMP := 11.5
 const FINAL := 12.4
 ## 걸으며 둘러보는 고개: [초, 왼쪽(-)과 오른쪽(+)]
-const LOOK := [[0.,0.],[.25,-.95],[.80,-.95],[1.20,.95],[1.62,.95],[1.95,0.],[2.25,-.6],[2.60,.45],[2.9,0.]]
+# 헛기침 두 번이 끝날 때까지 고개를 주먹 쪽에 둔 뒤 광장을 훑는다.
+const LOOK := [[0.,0.],[.38,-.76],[.56,-.76],[.88,-.26],[1.16,-.26],[1.65,.78],[1.79,.78],[2.24,-.36],[2.40,-.36],[2.84,0.]]
 ## 카메라: [자리, 바라보는 곳, 화각]. SPOT에서 잰다
 const MEDIUM := [Vector3(-.34,1.24,3.45),Vector3(-.02,1.26,.4),36.]
 const JOLT := [Vector3(-.34,1.18,3.75),Vector3(-.02,1.36,.3),47.]   # 화들짝 늘어난 머리까지 담게 확 물러난다
@@ -207,7 +208,11 @@ func _act() -> void:
 func _place() -> void:
 	match phase:
 		"enter":
-			_mayor.position = SPOT+Vector3(0,0,BACK-WALK*pow(1.-clampf(_t/WALK_LONG,0.,1.),1.12))
+			# 마지막 한 걸음에서 속도를 0으로 줄이되 도착 위치와 시각은 유지한다.
+			const BRAKE := .36
+			var left := clampf(WALK_LONG-_t,0.,WALK_LONG)
+			var remaining := left-BRAKE*.5 if left>BRAKE else left*left/(2.*BRAKE)
+			_mayor.position = SPOT+Vector3(0,0,BACK-WALK*remaining/(WALK_LONG-BRAKE*.5))
 			_m.swarm.flock.guests.assign([Vector4(_mayor.position.x,.16,_mayor.position.z,.55),
 				Vector4(SPOT.x+MEDIUM[0].x,.16,SPOT.z+MEDIUM[0].z,.7)])
 		"shock":
@@ -291,9 +296,7 @@ func _burst() -> void:
 	_mayor.yaw = PI
 	_mayor.gaze_at = SPOT+Vector3(.5,7.,3.2)
 	_want.proud = 0.
-	_mayor.proud = 0.
 	_want.panic = 1.
-	_mayor.panic = .8
 	_want.tremble = 1.
 	Sfx.play_shockwave()
 	Sfx.play_scene("gasp",-4.)
