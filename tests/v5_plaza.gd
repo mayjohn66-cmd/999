@@ -2073,7 +2073,7 @@ func _part_ultimate() -> void:
 				counts[lit] += 1
 				previous = lit
 			if t>=cut.CHARGED and t<cut.RELEASE:
-				# 모든 기구와 렌즈가 발사 직전 0.05초 동안 멈춘다.
+				# 모든 기구와 렌즈가 발사 직전 0.26초 동안 멈춘다.
 				var pose := [view,cut.camera.fov,cut.bus.transform,cut.cannon.transform,cut.payload.global_transform,cut.collar.transform]
 				for parts in [cut.hinges,cut.petals,cut.rings]:
 					for node: Node3D in parts:
@@ -2294,7 +2294,7 @@ func _part_ultimate() -> void:
 	_check(unlit and call._hold.get_child_count()==1 and call.get_child_count()==0,"단추를 누를 때 섬광, 불꽃과 지상 광선이 없다")
 	_check(quiet_sky,"발사 직후 포구 충격파가 사라지면 재진입 전까지 추가 섬광이 없다")
 	_check(not early_lift and rising>.20 and wave_frozen and mark.position.is_zero_approx(),"착탄 뒤 입간판이 들리고 정지 중에는 멈췄다가 제자리에 내려온다 (최고 %.2fm)"%rising)
-	_check(still and holds==3 and is_equal_approx(cut.RELEASE,2.),"차징 후 0.05초간 기구와 시점이 함께 멈추고 2초에 발사한다 (%d프레임)"%holds)
+	_check(still and holds==16 and is_equal_approx(cut.RELEASE-cut.ARRIVED,3.14),"위성 안착 후 3.14초에 발사하고 직전 0.26초는 멈춘다 (%d프레임)"%holds)
 	_check(panels_open and prepared and clear_aim,"발사관을 열고 조준을 마칠 때까지 가속 링이 보이지 않는다")
 	_check(ordered and counts[1]>=3 and counts[2]>=3 and counts[3]>=6 and locked,"포구부터 링이 하나씩 켜지고 세 개가 함께 조여든다 (프레임 %s)"%[counts])
 	_check(close_up>=3 and shock_frames>=9,"충전 완료 때 빵을 중앙에 크게 담고 발사축에서 고리 충격파가 퍼진다 (%d, %d프레임)"%[close_up,shock_frames])
@@ -2302,7 +2302,7 @@ func _part_ultimate() -> void:
 	_check(launched and in_frame,"0.06초 안에 발사대 화면을 벗어나 대기권에서 다시 빵 전체를 보여 준다")
 	_check(waiting and ground_wait>=42 and ground_wait<=54,"과녁만 보이며 광장 복귀 후 잠시 기다린다 (%d프레임)"%ground_wait)
 	_check(synchronized and sounds.size()==6,"상승, 전개, 장전, 충전, 발사, 착탄마다 소리를 한 번씩 맞춘다")
-	_check(strike_script.ARM_SOUND.get_length()/1.13<cut.CHARGE-cut.ARRIVED and strike_script.CHARGE_SOUND.get_length()/1.56>=cut.CHARGED-cut.CHARGE and cut.CHARGED<=cut.RELEASE-.049,"잠금 소리는 충전 전에 끝나고 충전의 끝소리 다음에 정적을 둔다")
+	_check(strike_script.ARM_SOUND.get_length()<cut.CHARGE-cut.ARRIVED and strike_script.CHARGE_SOUND.get_length()>=cut.CHARGED-cut.CHARGE and is_equal_approx(cut.RELEASE-cut.CHARGED,.26),"장전 소리는 충전 전에 끝나고 충전의 끝소리 다음에 정적을 둔다")
 	_check(strike_script.LAUNCH_SOUND.get_length()+cut.RELEASE+strike_script.ARRIVAL_PAUSE<=strike_script.CONTACT and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"접촉 직후 암전 중에는 조용하고 착탄음이 끝날 때까지 재생한다")
 	_check(log.resolved>=strike_script.HIT and log.resolved<strike_script.HIT+.04,"자동 정산보다 착탄 판정이 먼저다 (과녁 이후 %.3f초)"%log.resolved)
 	_check(descent and aligned and camera_step<.42,"준비 중 카메라가 부드럽게 내려가고 발사축이 돌지 않는다 (최대 이동 %.3f)"%camera_step)

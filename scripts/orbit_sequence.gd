@@ -5,11 +5,13 @@ const RISE := .60
 const SWAP := DIP+RISE
 const DOCK := .70
 const ARRIVED := SWAP+DOCK
-const OPEN := .20
-const CHARGE := ARRIVED+OPEN
-const BUILD := .30
+const OPEN := 1.20
+const READY := ARRIVED+OPEN
+const AIM_HOLD := .32
+const CHARGE := READY+AIM_HOLD
+const BUILD := 1.36
 const CHARGED := CHARGE+BUILD
-const SNAP := .05
+const SNAP := .26
 const RELEASE := CHARGED+SNAP
 const WIDE := 130.
 const NORMAL := 75.
@@ -50,7 +52,8 @@ func start(owner: Node) -> void:
 	_track.chain().tween_property(self,"dock",1.,DOCK).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_track.parallel().tween_property(self,"restore",1.,DOCK).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_track.chain().tween_property(self,"hatch",1.,OPEN).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_track.parallel().tween_property(self,"popup",1.,OPEN).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_track.parallel().tween_property(self,"popup",1.,.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_track.chain().tween_interval(AIM_HOLD)
 	_track.chain().tween_property(self,"charge",1.,BUILD).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	_track.chain().tween_interval(SNAP)
 	_track.chain().tween_callback(_launch)

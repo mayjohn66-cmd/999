@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## 독립된 궤도 촬영 공간. 지상 카메라와 투척 판정은 건드리지 않는다.
-# 0.15초 반동 → 0.6초 상승 → 0.7초 정착 → 0.2초 개방 → 0.3초 충전 → 0.05초 정지
+# 0.15초 반동 → 0.6초 상승 → 0.7초 정착 → 1.2초 조준 → 0.32초 정지 → 1.36초 충전 → 0.26초 정지
 const Ascent = preload("res://scripts/orbit_ascent.gd")
 const Sequence = preload("res://scripts/orbit_sequence.gd")
 const ARRIVED := Sequence.ARRIVED

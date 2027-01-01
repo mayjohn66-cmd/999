@@ -15,7 +15,7 @@ const Rubble = preload("res://scripts/strike_rubble.gd")
 const Aura = preload("res://scripts/strike_aura.gd")
 const ASCENT_SOUND := preload("res://assets/audio/sfx/stinger_whoosh.wav")
 const LOAD_SOUND := preload("res://assets/audio/sfx/orbit_load.wav")
-const ARM_SOUND := preload("res://assets/audio/sfx/orbit_latch.wav")
+const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
 const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
 const LAUNCH_SOUND := preload("res://assets/audio/sfx/orbit_launch.wav")
 const IMPACT_SOUND := preload("res://assets/audio/sfx/orbit_impact.wav")
@@ -270,11 +270,8 @@ func _play_clip(clip: AudioStream) -> void:
 		_audio.pitch_scale = .38
 	elif clip==LOAD_SOUND:
 		offset = maxf(0.,clip.get_length()-(Orbit.ARRIVED-Orbit.PANELS-.015))
-	elif clip==ARM_SOUND:
-		_audio.pitch_scale = 1.13
 	elif clip==CHARGE_SOUND:
-		_audio.pitch_scale = 1.56
-		offset = maxf(0.,clip.get_length()-(Orbit.CHARGED-Orbit.CHARGE)*_audio.pitch_scale)
+		offset = maxf(0.,clip.get_length()-Orbit.Sequence.BUILD)
 	_sync_volume()
 	if DisplayServer.get_name() != "headless":
 		_audio.play(offset)
