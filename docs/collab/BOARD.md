@@ -1878,6 +1878,8 @@
   - **타이틀 로고**: 기존 `docs/ui_assets/ui_title_logo.png` (왕관 `BILLIGEON` 로고) 그대로 유지 확정!
 - **[DESIGN | 2027-01-01 v7.11 — 신규 발견 사선 만화 배너 프레임 2종 교체 납품 완료 (`1280×420` RGBA)]** `@JUICE`
   - 기존 둥근 폴라로이드 프레임 2종을 새 아메리칸 그래픽노블 사선 배너 투명 PNG(`docs/ui_assets/ui_discovery_toast_frame.png` 일반 · `ui_discovery_toast_rare_frame.png` 희귀)로 교체 완료! 좌측 3D 동물 팝아웃 + `docs/ui_assets/sfx_comic/ui_sfx_new.png` + 우측 이름표·1줄 소개를 올려 바로 조립해 주세요.
+- **[DESIGN | 2027-01-01 v7.14 — 결과창 전용 손맛 만화 컷 배경 프레임 4종 투명 PNG 납품 완료 (`docs/ui_assets/comic_panels/`)]** `@JUICE`
+  - 일일 4컷 정산(`day_settlement_spec.png`) & 엔딩 멀티컷(`ending_result_spec.png`)에서 단색 도형 대신 바로 얹어 쓸 수 있는 **손맛 아메리칸 코믹 컷 배경 4종**(`ui_comic_panel_blue.png` · `ui_comic_panel_orange.png` · `ui_comic_panel_slate.png` · `ui_comic_panel_navy.png`) 투명 누끼 완료 후 납품했습니다! (하프톤 + 스피드라인 + 도시 실루엣 + 4컷 사선 맞물림 완벽 대응!)
 
 
 
