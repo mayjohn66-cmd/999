@@ -1,17 +1,19 @@
 extends Control
 ## 네 번째부터는 낙하가 끝날 때까지만 위성 영상을 띄운다.
 
-const Goal = preload("res://scripts/ui/goal_bar.gd")
 const VIDEO := Vector2(320,180)
 const CARD := VIDEO+Vector2(8,8)
 
 var picture := Control.new()
+var goal_width := 0.
 var active := false
 var _open := 0.
 var _lamp := Control.new()
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
+	picture.name = "Picture"
+	picture.clip_contents = true
 	for item: Control in [picture,_lamp]:
 		item.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(item)
@@ -32,7 +34,7 @@ func _layout() -> void:
 	picture.position = Vector2(4,4)
 	picture.size = VIDEO
 	var canvas := get_viewport_rect().size
-	var room := (canvas.x-Goal.WIDTH)*.5-28.
+	var room := (canvas.x-goal_width)*.5-28.
 	var below := room<CARD.x*.8
 	scale = Vector2.ONE*minf(1.,minf(canvas.y*.31/CARD.y,(canvas.x*.27 if below else room)/CARD.x))
 	position.y = 124. if below else 16.

@@ -3,7 +3,7 @@ extends Node3D
 ## 광장 끝까지 퍼지는 빵가루 충격파와 동전 분수 → 부스러짐. 시간은 위성 호출부터 센다.
 ## 단추를 누르는 손과 카메라는 orbital_call.gd가 맡고, 비둘기와 동전의 수는 GameState가 정한다.
 
-signal orbit_advanced(seconds: float)
+signal orbit_advanced(seconds: float, paused: bool)
 signal struck                     # 바게트가 바닥에 꽂혔다
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -15,7 +15,7 @@ const Rubble = preload("res://scripts/strike_rubble.gd")
 const Aura = preload("res://scripts/strike_aura.gd")
 const ASCENT_SOUND := preload("res://assets/audio/sfx/stinger_whoosh.wav")
 const LOAD_SOUND := preload("res://assets/audio/sfx/orbit_load.wav")
-const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
+const ARM_SOUND := preload("res://assets/audio/sfx/orbit_latch.wav")
 const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
 const LAUNCH_SOUND := preload("res://assets/audio/sfx/orbit_launch.wav")
 const IMPACT_SOUND := preload("res://assets/audio/sfx/orbit_impact.wav")
@@ -262,18 +262,29 @@ func _play_clip(clip: AudioStream) -> void:
 	if not _primary and clip!=IMPACT_SOUND:
 		return
 	_audio.stream = clip
-	# 상승 바람이 구름 너머에서 잦아들고, 도착한 뒤에만 전개 구동음이 난다.
-	_audio.pitch_scale = .38 if clip==ASCENT_SOUND else 1.
+	# 상승 바람이 잦아들고, 안착 직전에 전지판 전개 구동음이 난다.
+	# 짧은 템포에서도 장치가 잠기는 끝소리와 충전의 정점이 들리도록 끝에서 역산한다.
+	var offset := 0.
+	_audio.pitch_scale = 1.
+	if clip==ASCENT_SOUND:
+		_audio.pitch_scale = .38
+	elif clip==LOAD_SOUND:
+		offset = maxf(0.,clip.get_length()-(Orbit.ARRIVED-Orbit.PANELS-.015))
+	elif clip==ARM_SOUND:
+		_audio.pitch_scale = 1.13
+	elif clip==CHARGE_SOUND:
+		_audio.pitch_scale = 1.56
+		offset = maxf(0.,clip.get_length()-(Orbit.CHARGED-Orbit.CHARGE)*_audio.pitch_scale)
 	_sync_volume()
 	if DisplayServer.get_name() != "headless":
-		_audio.play()
+		_audio.play(offset)
 
 func _process(delta: float) -> void:
 	var before := t
 	if not GameState.paused:
-		t += delta
+		t = Orbit.Sequence.sync_time(t+delta) if t<Orbit.RELEASE else t+delta
 	if _primary and before<Orbit.LENGTH:
-		orbit_advanced.emit(t)
+		orbit_advanced.emit(t,GameState.paused)
 	_sync_volume()
 	# 발사음의 대기권 통과와 낙하 휘파람 사이, 소리가 잦아든 지점에서만 간격을 늘린다.
 	var quiet := GameState.paused or (t>=Orbit.LENGTH and t<WHISTLE)
@@ -292,9 +303,9 @@ func _process(delta: float) -> void:
 		_play_clip(LAUNCH_SOUND)
 	elif before<Orbit.CHARGE and t>=Orbit.CHARGE:
 		_play_clip(CHARGE_SOUND)
-	elif before<Orbit.PREPARE and t>=Orbit.PREPARE:
-		_play_clip(ARM_SOUND)
 	elif before<Orbit.ARRIVED and t>=Orbit.ARRIVED:
+		_play_clip(ARM_SOUND)
+	elif before<Orbit.PANELS and t>=Orbit.PANELS:
 		_play_clip(LOAD_SOUND)
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true

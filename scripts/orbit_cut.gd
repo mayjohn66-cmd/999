@@ -1,15 +1,13 @@
 extends CanvasLayer
 ## 독립된 궤도 촬영 공간. 지상 카메라와 투척 판정은 건드리지 않는다.
-# 광장 상승 → 위성 접근 → 전개 → 고정 → 낙하 준비 → 고정 → 충전 → 격발 대기
+# 0.15초 반동 → 0.6초 상승 → 0.7초 정착 → 0.2초 개방 → 0.3초 충전 → 0.05초 정지
 const Ascent = preload("res://scripts/orbit_ascent.gd")
-const UPLINK := .058
-const ARRIVED := UPLINK+Ascent.DURATION
-const DEPLOYED := ARRIVED+1.84
-const PREPARE := DEPLOYED+.32
-const READY := PREPARE+1.20
-const CHARGE := READY+.32
-const CHARGED := CHARGE+1.36
-const RELEASE := CHARGED+.26
+const Sequence = preload("res://scripts/orbit_sequence.gd")
+const ARRIVED := Sequence.ARRIVED
+const PANELS := ARRIVED-.36
+const CHARGE := Sequence.CHARGE
+const CHARGED := Sequence.CHARGED
+const RELEASE := Sequence.RELEASE
 const TURN_DELAY := .19            # 빵이 먼저 사라지고 포신 반동이 가라앉은 뒤 고개만 돌린다
 const TURN_END := .605
 const ENTRY := RELEASE+.70          # 대기층을 뚫는 소리와 함께 측면으로 컷
@@ -31,6 +29,12 @@ const SHELL := "c6d7e9"
 var return_at := Vector3.ZERO
 var relay := Relay.new()
 var ascent := Ascent.new()
+var motion := Sequence.new()
+var lines := ColorRect.new()
+var reticle := preload("res://scripts/ui/orbit_reticle.gd").new()
+var space := Node3D.new()
+var earth := MeshInstance3D.new()
+var projectile := MeshInstance3D.new()
 var obscured := false
 var stage := SubViewport.new()
 var frame := SubViewportContainer.new()
@@ -60,10 +64,24 @@ var breech := Node3D.new()
 var collar := Node3D.new()
 var paints := {}
 var elapsed := -1.
+var _ground_camera: Camera3D
+var _ground_mask := 0
 
 func _ready() -> void:
 	layer = 4
 	hide()
+	lines.name = "SpeedLines"
+	lines.material = ShaderMaterial.new()
+	lines.material.shader = preload("res://scripts/orbit_speed_lines.gdshader")
+	reticle.name = "Reticle"
+	reticle.hide()
+	relay.name = "Relay"
+	ascent.name = "Ascent"
+	frame.name = "OrbitFrame"
+	stage.name = "SpaceViewport"
+	sky.name = "OrbitSky"
+	radiance.name = "Radiance"
+	flash.name = "Flash"
 	sky.material = ShaderMaterial.new()
 	sky.material.shader = preload("res://scripts/orbit_sky.gdshader")
 	radiance.material = ShaderMaterial.new()
@@ -71,7 +89,7 @@ func _ready() -> void:
 	flash.material = ShaderMaterial.new()
 	flash.material.shader = preload("res://scripts/orbit_transition.gdshader")
 	add_child(relay)
-	for item: Control in [sky,frame,radiance,ascent,flash]:
+	for item: Control in [sky,frame,radiance,ascent,lines,reticle,flash]:
 		relay.picture.add_child(item)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		item.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -82,17 +100,39 @@ func _ready() -> void:
 	stage.msaa_3d = Viewport.MSAA_2X
 	frame.add_child(stage)
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	stage.add_child(camera)
-	stage.add_child(bus)
+	space.name = "SpaceWorld"
+	stage.add_child(space)
+	camera.name = "OrbitCamera"
+	bus.name = "Satellite"
+	cannon.name = "Cannon"
+	payload.name = "Payload"
+	space.add_child(camera)
+	space.add_child(bus)
+	_planet()
 	camera.current = true
 	_fit()
 	for sign_x in [-1,1]:
 		var sun := DirectionalLight3D.new()
-		stage.add_child(sun)
+		space.add_child(sun)
 		sun.rotation_degrees = Vector3(-42,sign_x*46,0)
 		sun.light_color = Color("ffeacc") if sign_x<0 else Color("93c9ff")
 		sun.light_energy = 1.12 if sign_x<0 else .56
 	_build()
+	stop()
+
+func _planet() -> void:
+	# 같은 공간에서 포탄과 시차를 만드는 작은 지구. 측면 재진입 쇼트에서는 대기권 셰이더로 바뀐다.
+	var sphere := SphereMesh.new()
+	sphere.radius = 369.
+	sphere.height = sphere.radius*2.
+	sphere.radial_segments = 96
+	sphere.rings = 48
+	earth.name = "MiniEarth"
+	earth.mesh = sphere
+	earth.position = Vector3(10.,-465.,-65.)
+	earth.material_override = ShaderMaterial.new()
+	earth.material_override.shader = preload("res://scripts/orbit_earth.gdshader")
+	space.add_child(earth)
 
 func _part(parent: Node3D, mesh: Mesh, at: Vector3, tint: String, glow := false) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -348,12 +388,10 @@ func _build() -> void:
 	for i in 36:
 		motes.append(_drum(cannon,0.,.013,.095,LIGHT if i%3 else "ffdf77",true))
 	cannon.add_child(payload)
-	var bread := MeshInstance3D.new()
-	payload.add_child(bread)
-	SwarmSim.dress_piece(bread,"bread_baguette",false)
-	var bounds := bread.mesh.get_aabb()
-	bread.basis = Basis(Vector3.BACK,-PI*.5).scaled(Vector3(1.55,1.,1.55)*(HALF_LOAF*2.)/bounds.get_longest_axis_size())
-	bread.position = -(bread.basis*bounds.get_center())
+	payload.add_child(projectile)
+	var bounds := projectile.mesh.get_aabb()
+	projectile.basis = Basis(Vector3.BACK,-PI*.5).scaled(Vector3(1.55,1.,1.55)*(HALF_LOAF*2.)/bounds.get_longest_axis_size())
+	projectile.position = -(projectile.basis*bounds.get_center())
 	payload.add_child(exhaust)
 	for i in 22:
 		var spark := _drum(exhaust,0.,.021,.18,LIGHT if i%3==0 else "ffdd62",true)
@@ -369,49 +407,77 @@ func _fit() -> void:
 	frame.offset_bottom = extra.y
 	frame.scale = Vector2.ONE*(.5 if relay.active else 1.)
 	ascent.feed.size = Vector2i(bounds+extra)
-	for overlay: Control in [sky,radiance,ascent,flash]:
+	for overlay: Control in [sky,radiance,ascent,lines,flash]:
 		overlay.material.set_shader_parameter("view_aspect",bounds.x/bounds.y)
 
+## 전체 화면에서는 광장 메시도 그리지 않는다. 작은 중계창은 본 화면을 계속 보여 준다.
+func _mask_ground(masked: bool) -> void:
+	if masked:
+		if not is_instance_valid(_ground_camera):
+			_ground_camera = get_viewport().get_camera_3d()
+			if _ground_camera:
+				_ground_mask = _ground_camera.cull_mask
+				_ground_camera.cull_mask = 0
+	elif is_instance_valid(_ground_camera):
+		_ground_camera.cull_mask = _ground_mask
+		_ground_camera = null
+
+func _exit_tree() -> void:
+	_mask_ground(false)
+	motion.stop()
+
 func stop() -> void:
+	_mask_ground(false)
 	elapsed = -1.
+	motion.stop()
 	hide()
+	lines.hide()
+	reticle.hide()
+	space.hide()
 	ascent.stop()
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	relay.finish()
 
 func play(at := Vector3.ZERO, small := false) -> void:
+	if elapsed>=0.:
+		stop()
 	return_at = at
 	elapsed = 0.
 	relay.begin(small)
 	_fit()
 	ascent.begin(get_viewport().get_camera_3d())
+	motion.start(self)
 	show()
 	_sample(0.)
 
 ## 지상과 같은 시계를 써서 발사음과 반동, 복귀가 한 프레임에 맞물린다.
-func advance(seconds: float) -> void:
+func advance(seconds: float, paused := false) -> void:
 	if elapsed<0.:
 		return
-	if not GameState.paused:
-		elapsed = seconds
+	if not paused:
+		elapsed = Sequence.sync_time(seconds)
 	if elapsed>=(RETURN if relay.active else LENGTH):
 		stop()
 		return
-	visible = not GameState.paused and not (relay.active and obscured)
+	motion.advance(elapsed)
+	visible = not paused and not (relay.active and obscured)
 	if not visible:
-		ascent.stop()
+		_mask_ground(false)
+		if ascent.visible:
+			ascent.suspend()
 		stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	if relay.active:
-		relay.update_feed(elapsed,UPLINK,RETURN)
+		relay.update_feed(elapsed,0.,RETURN)
 	_sample(elapsed)
 
 func _sample(t: float) -> void:
-	var deploy := clampf((t-ARRIVED-.12)/(DEPLOYED-ARRIVED-.12),0.,1.)
-	var aim := clampf((t-PREPARE)/(READY-PREPARE),0.,1.)
-	var charge := clampf((t-CHARGE)/(CHARGED-CHARGE),0.,1.)
+	# 접힌 전지가 안착 직전에 펼쳐진다. 해치는 안착한 뒤 조준 UI와 동시에 열린다.
+	var deploy := clampf((t-PANELS)/(ARRIVED-PANELS),0.,1.)
+	var aim := motion.hatch
+	var charge := motion.charge
 	var draw := smoothstep(.17,.94,charge)
-	var fire := maxf(t-RELEASE,0.)
+	var fire := maxf(t-RELEASE,0.) if motion.fired else 0.
 	var recoil := sin(fire*20.)*exp(-fire*8.)
 	# 포신이 먼저 밀리고, 본체와 전지판으로 뒤늦게 충격이 전달된다.
 	var lag := maxf(fire-.034,0.)
@@ -435,7 +501,7 @@ func _sample(t: float) -> void:
 	var pass_by := clampf((t-ENTRY)/(RETURN-ENTRY),0.,1.)
 	var turn := 0.
 	if t<ENTRY:
-		_camera_path(crane,close,smoothstep(.30,.95,charge),Ascent.approach(t-UPLINK))
+		_camera_path(crane,close,smoothstep(.30,.95,charge),fire)
 		# 발사관 자리에서 위치·화각을 잠근 채, 지구 쪽으로 사라진 빵을 늦게 찾는다.
 		turn = smoothstep(TURN_DELAY,TURN_END,fire)
 		if turn>0.:
@@ -444,7 +510,19 @@ func _sample(t: float) -> void:
 	else:
 		_entry_camera(pass_by,rail)
 		sky.material.set_shader_parameter("rail",_uv(rail))
-	sky.material.set_shader_parameter("tilt_down",turn)
+	earth.visible = t<ENTRY
+	if earth.visible:
+		# 궤도 하늘의 광륜은 지구 구체의 실제 접선과 맞춘다.
+		var local := camera.to_local(earth.global_position)
+		var radius: float = earth.mesh.radius
+		sky.material.set_shader_parameter("globe",local.normalized())
+		sky.material.set_shader_parameter("axes",camera.basis)
+		sky.material.set_shader_parameter("limb",sqrt(1.-radius*radius/local.length_squared()))
+		sky.material.set_shader_parameter("tangent",tan(deg_to_rad(camera.fov*.5)))
+		sky.material.set_shader_parameter("approach",1.-motion.restore)
+		earth.material_override.set_shader_parameter("clock",t-ARRIVED)
+		earth.material_override.set_shader_parameter("dim",.37*charge+.23*turn)
+	reticle.aim(_uv(payload.global_position),motion.popup,charge,motion.fired)
 	_illuminate(t,deploy,crane,close,charge,pass_by)
 
 func _deploy(deploy: float, level: float, charge: float, fire: float, sway: float) -> void:
@@ -492,7 +570,7 @@ func _arm(aim: float, charge: float, draw: float, fire: float, recoil: float, la
 	# 조준이 끝나고 장전 자세가 멈춘 뒤, 포구부터 아래로 한 단씩 통전한다.
 	var focus := smoothstep(.69,.98,charge)
 	for i in coils.size():
-		var start := .02+.245*i
+		var start: float = [.01,.19,.61][i]
 		var light_up := smoothstep(start,start+.185,charge)
 		var power := smoothstep(start,start+.295,charge)*(1.-smoothstep(0.,.28,fire))
 		var current := sin(PI*light_up)
@@ -555,22 +633,26 @@ func _fly(t: float, fire: float, draw: float, launch: Transform3D) -> Vector3:
 			spark.scale = Vector3(.78,1.+u*3.3,.78)*maxf(.001,sin(u*PI))
 	return launch*(axis+Vector3.DOWN*HALF_LOAF)
 
-func _camera_path(crane: float, close: float, focus: float, approach: float) -> void:
-	# 구름 위에서는 위성 아래에서 다가와 접힌 날개 높이까지 올라간다.
-	sky.material.set_shader_parameter("approach",approach)
-	# 발사 후에도 충전 완료 시점의 위치와 화각을 유지한다. 반동은 기체에만 준다.
-	var azimuth := lerpf(.24,.045,crane)
-	var elevation := lerpf(.19,-.50,crane)-.74*approach
-	# 두 번째 링부터 천천히 다가가 빵과 세 링을 한 프레임에 담는다.
-	var distance := lerpf(12.8,9.15,close)-1.35*focus+64.*approach
+func _camera_path(crane: float, close: float, focus: float, fire: float) -> void:
+	# TRANS_BACK은 1을 살짝 넘는다. 안착 거리는 그대로 튕기되 렌즈는 75도에서 멈춘다.
+	var remaining := 1.-motion.dock
+	var azimuth := .40-.22*crane+.20*remaining
+	var elevation := .20-.34*crane-.56*remaining
 	var aspect := float(stage.size.x)/maxf(1.,stage.size.y)
-	var framing := lerpf(maxf(1.,1.58/aspect),maxf(1.,.86/aspect),close)
-	var half_fov := tan(deg_to_rad(lerpf(17.5,12.6,focus)+21.*approach))*framing
-	var target := Vector3(-.42*(1.-crane),lerpf(.23,-.37,crane)-.76*focus,0.)
-	target.y -= .36*distance*half_fov*approach
-	camera.fov = 2.*rad_to_deg(atan(half_fov))
+	var fit := lerpf(maxf(1.,1.5/aspect),maxf(1.,.90/aspect),close)
+	var distance := (5.15-.65*close-.68*focus)*fit+11.*remaining
+	var target := Vector3(-.35*(1.-crane),.18-.65*crane-.65*focus,0.)
+	target.y -= .17*distance*maxf(0.,remaining)
+	camera.fov = lerpf(Sequence.WIDE,Sequence.NORMAL,motion.restore)
 	camera.position = target+Vector3.BACK.rotated(Vector3.RIGHT,-elevation).rotated(Vector3.UP,azimuth)*distance
 	camera.look_at(target,Vector3.UP)
+	camera.rotate_object_local(Vector3.BACK,.126*remaining)
+	if fire>0. and fire<TURN_DELAY:
+		# 매 프레임 원래 자세에서 오프셋을 더한다. 빵을 찾으러 돌기 전에는 잔진동도 끝난다.
+		var impact := (1.-smoothstep(.015,TURN_DELAY,fire))*exp(-7.*fire)
+		camera.translate_object_local(Vector3(.115*sin(127.*fire),-.23*sin(74.*fire),.24*sin(32.*fire))*impact)
+		camera.rotate_object_local(Vector3.RIGHT,.061*sin(93.*fire)*impact)
+		camera.rotate_object_local(Vector3.BACK,.077*sin(112.*fire)*impact)
 
 # 진입하는 선단을 따라잡아 잠시 나란히 난다. 이후 카메라에는 이전 속도만 남는다.
 func _entry_camera(u: float, rail: Vector3) -> void:
@@ -595,7 +677,6 @@ func _illuminate(t: float, deploy: float, crane: float, close: float, charge: fl
 	var entry := t>=ENTRY
 	sky.material.set_shader_parameter("entry",entry)
 	sky.material.set_shader_parameter("progress",pass_by)
-	sky.material.set_shader_parameter("clock",t-ARRIVED)
 	sky.material.set_shader_parameter("crane",crane)
 	sky.material.set_shader_parameter("closeup",close)
 	sky.material.set_shader_parameter("charge",power)
@@ -606,7 +687,7 @@ func _illuminate(t: float, deploy: float, crane: float, close: float, charge: fl
 	light.set_shader_parameter("entry",entry)
 	light.set_shader_parameter("reacquire",smoothstep(.44,.56,fire) if not entry else 0.)
 	# 재진입 때는 빵이 화면을 빠져나간 후에도 궤적을 잇도록 양 끝을 투영한다.
-	if t<DEPLOYED:
+	if t<ARRIVED:
 		light.set_shader_parameter("sensor",_uv(lens.to_global(Vector3.UP*.215)))
 	if fire<=TURN_DELAY:
 		light.set_shader_parameter("muzzle",_uv(cannon.to_global(Vector3.DOWN*.78)))
@@ -629,12 +710,20 @@ func _ground_uv(point: Vector3) -> Vector2:
 
 # 구름 속에서 두 촬영 공간을 바꾼다. 재진입 빛만 실제 광장의 과녁으로 잇는다.
 func _transition(t: float) -> void:
-	ascent.sample(t-UPLINK)
-	var space := t>=UPLINK+Ascent.CLOUD and t<RETURN
-	sky.visible = space
-	frame.visible = space
-	radiance.visible = space
-	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS if space else SubViewport.UPDATE_DISABLED
+	ascent.sample(t,motion)
+	var orbital := motion.space and t<RETURN
+	_mask_ground(orbital and not relay.active)
+	space.visible = orbital
+	sky.visible = orbital
+	frame.visible = orbital
+	radiance.visible = orbital
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS if orbital else SubViewport.UPDATE_DISABLED
+	var rush := smoothstep(Sequence.DIP,Sequence.SWAP-.16,t)*(1.-smoothstep(Sequence.SWAP,ARRIVED-.14,t))
+	rush *= smoothstep(.024,.09,absf(t-Sequence.SWAP))
+	lines.visible = rush>.001
+	if lines.visible:
+		lines.material.set_shader_parameter("clock",t)
+		lines.material.set_shader_parameter("strength",rush)
 	var strength := 0.
 	var center := Vector2(.5,.5)
 	var breach := false
@@ -646,7 +735,7 @@ func _transition(t: float) -> void:
 	elif t>RETURN-.104 and not relay.active:
 		strength = smoothstep(RETURN-.104,RETURN,t)*(1.-smoothstep(RETURN,LENGTH,t))
 		# 빵이 먼저 사라진 뒤 꼬리가 화면을 빠져나간 가장자리에서 광장으로 잇는다.
-		if space:
+		if orbital:
 			var delta_uv := _uv(payload.to_global(Vector3.DOWN*HALF_LOAF))-Vector2(.5,.5)
 			center += delta_uv*minf(1.,.45/maxf(.001,maxf(absf(delta_uv.x),absf(delta_uv.y))))
 		else:

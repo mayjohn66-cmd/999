@@ -96,6 +96,8 @@ func setup(camera: Camera3D, swarm: SwarmSim, fx: Node3D, hands: Node) -> void:
 	for node: Node3D in [_hold,_right,_left]:
 		node.hide()
 		camera.add_child(node)
+	SwarmSim.dress_piece(cut.projectile,"bread_baguette",false)
+	cut.relay.goal_width = preload("res://scripts/ui/goal_bar.gd").WIDTH
 	_camera.add_child(cut)
 	Strike.warm()
 	GameState.ultimate_started.connect(_begin)

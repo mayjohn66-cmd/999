@@ -27,10 +27,10 @@ float billows(vec2 p) {
 }
 
 void fragment() {
-	float t = crossing;
+	float t = crossing*1.48;
 	vec2 p = (UV-.5)*vec2(view_aspect,1.);
 	float edge = smoothstep(.14,.57,abs(UV.x-.5));
-	float speed = smoothstep(-.49,-.215,t)*(1.-smoothstep(.025,.392,t));
+	float speed = smoothstep(-.54,-.215,t);
 	vec3 c = vec3(0.);
 	float opacity = 1.;
 	if (t<0.) {
@@ -69,10 +69,7 @@ void fragment() {
 			opacity = fog;
 		}
 	}
-	// 드문 바람 결은 중심을 비우고 위쪽 소실점으로 모인다.
-	vec2 col = vec2(p.x/(1.+.17*p.y),p.y-5.6*t)*vec2(87.,1.12);
-	float seed = hash(floor(col));
-	float line = (1.-smoothstep(.025,.19,abs(fract(col.x)-.5)))*pow(sin(PI*fract(col.y)),4.);
-	float air = speed*edge*line*smoothstep(.70,.99,seed)*.52;
-	COLOR = vec4(mix(c,vec3(.87,.96,1.),air),opacity);
+	// 렌즈가 하얗게 덮인 동안에만 두 월드의 렌더링을 교체한다.
+	float white = 1.-smoothstep(.024,.102,abs(crossing));
+	COLOR = mix(vec4(c,opacity),vec4(1.),white);
 }

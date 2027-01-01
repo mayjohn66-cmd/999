@@ -1,61 +1,110 @@
 extends TextureRect
-## 호출기를 내려다보던 시점에서 출발한다. 광장만 공유하고 플레이어의 위치와 조준은 그대로 둔다.
-
-const CLOUD := .60                 # 렌즈가 구름 속에 잠겨 두 공간을 바꾸는 순간
-const CLEAR := CLOUD+.41
-const DURATION := 1.29             # 접힌 위성에 도착
+## 플레이어가 보던 광장을 한 번 더 촬영한다. 원본 카메라는 움직이지 않는다.
+const Sequence = preload("res://scripts/orbit_sequence.gd")
+const CLEAR := Sequence.SWAP+.29
+const HEIGHT := 82.
 
 var feed := SubViewport.new()
+var ground := Node3D.new()
 var eye := Camera3D.new()
+var clouds: Array[CPUParticles2D] = []
 var _start := Transform3D.IDENTITY
 var _fov := 0.
 
 func _ready() -> void:
 	expand_mode = EXPAND_IGNORE_SIZE
+	clip_contents = true
 	material = ShaderMaterial.new()
 	material.shader = preload("res://scripts/orbit_ascent.gdshader")
+	feed.name = "GroundViewport"
 	feed.gui_disable_input = true
 	feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(feed)
-	feed.add_child(eye)
+	ground.name = "GroundWorld"
+	feed.add_child(ground)
+	eye.name = "LiftCamera"
+	ground.add_child(eye)
 	eye.current = true
 	texture = feed.get_texture()
-	hide()
+	_make_clouds()
+	stop()
 
-func begin(ground: Camera3D) -> void:
-	_start = ground.global_transform
-	_fov = ground.fov
-	feed.msaa_3d = ground.get_viewport().msaa_3d
-	eye.near = ground.near
-	eye.far = ground.far
-	eye.cull_mask = ground.cull_mask
+func _make_clouds() -> void:
+	var puff := GradientTexture2D.new()
+	puff.width = 128
+	puff.height = 128
+	puff.fill = GradientTexture2D.FILL_RADIAL
+	puff.fill_from = Vector2(.5,.5)
+	puff.fill_to = Vector2(.5,0.)
+	puff.gradient = Gradient.new()
+	puff.gradient.offsets = PackedFloat32Array([0.,.43,.73,1.])
+	puff.gradient.colors = PackedColorArray([Color.WHITE,Color(.98,1.,1.,.86),Color(.83,.94,1.,.33),Color(.77,.92,1.,0.)])
+	for i in 2:
+		var band := CPUParticles2D.new()
+		band.name = "CloudBank%d"%i
+		band.texture = puff
+		band.emitting = false
+		band.local_coords = true
+		band.amount = 25 if i==0 else 16
+		band.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+		band.emission_rect_extents = Vector2(420.,44.)
+		band.lifetime = 2.
+		band.preprocess = 1.95
+		band.gravity = Vector2.ZERO
+		band.scale_amount_min = .48
+		band.scale_amount_max = 1.24
+		add_child(band)
+		clouds.append(band)
+
+func begin(camera: Camera3D) -> void:
+	_start = camera.global_transform
+	_fov = camera.fov
+	feed.msaa_3d = camera.get_viewport().msaa_3d
+	eye.near = camera.near
+	eye.far = camera.far
+	eye.cull_mask = camera.cull_mask
+	for band in clouds:
+		band.speed_scale = 1.
+		band.restart()
+		band.emitting = true
+
+func suspend() -> void:
+	feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for band in clouds:
+		band.speed_scale = 0.
 
 func stop() -> void:
 	hide()
+	ground.hide()
 	feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for band in clouds:
+		band.speed_scale = 1.
+		band.emitting = false
 
-func sample(t: float) -> void:
-	if t<0. or t>=CLEAR:
-		stop()
+func sample(t: float, motion: Sequence) -> void:
+	if t>=CLEAR:
+		if visible:
+			stop()
 		return
 	show()
-	material.set_shader_parameter("crossing",t-CLOUD)
-	if t>=CLOUD:
-		feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		return
-	feed.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	# 먼저 시선을 들고 가속한다. 지붕을 넘을 즈음 광장을 짧게 내려다본 뒤 구름으로 고개를 든다.
-	var launch := smoothstep(0.,.18,t)
-	var climb := maxf(0.,(t-.021)/.474)
+	ground.visible = not motion.space
+	feed.render_target_update_mode = SubViewport.UPDATE_DISABLED if motion.space else SubViewport.UPDATE_ALWAYS
+	var crossing := t-Sequence.SWAP
+	material.set_shader_parameter("crossing",crossing)
+	# 멀리 있는 층을 먼저, 가까운 입자는 더 빠르고 크게 렌즈 앞을 통과시킨다.
+	for i in clouds.size():
+		var band := clouds[i]
+		band.speed_scale = 1.
+		var u := clampf((crossing+.15-.045*i)/(.32-.07*i),0.,1.)
+		band.visible = u>0. and u<1.
+		band.position = size*Vector2(.5,lerpf(-.26,1.32,u))
+		band.scale = Vector2.ONE*size.y/360.*lerpf(.76,1.65,u)
+		band.modulate.a = sin(PI*u)*.78*smoothstep(.024,.078,absf(crossing))
+	# 누를 때 눈높이를 먼저 낮추고, 화각을 벌리면서 지붕 너머로 시선을 든다.
+	var up := smoothstep(Sequence.DIP,Sequence.DIP+.18,t)
 	var angle := _start.basis.get_euler()
-	angle.x = lerpf(angle.x,-.13,launch)-.20*smoothstep(.18,.35,t)+.92*smoothstep(.35,.66,t)
-	angle.z *= 1.-launch
-	# 지면에서 떨어질 때 조금 물러서며 눈앞의 나뭇가지와 처마를 넓게 담는다.
-	var retreat := Vector3.BACK.rotated(Vector3.UP,angle.y)*1.45*smoothstep(.075,.33,t)
-	eye.global_transform = Transform3D(Basis.from_euler(angle),_start.origin+retreat+Vector3.UP*26.*pow(climb,2.59))
-	eye.fov = lerpf(_fov,83.,smoothstep(.02,.48,t))
-
-# 구름을 벗어날 때 남은 거리의 비율. 도착하면 기존 전개 카메라와 위치와 속도가 일치한다.
-static func approach(t: float) -> float:
-	var u := clampf((t-CLOUD)/(DURATION-CLOUD),0.,1.)
-	return (1.-u)*(1.-u)
+	angle.x = lerpf(angle.x-.056*motion.dip,-.14,up)-.19*smoothstep(.39,.53,t)+.95*smoothstep(.53,.77,t)
+	angle.z = lerpf(angle.z,-.024,motion.dip)+.15*motion.widen
+	var lift := HEIGHT*motion.height-.14*motion.dip
+	eye.global_transform = Transform3D(Basis.from_euler(angle),_start.origin+Vector3.UP*lift)
+	eye.fov = lerpf(_fov-9.*motion.dip,Sequence.WIDE,motion.widen)
