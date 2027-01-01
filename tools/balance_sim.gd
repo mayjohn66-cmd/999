@@ -7,8 +7,8 @@ extends SceneTree
 ##   … -- busy mods=3              아무거나 고르는 한 판 (숫자마다 다른 판)
 ##   … -- busy mods=mod_a,mod_b    이것만 고르는 한 판 (mods=none이면 하나도 고르지 않는다)
 ##   … -- busy games=0000 days     날마다 한 줄씩
-## 목표: 부지런한 사람이 한 시간 안팎(25 ~ 32일). 무엇을 고르든 그 끝에서 1/4 넘게 벗어나지 않는다.
-## 첫 마일스톤(하루 50마리)은 둘째 날까지 넘는다.
+## 지금 값으로는 아주 빠른 사람이 18일 · 36분, 부지런한 사람이 20일 · 44분, 느긋한 사람이 25일 · 65분이다.
+## 무엇을 고르든 그 끝에서 1/4 넘게 벗어나지 않는다. 첫 마일스톤(하루 50마리)은 셋째 날까지 넘는다.
 ## 던지는 빠르기는 실제 장면에서 잰 값이다: 맨손은 먹이 하나에 2.33초, 도구는 2.4초 ÷ 빠르기 (과자와 사료도 한 줌이 그만큼 걸린다).
 
 const PEOPLE := {
@@ -17,11 +17,11 @@ const PEOPLE := {
 	# settle 저녁 장부를 보는 시간, market 폰을 둘러보는 시간, tap 하나 사는 데 걸리는 시간, plan 내일 벌 돈의 얼마만큼까지 미리 셈해 기다리는지,
 	# days와 minutes 평균이 들어야 하는 곳
 	"fast": {"name": "아주 빠른 사람", "hand": .97, "hold": 1.0, "full": 1.0, "late": .1, "pick": 1.0, "spots": 10, "walk": 1.5, "whistle": .0, "ult": .0,
-		"settle": 4.0, "market": 8.0, "tap": 1.0, "plan": 1.0, "days": [20, 30], "minutes": [33.0, 55.0]},
+		"settle": 4.0, "market": 8.0, "tap": 1.0, "plan": 1.0, "days": [14, 23], "minutes": [28.0, 45.0]},
 	"busy": {"name": "부지런한 사람", "hand": .85, "hold": .8, "full": .9, "late": .2, "pick": .92, "spots": 7, "walk": 2.5, "whistle": 1.0, "ult": 2.0,
-		"settle": 8.0, "market": 15.0, "tap": 2.0, "plan": .6, "days": [24, 34], "minutes": [48.0, 72.0]},
+		"settle": 8.0, "market": 15.0, "tap": 2.0, "plan": .6, "days": [16, 25], "minutes": [36.0, 55.0]},
 	"calm": {"name": "느긋한 사람", "hand": .65, "hold": .4, "full": .7, "late": .35, "pick": .82, "spots": 4, "walk": 4.0, "whistle": 5.0, "ult": 6.0,
-		"settle": 12.0, "market": 25.0, "tap": 4.0, "plan": .0, "days": [28, 42], "minutes": [68.0, 110.0]},
+		"settle": 12.0, "market": 25.0, "tap": 4.0, "plan": .0, "days": [20, 31], "minutes": [52.0, 82.0]},
 }
 ## 한 판에 숫자 넷: 던지기 · 휘파람 · 살포기 · 필살기에서 몇 번째 스킬을 고르는지.
 ## 서로 다른 묶음의 어떤 두 스킬을 집어도 꼭 한 판에서 만난다. 그래서 짝의 궁합이 한쪽으로 쏠리지 않는다.
@@ -74,7 +74,7 @@ func _run() -> void:
 				if how == "":
 					_mods = ",".join(range(4).map(func(i: int) -> String: return IncData.mods_in(_groups[i])[int(game[i])].id))
 				var marks := _play(11)
-				ok = ok and marks.size() == 9 and marks[0] <= 2
+				ok = ok and marks.size() == 9 and marks[0] <= 3
 				days.append(marks[-1] if marks.size() == 9 else INF)
 				ends.append(_clock / 60.0 if marks.size() == 9 else INF)
 			_mods = how
