@@ -250,6 +250,8 @@ func _after_page() -> void:
 	var due := GameState.mod_due()
 	if due!="":
 		phase = TALK
+		_sleep(false)
+		page.close()
 		_m.hud.talk.open(due)
 		_rest()
 	else:

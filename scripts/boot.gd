@@ -4,6 +4,7 @@ extends CanvasLayer
 ## 시안: docs/references/boot_loading_spec.png
 const Display = preload("res://scripts/ui/display_settings.gd")
 const Stinger = preload("res://scripts/ui/stinger.gd")
+const Talk = preload("res://scripts/ui/npc_talk.gd")
 const NUMBER: Font = preload("res://assets/fonts/Paperlogy-9Black.ttf")
 const BOLD: Font = preload("res://assets/fonts/Pretendard-Bold.otf")
 const MEDIUM: Font = preload("res://assets/fonts/Pretendard-Medium.otf")
@@ -79,7 +80,7 @@ const PARTS: Array[String] = [
 const LATER: Array[String] = ["bread_beam","strike_target","strike_fire","strike_wave","strike_wake","strike_glint",
 	"bread_glow","aura_wheat","aura_light","gear","glass","rainbow"]
 const LATER_MANY: Array[String] = ["coin","fx_sprite","fx_ring","aura_sparks"]    # 여러 개를 한 번에 그리는 것
-const LATER_FLAT: Array[String] = ["ui/discovery_veil"]            # 화면에 덧씌우는 것
+const LATER_FLAT: Array[String] = ["ui/discovery_veil","ui/comic_ink"]            # 화면에 덧씌우는 것
 const LOADED := .72        # 파일을 다 불러왔을 때의 막대
 const BUILT := .78         # 광장을 세웠을 때의 막대
 const UNVEIL_STEPS := 14   # 광장을 처음 그리는 일을 나누는 프레임
@@ -162,8 +163,9 @@ func _unveil(game: Node) -> void:
 				thing.layers = layers[thing]
 	var later := _samples()
 	get_viewport().get_camera_3d().add_child(later)
-	for path in LATER_FLAT:            # 값을 주지 않으면 밑에 있는 화면을 그대로 그려서 보이지 않는다
+	for path in LATER_FLAT:            # 값을 주지 않으면 밑에 있는 화면을 그대로 그리거나 비쳐 보여서 보이지 않는다
 		var dot := ColorRect.new()
+		dot.color = Color(1,1,1,0)
 		dot.size = Vector2.ONE*2.
 		dot.material = ShaderMaterial.new()
 		dot.material.shader = load("res://scripts/%s.gdshader"%path)
@@ -171,6 +173,7 @@ func _unveil(game: Node) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	later.queue_free()
+	await Talk.rehearse(page)
 
 func _samples() -> Node3D:
 	var box := Node3D.new()

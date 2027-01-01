@@ -41,7 +41,7 @@ func take(id: String) -> Image:
 	return _trim(image)
 
 ## 바탕이 비치는 작은 무대: 광장과 같은 햇빛과 카메라(Eye)
-static func booth(size: Vector2i) -> SubViewport:
+static func booth(size: Vector2i, back := Color("#f3efe8")) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.size = size
 	vp.own_world_3d = true
@@ -51,7 +51,7 @@ static func booth(size: Vector2i) -> SubViewport:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color("#f3efe8")
+	env.environment.background_color = back            # 비어 있는 자리의 색. 투명하지만 모델의 가장자리에는 이 색이 섞인다
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color("#fff6e8")
 	env.environment.ambient_light_energy = .76
