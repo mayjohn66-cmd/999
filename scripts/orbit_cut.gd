@@ -33,7 +33,6 @@ var relay := Relay.new()
 var ascent := Ascent.new()
 var motion := Sequence.new()
 var lines := ColorRect.new()
-var reticle := preload("res://scripts/ui/orbit_reticle.gd").new()
 var space := Node3D.new()
 var earth := MeshInstance3D.new()
 var projectile := MeshInstance3D.new()
@@ -75,8 +74,6 @@ func _ready() -> void:
 	lines.name = "SpeedLines"
 	lines.material = ShaderMaterial.new()
 	lines.material.shader = preload("res://scripts/orbit_speed_lines.gdshader")
-	reticle.name = "Reticle"
-	reticle.hide()
 	relay.name = "Relay"
 	ascent.name = "Ascent"
 	frame.name = "OrbitFrame"
@@ -91,7 +88,7 @@ func _ready() -> void:
 	flash.material = ShaderMaterial.new()
 	flash.material.shader = preload("res://scripts/orbit_transition.gdshader")
 	add_child(relay)
-	for item: Control in [sky,frame,radiance,ascent,lines,reticle,flash]:
+	for item: Control in [sky,frame,radiance,ascent,lines,flash]:
 		relay.picture.add_child(item)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		item.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -434,7 +431,6 @@ func stop() -> void:
 	motion.stop()
 	hide()
 	lines.hide()
-	reticle.hide()
 	space.hide()
 	ascent.stop()
 	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -526,7 +522,6 @@ func _sample(t: float) -> void:
 		sky.material.set_shader_parameter("approach",1.-motion.restore)
 		earth.material_override.set_shader_parameter("clock",t-ARRIVED)
 		earth.material_override.set_shader_parameter("dim",.37*charge+.23*turn)
-	reticle.aim(_uv(payload.global_position),motion.popup,charge,motion.fired)
 	_illuminate(t,deploy,crane,close,charge,pass_by)
 
 func _deploy(deploy: float, level: float, charge: float, fire: float, sway: float) -> void:

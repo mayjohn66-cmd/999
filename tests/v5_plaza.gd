@@ -1963,7 +1963,6 @@ func _part_ultimate() -> void:
 	var hidden_cut := false
 	var spring := 0.
 	var settled_view := false
-	var popup_frames := 0
 	var shake := 0.
 	var hull_kick := 0.
 	var frozen := []
@@ -2059,10 +2058,6 @@ func _part_ultimate() -> void:
 				settled_view = settled_view and cut.camera.global_position.distance_to(cut.bus.global_position)>nearest+.4
 			if t>=cut.CHARGE and t<cut.CHARGE+.017:
 				panels_open = cut.hinges.size()==6 and cut.hinges.all(func(leaf: Node3D) -> bool: return absf(leaf.rotation.y)<.01) and not cut.rings[2].visible and cut.petals[0].rotation.x< -1.
-			if t>cut.PREPARE and t<cut.RELEASE and cut.reticle.visible:
-				popup_frames += 1
-			if t<cut.PREPARE or t>=cut.RELEASE:
-				clear_aim = clear_aim and not cut.reticle.visible
 			synchronized = synchronized and cut.motion.fired==(t>=cut.RELEASE)
 			if t<cut.CHARGE:
 				for ring: MeshInstance3D in cut.rings:
@@ -2300,7 +2295,7 @@ func _part_ultimate() -> void:
 	_check(dip_y<-.13 and narrow_fov<start_fov-8.9 and first_half>0. and first_half<4.,"0.14초 동안 눈높이와 화각이 줄고 지수 가속으로 올라간다 (%.2f, %.1f°, 중간 %.2fm)"%[dip_y,narrow_fov,first_half])
 	_check(climbing and altitude>60. and ground_frames>=50 and banking>.10 and rush_frames>=24,"지붕 위로 솟으면서 화면이 기울고 속도선이 생긴다 (%.1fm, %d프레임)"%[altitude,ground_frames])
 	_check(hidden_cut and approaching and approach_frames>=62,"130도 광각에서 구름에 가려진 한 프레임 안에 지상과 위성을 바꾼다 (%d프레임)"%approach_frames)
-	_check(settled_view and spring>1.075 and popup_frames>=30,"목표를 지난 뒤 75도로 복귀하고 포신 개방과 함께 조준기가 열린다 (%.3f, %d프레임)"%[spring,popup_frames])
+	_check(settled_view and spring>1.075 and not cut.relay.picture.has_node("Reticle"),"목표를 지난 뒤 75도로 복귀하고 위성 화면에 조준 UI가 없다")
 	_check(unlit and call._hold.get_child_count()==1 and call.get_child_count()==0,"단추를 누를 때 섬광, 불꽃과 지상 광선이 없다")
 	_check(quiet_sky,"발사 직후 포구 충격파가 사라지면 재진입 전까지 추가 섬광이 없다")
 	_check(not early_lift and rising>.20 and wave_frozen and mark.position.is_zero_approx(),"착탄 뒤 입간판이 들리고 정지 중에는 멈췄다가 제자리에 내려온다 (최고 %.2fm)"%rising)

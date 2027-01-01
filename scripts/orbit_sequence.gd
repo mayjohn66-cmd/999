@@ -18,7 +18,6 @@ var widen := 0.
 var dock := 0.
 var restore := 0.
 var hatch := 0.
-var popup := 0.
 var charge := 0.
 var space := false
 var fired := false
@@ -33,7 +32,6 @@ func start(owner: Node) -> void:
 	dock = 0.
 	restore = 0.
 	hatch = 0.
-	popup = 0.
 	charge = 0.
 	space = false
 	fired = false
@@ -48,7 +46,6 @@ func start(owner: Node) -> void:
 	_track.chain().tween_property(self,"dock",1.,DOCK).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_track.parallel().tween_property(self,"restore",1.,DOCK).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_track.parallel().tween_property(self,"hatch",1.,DOCK).set_trans(Tween.TRANS_LINEAR)
-	_track.parallel().tween_property(self,"popup",1.,DOCK).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_track.chain().tween_property(self,"charge",1.,BUILD).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_track.chain().tween_callback(_launch)
 
