@@ -272,13 +272,9 @@ static func _swell(from: PackedInt32Array, to: int) -> PackedInt32Array:
 		due -= out[out.size()-1]
 	return out
 
-## 엔딩: 온 하늘과 지붕의 비둘기까지 모두 부른다. release()까지 이대로 있는다.
+## 엔딩: 온 하늘과 지붕의 비둘기까지 모두 부른다.
 func summon() -> void:
 	_feast = true
-	sync()
-
-func release() -> void:
-	_feast = false
 	sync()
 
 ## 저장을 불러왔거나 새로 시작할 때: 날아오는 장면 없이 바로 채운다.

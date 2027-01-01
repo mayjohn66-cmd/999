@@ -29,11 +29,11 @@ const AUTOSAVE_SECONDS := 12.0
 ## 기기 설정은 저장 파일과 따로 둔다 (새 게임을 시작해도 남는다)
 const SETTINGS_PATH := "user://gugudan_settings.cfg"
 const SWARM_DENSITY_SCALE: Array[float] = [0.5, 0.75, 1.0]   # ADR-021 군집 밀도
-const SWARM_DENSITY_NAMES: Array[String] = ["낮음", "보통", "높음"]
-const SETTING_DEFAULTS := {"swarm_density": 1, "window_mode": 0, "resolution": 0,
-	"master_vol": 85, "bgm_vol": 70, "sfx_vol": 90, "look_speed": 50}
-const SETTING_RANGES := {"swarm_density": [0, 2], "window_mode": [0, 1], "resolution": [0, 2],
-	"master_vol": [0, 100], "bgm_vol": [0, 100], "sfx_vol": [0, 100], "look_speed": [0, 100]}
+const SETTING_DEFAULTS := {"swarm_density": 1, "window_mode": 0, "window_size": Vector2i(1280, 720),
+	"bgm_vol": 70, "sfx_vol": 90, "look_speed": 50}
+const SETTING_RANGES := {"swarm_density": [0, 2], "window_mode": [0, 1],
+	"bgm_vol": [0, 100], "sfx_vol": [0, 100], "look_speed": [0, 100]}
+const MASTER_VOLUME := 85         # 전체 음량은 정해 두고, 배경음과 효과음만 고르게 한다
 
 signal state_changed                                   # 화면을 새로 그릴 일이 있음 (한 프레임에 한 번)
 signal day_started(number: int)                        # 아침: 광장이 0마리로 열림
@@ -1293,8 +1293,21 @@ func _load_settings() -> void:
 	if file.load(SETTINGS_PATH) == OK and file.has_section("settings"):
 		for key in file.get_section_keys("settings"):
 			settings[key] = file.get_value("settings", key)
+		_from_old_settings()
 	for key: String in SETTING_RANGES:
 		settings[key] = clampi(int(settings[key]), SETTING_RANGES[key][0], SETTING_RANGES[key][1])
+
+## v6까지 따로 고르던 전체 음량과 해상도를 지금 설정으로 옮긴다. 듣던 크기와 보던 창이 그대로 이어진다.
+func _from_old_settings() -> void:
+	if settings.has("master_vol"):
+		for key in ["bgm_vol", "sfx_vol"]:
+			settings[key] = clampi(roundi(float(settings[key]) * float(settings.master_vol) / MASTER_VOLUME), 0, 100)
+		settings.erase("master_vol")
+	if settings.has("resolution"):
+		settings.window_size = [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)][clampi(int(settings.resolution), 0, 2)]
+		settings.erase("resolution")
+	if not settings.window_size is Vector2i or settings.window_size.x < 320 or settings.window_size.y < 180:
+		settings.window_size = SETTING_DEFAULTS.window_size
 
 func get_setting(key: String, default_value: Variant = null) -> Variant:
 	return settings.get(key, SETTING_DEFAULTS.get(key, default_value))

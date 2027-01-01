@@ -545,18 +545,6 @@ func hush() -> void:
 	if _bubble:
 		_bubble.hide()
 
-## 엔딩이 끝나면 더미에서 내려와 계단 옆 제자리로 걸어간다.
-func walk_home() -> void:
-	staged = false
-	mayor.megaphone = 0.
-	mayor.shout = 0.
-	mayor.tremble = 0.
-	mayor.surrender = 1.
-	var ease := create_tween().set_parallel()
-	for row: Array in [["panic",0.],["glad",1.],["limp",0.],["sprout",0.],["flag_size",1.]]:
-		ease.tween_property(mayor,row[0],row[1],.9)
-	mayor.stroll(Ground.nearest(STEPS,.3),1.9)
-
 ## 항복한 시장님은 계단 옆에 서 있다.
 func settle_mayor() -> void:
 	if mayor==null:

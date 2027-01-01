@@ -130,44 +130,6 @@ static func write(on: CanvasItem, font: Font, text: String, x: float, y: float, 
 	on.draw_string(font,at,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 	return wide(font,text,px)
 
-## 낱말을 줄에 나눠 담는다. 줄마다 길이가 비슷하고, 문장이나 쉼표에서 줄이 바뀌는 쪽을 고른다. 못 담으면 빈 배열
-static func fold(font: Font, px: int, text: String, room: float, most := 3) -> PackedStringArray:
-	var words := text.split(" ",false)
-	var gap := wide(font," ",px)
-	var upto := PackedFloat32Array([0.])            # 첫 낱말부터 여기까지의 너비. 글꼴에 묻는 것은 낱말마다 한 번뿐이다
-	for word in words:
-		upto.append(upto[-1]+wide(font,word,px)+gap)
-	var best := []
-	var least := INF
-	for k in range(1,mini(most,words.size())+1):
-		var at := range(k)+[words.size()]           # 줄마다 첫 낱말, 그리고 끝
-		while true:
-			var longest := 0.
-			for i in k:
-				longest = maxf(longest,upto[at[i+1]]-upto[at[i]]-gap)
-			if longest<=room:
-				var cost := k*.22
-				for i in k:
-					cost += pow((longest-(upto[at[i+1]]-upto[at[i]]-gap))/room,2.)
-					if i+1<k:
-						var last := words[at[i+1]-1][-1]
-						cost -= .22 if last in "!?…—~" else .18 if last=="," else 0.
-				if cost<least:
-					least = cost
-					best = at.duplicate()
-			var j := k-1
-			while j>0 and at[j]==words.size()-k+j:
-				j -= 1
-			if j<=0:
-				break
-			at[j] += 1
-			for n in range(j+1,k):
-				at[n] = at[n-1]+1
-	var lines := PackedStringArray()
-	for i in best.size()-1:
-		lines.append(" ".join(words.slice(best[i],best[i+1])))
-	return lines
-
 ## 아주 살짝 넘쳤다 돌아오는 곡선 (찍히고 튀어나오는 것들)
 static func back(u: float) -> float:
 	var v := clampf(u,0.,1.)-1.

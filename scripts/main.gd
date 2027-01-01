@@ -279,7 +279,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ESCAPE,KEY_ENTER]:
 			get_viewport().set_input_as_handled()
 			if ending.final():
-				ending.leave()
+				ending.press()
 			else:
 				ending.skip()
 		return
@@ -551,19 +551,7 @@ func _finale() -> void:
 	ending = Ending.new()
 	ending.book = _book
 	add_child(ending)
-	ending.over_now.connect(func() -> void: ending = null)
 	ending.start(self)
-	_sync_mouse()
-
-## 엔딩을 다 보고 광장으로 돌아온다. 카메라가 사람의 눈으로 미끄러져 돌아간다.
-## 장면을 찍던 자리 바로 뒤에서 다시 걷기 시작한다.
-func end_finale(place: Vector3, facing: float) -> void:
-	hud.cinematic = false
-	hud.goal.snap()
-	player.reset(Ground.nearest(place,.35),facing)
-	_glide = 1.
-	_glide_from = camera.transform
-	_glide_fov = camera.fov
 	_sync_mouse()
 
 ## 지금 보고 있는 것 가운데 가장 가운데에 있는 것
@@ -647,12 +635,11 @@ func _process(delta: float) -> void:
 		_finale()
 	if ending:
 		ending.advance(delta)
-		if ending and not ending.over:
-			_rock(delta)
-			looks.player = player.at
-			hands.hidden = true
-			hands.advance(delta)
-			return
+		_rock(delta)
+		looks.player = player.at
+		hands.hidden = true
+		hands.advance(delta)
+		return
 	hud.hold_celebrations = orbital.busy() or is_instance_valid(orbital.strike)
 	hud.call_focus = orbital.focus()
 	var act := can_act()

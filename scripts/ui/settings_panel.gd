@@ -1,257 +1,188 @@
-extends PanelContainer
+extends Control
 class_name SettingsPanel
-## ADR-035 설정 / 게임 메뉴 v3 (docs/references/settings_ui_spec.png)
-## 다크 먹지 프레임(ui_settings_frame.png) + 세그먼트 토글(seg_on/off) + 노란 팝-잉크 볼륨 슬라이더.
-##  화면·성능: 화면 모드(창/전체) · 해상도(3단) · 새 떼 크기(3단)
-##  조작: 마우스 빠르기 (걸어 다니는 광장)
-##  사운드: 전체 / 배경음 / 효과음 0~100% (0% = 음소거)
-##  하단: 닫기(게임으로 돌아가기) / 타이틀 화면으로 · 게임 종료 (작게)
+## 설정 · 일시정지(Esc) 창 (v7.16). 기획이 준 사선 만화 프레임(ui_settings_frame.png) 안에 꼭 쓰는 것만 둔다:
+## 배경음 · 효과음 · 마우스 빠르기 · 화면 모드 · 화면에 보이는 새, 그리고 [계속하기] [타이틀로].
+## 창 크기는 창 모서리를 끌어 바꾸면 그대로 기억한다.
 
 signal close_requested
 signal title_requested
-signal quit_requested
 
+const Comic = preload("res://scripts/ui/comic.gd")
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const Display = preload("res://scripts/ui/display_settings.gd")
 const FRAME: Texture2D = preload("res://assets/ui/ui_settings_frame.png")
-const SEG_ON: Texture2D = preload("res://assets/ui/ui_settings_seg_on.png")
-const SEG_OFF: Texture2D = preload("res://assets/ui/ui_settings_seg_off.png")
 const GRABBER: Texture2D = preload("res://assets/ui/ui_settings_slider_grabber.png")
-const SIZE := Vector2(632, 642)
+const K := 1.16                   # 프레임 그림 → 화면
+const BAND := Vector2(375,77)     # 남색 제목 띠의 가운데와 기울기 (그림의 픽셀)
+const TILT := -.0626
+const LEFT := [Vector2(59,134),Vector2(23,421)]          # 크림색 바탕의 왼쪽 선과 오른쪽 선
+const RIGHT := [Vector2(676,95),Vector2(625,421)]
+const TOP := 160.0                # 첫 줄의 가운데 높이와 줄 사이
+const STEP := 41.0
+const FOOT := 384.0               # 단추 줄
 
-const SEGMENTS := {
-	"window_mode": ["창모드", "전체화면"],
-	"resolution": ["1280×720", "1600×900", "1920×1080"],
-	"swarm_density": [],   # 이름은 GameState에서 (낮음 40% · 보통 75% · 높음 100%)
-}
-const VOLUMES := [["master_vol", "전체 음량"], ["bgm_vol", "배경음 (BGM)"], ["sfx_vol", "효과음 (SFX)"]]
-
-var segs := {}            # key -> Array[Button]
-var sliders := {}         # key -> HSlider
-var values := {}          # key -> Label
+var segs := {}                    # 설정 → 단추들
+var sliders := {}                 # 설정 → HSlider
+var values := {}                  # 설정 → 오른쪽의 %
 var close_button: Button
 var title_button: Button
-var quit_button: Button
+var _sheet := Control.new()
+var _resized := Timer.new()
 
 func _init() -> void:
-	anchor_left = .5
-	anchor_right = .5
-	anchor_top = .5
-	anchor_bottom = .5
-	offset_left = -SIZE.x * .5
-	offset_right = SIZE.x * .5
-	offset_top = -SIZE.y * .5 + 6
-	offset_bottom = SIZE.y * .5 + 6
-	visible = false
-	var frame := StyleBoxTexture.new()
-	frame.texture = FRAME
-	frame.content_margin_left = 44
-	frame.content_margin_right = 44
-	frame.content_margin_top = 52
-	frame.content_margin_bottom = 34
-	add_theme_stylebox_override("panel", frame)
+	name = "Settings"
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_STOP              # 창 뒤의 광장은 눌리지 않는다
+	hide()
+	_sheet.name = "Sheet"
+	_sheet.mouse_filter = MOUSE_FILTER_IGNORE
+	_sheet.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_sheet.size = FRAME.get_size()*K
+	_sheet.position = (Comic.SCREEN-_sheet.size)*.5
+	_sheet.pivot_offset = _sheet.size*.5
+	_sheet.draw.connect(_draw_sheet)
+	add_child(_sheet)
+	_slider("bgm_vol",0,"배경음")
+	_slider("sfx_vol",1,"효과음")
+	_slider("look_speed",2,"마우스 빠르기")
+	_segments("window_mode",3,"화면 모드",["창 모드","전체 화면"])
+	_segments("swarm_density",4,"화면에 보이는 새",["적게","보통","많이"])
+	close_button = _button("계속하기",Ink.YELLOW,21)
+	close_button.pressed.connect(func() -> void: close_requested.emit())
+	close_button.draw.connect(_draw_key)
+	title_button = _button("타이틀로",Comic.WHITE,18)
+	title_button.pressed.connect(func() -> void: title_requested.emit())
+	_resized.one_shot = true
+	_resized.wait_time = .5
+	_resized.timeout.connect(Display.remember)
+	add_child(_resized)
 
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	add_child(col)
-
-	col.add_child(_section("화면 · 성능"))
-	col.add_child(_seg_row("window_mode", "화면 모드", SEGMENTS.window_mode))
-	col.add_child(_seg_row("resolution", "해상도", SEGMENTS.resolution))
-	var dens: Array[String] = []
-	for i in GameState.SWARM_DENSITY_NAMES.size():
-		dens.append("%s %d%%" % [GameState.SWARM_DENSITY_NAMES[i], roundi(GameState.SWARM_DENSITY_SCALE[i] * 100)])
-	col.add_child(_seg_row("swarm_density", "화면에 보이는 새", dens))
-	col.add_child(_slider_row("look_speed", "마우스 빠르기"))
-	col.add_child(_section("사운드"))
-	for v in VOLUMES:
-		col.add_child(_slider_row(v[0], v[1]))
-	col.add_child(_rule())
-
-	close_button = Button.new()
-	close_button.text = "닫기  (게임으로 돌아가기)"
-	close_button.custom_minimum_size = Vector2(0, 56)
-	Ink.choice_button(close_button, 18, 0, true)
-	close_button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	close_button.pressed.connect(func(): close_requested.emit())
-	col.add_child(close_button)
-	# 잘못 누르지 않도록 낮고 어둡게. 둘 다 누르는 즉시 자동 저장한다.
-	var leave := HBoxContainer.new()
-	leave.add_theme_constant_override("separation", 12)
-	col.add_child(leave)
-	title_button = _quiet_button("타이틀 화면으로", Color(Ink.OFFWHITE, .72))
-	title_button.pressed.connect(func(): title_requested.emit())
-	leave.add_child(title_button)
-	quit_button = _quiet_button("게임 종료", Color("#f0958c"))
-	quit_button.pressed.connect(func(): quit_requested.emit())
-	leave.add_child(quit_button)
-
-	# 좌상단 노랑 제목 탭 · 우상단 ESC X
-	var tab := Ink.label("게임 메뉴 · 설정", 19, Ink.INK)
-	var tab_box := Ink.sheet(Ink.YELLOW, 0, 4, 3)
-	tab_box.content_margin_left = 18
-	tab_box.content_margin_right = 18
-	tab_box.content_margin_top = 8
-	tab_box.content_margin_bottom = 10
-	tab.add_theme_stylebox_override("normal", tab_box)
-	tab.position = Vector2(26, -26)
-	add_child(tab)
-	var esc := Button.new()
-	esc.text = "ESC  X"
-	Ink.dark_button(esc, 14, 8)
-	esc.position = Vector2(SIZE.x - 120, 26)
-	esc.pressed.connect(func(): close_requested.emit())
-	add_child(esc)
-	# PanelContainer가 자식을 꽉 채우지 않도록 오버레이 두 개는 직접 배치한다.
-	sort_children.connect(func():
-		tab.size = tab.get_minimum_size()
-		tab.position = Vector2(26, -26)
-		esc.size = esc.get_minimum_size()
-		esc.position = Vector2(SIZE.x - esc.size.x - 34, 24)
-	)
-
-	GameState.settings_changed.connect(func(key: String, _v: Variant):
+func _ready() -> void:
+	get_window().size_changed.connect(func() -> void: _resized.start())
+	GameState.settings_changed.connect(func(key: String, _v: Variant) -> void:
 		sync(key)
-		if key in ["window_mode", "resolution"]:
-			Display.apply()
-	)
-	visibility_changed.connect(func():
-		if visible:
-			title_button.visible = not GameState.title_active
-			for k in segs.keys() + sliders.keys():
-				sync(k)
-	)
-	for k in segs.keys() + sliders.keys():
-		sync(k)
+		if key=="window_mode":
+			Display.apply())
+	visibility_changed.connect(_on_shown)
+	_on_shown()
 
-func _quiet_button(text: String, ink: Color) -> Button:
+func _on_shown() -> void:
+	for key: String in segs.keys()+sliders.keys():
+		sync(key)
+	title_button.visible = not GameState.title_active
+	close_button.text = "닫기" if GameState.title_active else "계속하기"
+	var wide := _edge(RIGHT,FOOT)-_edge(LEFT,FOOT)-72.
+	var left := _edge(LEFT,FOOT)+36.
+	var main := wide if GameState.title_active else wide*.60
+	close_button.position = Vector2(left,FOOT-22.)*K
+	close_button.size = Vector2(main,46.)*K
+	title_button.position = Vector2(left+main+14.,FOOT-22.)*K
+	title_button.size = Vector2(wide-main-14.,46.)*K
+	_sheet.queue_redraw()
+	if visible:
+		_sheet.scale = Vector2.ONE*.93
+		create_tween().tween_property(_sheet,"scale",Vector2.ONE,.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## 그 높이에서 바탕의 왼쪽이나 오른쪽 끝 (그림의 픽셀)
+static func _edge(line: Array, y: float) -> float:
+	return remap(y,line[0].y,line[1].y,line[0].x,line[1].x)
+
+func _row(i: int) -> Vector3:                          # [왼쪽, 오른쪽, 가운데 높이]
+	var y := TOP+STEP*i
+	return Vector3(_edge(LEFT,y)+34.,_edge(RIGHT,y)-34.,y)
+
+func _label(words: String, i: int) -> void:
+	var row := _row(i)
+	var text := Ink.label(words,18,Comic.BLACK)
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text.position = Vector2(row.x,row.z-18.)*K
+	text.size = Vector2(190.,36.)*K
+	_sheet.add_child(text)
+
+func _slider(key: String, i: int, words: String) -> void:
+	_label(words,i)
+	var row := _row(i)
+	var bar := HSlider.new()
+	bar.min_value = 0
+	bar.max_value = 100
+	bar.step = 1
+	for what: Array in [["slider",Comic.NAVY],["grabber_area",Ink.YELLOW],["grabber_area_highlight",Ink.YELLOW]]:
+		bar.add_theme_stylebox_override(what[0],Comic.Slab.make(what[1],Comic.BLACK,Vector2(0,8),Vector2(3,3) if what[0]=="slider" else Vector2.ZERO,Vector2.ZERO,5.,3.))
+	bar.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+	for what in ["grabber","grabber_highlight"]:
+		bar.add_theme_icon_override(what,GRABBER)
+	bar.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	bar.position = Vector2(row.x+176.,row.z-15.)*K
+	bar.size = Vector2(row.y-row.x-176.-58.,30.)*K
+	_sheet.add_child(bar)
+	var much := Ink.label("",17,Comic.BLACK)
+	much.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	much.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	much.position = Vector2(row.y-54.,row.z-18.)*K
+	much.size = Vector2(54.,36.)*K
+	_sheet.add_child(much)
+	bar.value_changed.connect(func(v: float) -> void:
+		much.text = "%d%%"%int(v)
+		GameState.set_setting(key,int(v)))
+	sliders[key] = bar
+	values[key] = much
+
+func _segments(key: String, i: int, words: String, names: Array) -> void:
+	_label(words,i)
+	var row := _row(i)
+	var full := row.y-row.x-176.
+	var one := (full-8.*(names.size()-1))/names.size()
+	var list: Array[Button] = []
+	for k in names.size():
+		var b := Button.new()
+		b.text = names[k]
+		b.toggle_mode = true
+		Comic.button(b,Comic.WHITE,Comic.BLACK,16,Vector2(8,4),Comic.BLACK,7.)
+		for what in ["pressed","hover_pressed"]:          # 고른 것은 노랑으로 눌려 있다
+			b.add_theme_stylebox_override(what,Comic.Slab.make(Ink.YELLOW,Comic.BLACK,Vector2(8,4),Vector2(3,3),Vector2.ZERO,7.,3.))
+		b.add_theme_stylebox_override("normal",Comic.Slab.make(Comic.WHITE,Comic.BLACK,Vector2(8,4),Vector2.ZERO,Vector2.ZERO,7.,2.5))
+		b.add_theme_stylebox_override("hover",Comic.Slab.make(Color("#fff1b8"),Comic.BLACK,Vector2(8,4),Vector2.ZERO,Vector2.ZERO,7.,2.5))
+		b.position = Vector2(row.x+176.+(one+8.)*k,row.z-15.)*K
+		b.size = Vector2(one,30.)*K
+		b.pressed.connect(func() -> void:
+			GameState.set_setting(key,k)
+			sync(key)
+			Sfx.play_ui_click())
+		_sheet.add_child(b)
+		list.append(b)
+	segs[key] = list
+
+func _button(words: String, tone: Color, px: int) -> Button:
 	var b := Button.new()
-	b.text = text
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size.y = 38
-	Ink.dark_button(b, 15, 5)
-	b.add_theme_stylebox_override("normal", Ink.sheet(Color("#262c3a"), 5, 0, 2))
-	b.add_theme_color_override("font_color", ink)
-	b.add_theme_color_override("font_focus_color", ink)
+	b.text = words
+	Comic.button(b,tone,Comic.BLACK,px,Vector2(18,8),Comic.BLACK,10.)
+	_sheet.add_child(b)
 	return b
 
-func _section(text: String) -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	box.add_child(Ink.label(text, 13, Color("#FFCE34")))
-	box.add_child(_rule())
-	return box
+## [계속하기] 글 옆의 글쇠 이름표
+func _draw_key() -> void:
+	var push := Vector2(4,4) if close_button.button_pressed else Vector2(-2,-2) if close_button.is_hovered() else Vector2.ZERO
+	var x := (close_button.size.x+Comic.wide(Ink.BOLD,close_button.text,21))*.5+12.
+	var key := Rect2(Vector2(x,close_button.size.y*.5-10.)+push,Vector2(36,20))
+	close_button.draw_rect(key,Comic.BLACK)
+	Comic.write(close_button,Ink.BOLD,"ESC",key.get_center().x-Comic.wide(Ink.BOLD,"ESC",12)*.5,key.get_center().y,12,Color.WHITE)
 
-func _rule() -> Control:
-	var line := ColorRect.new()
-	line.color = Color(1, 1, 1, .1)
-	line.custom_minimum_size = Vector2(0, 1)
-	return line
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0,0,0,.45))
 
-func _row(title: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var l := Ink.label(title, 17, Ink.OFFWHITE)
-	l.custom_minimum_size = Vector2(150, 0)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(l)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-	return row
-
-func _seg_style(tex: Texture2D) -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	s.texture = tex
-	s.texture_margin_left = 8
-	s.texture_margin_right = 8
-	s.texture_margin_top = 8
-	s.texture_margin_bottom = 8
-	s.content_margin_left = 10
-	s.content_margin_right = 10
-	return s
-
-func _seg_row(key: String, title: String, names: Array) -> Control:
-	var row := _row(title)
-	var buttons: Array[Button] = []
-	var width := 160.0 if names.size() == 2 else 110.0
-	for i in names.size():
-		var b := Button.new()
-		b.text = str(names[i])
-		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(width, 40)
-		b.add_theme_font_override("font", Ink.BOLD)
-		b.add_theme_font_size_override("font_size", 14)
-		b.add_theme_stylebox_override("normal", _seg_style(SEG_OFF))
-		b.add_theme_stylebox_override("hover", _seg_style(SEG_OFF))
-		b.add_theme_stylebox_override("pressed", _seg_style(SEG_ON))
-		b.add_theme_stylebox_override("hover_pressed", _seg_style(SEG_ON))
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		b.add_theme_color_override("font_color", Ink.OFFWHITE)
-		b.add_theme_color_override("font_hover_color", Ink.YELLOW)
-		b.add_theme_color_override("font_pressed_color", Ink.INK)
-		b.add_theme_color_override("font_hover_pressed_color", Ink.INK)
-		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var index := i
-		b.pressed.connect(func():
-			GameState.set_setting(key, index)
-			sync(key)
-			Sfx.play_ui_click()
-		)
-		row.add_child(b)
-		buttons.append(b)
-	segs[key] = buttons
-	return row
-
-func _slider_row(key: String, title: String) -> Control:
-	var row := _row(title)
-	var s := HSlider.new()
-	s.min_value = 0
-	s.max_value = 100
-	s.step = 1
-	s.custom_minimum_size = Vector2(290, 30)
-	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.add_theme_icon_override("grabber", GRABBER)
-	s.add_theme_icon_override("grabber_highlight", GRABBER)
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color("#242A38")
-	track.border_color = Ink.INK
-	track.set_border_width_all(2)
-	track.set_corner_radius_all(6)
-	track.content_margin_top = 6
-	track.content_margin_bottom = 6
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#FFD440")
-	fill.border_color = Ink.INK
-	fill.set_border_width_all(2)
-	fill.set_corner_radius_all(6)
-	fill.content_margin_top = 6
-	fill.content_margin_bottom = 6
-	s.add_theme_stylebox_override("slider", track)
-	s.add_theme_stylebox_override("grabber_area", fill)
-	s.add_theme_stylebox_override("grabber_area_highlight", fill)
-	s.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	row.add_child(s)
-	var pct := Ink.label("", 16, Color("#FFD440"))
-	pct.custom_minimum_size = Vector2(52, 0)
-	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(pct)
-	s.value_changed.connect(func(v: float):
-		pct.text = "%d%%" % int(v)
-		if int(GameState.get_setting(key)) != int(v):
-			GameState.set_setting(key, int(v))
-	)
-	sliders[key] = s
-	values[key] = pct
-	return row
+func _draw_sheet() -> void:
+	_sheet.draw_texture_rect(FRAME,Rect2(Vector2.ZERO,_sheet.size),false)
+	var words := "설정" if GameState.title_active else "일시정지"
+	_sheet.draw_set_transform(BAND*K,TILT)
+	Comic.shout(_sheet,Ink.BOLD,words,Vector2(-Comic.wide(Ink.BOLD,words,29)*.5,0.),29,Ink.YELLOW,7,Vector2(3,3))
+	_sheet.draw_set_transform(Vector2.ZERO)
 
 func sync(key: String) -> void:
 	if segs.has(key):
 		var on := int(GameState.get_setting(key))
-		var buttons: Array = segs[key]
-		for i in buttons.size():
-			buttons[i].set_pressed_no_signal(i == on)
+		for i in segs[key].size():
+			segs[key][i].set_pressed_no_signal(i==on)
 	elif sliders.has(key):
 		var v := int(GameState.get_setting(key))
 		sliders[key].set_value_no_signal(v)
-		values[key].text = "%d%%" % v
+		values[key].text = "%d%%"%v

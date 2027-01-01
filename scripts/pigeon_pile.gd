@@ -1,6 +1,6 @@
 extends Node3D
 ## 비둘기 더미 (10억 마리 엔딩). 하늘에서 회오리치며 쏟아져 한 사람을 덮고,
-## 꼭대기의 새들이 비켜선 사이로 백기가 올라오고, 마지막에 모두 날아 흩어진다.
+## 꼭대기의 새들이 비켜선 사이로 백기가 올라온다.
 ## 새 한 마리의 자리는 여기서 셈하고 날갯짓과 고갯짓은 평소 새 떼와 같은 셰이더가 맡는다.
 
 signal landed(count: int)
@@ -50,7 +50,6 @@ class Bird:
 	var inner := false
 
 var quake := 0.0                  # 안에서 꿈틀대는 정도
-var leaving := -1.0
 var crown_at := Callable()        # 시장님 정수리의 자리를 알려 준다
 var _birds: Array[Bird] = []
 var _batches: Array[MultiMesh] = []   # 종마다 [뒤쪽 새, 앞쪽 새]
@@ -226,14 +225,6 @@ func _hop(b: Bird, to: Vector3, arc: float, seconds: float) -> void:
 	b.down = false
 	b.settled = 0.
 
-## 모두 날아간다.
-func scatter() -> void:
-	leaving = 0.
-	_heart.hide()
-	for b in _birds:
-		if b.kind!=K.RAIN:
-			b.from = _spot(b)
-
 func _spot(b: Bird) -> Vector3:
 	if b==_crown and crown_at.is_valid():
 		return (crown_at.call()-position).lerp(b.home,_peak)
@@ -243,19 +234,12 @@ func advance(delta: float) -> void:
 	if not visible:
 		return
 	_clock += delta
-	if leaving>=0.:
-		leaving += delta
-		if leaving>2.6:
-			hide()
-			return
 	var fresh := 0
 	_tick += 1
 	for b in _birds:
 		if b.gone:
 			continue
-		if leaving>=0.:
-			_leave(b)
-		elif b.down:
+		if b.down:
 			b.settled += delta
 			if b.settled<.8 or quake>0. or (b.slot+_tick)&1:      # 다 앉은 새는 한 프레임씩 번갈아 그린다
 				_sit(b)
@@ -279,7 +263,7 @@ func advance(delta: float) -> void:
 		landed.emit(fresh)
 	# 속은 바깥 층보다 조금 늦게 차오른다
 	var fill := clampf((_clock-LULL-.35)/(POUR-.2),0.,1.)
-	_heart.visible = fill>0. and leaving<0.
+	_heart.visible = fill>0.
 	_peak = move_toward(_peak,smoothstep(.45,.95,fill),delta*3.)
 	if _heart.visible:
 		_heart.scale = Vector3(lerpf(.6,1.16,fill),lerpf(.10,1.50,fill),lerpf(.6,1.16,fill))
@@ -339,15 +323,3 @@ func _sit(b: Bird) -> void:
 		look = .5+.24*sin(_clock*1.3)*float(t>1.)
 	var lean := Basis(Vector3.UP.cross(out).normalized(),b.tilt) if b.tilt>0. and out.length()>.5 else Basis.IDENTITY
 	_put(b,at,lean*Basis(Vector3.UP,b.yaw),Vector3(2.-squash,squash,2.-squash),Color(b.seed,crouch,peck,quake*.35*float(b.seed>.6)),clampf(look,0.,1.))
-
-func _leave(b: Bird) -> void:
-	if b.kind==K.RAIN:
-		return
-	var t := leaving-b.seed*.55
-	if t<0.:
-		_put(b,b.from,Basis(Vector3.UP,b.yaw),Vector3.ONE,Color(b.seed,0,0,0))
-		return
-	var out := Vector3(b.from.x,0,b.from.z).normalized() if Vector2(b.from.x,b.from.z).length()>.1 else Vector3(sin(b.seed*TAU),0,cos(b.seed*TAU))
-	out = out.rotated(Vector3.UP,(b.seed-.5)*1.4)
-	var at := b.from+out*(1.6*t+3.6*t*t)+Vector3.UP*(2.0*t+4.4*t*t)
-	_put(b,at,Basis(Vector3.UP,atan2(-out.x,-out.z))*Basis(Vector3.RIGHT,.35),Vector3.ONE*(1.-smoothstep(1.25,1.95,t)),Color(fposmod(_clock*3.4+b.seed,1.),0,0,1))

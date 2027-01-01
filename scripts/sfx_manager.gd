@@ -210,7 +210,7 @@ func stop_music(seconds := .25) -> void:
 		_bgm_player.stop()
 		_bgm_player_alt.stop())
 
-## ADR-035 설정 v3: 전체 · 배경음 · 효과음 0~100% → 오디오 버스 볼륨 (0% = 버스 음소거)
+## 배경음 · 효과음 0~100% → 오디오 버스 볼륨 (0% = 버스 음소거)
 func _ensure_buses() -> void:
 	for name in ["BGM", "SFX"]:
 		if AudioServer.get_bus_index(name) < 0:
@@ -220,7 +220,8 @@ func _ensure_buses() -> void:
 			AudioServer.set_bus_send(i, "Master")
 
 func apply_volumes() -> void:
-	for pair in [["Master", "master_vol"], ["BGM", "bgm_vol"], ["SFX", "sfx_vol"]]:
+	AudioServer.set_bus_volume_db(0, linear_to_db(GameState.MASTER_VOLUME / 100.0))
+	for pair in [["BGM", "bgm_vol"], ["SFX", "sfx_vol"]]:
 		var i := AudioServer.get_bus_index(pair[0])
 		if i < 0:
 			continue

@@ -3,13 +3,13 @@ extends Node3D
 ##   0~3초   enter  시장님이 뒷짐을 지고 광장 한가운데로 걸어 나와, 둘러보며 헛기침한다
 ##   3~6초   shock  온 광장이 날아오른다. 화들짝 물러선 시장님 위로 하늘이 비둘기로 덮인다
 ##   6~10초  bury   여덟 종이 와르르 쏟아져 버둥대는 시장님을 파묻는다
-##   10~13초 yield  더미 꼭대기로 백기가 쑥 올라온다 → 맑은 하늘과 무지개, 도장 → final 단추 둘
+##   10~13초 yield  더미 꼭대기로 백기가 쑥 올라온다 → 맑은 하늘과 무지개, 도장
+##   그 뒤    final  광장이 만화지의 왼쪽 칸으로 오므라들고 결과 네 컷이 끼어든다 (ui/result_page.gd)
 ## main이 매 프레임 advance()를 부른다. 그동안 카메라와 시장님은 이 장면이 맡는다.
-
-signal over_now
 
 const Pile = preload("res://scripts/pigeon_pile.gd")
 const Card = preload("res://scripts/ui/ending_card.gd")
+const Page = preload("res://scripts/ui/result_page.gd")
 const Stinger = preload("res://scripts/ui/stinger.gd")
 const SPOT := Vector3(0,.16,-8.5)         # 광장 한가운데. 여기서 파묻힌다
 const WALK := 2.75                         # 걸어 들어오는 거리(m)
@@ -30,11 +30,15 @@ const WIDE := [Vector3(-.9,.52,8.6),Vector3(.1,4.9,-1.),66.]
 const HEAP := [Vector3(-1.9,1.0,5.9),Vector3(.05,1.25,0),44.]
 const TOP := [Vector3(.45,1.95,3.3),Vector3(.02,2.12,0),41.]
 const POSTER := [Vector3(1.15,1.15,4.0),Vector3(2.1,2.6,-3.),60.]
+const PLACARD := [Vector3(0,1.6,8.5),Vector3(0,1.6,-1.5),55.]       # 결과 페이지의 왼쪽 칸: 본관과 새 더미를 정면에서
+const SEAT := Vector2(.286,.79)            # 그때 정면이 화면에서 놓이는 자리 (왼쪽 칸의 가운데). 카메라를 돌리지 않고 렌즈만 민다
 const CEILING := 9.                       # 하늘을 덮은 떼의 높이(m)
 
+var book := {}                    # 마지막 날의 장부 (GameState.end_day)
 var card := Card.new()
+var page := Page.new()
 var pile := Pile.new()
-var over := false                 # 사람에게 조작을 돌려주었다
+var over := false                 # 첫 화면으로 돌아가는 중
 var phase := "cover"
 var _m: Node3D
 var _mayor: Node3D
@@ -46,7 +50,6 @@ var _cues: Array = []
 var _next := 0
 var _shot := {}
 var _want := {"shout":0.,"panic":0.,"tremble":0.,"proud":1.,"struggle":0.}
-var _after := 0.0
 var _wing_wait := 0.0
 var _foot := 0
 var _motions: Array[Tween] = []
@@ -93,8 +96,8 @@ func start(main: Node3D) -> void:
 func _set_stage() -> void:
 	_staged = true
 	_m.hud.add_child(card)
-	card.stay.connect(leave)
-	card.go_title.connect(to_title)
+	_m.hud.add_child(page)
+	page.done.connect(to_title)
 	add_child(pile)
 	pile.setup(SPOT)
 	pile.landed.connect(_on_landed)
@@ -113,7 +116,7 @@ func _set_stage() -> void:
 	_m.looks.staged = true
 	_m.looks.hush()
 	_m.looks.open_doors(1.)
-	_hide_others(true)
+	_hide_others()
 	_m.swarm.flock.settle(SPOT+Vector3(0,0,.5))
 	_mayor = _m.looks.mayor
 	_mayor.halt()
@@ -147,7 +150,7 @@ func skip() -> void:
 	pile.finish()
 	_raise_flag(true)
 	_cut("yield",POSTER,POSTER,1.)
-	_stamp()
+	_win()
 	_finale()
 
 func _motion() -> Tween:
@@ -155,18 +158,16 @@ func _motion() -> Tween:
 	_motions.append(motion)
 	return motion
 
+## 결과 페이지가 펼쳐졌다.
 func final() -> bool:
-	return card.finale
+	return page.on()
+
+## Space · Enter · Esc: 결과를 끝까지 보여 주고, 다 보았으면 첫 화면으로
+func press() -> void:
+	page.press()
 
 func advance(delta: float) -> void:
 	if over:
-		_after += delta
-		pile.advance(delta)
-		card.advance(delta)
-		if _after>3.:
-			card.queue_free()
-			queue_free()
-			over_now.emit()
 		return
 	if not _rolling:
 		_rolling = _staged and _shutter.opening()
@@ -186,6 +187,8 @@ func advance(delta: float) -> void:
 	pile.quake = move_toward(pile.quake,0.,delta*1.4)
 	pile.advance(delta)
 	card.advance(delta)
+	page.advance(delta)
+	card.visible = page.framed()<1.
 	if _ceiling.visible:
 		_crowd.set_shader_parameter("clock",_t)
 		_crowd.set_shader_parameter("amount",_cover)
@@ -251,6 +254,16 @@ func _film(delta: float) -> void:
 	cam.position = SPOT+now[0]+hand
 	cam.look_at(SPOT+now[1]+hand*.5,Vector3.UP)
 	cam.fov = now[2]
+	if page.on():
+		_slide(cam,page.framed())
+
+## 렌즈만 옆으로 밀어 정면을 왼쪽 칸 가운데에 놓는다. 본관의 세로줄이 기울지 않는다.
+func _slide(cam: Camera3D, u: float) -> void:
+	var half := cam.near*tan(deg_to_rad(cam.fov*.5))
+	var wide := get_viewport().get_visible_rect().size
+	cam.projection = Camera3D.PROJECTION_FRUSTUM
+	cam.size = half*2.
+	cam.frustum_offset = Vector2((.5-SEAT.x)*wide.x/wide.y,SEAT.y-.5)*half*2.*u
 
 # ---------------------------------------------------------------------------
 # 0~3초  당당한 등장
@@ -407,11 +420,14 @@ func _pull_back() -> void:
 	_glide("yield",POSTER,1.35)
 
 func _stamp() -> void:
+	card.stamp(PackedStringArray(["광장 점령 완료!","클리어!"]))
+	_win()
+
+func _win() -> void:
 	if _stamped:
 		return
 	_stamped = true
 	card.skippable = false
-	card.stamp(PackedStringArray(["광장 점령 완료!","클리어!"]))
 	GameState.note_ending()           # 하늘에 무지개가 뜬다
 	_m.looks.reach(IncData.MILESTONES.size())
 	Sfx.play_stamp()
@@ -422,46 +438,26 @@ func _stamp() -> void:
 	_m.confetti.burst(SPOT+Vector3(3.4,1.2,.6),8.,7.)
 
 func _finale() -> void:
-	phase = "final"
-	card.open()
+	card.close()
+	page.open(book)
+	_glide("final",PLACARD,Page.OPEN)
 	Sfx.play_paper_swipe()
 	_m._sync_mouse()
 
-## [무한 모드 계속하기]: 더미가 푸드덕 흩어지고 다시 걸어 다닌다.
-func leave() -> void:
-	if over or not card.finale:
-		return
-	over = true
-	card.close()
-	Sfx.play_ui_click()
-	_hide_others(false)
-	_m.sky.still = false
-	_m.swarm.flock.release()
-	pile.scatter()
-	Sfx.play_wingbeats()
-	Sfx.play_music("park")
-	_m.fx.feathers(SPOT+Vector3(0,1.5,.4),10)
-	_m.looks.open_doors(0.)
-	_m.looks.walk_home()
-	var lens: Vector3 = POSTER[0]
-	_m.end_finale(SPOT+Vector3(lens.x,0,lens.z),atan2(lens.x,lens.z))
-
 ## [타이틀로]: 저장하고 첫 화면으로 간다.
 func to_title() -> void:
-	if over or not card.finale:
+	if over:
 		return
 	over = true
-	Sfx.play_ui_click()
 	Sfx.stop_finale_cues()
 	Sfx.play_music("park")
 	GameState.return_to_title()
 
-## 동물 동료와 이웃, 떨어진 동전은 장면 뒤로 물러난다.
-func _hide_others(gone: bool) -> void:
+## 동물 동료와 이웃, 떨어진 동전은 장면 뒤로 물러난다. 첫 화면으로 돌아가면 광장을 새로 차린다.
+func _hide_others() -> void:
 	for crowd: Node3D in [_m.friends,_m.strays,_m.swarm.coins]:
-		crowd.visible = not gone
-		crowd.process_mode = Node.PROCESS_MODE_DISABLED if gone else Node.PROCESS_MODE_INHERIT
-	_m.feeders.resting = gone
-	_m.hands.tools.resting = gone
-	if gone:
-		_m.swarm.tidy()
+		crowd.hide()
+		crowd.process_mode = Node.PROCESS_MODE_DISABLED
+	_m.feeders.resting = true
+	_m.hands.tools.resting = true
+	_m.swarm.tidy()

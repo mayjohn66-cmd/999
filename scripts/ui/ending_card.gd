@@ -1,23 +1,15 @@
 extends Control
-## 엔딩 화면 글씨: 위아래 검은 띠, 만화 말풍선, 붉은 도장, 그리고 마지막 기록과 단추 둘.
-## 기록은 걸린 시간, 던진 먹이, 함께 사는 동물 셋만 보여 준다.
-
-signal stay                       # [무한 모드 계속하기]
-signal go_title                   # [타이틀로]
+## 엔딩 장면 위의 글씨: 위아래 검은 띠, 만화 말풍선, 붉은 도장. 장면이 끝나면 결과 페이지(result_page.gd)가 이어받는다.
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
-const UISkin = preload("res://scripts/ui_skin.gd")
 const BAR := 62.0
 const PAPER := Color("#FFFAF0")
 const RED := Color("#E02D24")
-const COLUMN := .742              # 도장과 단추가 서는 줄 (화면 너비의 몇 배)
-const WIDE := 432.0               # 기록과 단추의 너비
-const STAMP_AT := .285            # 도장의 높이 (화면 높이의 몇 배)
+const STAMP_AT := Vector2(.742,.40)        # 도장이 찍히는 자리 (화면의 몇 배)
 const TILT := -.105
 
 var bars := 0.0
-var closing := false
-var finale := false               # 단추가 나왔다
+var closing := false              # 띠를 걷는다
 var skippable := true
 var _words := ""                  # 말풍선
 var _px := 36
@@ -27,8 +19,6 @@ var _hush := -1.0                 # 말풍선이 사라지기 시작한 지 몇 
 var _stamp := PackedStringArray()
 var _stamp_t := -1.0
 var _t := 0.0
-var _panel: Control
-var _panel_t := -1.0
 var _bubble := StyleBoxFlat.new()
 
 func _ready() -> void:
@@ -54,50 +44,13 @@ func stamp(lines: PackedStringArray) -> void:
 	_stamp = lines
 	_stamp_t = 0.
 
-static func duration(seconds: float) -> String:
-	var minutes := maxi(1,int(seconds/60.))
-	return "%d시간 %d분"%[minutes/60,minutes%60] if minutes>=60 else "%d분"%minutes
-
-## 마지막: 도장 아래로 기록과 단추가 올라온다.
-func open() -> void:
-	finale = true
-	hush()
-	_panel = Control.new()
-	_panel.name = "Record"
-	_panel.size = Vector2(WIDE,236)
-	_panel.draw.connect(_draw_record)
-	add_child(_panel)
-	var rows := [["걸린 시간",duration(GameState.play_seconds)],["던진 먹이",IncData.fmt_num(GameState.count("throws"))+"번"],
-		["함께 사는 동물","%d / %d"%[GameState.companions.size(),IncData.companions().size()]]]
-	for k in rows.size():
-		var cell := Rect2(WIDE/3.*k,12,WIDE/3.,60)
-		for part: Array in [[rows[k][0],15,Color("#6b4a1c"),Ink.MEDIUM,0.,20.],[rows[k][1],24,Ink.INK,Ink.NUMBER,24.,34.]]:
-			var text := Ink.label(part[0],part[1],part[2],part[3])
-			text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			text.position = cell.position+Vector2(0,part[4])
-			text.size = Vector2(cell.size.x,part[5])
-			_panel.add_child(text)
-	for row: Array in [["Stay","무한 모드 계속하기",27,Ink.YELLOW,Rect2(0,98,WIDE,66),stay],["Title","타이틀로",20,PAPER,Rect2(WIDE*.25,184,WIDE*.5,46),go_title]]:
-		var button := Button.new()
-		button.name = row[0]
-		button.text = row[1]
-		button.add_theme_font_override("font",Ink.BOLD)
-		button.add_theme_font_size_override("font_size",row[2])
-		UISkin.button(button,row[3],10,Ink.INK,Ink.INK,3)
-		button.position = row[4].position
-		button.size = row[4].size
-		button.pressed.connect((row[5] as Signal).emit)
-		_panel.add_child(button)
-	_panel_t = 0.
-	_place_panel()
-
 func close() -> void:
 	closing = true
-	_panel_t = minf(_panel_t,.5)
+	_words = ""
 
 func advance(delta: float) -> void:
 	_t += delta
-	bars = move_toward(bars,0. if finale or closing else 1.,delta*3.)
+	bars = move_toward(bars,0. if closing else 1.,delta*3.)
 	_said += delta
 	if _hush>=0.:
 		_hush += delta
@@ -106,18 +59,7 @@ func advance(delta: float) -> void:
 			_hush = -1.
 	if _stamp_t>=0.:
 		_stamp_t += delta
-	if _panel_t>=0.:
-		_panel_t += -delta*1.8 if closing else delta
-		_place_panel()
-		if closing and _panel_t<=0.:
-			_panel.hide()
 	queue_redraw()
-
-func _place_panel() -> void:
-	var u := clampf(_panel_t/.5,0.,1.)
-	var back := 1.+2.2*pow(u-1.,3.)+1.2*pow(u-1.,2.)
-	_panel.position = Vector2(size.x*COLUMN-WIDE*.5,size.y*.575+(1.-back)*360.)
-	_panel.modulate.a = smoothstep(0.,.4,u)
 
 func _middle(font: Font, words: String, at: Vector2, px: int, color: Color) -> void:
 	draw_string(font,at-Vector2(font.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x*.5,0),words,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
@@ -179,21 +121,16 @@ func tall_bar() -> float:
 ## 붉은 도장이 쾅
 func _draw_stamp() -> void:
 	var u := clampf(_stamp_t/.14,0.,1.)
-	var gone := 0.
-	if closing:
-		gone = 1.-clampf(_panel_t/.5,0.,1.)
-	if gone>=1.:
-		return
 	var grow := lerpf(2.6,1.,u*u)+.05*exp(-maxf(0.,_stamp_t-.14)*12.)*sin(_stamp_t*60.)
-	var red := Color(RED,u*(1.-gone))
-	var paper := Color(1,.985,.94,.94*u*(1.-gone))
+	var red := Color(RED,u)
+	var paper := Color(1,.985,.94,.94*u)
 	var sizes := [66,104]
 	var wide := 0.
 	for k in _stamp.size():
 		wide = maxf(wide,Ink.BOLD.get_string_size(_stamp[k],HORIZONTAL_ALIGNMENT_LEFT,-1,sizes[k]).x)
-	draw_set_transform(Vector2(size.x*COLUMN,size.y*STAMP_AT),TILT,Vector2.ONE*grow)
+	draw_set_transform(size*STAMP_AT,TILT,Vector2.ONE*grow)
 	var box := Rect2(-wide*.5-40,-122,wide+80,244)
-	draw_rect(Rect2(box.position+Vector2(6,9),box.size).grow(8),Color(Ink.INK,.30*u*(1.-gone)))
+	draw_rect(Rect2(box.position+Vector2(6,9),box.size).grow(8),Color(Ink.INK,.30*u))
 	draw_rect(box.grow(8),paper)
 	draw_rect(box,red,false,11.)
 	draw_rect(box.grow(-14),red,false,3.5)
@@ -201,13 +138,3 @@ func _draw_stamp() -> void:
 	if _stamp.size()>1:
 		_middle(Ink.BOLD,_stamp[1],Vector2(0,80),sizes[1],red)
 	draw_set_transform(Vector2.ZERO)
-
-## 기록 한 줄: 크림색 종이띠에 세 칸
-func _draw_record() -> void:
-	var strip := Rect2(0,4,WIDE,72)
-	_panel.draw_rect(Rect2(strip.position+Vector2(4,5),strip.size).grow(3),Color(Ink.INK,.45))
-	_panel.draw_rect(strip.grow(3),Ink.INK)
-	_panel.draw_rect(strip,Color("#fff3cf"))
-	for k: int in [1,2]:
-		var x := WIDE/3.*k
-		_panel.draw_dashed_line(Vector2(x,16),Vector2(x,66),Color("#caa35c"),1.5,5.)

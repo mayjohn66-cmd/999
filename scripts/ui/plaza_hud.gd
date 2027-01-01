@@ -513,9 +513,6 @@ func _build_menu() -> void:
 	settings_panel.title_requested.connect(func() -> void:
 		close_menu()
 		GameState.return_to_title())
-	settings_panel.quit_requested.connect(func() -> void:
-		GameState.save_before_leaving()
-		get_tree().quit())
 
 func menu_open() -> bool:
 	return settings_panel.visible
@@ -548,6 +545,7 @@ func _on_title_pickup() -> void:
 		var first := node.get_index()==0
 		tween.tween_property(node,"position:y",node.position.y+(-48 if first else 48),.23).set_delay(0. if first else .08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 		tween.tween_property(node,"modulate:a",0.,.19).set_delay(.05 if first else .12)
+	tween.tween_property(_title,"self_modulate:a",0.,.25)
 	tween.chain().tween_callback(_title.hide)
 
 func _on_title_dismissed() -> void:
