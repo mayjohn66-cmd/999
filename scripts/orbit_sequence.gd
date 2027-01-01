@@ -1,12 +1,12 @@
 extends RefCounted
 ## 발사 시점은 이 구간들의 합으로 정한다. 본편과 예제 모두 같은 타임라인을 이용한다.
-# animation_spec v7.17 §5.E — 스위치 동작이 끝난 순간부터 센다.
+# animation_spec v7.17 §5.E 기반 — 스위치 동작이 끝난 순간부터 센다.
 const DIP := .14
 const RISE := .70
 const SWAP := DIP+RISE
 const DOCK := 1.05
 const ARRIVED := SWAP+DOCK
-const BUILD := 1.15
+const BUILD := 1.83
 const CHARGE := ARRIVED
 const RELEASE := CHARGE+BUILD
 const WIDE := 130.

@@ -1977,6 +1977,9 @@ func _part_ultimate() -> void:
 	var ordered := true
 	var ground_wait := 0
 	var waiting := true
+	var waiting_eye := Vector3.ZERO
+	var waiting_frames := 0
+	var streams := 0
 	var side_pose := Basis.IDENTITY
 	var side_frames := 0
 	var first_nose := Vector2.ZERO
@@ -2068,6 +2071,8 @@ func _part_ultimate() -> void:
 					prepared = cut.petals[0].rotation.x< -1. and is_zero_approx(cut.pulse.light_energy)
 			elif t<cut.RELEASE:
 				charging += 1
+				if cut.motes.filter(func(mote: Node3D) -> bool: return mote.visible).size()>=36:
+					streams += 1
 				accelerated = accelerated and absf(cut.motion.charge-pow((t-cut.CHARGE)/cut.Sequence.BUILD,2.))<.0001
 				var lit := 0
 				for ring: MeshInstance3D in cut.rings:
@@ -2129,7 +2134,14 @@ func _part_ultimate() -> void:
 					var bounds := Rect2(.04,.04,.92,.92)
 					var rail: Vector2 = cut.sky.material.get_shader_parameter("rail")
 					var gap := nose.distance_to(rail)
-					if t<=cut.BOOST:
+					if side_frames==0:
+						waiting_eye = view.origin
+					if t<cut.ENTRY+cut.WAIT:
+						if view.origin.distance_to(waiting_eye)<.001:
+							waiting_frames += 1
+					elif t<cut.ENTRY+cut.WAIT+cut.PAN:
+						in_frame = in_frame and view.origin.y<waiting_eye.y
+					elif t<=cut.BOOST:
 						in_frame = in_frame and cut.payload.visible and bounds.has_point(tail) and bounds.has_point(nose)
 						if gap<.001 and nose.lerp(tail,.5).distance_to(Vector2(.5,.5))<.07:
 							tracked += 1
@@ -2143,7 +2155,7 @@ func _part_ultimate() -> void:
 						first_nose = nose
 					# 컷 전환은 한 번만. 빵은 자전하지 않고, 꼬리가 실제 빵의 왼쪽 위에 붙는다.
 					diagonal = diagonal and view.basis.is_equal_approx(side_pose) and nose.x>tail.x and nose.y>tail.y
-					diagonal = diagonal and nose.x+.0001>=last_nose.x and nose.y+.0001>=last_nose.y
+					diagonal = diagonal and (side_frames==0 or nose.x+.0001>=last_nose.x and nose.y+.0001>=last_nose.y)
 					var trail: ShaderMaterial = cut.sky.material
 					diagonal = diagonal and not cut.exhaust.visible and trail.get_shader_parameter("entry")
 					diagonal = diagonal and nose.is_equal_approx(trail.get_shader_parameter("nose")) and tail.is_equal_approx(trail.get_shader_parameter("tail"))
@@ -2292,22 +2304,22 @@ func _part_ultimate() -> void:
 	_check(unlit and call._hold.get_child_count()==1 and call.get_child_count()==0,"단추를 누를 때 섬광, 불꽃과 지상 광선이 없다")
 	_check(quiet_sky,"발사 직후 포구 충격파가 사라지면 재진입 전까지 추가 섬광이 없다")
 	_check(not early_lift and rising>.20 and wave_frozen and mark.position.is_zero_approx(),"착탄 뒤 입간판이 들리고 정지 중에는 멈췄다가 제자리에 내려온다 (최고 %.2fm)"%rising)
-	_check(accelerated and charging==69 and is_equal_approx(cut.RELEASE,3.04) and is_equal_approx(strike_script.HIT,5.02),"도킹 직후 1.15초 가속 충전, 3.04초 발사, 재진입 포함 5.02초 폭발")
+	_check(accelerated and charging==110 and streams>=75 and is_equal_approx(cut.RELEASE,3.72) and is_equal_approx(strike_script.HIT,7.61),"도킹 직후 1.83초간 입자를 모아 3.72초에 발사하고 7.61초에 폭발")
 	_check(boom_seen,"흑백 프리즈가 끝나고 폭발할 때 BOOM 그림을 띄운다")
 	_check(panels_open and prepared and clear_aim,"발사관을 열고 조준을 마칠 때까지 가속 링이 보이지 않는다")
 	_check(ordered and counts[1]>=3 and counts[2]>=3 and counts[3]>=6 and locked,"포구부터 링이 하나씩 켜지고 세 개가 함께 조여든다 (프레임 %s)"%[counts])
 	_check(close_up>=3 and shock_frames>=9,"충전 완료 때 빵을 중앙에 크게 담고 발사축에서 고리 충격파가 퍼진다 (%d, %d프레임)"%[close_up,shock_frames])
-	_check(tracked>=2 and overtook>=9 and trail_only>=2,"재진입 때 빵을 중앙에 잡았다가 가속으로 놓쳐 연기만 남는다 (%d, %d, %d프레임)"%[tracked,overtook,trail_only])
-	_check(launched and in_frame,"0.06초 안에 발사대 화면을 벗어나 대기권에서 다시 빵 전체를 보여 준다")
+	_check(tracked>=22 and overtook>=36 and trail_only>=6,"재진입 때 빵을 중앙에 잡았다가 가속으로 놓쳐 연기만 남는다 (%d, %d, %d프레임)"%[tracked,overtook,trail_only])
+	_check(launched and waiting_frames>=10 and in_frame,"0.06초 안에 발사대 화면을 벗어나 대기권에서 다시 빵 전체를 보여 준다")
 	_check(waiting and ground_wait in [13,14],"과녁만 보이며 광장 복귀 후 잠시 기다린다 (%d프레임)"%ground_wait)
 	_check(synchronized and sounds.size()==6,"상승, 전개, 장전, 충전, 발사, 착탄마다 소리를 한 번씩 맞춘다")
 	_check(is_equal_approx(strike_script.ARRIVAL_PAUSE,.22) and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"복귀 후 0.22초간 과녁을 보여주고 착탄음이 끝날 때까지 재생한다")
 	_check(log.resolved>=strike_script.HIT and log.resolved<strike_script.HIT+.04,"자동 정산보다 착탄 판정이 먼저다 (과녁 이후 %.3f초)"%log.resolved)
 	_check(descent and aligned and camera_step<.42,"준비 중 카메라가 부드럽게 내려가고 발사축이 돌지 않는다 (최대 이동 %.3f)"%camera_step)
 	_check(shake>.13 and recoil>.12 and hull_kick>.18,"발사대와 본체가 차례로 밀리고 카메라가 진동한다 (렌즈 %.3f, 포신 %.3f, 본체 %.3f)"%[shake,recoil,hull_kick])
-	_check(fixed_view and delay_frames>=2,"반동이 가라앉고 나면 위치와 화각을 잠근 채 회전한다 (%d프레임)"%delay_frames)
-	_check(turn_frames>=9 and tilt>1.45 and aimed_frames>=1,"반 박자 뒤에 고개만 돌려 낙하 중인 바게트를 다시 잡는다 (%d, %.2f, %d)"%[turn_frames,tilt,aimed_frames])
-	_check(diagonal and side_frames>=19 and first_nose.x<.4 and first_nose.y<.28 and last_nose.x>.79 and last_nose.y>.72,"대기권을 뚫은 뒤 왼쪽 위부터 오른쪽 아래까지 불길이 이어진다 (%d프레임, %s → %s)"%[side_frames,first_nose,last_nose])
+	_check(fixed_view and delay_frames>=10,"반동이 가라앉고 나면 위치와 화각을 잠근 채 회전한다 (%d프레임)"%delay_frames)
+	_check(turn_frames>=30 and tilt>1.45 and aimed_frames>=6,"반 박자 뒤에 고개만 돌려 낙하 중인 바게트를 다시 잡는다 (%d, %.2f, %d)"%[turn_frames,tilt,aimed_frames])
+	_check(diagonal and side_frames>=98 and first_nose.x<0. and first_nose.y<0. and last_nose.x>.79 and last_nose.y>.72,"대기권을 뚫은 뒤 왼쪽 위부터 오른쪽 아래까지 불길이 이어진다 (%d프레임, %s → %s)"%[side_frames,first_nose,last_nose])
 	_check(drift<.001,"발사대가 반동으로 기울어도 바게트는 조준축을 따라간다 (편차 %.5f)"%drift)
 	_check(cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED and cut.ascent.feed.render_target_update_mode==SubViewport.UPDATE_DISABLED and m.camera.cull_mask==cut.ascent.eye.cull_mask,"복귀 후 위성과 상승 화면은 끄고 광장의 표시 레이어를 복구한다")
 	_check(log.hold[0]<.12 and absf(log.hold[-1]-2.40)<.05,"호출기를 꺼내고 신호를 보낸 다음 내린다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
