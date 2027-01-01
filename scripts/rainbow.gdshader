@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
-// 구청 지붕 너머의 큰 무지개. UV.x = 왼발(0)에서 오른발(1), UV.y = 안쪽(0)에서 바깥쪽(1)
+// 본관 지붕 너머의 큰 무지개. UV.x = 왼발(0)에서 오른발(1), UV.y = 안쪽(0)에서 바깥쪽(1)
 uniform float amount = 0.;                  // 진하기
 uniform float grow = 1.;                    // 양쪽 발에서 꼭대기까지 자란 정도
 

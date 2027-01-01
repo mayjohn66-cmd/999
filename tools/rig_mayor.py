@@ -1,4 +1,4 @@
-"""대머리 구청장(docs/models/characters/mayor_bald.glb)에 관절과 표정 자리를 넣는다.
+"""대머리 시장님(docs/models/characters/mayor_bald.glb)에 관절과 표정 자리를 넣는다.
 
     python3 tools/rig_mayor.py        (numpy, scipy, Pillow)
 
@@ -315,7 +315,7 @@ def main():
     write(OUT,{'POSITION':p[v],'NORMAL':hard[first],'TANGENT':np.concatenate([soft[first],np.ones((len(v),1))],1),
         'TEXCOORD_0':corner.reshape(-1,2)[first],'TEXCOORD_1':inside,'COLOR_0':paint,'JOINTS_0':order[v],'WEIGHTS_0':four[v]},index.reshape(-1,3))
     Image.fromarray(np.clip(np.round(wipe(raw,uv,faces,art)),0,255).astype(np.uint8)).save(OUT.with_suffix('.png'),optimize=True)
-    print(f'구청장: 점 {len(v)}, 삼각형 {len(faces)}, 관절 {len(NAMES)}, 눈 {white.sum()}점, 눈썹 {grey.sum()}점(면 {ash.sum()}), 눈꺼풀 면 {under.sum()}, 버린 무게 {lost.max():.3f}, {OUT.stat().st_size//1024} KB')
+    print(f'시장님: 점 {len(v)}, 삼각형 {len(faces)}, 관절 {len(NAMES)}, 눈 {white.sum()}점, 눈썹 {grey.sum()}점(면 {ash.sum()}), 눈꺼풀 면 {under.sum()}, 버린 무게 {lost.max():.3f}, {OUT.stat().st_size//1024} KB')
 
 
 if __name__=='__main__':

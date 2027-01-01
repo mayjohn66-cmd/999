@@ -1,5 +1,5 @@
 """엔딩 음악 두 곡을 합성한다. 악보도 소리도 여기 있는 것이 전부다 (남의 음원을 쓰지 않는다).
-  bgm_ending_mayor.ogg  구구 행진곡 (백기와 황금 비둘기)   bgm_ending_panic.ogg  쫓기는 구청장
+  bgm_ending_mayor.ogg  구구 행진곡 (백기와 황금 비둘기)   bgm_ending_panic.ogg  쫓기는 시장님
   python3 tools/build_ending_music.py        # numpy, ffmpeg 필요"""
 import subprocess
 import tempfile

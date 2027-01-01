@@ -1,12 +1,13 @@
 extends Control
-## 가진 돈. 줍거나 쓰면 옆에 얼마인지 잠깐 뜬다. 잇달아 주우면 한 줄로 합친다.
+## 오른쪽 위: 가진 돈 (v7 시안 in_game_hud_spec.png). 줍거나 쓰면 아래에 얼마인지 잠깐 뜬다. 잇달아 주우면 한 줄로 합친다.
 
+const Comic = preload("res://scripts/ui/comic.gd")
 const Ink = preload("res://scripts/ui/ink_ui.gd")
 const ART: Texture2D = preload("res://assets/ui/ui_hud_coin.png")
-const ICON := 40.0
+const TOP := 24.0
+const TALL := 53.0
+const PX := 25
 
-var _text: Label
-var _change: Label
 var _shown := 0.0
 var _sum := 0
 var _left := 0.0
@@ -17,24 +18,16 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(PRESET_TOP_RIGHT)
-	offset_left = -330
-	offset_right = -24
-	offset_top = 12
-	offset_bottom = 96
-	_text = Ink.label("",33,Color.WHITE,Ink.NUMBER)
-	Ink.outline(_text,9,Color("#1A1A20"),3)
-	add_child(_text)
-	_change = Ink.label("",20,Ink.YELLOW)
-	Ink.outline(_change,7,Color("#1A1A20"))
-	add_child(_change)
+	offset_left = -400
+	offset_right = -22
+	offset_bottom = 130
 	GameState.money_changed.connect(_on_money)
 	snap()
 
 func snap() -> void:
 	_shown = GameState.money
 	_left = 0.
-	_change.hide()
-	_fit()
+	queue_redraw()
 
 func _on_money(_balance: int, delta: int, _reason: String) -> void:
 	if _left<=0. or signi(delta)!=signi(_sum):
@@ -42,19 +35,9 @@ func _on_money(_balance: int, delta: int, _reason: String) -> void:
 	_sum += delta
 	_left = 1.35
 	_pop = 1.
-	_change.text = ("+" if _sum>0 else "-")+_won(absi(_sum))
-	_change.add_theme_color_override("font_color",Ink.YELLOW if _sum>0 else Color("#ffb3a7"))
-	_change.show()
 
-static func _won(value: int) -> String:
-	return IncData.fmt_won(value) if value<10_000_000_000 else IncData.fmt_won_short(value)
-
-func _fit() -> void:
-	_text.text = _won(int(_shown))
-	_text.reset_size()
-	_text.position = Vector2(size.x-_text.size.x,0)
-	_text.pivot_offset = Vector2(_text.size.x,_text.size.y*.5)
-	queue_redraw()
+static func text(value: int) -> String:
+	return IncData.comma(value) if value<10_000_000_000 else IncData.fmt_won_short(value).trim_prefix("₩")
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
@@ -62,19 +45,24 @@ func _process(delta: float) -> void:
 	var goal := float(GameState.money)
 	if _shown!=goal:
 		_shown = move_toward(_shown,goal,maxf(absf(goal-_shown)*(1.-exp(-delta*12.)),delta*400.))
-		_fit()
-	if _pop>0.:
-		_pop = maxf(0.,_pop-delta*5.)
-		_text.scale = Vector2.ONE*(1.+.1*sin(PI*_pop))
 		queue_redraw()
-	if _left>0.:
-		_left -= delta
-		_change.reset_size()
-		_change.position = Vector2(size.x-_change.size.x,42.-6.*smoothstep(1.35,1.2,_left))
-		_change.modulate.a = smoothstep(0.,.35,_left)
-		if _left<=0.:
-			_change.hide()
+	if _pop>0. or _left>0.:
+		_pop = maxf(0.,_pop-delta*5.)
+		_left = maxf(0.,_left-delta)
+		queue_redraw()
 
 func _draw() -> void:
-	var side := ICON*(1.+.16*sin(PI*_pop))
-	Ink.icon(self,ART,Rect2(Vector2(_text.position.x-ICON*.5-6.,_text.size.y*.5)-Vector2.ONE*side*.5,Vector2.ONE*side))
+	var words := text(int(_shown))
+	var won := Comic.wide(Ink.NUMBER,"₩",PX)+4.
+	var w := won+Comic.wide(Ink.NUMBER,words,PX)
+	var box := Rect2(size.x-w-70.,TOP,w+70.,TALL)
+	Comic.panel(self,Comic.slab(box,10.),Comic.WHITE,Comic.BLACK,4.,Vector2(5,6))
+	var x := box.end.x-27.-w
+	var y := box.get_center().y
+	Comic.write(self,Ink.NUMBER,"₩",x,y,PX,Color("#f0641e"))
+	Comic.write(self,Ink.NUMBER,words,x+won,y,PX,Comic.BLACK)
+	draw_texture_rect(ART,Comic.inside(ART,Vector2(box.position.x+2.,y),60.*(1.+.16*sin(PI*_pop))),false)
+	if _left>0.:
+		var more := ("+₩" if _sum>0 else "-₩")+text(absi(_sum))
+		Comic.write(self,Ink.NUMBER,more,box.end.x-22.-Comic.wide(Ink.NUMBER,more,21),100.-6.*smoothstep(1.35,1.2,_left),21,
+			Color(Ink.YELLOW if _sum>0 else Color("#ffb3a7"),smoothstep(0.,.35,_left)),8)

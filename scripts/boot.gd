@@ -77,7 +77,7 @@ const PARTS: Array[String] = [
 ]
 ## 처음부터 광장에 나와 있지 않은 것의 셰이더. 첫 필살기나 첫 피버에서 멈칫하지 않게 카메라 앞에 깨알만 하게 한 번 그려 둔다.
 const LATER: Array[String] = ["bread_beam","strike_target","strike_fire","strike_wave","strike_wake","strike_glint",
-	"bread_glow","aura_wheat","aura_light","hopper_gauge","gear","glass","rainbow"]
+	"bread_glow","aura_wheat","aura_light","gear","glass","rainbow"]
 const LATER_MANY: Array[String] = ["coin","fx_sprite","fx_ring","aura_sparks"]    # 여러 개를 한 번에 그리는 것
 const LATER_FLAT: Array[String] = ["ui/discovery_veil"]            # 화면에 덧씌우는 것
 const LOADED := .72        # 파일을 다 불러왔을 때의 막대
@@ -143,7 +143,7 @@ func _run() -> void:
 	add_child(stinger)
 	stinger.covered.connect(page.queue_free)
 	stinger.finished.connect(queue_free)
-	stinger.play("구포구청 광장","GUPO PLAZA")
+	stinger.play("중앙 광장","CENTRAL PLAZA")
 
 ## 셰이더는 물건을 처음 그리는 순간에 만들어지고 그동안 화면이 멈춘다. 가림막 뒤에서 몇 개씩 나눠 그려 둔다.
 ## visible은 게임이 쓰는 값이라 건드리지 않고, 카메라가 보는 층만 비웠다가 돌려놓는다.

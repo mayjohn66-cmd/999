@@ -13,7 +13,7 @@ const GAP := 24.0
 const HALF := PI-deg_to_rad(GAP)          # 반원 하나가 도는 각
 const EDGE := 1.3                         # 밝은 바닥에서도 보이게 두르는 짙은 테
 
-## 구청 뒤에 뜨는 무지개(rainbow.gdshader)와 같은 색. 아래에서 위로.
+## 본관 뒤에 뜨는 무지개(rainbow.gdshader)와 같은 색. 아래에서 위로.
 const RAINBOW: Array[Color] = [Color(.40,.76,1.),Color(.70,.62,1.),Color(.56,.92,.68),Color(1.,.92,.45),Color(1.,.70,.42),Color(1.,.50,.62)]
 const CHARGE: Array[Color] = [Color("#ff8a1c"),Color("#ffb21f"),Color("#ffe14d")]
 const REST: Array[Color] = [Color("#46b9ff")]

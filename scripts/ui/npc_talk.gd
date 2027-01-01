@@ -54,7 +54,7 @@ const SETTLE := 3.0                # 이어하기로 광장에 들어온 뒤 이
 const CUE := {"throw":1.8,"whistle":1.2,"dispenser":2.6,"orbital":1.2}
 const TRIES := 3
 ## 이웃마다 누가 끼어들었는지 적는 이름표
-const CAST := {"baker":"구포빵집 사장님","police":"구포지구대 신입 순경","rider":"구구르트 배달 라이더"}
+const CAST := {"baker":"빵집 사장님","police":"신입 순경","rider":"배달 라이더"}
 ## 묶음마다 큰 컷의 바탕 · 밝은 줄 · 짙은 망점, 나레이션 박스의 머리에 적는 말, 초상화의 크기 (말이 석 줄이면 말풍선에 가리지 않게 조금 작다), [첫 줄의 얼굴, 둘째 줄의 얼굴]
 const SCENE := {
 	"throw": {"tone":Color("#ffe047"),"pale":Color("#fff7bd"),"deep":Color("#f7b718"),"word":"비법","tall":500.,"faces":["npc_baker_neutral","npc_baker_smug"]},
@@ -315,7 +315,7 @@ func open(what: String) -> void:
 	for i in list.size():
 		var id: String = list[i].id
 		_ids.append(id)
-		_tales.append(_lay(Ink.MEDIUM,TALE,Skill.told(id),BOX.x-32.))
+		_tales.append(_lay(Ink.MEDIUM,TALE,_told(id),BOX.x-32.))
 		_arts[i].id = id
 		_arts[i].art = _art
 		_arts[i].clock = 1.7+i*.6
@@ -811,3 +811,10 @@ func _draw_mark(i: int) -> void:
 		mark.draw_rect(plate.grow(-9.),SEAL,false,1.6)
 		_write(mark,Ink.BOLD,words,-wide*.5,-1.,38,SEAL)
 	mark.draw_set_transform(Vector2.ZERO)
+
+static func _told(id: String) -> Array:
+	var def := IncData.get_mod(id)
+	var tale: String = Skill.plain(def.down)+" — "+Skill.plain(def.up)
+	var ink := PackedByteArray()
+	ink.resize(tale.length())
+	return [tale,ink]

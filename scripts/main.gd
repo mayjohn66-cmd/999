@@ -1,7 +1,7 @@
 extends Node3D
-## 구포구청 앞 광장, 장면 하나 (v6.9 · ADR-042).
-## 타이틀 → 47번째 불합격 문자 → 광장을 걸어 다니며 먹이 주기. 날짜도 화면 전환도 없다.
-## 여기서는 카메라와 입력만 나눠 준다. 규칙은 GameState, 비둘기와 먹이는 SwarmSim, 동물 동료는 friends, 화면은 PlazaHud.
+## 중앙 광장, 장면 하나 (v7.4 · ADR-051).
+## 타이틀 → 47번째 불합격 문자 → 광장의 하루(제한 시간 동안 먹이 주기) → 저녁의 정산과 구구마켓 → 다음 날 아침 → …
+## 여기서는 카메라와 입력만 나눠 준다. 규칙은 GameState, 비둘기와 먹이는 SwarmSim, 동물 동료는 friends, 화면은 PlazaHud, 저녁은 evening.
 
 const TITLE_EYE := Vector3(0,2.85,11.75)
 const SMS_SECONDS := 5.2
@@ -32,6 +32,7 @@ var street := preload("res://scripts/plaza_street.gd").new()
 var sky := preload("res://scripts/plaza_sky.gd").new()          # 날씨, 피버의 색과 무지개
 var confetti := preload("res://scripts/confetti.gd").new()
 var hud := PlazaHud.new()
+var evening := preload("res://scripts/evening.gd").new()        # 시장님 쫓아내기 → 정산 → 구구마켓
 var landmarks := {}
 var ending: Node3D                # 10억 마리 장면이 진행 중이면 그 장면
 var bot := false                  # 시험용: 실제 키보드와 마우스를 읽지 않는다
@@ -51,6 +52,7 @@ var _down := 0.                   # 손이 바쁠 때부터 누르고 있은 시
 var _zoom := 0.0                  # 모으느라 좁아진 화각 (0 ~ 1)
 var _wanted := 0.0                # 조금 일찍 누른 클릭을 잠깐 기억한다
 var _shake := 0.0
+var _book := {}                   # 마지막으로 끝난 날의 장부
 var _party := {}                  # 단계 축하 중: 곧 나타날 단계와 남은 시간
 var _aim := {}                    # 지금 조준한 것: {label, act}. key가 있으면 그 글쇠로만 만진다
 var _pulse := 0.0                  # 휘파람 화각이 남은 만큼 (1 → 0)
@@ -86,7 +88,7 @@ func _ready() -> void:
 	feeders.setup(swarm,fx)
 	feeders.landed.connect(func(id: String) -> void:
 		shake(.3)
-		hud.celebrate("새 살포기: "+IncData.get_dispenser(id).name,"가까이 가서 E를 누르면 먹이가 채워져요"))
+		hud.celebrate("새 살포기: "+IncData.get_dispenser(id).name,"아침마다 앞에서 E를 누르면 켜져요"))
 	add_child(friends)
 	friends.spots = spots
 	friends.feeders = feeders
@@ -110,6 +112,7 @@ func _ready() -> void:
 	mods.swooped.connect(func() -> void:
 		if not orbital.falling():
 			hud.boom("우르르르!!",70))
+	# 저녁에 산 것은 다음 날 아침 광장에서 알려 준다
 	GameState.tool_bought.connect(func(id: String) -> void:
 		hud.celebrate("새 손 도구: "+IncData.get_tool(id).name,hands.tools.TIPS[id]))
 	GameState.ultimate_grew.connect(func(level: int) -> void:
@@ -120,12 +123,14 @@ func _ready() -> void:
 	hud.name = "PlazaHud"
 	add_child(hud)
 	player.stepped.connect(func(run: bool) -> void: Sfx.play_plaza_step(run))
-	hud.phone_toggled.connect(func(_open: bool) -> void: _sync_mouse())
-	hud.calm = func() -> bool: return not orbital.busy() and not orbital.falling() and _glide<=0. and _party.is_empty() and not _winding()
-	hud.talk.opened.connect(func() -> void:           # 고르려면 마우스가 보여야 한다
+	hud.phone_toggled.connect(func(open: bool) -> void:
 		_drop()
+		hands.hidden = open                       # 폰을 든 손이 따로 있다
+		hands.advance(0.)
 		_sync_mouse())
-	hud.talk.closed.connect(_sync_mouse)
+	add_child(evening)
+	evening.setup(self)
+	GameState.day_ended.connect(_on_day_ended)
 	GameState.title_pickup_started.connect(_on_title_pickup)
 	GameState.title_dismissed.connect(_on_title_dismissed)
 	GameState.skin_changed.connect(func(_id: String, on: bool) -> void: Santa.set_enabled(get_tree(),on))
@@ -158,15 +163,40 @@ func _on_title_dismissed() -> void:
 	Sfx.set_sms_focus(false)
 	_title.cancel()
 	_title.knees.hide()
-	hands.reset()
 	hands.rig.rotation = Vector3.ZERO
 	_party = {}
+	_book = {}
+	evening.clear()
 	looks.settle()
-	feeders.settle()
+	var from := camera.transform
+	var fov := camera.fov
+	_reset_plaza(false)
+	Santa.set_enabled(get_tree(),GameState.skin_on("santa"))
+	# 처음이면 곧장 광장의 첫 아침으로, 이어하기면 오늘 아침의 구구마켓부터. 10억을 모은 저녁에 나갔으면 항복 장면부터 본다
+	if GameState.stage>=IncData.MILESTONES.size() and not GameState.ending_seen:
+		pass
+	elif GameState.day==1 and GameState.money_earned==0:
+		_glide = 1.
+		_glide_from = from
+		_glide_fov = fov
+		GameState.start_day()
+	else:
+		evening.resume()
+	_sync_mouse()
+
+## 광장을 아침의 모습으로: 비둘기도 동전도 없고, 사람은 입구에 서 있다.
+## loud면 저녁에 산 살포기가 하늘에서 쿵 떨어진다. 아니면 이미 놓여 있다.
+func _reset_plaza(loud: bool) -> void:
+	_glide = 0.
+	_party = {}
+	_shake = 0.
+	_pulse = 0.
+	_kick = 0.
+	_zoom = 0.
+	hands.reset()
+	feeders.settle(loud)
 	player.reset()
-	_glide = 1.
-	_glide_from = camera.transform
-	_glide_fov = camera.fov
+	player.pose(camera,1.)
 	swarm.clear()
 	fx.clear()
 	orbital.clear()
@@ -175,10 +205,22 @@ func _on_title_dismissed() -> void:
 	swarm.flock.settle(Vector3(0,0,1.2))
 	friends.player = player.at
 	friends.settle()
-	Santa.set_enabled(get_tree(),GameState.skin_on("santa"))
-	if GameState.ground_value>0:
-		swarm.coins.restore(GameState.ground_value,player.at+Vector3(0,0,-3.4))
-	_sync_mouse()
+
+## 새 아침 (evening이 셔터 뒤에서 부른다)
+func open_plaza() -> void:
+	_reset_plaza(true)
+
+## 정산지가 화면을 덮었다: 시장님이 쫓아낸 광장을 비운다.
+func rest_plaza() -> void:
+	_reset_plaza(false)
+
+## 하루가 끝났다. 10억 마리를 모은 날은 쫓아내는 대신 항복 장면이 시작된다.
+func _on_day_ended(result: Dictionary) -> void:
+	_drop()
+	_book = result
+	if not result.goal:
+		orbital.clear()
+		evening.start(result)
 
 func _update_intro(delta: float) -> void:
 	var before := _intro
@@ -205,13 +247,13 @@ func _update_intro(delta: float) -> void:
 ## 입력
 ## ============================================================================
 func can_act() -> bool:
-	return GameState.in_play() and not hud.blocking() and not hud.cinematic
+	return GameState.in_play() and GameState.day_on and not hud.blocking() and not hud.cinematic
 
 func _sync_mouse() -> void:
 	if DisplayServer.get_name()=="headless" or bot:
 		return
-	var card: bool = ending!=null and not ending.over and ending.final()     # 마지막 카드의 단추를 눌러야 한다
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if can_act() or hud.toast.holding() or (hud.cinematic and not card) else Input.MOUSE_MODE_VISIBLE
+	var buttons: bool = hud.menu_open() or evening.open() or (ending!=null and not ending.over and ending.final())     # 눌러야 할 단추가 떠 있다
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not buttons and (can_act() or hud.toast.holding() or hud.cinematic) else Input.MOUSE_MODE_VISIBLE
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT or what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -241,8 +283,13 @@ func _input(event: InputEvent) -> void:
 			else:
 				ending.skip()
 		return
-	if hud.talk.holding():
+	if hud.talk.holding() and not hud.menu_open():
 		_choose(event)
+		return
+	if evening.on():
+		if event is InputEventKey and event.pressed and not event.echo:
+			get_viewport().set_input_as_handled()
+			evening.press(event)
 		return
 	if hud.toast.holding():
 		_meet(event)
@@ -251,6 +298,7 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_ESCAPE:
 				get_viewport().set_input_as_handled()
+				_drop()
 				if hud.phone_open:
 					hud.close_phone()
 				else:
@@ -324,17 +372,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				click()
 			MOUSE_BUTTON_RIGHT:
 				whistle()
-			MOUSE_BUTTON_WHEEL_UP:
-				GameState.select_step(-1)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				GameState.select_step(1)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
-		if key>=KEY_1 and key<=KEY_9:
-			var list := GameState.stock_list()
-			if key-KEY_1<list.size():
-				GameState.select_bait(list[key-KEY_1])
-		elif key==KEY_SPACE:
+		if key==KEY_SPACE:
 			_fingers[finger] = true
 			click()
 		elif key==KEY_E:
@@ -358,10 +398,6 @@ func release() -> void:
 	if GameState.streams() or not can_act() or GameState.begin_throw(n).is_empty():
 		hands.unwind()
 
-## 먹이를 모으는 중인지. 이웃은 다 던질 때까지 기다렸다가 끼어든다 (너무 오래 쥐고 있으면 그냥 끼어든다).
-func _winding() -> bool:
-	return _held>=0. and _held<4. and not GameState.streams()
-
 ## 모으던 것을 그만둔다: 폰이나 메뉴를 열었거나 다른 창으로 갔다. 먹이는 줄지 않는다.
 func _drop() -> void:
 	_fingers.clear()
@@ -378,8 +414,8 @@ func _throw(delta: float) -> void:
 	_wanted -= delta
 	var ready: bool = hands.can_click() and GameState.can_throw() and not orbital.busy()
 	var least := GameState.throw_least()
-	if not (_holding and GameState.throw_most()>least and GameState.stock_total()>0):
-		if _held>=0.:                          # 바람이 잦아들었거나 먹이가 떨어졌다
+	if not (_holding and GameState.throw_most()>least):
+		if _held>=0.:                          # 바람이 잦아들었다
 			_held = -1.
 			hud.cross.wind(0.,0)
 			hands.unwind()
@@ -396,7 +432,7 @@ func _throw(delta: float) -> void:
 	_down = 0.
 	_held += delta
 	var now := GameState.charged(_held)
-	var top := mini(GameState.throw_most(),GameState.stock_of(GameState.selected_bait))
+	var top := GameState.throw_most()
 	var part := clampf((now-least)/(top-least),0.,1.) if top>least else 1.
 	hud.cross.wind(part,int(now+.0001))
 	if GameState.streams():
@@ -414,14 +450,14 @@ func _rock(delta: float) -> void:
 		camera.position += Vector3(randf_range(-1,1),randf_range(-1,1),0)*_shake*.12
 
 ## 조준한 것이 있으면 그것부터 만지고, 없으면 먹이를 던진다.
-## 살포기는 E로만 채운다. 곁에 서서 먹이를 던지다가 가방을 빵통에 쏟아붓지 않게 한다.
+## 살포기는 E로만 켠다. 곁에 서서 먹이를 던지던 손이 엉뚱한 것을 누르지 않게 한다.
 func click() -> void:
 	if not _aim.is_empty() and not _aim.has("key"):
 		(_aim.act as Callable).call()
 		return
 	press()
 
-## E: 조준한 것을 만진다. 뒤지기 · 쓰다듬기 · 빵통 채우기
+## E: 조준한 것을 만진다. 뒤지기 · 쓰다듬기 · 살포기 켜기
 func touch() -> void:
 	if not _aim.is_empty():
 		(_aim.act as Callable).call()
@@ -476,10 +512,9 @@ func _gather() -> void:
 	strays.hear()
 
 ## 처음 온 동물과 처음 온 종류의 비둘기는 광장을 멈추고 화면 가운데에 소개한다.
-## 살포기를 채워서 온 동물은 부은 빵이 빵통에 다 들어간 뒤에 소개한다.
 func _on_companion(id: String) -> void:
 	if not GameState.title_active:
-		hud.discover(id,feeders.POUR if IncData.get_companion(id).by=="hopper_filled" else 0.)
+		hud.discover(id)
 
 func _on_tier(index: int) -> void:
 	if not GameState.title_active:
@@ -512,7 +547,9 @@ func _finale() -> void:
 	_party = {}
 	_drop()
 	orbital.clear()
+	GameState.end_day()                 # 마지막 날의 장부를 적는다 (_on_day_ended)
 	ending = Ending.new()
+	ending.book = _book
 	add_child(ending)
 	ending.over_now.connect(func() -> void: ending = null)
 	ending.start(self)
@@ -563,8 +600,6 @@ func _mingle(delta: float) -> void:
 func _next_hint() -> String:
 	if not can_act() or orbital.busy():
 		return ""
-	if GameState.stock_total()==0:
-		return ""                    # 먹이 바가 직접 알려 준다
 	if GameState.count("throws")==0:
 		return "왼쪽 클릭으로 먹이를 던져 보세요"
 	if GameState.count("picked")==0 and not swarm.coins.items.is_empty():
@@ -573,8 +608,8 @@ func _next_hint() -> String:
 		return "오른쪽 클릭으로 휘파람을 불면 비둘기가 모여요"
 	if GameState.count("ultimates")==0 and GameState.can_ultimate():
 		return "Q를 누르면 하늘에서 초대형 바게트가 떨어져요"
-	if GameState.count("fills")==0 and GameState.dispensers.keys().any(func(id: String) -> bool: return GameState.tank_of(id)<=0):
-		return "빈 살포기 앞에서 E를 누르면 빵을 채워요"
+	if GameState.dispensers.keys().any(func(id: String) -> bool: return not GameState.machine_on(id) and GameState.hand_switched(id)==0):
+		return "꺼진 살포기 앞에서 E를 누르면 켜져요"
 	if GameState.count("charged")==0 and GameState.can_charge():
 		return "왼쪽 단추를 꾹 눌렀다 놓으면 한꺼번에 많이 던져요"
 	if GameState.count("pets")==0 and GameState.can_whistle() and strays.peeking_near():
@@ -604,6 +639,8 @@ func _process(delta: float) -> void:
 			hands.left_rig.hide()
 			_title.advance(delta)
 		return
+	GameState.clock_held = orbital.busy() or orbital.falling() or evening.holds() or _glide>0.       # 화면을 빌린 장면 동안은 하루가 흐르지 않는다
+	evening.advance(delta)
 	if GameState.paused:
 		return
 	if ending==null and GameState.stage>=IncData.MILESTONES.size() and not GameState.ending_seen and _glide<=0. and not orbital.falling():
@@ -640,6 +677,7 @@ func _process(delta: float) -> void:
 	_zoom = lerpf(_zoom,pull*pull,1.-exp(-(5. if pull>0. else 16.)*delta))
 	_kick = PULSE_DEG*_pulse*_pulse-WINDUP_DEG*_zoom+gaze.y
 	camera.fov += _kick
+	evening.look(camera,delta)
 	_rock(delta)
 	_mingle(delta)
 	for crowd: Node3D in [spots,friends,strays,looks,feeders]:

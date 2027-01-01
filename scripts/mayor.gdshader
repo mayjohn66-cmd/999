@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
-// 구청장: 납품 그림을 그대로 보이고, 움직이는 눈동자와 눈꺼풀과 입만 그 위에 그린다.
+// 시장님: 납품 그림을 그대로 보이고, 움직이는 눈동자와 눈꺼풀과 입만 그 위에 그린다.
 // 얼굴의 자리는 UV2에 m로, 눈과 입의 구역은 점 색에 적혀 있다 (tools/rig_mayor.py).
 uniform sampler2D art : source_color, filter_linear_mipmap_anisotropic;
 uniform vec2 gaze = vec2(0.);         // 눈동자가 쏠린 만큼 (m)

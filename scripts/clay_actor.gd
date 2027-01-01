@@ -1,6 +1,6 @@
 extends "res://scripts/plaza_animal.gd"
 ## 점토 동물. 뼈를 직접 움직여 뒤뚱뒤뚱 걷고 저마다의 재롱을 부린다.
-## 구청장(mayor_actor.gd)의 몸이고, 아직 모델이 없는 새와 카피바라의 임시 몸이다.
+## 시장님(mayor_actor.gd)의 몸이고, 아직 모델이 없는 새와 카피바라의 임시 몸이다.
 
 const Santa = preload("res://scripts/santa.gd")
 const CLAY := preload("res://scripts/clay.gdshader")
@@ -14,7 +14,7 @@ const LOOKS := {
 	"owl": {"high":1.0,"eye":.108,"step":.267,"lid":.12,"act":3.4,"lid_color":"#c9a57a","iris":"#ffc21f","iris_size":.84,"pupil":.50},
 	"capybara": {"high":.98,"eye":.050,"step":.389,"lid":.42,"act":2.6,"lid_color":"#a97a50"},
 	"penguin": {"high":1.0,"eye":.068,"step":.200,"lid":0.,"act":1.6,"lid_color":"#fffdf6"},
-	"mayor": {"file":"res://assets/models/npcs/mayor_bald.glb","high":1.65,"eye":0.,"step":.62,"lid":0.,"act":1.5,"wide":.70},      # 엔딩의 구청장 (mayor_actor.gd)
+	"mayor": {"file":"res://assets/models/npcs/mayor_bald.glb","high":1.65,"eye":0.,"step":.62,"lid":0.,"act":1.5,"wide":.70},      # 시장님 (mayor_actor.gd)
 }
 static var _eye_mats := {}
 static var _clays := {}           # 물들인 색 → 재질

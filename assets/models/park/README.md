@@ -1,4 +1,4 @@
-# 구포구청 광장
+# 중앙 광장
 
 `gupo_plaza.glb`는 청사, 양쪽 상가, 무대, 역 출구, 난간, 바닥 및 배경을 담고 `gupo_props.glb`는 교체 전 기본 소품을 담습니다. 프로젝트 루트에서 `python3 tools/build_plaza.py`를 실행하면 이 두 파일과 마을버스(`plaza_bus.glb`)만 다시 만듭니다. 소품 위치와 600개 착석 좌표는 `scripts/plaza_layout.gd`에 있습니다.
 
@@ -16,7 +16,7 @@
 | `park_trash_bin.glb` | 0.948 | 벤치 옆 분리수거함 4개 |
 | `park_mailbox.glb` | 1.349 | 큰길 쪽 입구의 왼쪽 |
 | `park_nopigeon_sign.glb` | 1.452 | "비둘기 맛집" 입간판 옆. 꼭대기에 비둘기가 앉는다 |
-| `park_fountain.glb` | 2.20 | 구청 앞의 분수대. 떨어지는 물은 `scripts/plaza_fountain.gd`가 그린다 |
+| `park_fountain.glb` | 2.20 | 본관 앞의 분수대. 떨어지는 물은 `scripts/plaza_fountain.gd`가 그린다 |
 | `park_bus_stop.glb` | 2.612 | 큰길 쪽 입구의 오른쪽 버스정류장. 의자가 광장을 본다 |
 | `park_bus_sign.glb` | 2.42 | 정류장 옆 버스 표지판 |
 
@@ -39,7 +39,7 @@
 - 투명도가 1보다 작은 재질은 유리로, 이름이 `water`로 시작하면 분수대의 물낯으로 그립니다.
 - `_sticker`가 붙은 재질은 빛을 받지 않는 그림입니다.
 - 색이 다른 면 두 장을 똑같은 자리에 겹쳐 두면 게임에서 자글거립니다. 그림이나 띠를 얹을 때는 1mm쯤 띄웁니다.
-- 벤치, 나무, 덤불, 가로등, 구청 문장, 승용차, 마을버스는 그늘까지 점의 색(Color Attribute)으로 칠해 둔 재질 `paint` 하나를 씁니다. 부품 하나의 색을 바꾸려면 그 부품에 새 재질을 주면 되고, 그늘은 게임이 넣습니다. 칠해 둔 얼룩을 살리면서 고치려면 Vertex Paint로 점의 색을 칠합니다.
+- 벤치, 나무, 덤불, 가로등, 본관 문장, 승용차, 마을버스는 그늘까지 점의 색(Color Attribute)으로 칠해 둔 재질 `paint` 하나를 씁니다. 부품 하나의 색을 바꾸려면 그 부품에 새 재질을 주면 되고, 그늘은 게임이 넣습니다. 칠해 둔 얼룩을 살리면서 고치려면 Vertex Paint로 점의 색을 칠합니다.
 - 도구(`tools/*.py`)를 다시 돌리면 손으로 고친 파일을 덮어씁니다. 고친 뒤에는 돌리지 마세요.
 
 ### 부품 이름
@@ -57,7 +57,7 @@
 | `park_tree_round` 나무 | `Trunk` 줄기, `Root1`~`5` 뿌리, `Branch1`~`4` 가지, `Leaf1`~`9` 잎 덩어리 |
 | `park_bush_cluster` 덤불 | `Leaf1`~`5` 잎 덩어리(저마다 딸린 `Flowers1`~`5` 꽃) |
 | `park_lamppost` 가로등 | `Base` 받침, `Column` 아래 기둥, `Pole` 긴 기둥, `Collar1`~`3` 고리, `Arm` 가로대, `Holder` 등 받침, `Globe` 등, `Ribs` 등을 두른 살, `Cap` 지붕 |
-| `park_emblem_crest` 구청 문장 | `Plate` 둥근 판, `Ray1`~`9` 햇살, `Sun` 가운데 해, `OuterFeathers…`·`InnerFeathers…`·`LongFeather…` 양쪽의 깃 |
+| `park_emblem_crest` 본관 문장 | `Plate` 둥근 판, `Ray1`~`9` 햇살, `Sun` 가운데 해, `OuterFeathers…`·`InnerFeathers…`·`LongFeather…` 양쪽의 깃 |
 | `park_car_compact` 승용차 | `Belt` 차체 허리, `Doors` 문, `Cabin` 지붕과 기둥, `Underbody` 바닥, `Wheel1`~`4` 바퀴, `Arch1`~`4` 바퀴 덮개, `BumperFront`·`BumperRear` 범퍼, `Windshield`·`RearWindow`·`WindowsLeft`·`WindowsRight` 유리, 양쪽의 `Mirror…` 거울, `Headlight…` 앞등, `Vent…` 바람구멍, `Taillight…` 뒷등, `Grille` 그릴, `PlateFront`·`PlateRear` 번호판, `Antenna` 안테나 |
 | `plaza_bus` 마을버스 | `Shell` 차체, `Door` 문, `WindowLeft1`~`4`·`WindowRight1`~`5` 창문, `Windshield`·`RearWindow` 유리, `RouteSign` 행선판, 바퀴 넷 `WheelFront…`·`WheelRear…`, 바퀴 덮개 `ArchFront…`·`ArchRear…`, 양쪽의 `Mirror…`·`Headlight…`·`Taillight…`, `Grille` 그릴, `BumperFront`·`BumperRear` 범퍼, `Plate` 번호판, `Cooler` 지붕의 에어컨 |
 | `prop_auto_sprinkler` 스프링클러 | `Leg1`~`4` 다리, `Socket` 가운데 기둥, **`Move`** 도는 부분(딸린 `Head` 머리, `Nozzle1`~`4` 분사구, `Jar` 빵가루 병, `JarLid` 병뚜껑) |
@@ -75,7 +75,7 @@
 
 - `python3 tools/build_props.py [이름]`: 자판기부터 버스 표지판까지 일곱. 생김새는 기획에서 온 모델(`docs/models/props/prop_*.glb`)을 따랐습니다. 그 파일이 바뀌면 `tests/v5_assets.gd`가 알려 주므로, 새 생김새를 보고 도구를 고쳐 다시 돌립니다 (`tools/facet_seen.json`에 본 파일의 도장이 남습니다).
 - `python3 tools/build_gear.py [이름]`: 자동 살포기 넷.
-- `python3 tools/park_detail.py [이름]`: 벤치, 나무, 덤불, 가로등, 구청 문장, 승용차.
+- `python3 tools/park_detail.py [이름]`: 벤치, 나무, 덤불, 가로등, 본관 문장, 승용차.
 - `python3 tools/build_plaza.py`: 광장과 마을버스.
 
 모두 `tools/facet.py`의 붓을 씁니다. 부품은 `part`, 상자는 `block`, 통은 `turned`, 막대는 `beam`과 `rod`, 구멍 난 벽은 `wall`과 `pocket`입니다. 높이와 자리는 `scripts/plaza_layout.gd`에 적습니다.

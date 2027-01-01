@@ -1,76 +1,54 @@
 extends Control
-## 새 동물 발견 (v6.3 · 젤다 방식, 모습은 v6.4 시안). 처음 온 동물이나 비둘기를 화면 한가운데에 크게 보여 주고, 그동안 광장은 멈춘다.
+## 새 동물 발견 (v7.1 · 사선 만화 배너). 처음 온 동물이나 비둘기가 화면을 가로지르는 배너를 뚫고 튀어나온다. 그동안 광장은 멈춘다.
 ## 잘못 눌러 놓치지 않게 0.5초 동안은 닫히지 않는다. 그 뒤로 클릭 · Space · Enter로 닫고, 가만히 두면 3초 뒤에 저절로 닫힌다.
-## 여럿이 한꺼번에 와도 한 장씩 이어서 나온다. 카드에는 셋만 적는다: 이름, 한마디, 하는 일. Tab을 누르면 그 동물의 도감이 열린다.
-## 시안: docs/references/hud_discovery_crosshair_spec.png
+## 여럿이 한꺼번에 와도 한 장씩 이어서 나온다. 글은 이름과 한마디뿐이다. 하는 일은 도감에 있고, Tab을 누르면 그 동물의 도감이 열린다.
+## 시안: docs/references/discovery_toast_spec.png · 틀 그림: ui_discovery_toast_frame.png (보통) · ui_discovery_toast_rare_frame.png (희귀)
 
-const NAME: Font = preload("res://assets/fonts/Paperlogy-9Black.ttf")
-const TEXT: Font = preload("res://assets/fonts/Pretendard-Medium.otf")
-const HEAD: Font = preload("res://assets/fonts/Pretendard-Bold.otf")
+const Ink = preload("res://scripts/ui/ink_ui.gd")
+const Comic = preload("res://scripts/ui/comic.gd")
+const Studio = preload("res://scripts/ui/photo_studio.gd")
+const Cast = preload("res://scripts/companion_cast.gd")
 const Veil = preload("res://scripts/ui/discovery_veil.gdshader")
+const FRAME: Texture2D = preload("res://assets/ui/ui_discovery_toast_frame.png")
+const RARE: Texture2D = preload("res://assets/ui/ui_discovery_toast_rare_frame.png")
 
-const K := 1.5                    # 시안을 화면(1280 × 720)에 옮기는 배율. 아래 자리는 모두 시안의 좌표다
-const CARD := Vector2(390,355)
-const NAME_WIDE := 330.0*K
-const TEXT_WIDE := 346.0*K
-const DOES_WIDE := 290.0*K
-const PX := {"name":36,"quip":20,"does":20}
-const POP := .28                  # 카드가 튀어나온다
-const FROM := .72                 # 이 크기에서 커진다
-const STAMP := .34                # 도장이 쾅 찍힌다
+const BAND := Rect2(13,117,1254,485)             # 배너 그림이 놓이는 자리 (1280 × 720 화면)
+const ANIMAL := Vector2(350,372)                 # 동물의 한가운데
+const TALL := 318.0                              # 동물이 차지하는 한 변. 배너보다 커서 위로 튀어나온다
+const BURST := Vector2(346,392)
+const NEW_AT := Vector2(176,222)                 # NEW! 도장의 가운데
+const NEW_WIDE := 216.0
+const NAME_BOX := Rect2(524,292,0,58)            # 이름표. 너비는 이름에 맞춘다
+const QUIP_BOX := Rect2(528,366,0,60)            # 한마디. 너비는 글에 맞춘다
+const QUIP_WIDE := 566.0                         # 한마디가 쓸 수 있는 너비
+const HINT_BOX := Rect2(892,514,300,34)
+const PX := {"name":38,"chip":18,"quip":25,"hint":16}
+const SHARP := Vector2i(560,560)                 # 동물을 그리는 무대의 크기
+## 동물 뒤에서 터지는 별 (시안의 모양. 반너비가 1)
+const SPIKES := [Vector2(-1.,-.17),Vector2(-.49,-.25),Vector2(-.57,-.65),Vector2(-.20,-.43),Vector2(.02,-.64),Vector2(.32,-.51),Vector2(.65,-.62),Vector2(.50,-.225),Vector2(1.,-.10),
+	Vector2(.61,.144),Vector2(.86,.60),Vector2(.38,.48),Vector2(.25,.80),Vector2(-.02,.56),Vector2(-.40,.80),Vector2(-.41,.42),Vector2(-.95,.55),Vector2(-.585,.153)]
+const YELLOW := Color("#ffe14a")
+
+const SLIDE := .22                # 배너가 왼쪽에서 밀고 들어온다
+const LEAP := .12                 # 동물이 튀어나오기 시작한다
+const LEAP_FOR := .26
+const WORDS := .20                # 이름표와 한마디가 차례로 들어온다
+const STAMP := .36                # NEW! 도장이 쾅 찍힌다
 const GUARD := .5
 const STAY := 3.0
 const LEAVE := .16
-const INK := Color("#1b2233")
-const GOLD := Color("#f59e0b")
-const SEAL := Vector2(29,8)       # 도장의 가운데
 
-## 하는 일을 짧은 말로. 기획표(animal_companions.csv)의 qol_type마다 하나. {n}은 몇 초마다 하는지
-const DOES := {
-	"gift_equipped_bait": "{n}초마다 지금 쓰는 먹이를 선물해요",
-	"gift_random_unlocked_bait": "{n}초마다 먹이 한 봉지를 선물해요",
-	"gift_highest_bait": "{n}초마다 제일 좋은 먹이를 선물해요",
-	"gift_coin_30pct": "{n}초마다 동전을 물어다 줘요",
-	"gift_coin_100pct": "{n}초마다 동전을 듬뿍 선물해요",
-	"collection_friend": "휘파람을 불면 함께 모여요",
-	"instant_coin_drop": "새가 먹자마자 동전이 떨어져요",
-	"whistle_echo": "휘파람을 공짜로 한 번 더 불어 줘요",
-	"auto_rummage_trash": "{n}초마다 쓰레기통에서 동전을 찾아요",
-	"auto_rummage_bench": "{n}초마다 벤치 밑에서 동전을 찾아요",
-	"auto_rummage_vending": "{n}초마다 자판기에서 동전을 찾아요",
-	"auto_rummage_bush": "{n}초마다 수풀에서 동전을 찾아요",
-	"auto_rummage_fountain": "{n}초마다 분수대에서 동전을 건져요",
-	"auto_rummage_stop": "{n}초마다 정류장에서 동전을 찾아요",
-	"refill_sprinkler": "스프링클러에 빵을 채워 줘요",
-	"refill_catapult": "식빵 투석기에 빵을 채워 줘요",
-	"refill_kiosk": "무인 배급기에 빵을 채워 줘요",
-	"refill_turret": "빵 포탑에 빵을 채워 줘요",
-	"dispenser_capacity": "살포기에 빵이 더 많이 들어가요",
-	"auto_reorder_bait": "먹이가 떨어지면 대신 주문해 줘요",
-	"deliver_coin_mid": "멀리 떨어진 동전을 물어다 줘요",
-	"deliver_coin_far": "광장 끝의 동전까지 물어다 줘요",
-	"coin_gather_pile": "흩어진 동전을 한곳에 모아 줘요",
-	"helper_harmony": "도우미들이 더 자주 일해요",
-}
-## 하는 일 앞의 작은 그림. 없는 것은 선물 상자를 그린다.
-const SIGN := {
-	"collection_friend": "ui_hud_whistle", "whistle_echo": "ui_hud_whistle", "instant_coin_drop": "ui_hud_coin",
-	"auto_rummage_trash": "ui_hud_rummage", "auto_rummage_bench": "ui_hud_rummage", "auto_rummage_vending": "ui_hud_rummage",
-	"auto_rummage_bush": "ui_hud_rummage", "auto_rummage_fountain": "ui_hud_coin", "auto_rummage_stop": "ui_hud_rummage",
-	"refill_sprinkler": "icons/ico_auto_sprinkler", "refill_catapult": "icons/ico_auto_catapult", "refill_kiosk": "icons/ico_auto_kiosk", "refill_turret": "icons/ico_auto_turret",
-	"dispenser_capacity": "icons/ico_upg_bait_charge", "auto_reorder_bait": "icons/ico_upg_bait_bag_bonus",
-	"deliver_coin_mid": "ui_hud_coin", "deliver_coin_far": "ui_hud_coin", "coin_gather_pile": "ui_hud_coin", "helper_harmony": "icons/ico_upg_rummage_cd",
-}
-
-var row := {}                     # 지금 떠 있는 손님 {id, name, quip, does, sign, title, rare, photo, icon}
+var row := {}                     # 지금 떠 있는 손님 {id, name, quip, chip, rare, photo}
 var card: Control
 var veil: ColorRect
+var booth: SubViewport            # 동물이 서 있는 작은 무대. 아직 모델을 읽는 중이면 그림(photo)으로 대신한다
+var _animal: Node3D
+var _near := 0                    # 카메라를 당겨 모델을 무대에 꽉 채웠으면 2
 var _queue: Array[Dictionary] = []
-var _t := -1.0                    # 카드가 나온 지 몇 초. 음수면 없다
+var _t := -1.0                    # 배너가 나온 지 몇 초. 음수면 없다
 var _gone := 0.0                  # 물러나는 중이면 남은 초. 광장은 이미 다시 움직인다
 var _dim := 0.0
-var _held := false                # 광장을 이 팝업이 멈춰 두었다
-var _boxes: Dictionary = {}       # 이름 → StyleBoxFlat
+var _held := false                # 광장을 이 배너가 멈춰 두었다
 
 func _ready() -> void:
 	name = "DiscoveryToast"
@@ -88,54 +66,22 @@ func _ready() -> void:
 	card.name = "Card"
 	card.mouse_filter = MOUSE_FILTER_IGNORE
 	card.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	card.size = CARD*K
-	card.pivot_offset = card.size*.5
+	card.size = Comic.SCREEN
 	card.draw.connect(_draw_card)
 	add_child(card)
-	_boxes = {
-		"halo": _box(Color(GOLD,.26),30.,Color.TRANSPARENT,0.),
-		"card": _box(Color("#fffdf6"),18.*K,GOLD,4.*K),
-		"title": _box(Color("#fef3c7"),11.*K,Color("#fcd34d"),1.2*K),
-		"photo": _box(Color.TRANSPARENT,12.*K,Color("#fcdf86"),2.*K),
-		"does": _box(Color("#effdf4"),8.*K,Color("#86e0a8"),1.2*K),
-		"seal": _box(Color("#ef4444"),8.*K,Color.WHITE,3.*K),
-	}
-	_boxes.halo.set_expand_margin_all(8.*K)
-	_boxes.halo.shadow_color = Color(.03,.03,.06,.34)
-	_boxes.halo.shadow_size = 26
-	_boxes.halo.shadow_offset = Vector2(0,12)
-	_boxes.seal.shadow_color = Color(.25,.04,.04,.34)
-	_boxes.seal.shadow_size = 8
-	_boxes.seal.shadow_offset = Vector2(0,5)
 	hide()
-
-static func _box(fill: Color, round: float, line: Color, thick: float) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.set_corner_radius_all(int(round))
-	box.corner_detail = 12
-	box.border_color = line
-	box.set_border_width_all(int(thick))
-	box.draw_center = fill.a>0.
-	return box
 
 func _exit_tree() -> void:
 	_hold(false)
 
 ## 처음 온 동료(companions)나 처음 온 종류의 비둘기(tiers)를 줄에 세운다.
 func add(id: String) -> void:
-	var tiers := IncData.tiers()
-	for tier in tiers:
+	for tier in IncData.tiers():
 		if tier.id==id:
-			_queue.append({"id":id,"name":tier.name,"quip":tier.quip,"rare":tier.rare,"title":"희귀 비둘기 발견" if tier.rare else "새 비둘기 발견",
-				"does":"비둘기 종류 %d / %d"%[int(tier.index)+1,tiers.size()],"sign":"ui_hud_pigeon_count"})
+			_queue.append({"id":id,"name":tier.name,"quip":tier.quip,"rare":tier.rare,"chip":"★ 희귀 비둘기" if tier.rare else "새 비둘기 발견"})
 			return
 	var def := IncData.get_companion(id)
-	_queue.append({"id":id,"name":def.name,"quip":def.quip,"rare":def.rare,"title":"희귀 동료 합류" if def.rare else "새 동료 합류",
-		"does":does(def),"sign":SIGN.get(def.kind,"")})
-
-static func does(def: Dictionary) -> String:
-	return String(DOES[def.kind]).format({"n":roundi(GameState.helper_interval(def.id))})
+	_queue.append({"id":id,"name":def.name,"quip":def.quip,"rare":def.rare,"chip":"★ 희귀 동료" if def.rare else "새 동료 합류"})
 
 func waiting() -> int:
 	return _queue.size()
@@ -148,20 +94,21 @@ func holding() -> bool:
 func ripe() -> bool:
 	return _t>=GUARD
 
-## 다음 장을 꺼내고 광장을 멈춘다. 기다리는 것이 없으면 false.
+## 다음 배너를 꺼내고 광장을 멈춘다. 기다리는 것이 없으면 false.
 func start() -> bool:
 	if _queue.is_empty():
 		return false
 	row = _queue.pop_front()
 	row.photo = ModelPhoto.creature(row.id)
-	row.icon = load("res://assets/ui/%s.png"%row.sign) if row.sign!="" else null     # 그리는 동안 들고 있어야 한다
 	_t = 0.
 	_gone = 0.
+	_set_stage()
 	_hold(true)
 	show()
 	_pose()
+	Sfx.cue("stinger_whoosh",-10.,1.15)
 	if row.rare:
-		Sfx.cue("toast_rare_fanfare", -9.)
+		Sfx.cue("toast_rare_fanfare",-9.)
 	return true
 
 ## 클릭 · Space · Enter. 막 나온 참이면 못 들은 척한다.
@@ -187,6 +134,7 @@ func dismiss() -> void:
 	_gone = 0.
 	_dim = 0.
 	hide()
+	_clear_stage()
 	_hold(false)
 
 func clear() -> void:
@@ -205,6 +153,7 @@ func advance(delta: float) -> bool:
 		_dim = maxf(0.,_gone/LEAVE)
 		if _gone<=0.:
 			hide()
+			_clear_stage()
 		else:
 			_pose()
 		return false
@@ -212,147 +161,121 @@ func advance(delta: float) -> bool:
 		return false
 	var before := _t
 	_t += delta
-	_dim = minf(1.,_dim+delta/.18)
+	_dim = minf(1.,_dim+delta/.14)
 	if before<STAMP and _t>=STAMP:
-		Sfx.cue("toast_stamp_pop", -6.)
+		Sfx.cue("toast_stamp_pop",-6.)
+	_act(delta)
 	if _t>=STAY:
 		_next()
 	_pose()
 	return _t>=0.
 
 func _pose() -> void:
-	card.position = ((size-card.size)*.5+Vector2(0,4)).round()
-	if _t>=0.:
-		var u := clampf(_t/POP,0.,1.)-1.
-		var into := 1.+2.7*u*u*u+1.7*u*u                       # BackOut: 살짝 지나쳤다가 돌아온다
-		var hit := clampf((_t-STAMP)/.22,0.,1.)                # 도장이 찍히면 카드가 눌렸다 돌아온다
-		card.scale = Vector2.ONE*(lerpf(FROM,1.,into)-(.026*(1.-hit)*cos(hit*9.) if _t>=STAMP else 0.))
-		card.modulate.a = smoothstep(0.,.09,_t)
-	else:
-		card.scale = Vector2.ONE*lerpf(.9,1.,_gone/LEAVE)
-		card.modulate.a = _gone/LEAVE
+	card.modulate.a = smoothstep(0.,.07,_t) if _t>=0. else _gone/LEAVE
 	card.queue_redraw()
-	var cloth := veil.material as ShaderMaterial
-	cloth.set_shader_parameter("amount",_dim)
-	cloth.set_shader_parameter("rare",1. if row.rare else 0.)
-	cloth.set_shader_parameter("spin",maxf(_t,0.)*.16)
-	cloth.set_shader_parameter("area",size)
+	(veil.material as ShaderMaterial).set_shader_parameter("amount",_dim)
 
 # ---------------------------------------------------------------------------
-# 카드. 자리는 모두 시안의 좌표이고 K배로 그린다.
+# 살아 있는 3D 동물
 # ---------------------------------------------------------------------------
-static func _wide(font: Font, words: String, px: int) -> float:
-	return font.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+func _set_stage() -> void:
+	_clear_stage()
+	if DisplayServer.get_name()=="headless" or Cast.STAND_INS.has(row.id) and not Cast.ready(row.id):
+		return
+	booth = Studio.booth(SHARP)
+	booth.name = "Stage"
+	add_child(booth)
+	_animal = Studio.pose(booth,row.id,-28.)
+	Studio.aim(booth,_animal.get_meta("tall"))
+	_near = 0
 
-## 칸을 넘지 않는 가장 큰 글씨
-static func _fit(font: Font, words: String, px: int, wide: float) -> int:
-	while px>10 and _wide(font,words,px)>wide:
-		px -= 1
-	return px
+func _clear_stage() -> void:
+	if booth:
+		booth.queue_free()
+	booth = null
+	_animal = null
+	_near = 0
 
-## x에서 시작해 y가 글씨 가운데에 오게 쓴다. (화면 좌표)
-func _write(font: Font, words: String, x: float, y: float, px: int, color: Color) -> void:
-	card.draw_string(font,Vector2(x,y+(font.get_ascent(px)-font.get_descent(px))*.5),words,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
+## 숨 쉬고 두리번거린다. 첫 그림이 찍히면 카메라를 모델에 바짝 당긴다.
+func _act(delta: float) -> void:
+	if booth==null:
+		return
+	if _near==0 and _t>=.05:
+		_near = 1 if Studio.close_up(booth) else 0
+	elif _near==1:
+		_near = 2
+	Studio.live(_animal,delta)
 
-func _middle(font: Font, words: String, y: float, px: int, color: Color) -> void:
-	_write(font,words,(card.size.x-_wide(font,words,px))*.5,y,px,color)
-
+# ---------------------------------------------------------------------------
+# 그리기. 자리는 모두 1280 × 720 화면의 좌표다.
+# ---------------------------------------------------------------------------
 func _draw_card() -> void:
 	if row.is_empty():
 		return
-	var mid := card.size.x*.5
-	card.draw_style_box(_boxes.halo,Rect2(Vector2.ZERO,card.size))
-	card.draw_style_box(_boxes.card,Rect2(Vector2.ZERO,card.size))
-	# 누가 왔는지
-	var wide := _wide(HEAD,row.title,17)+(22. if row.rare else 0.)
-	card.draw_style_box(_boxes.title,Rect2(mid-wide*.5-15.,35.*K-17.,wide+30.,34.))
+	var out := 1.-_gone/LEAVE if _t<0. else 0.                                   # 물러날 때는 오른쪽으로 빠져나간다
+	var slide := (pow(1.-clampf(_t/SLIDE,0.,1.),3.)*-900. if _t>=0. else 0.)+out*out*520.
+	var lift := slide*-.075                                                       # 배너의 기울기를 따라 미끄러진다
+	card.draw_set_transform(Vector2(slide,lift))
+	card.draw_texture_rect(RARE if row.rare else FRAME,BAND,false)
+	var leap := clampf((_t-LEAP)/LEAP_FOR,0.,1.) if _t>=0. else 1.
+	if leap>0.:
+		var size := Comic.back(leap)
+		card.draw_set_transform(Vector2(slide,lift)+BURST,0.,Vector2.ONE*size)
+		_burst()
+		card.draw_set_transform(Vector2(slide,lift)+ANIMAL+Vector2(0,(1.-size)*120.),0.,Vector2.ONE*lerpf(.55,1.,size))
+		var art: Texture2D = booth.get_texture() if booth and _near==2 else row.photo
+		if art:
+			Comic.stamp(card,art,Comic.inside(art,Vector2.ZERO,TALL),Vector2(12,10))
+	_words(slide,lift)
+	_new(slide,lift)
+	card.draw_set_transform(Vector2.ZERO)
+
+func _burst() -> void:
+	var wide := 236. if row.rare else 206.
+	var star := PackedVector2Array()
+	for p: Vector2 in SPIKES:
+		star.append(p*wide)
+	Comic.panel(card,star,YELLOW if row.rare else Comic.WHITE,Comic.BLACK,5.,Vector2.ZERO)
 	if row.rare:
-		_star(Vector2(mid-wide*.5+7.,35.*K),8.5,5,Color("#d97706"),Color.TRANSPARENT)
-	_write(HEAD,row.title,mid-wide*.5+(22. if row.rare else 0.),35.*K,17,Color("#a8480a"))
-	# 사진
-	var frame := Rect2(Vector2(118,53)*K,Vector2.ONE*154.*K)
-	_sky(frame,12.*K)
-	card.draw_style_box(_boxes.photo,frame)
-	var photo: Texture2D = row.photo
-	if photo:
-		var u := smoothstep(.06,.34,_t) if _t>=0. else 1.
-		var side := 142.*K*lerpf(.78,1.,u)
-		var box := Rect2(frame.get_center()-Vector2.ONE*side*.5,Vector2.ONE*side)
-		for k in 3:
-			card.draw_texture_rect(photo,Rect2(box.position+Vector2(0,3.+2.5*k),box.size),false,Color(.25,.20,.05,.05*u))
-		card.draw_texture_rect(photo,box,false,Color(1,1,1,u))
-	# 이름 · 한마디 · 하는 일
-	_middle(NAME,row.name,233.*K,_fit(NAME,row.name,PX.name,NAME_WIDE),INK)
+		Comic.panel(card,Transform2D(0.,Vector2.ONE*.64,0.,Vector2(4,-2))*star,Comic.WHITE,Comic.BLACK,5.,Vector2.ZERO)
+
+func _in(after: float) -> float:
+	return pow(1.-clampf((_t-WORDS-after)/.16,0.,1.),2.)*700. if _t>=0. else 0.
+
+func _words(slide: float, lift: float) -> void:
+	# 이름표 · 어떤 손님인지
+	card.draw_set_transform(Vector2(slide+_in(0.),lift))
+	var px := Comic.fit(Ink.BOLD,row.name,PX.name,360.)
+	var wide := Comic.wide(Ink.BOLD,row.name,px)
+	var box := Rect2(NAME_BOX.position,Vector2(wide+58.,NAME_BOX.size.y))
+	Comic.fill(card,Comic.slab(box,10.),Comic.BLACK)
+	Comic.write(card,Ink.BOLD,row.name,box.position.x+30.,box.get_center().y,px,Color.WHITE)
+	var chip := Comic.wide(Ink.BOLD,row.chip,PX.chip)
+	var at := Rect2(box.end.x+10.,box.get_center().y-18.,chip+40.,36.)
+	Comic.panel(card,Comic.slab(at,7.),YELLOW if row.rare else Color.WHITE,Comic.BLACK,3.,Vector2.ZERO)
+	Comic.write(card,Ink.BOLD,row.chip,at.get_center().x-chip*.5,at.get_center().y,PX.chip,Comic.BLACK)
+	# 한마디
+	card.draw_set_transform(Vector2(slide+_in(.07),lift))
 	var quip := quoted(row.quip)
-	_middle(TEXT,quip,260.*K,_fit(TEXT,quip,PX.quip,TEXT_WIDE),Color("#64748b"))
-	card.draw_style_box(_boxes.does,Rect2(Vector2(26,278)*K,Vector2(338,33)*K))
-	var px := _fit(HEAD,row.does,PX.does,DOES_WIDE)
-	var x := mid-(_wide(HEAD,row.does,px)+36.)*.5
-	_sign(Vector2(x+14.,294.5*K))
-	_write(HEAD,row.does,x+36.,294.5*K,px,Color("#15603a"))
-	var left := ceili(clampf(STAY-_t,1.,STAY)) if _t>=0. else 1
-	_middle(TEXT,"클릭 · Space로 계속 (%d초 후 자동 닫힘)"%left,331.*K,16,Color("#8492a8"))
-	_seal()
-	if row.rare:                       # 희귀한 손님은 사진 둘레에서 별이 반짝인다.
-		for star: Array in [[96.,84.,0.,11.],[296.,74.,.35,13.],[306.,176.,.7,9.],[84.,168.,1.05,10.]]:
-			var blink := sin(clampf(fposmod(_t-star[2],1.4)/.6,0.,1.)*PI)
-			if blink>.02:
-				_star(Vector2(star[0],star[1])*K,float(star[3])*blink)
+	px = Comic.fit(Ink.BOLD,quip,PX.quip,QUIP_WIDE)
+	box = Rect2(QUIP_BOX.position,Vector2(Comic.wide(Ink.BOLD,quip,px)+48.,QUIP_BOX.size.y))
+	Comic.tag(card,box,quip,px,Color.WHITE,Comic.BLACK,Comic.BLACK,4.,Vector2(6,6))
+	# 닫는 법
+	card.draw_set_transform(Vector2(slide+_in(.14),lift))
+	card.draw_rect(HINT_BOX,Color.WHITE)
+	card.draw_rect(HINT_BOX.grow(-2.),Comic.BLACK)
+	var words := "클릭 · SPACE (%d초 후 자동 닫힘)"%(ceili(clampf(STAY-_t,1.,STAY)) if _t>=0. else 1)
+	Comic.write(card,Ink.BOLD,words,HINT_BOX.get_center().x-Comic.wide(Ink.BOLD,words,PX.hint)*.5,HINT_BOX.get_center().y,PX.hint,Color.WHITE)
 
 static func quoted(words: String) -> String:
-	return "“%s”"%words
+	return "\"%s\""%words
 
-## 왼쪽 위의 빨간 NEW! 도장. 크게 떨어져 쾅 찍힌다.
-func _seal() -> void:
+## 왼쪽 위의 NEW! 도장. 크게 떨어져 쾅 찍힌다.
+func _new(slide: float, lift: float) -> void:
 	var fall := clampf((_t-STAMP+.13)/.13,0.,1.) if _t>=0. else 1.
 	if fall<=0.:
 		return
-	var at := SEAL*K
-	var half := Vector2(42,20)*K
-	card.draw_set_transform(at,deg_to_rad(-12.),Vector2.ONE*lerpf(2.3,1.,fall*fall))
-	_boxes.seal.bg_color = Color("#ef4444",fall)
-	_boxes.seal.border_color = Color(1,1,1,fall)
-	card.draw_style_box(_boxes.seal,Rect2(-half,half*2.))
-	var px := 30
-	var wide := _wide(NAME,"NEW!",px)
-	card.draw_string(NAME,Vector2(-wide*.5,(NAME.get_ascent(px)-NAME.get_descent(px))*.5),"NEW!",HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color(1,1,1,fall))
-	card.draw_set_transform(Vector2.ZERO)
-	if _t>=STAMP and _t<STAMP+.45:     # 쾅! 튀는 별
-		var u := (_t-STAMP)/.45
-		for k in 9:
-			var a := TAU*k/9.+.3
-			_star(at+Vector2(cos(a)*1.35,sin(a))*lerpf(46.,104.,1.-pow(1.-u,3.)),lerpf(10.,0.,u))
-
-## 사진의 바탕: 왼쪽 위의 하늘색에서 오른쪽 아래의 크림색으로
-func _sky(box: Rect2, round: float) -> void:
-	var points := PackedVector2Array()
-	var tones := PackedColorArray()
-	for k in 4:
-		var corner := box.get_center()+(box.size*.5-Vector2.ONE*round)*Vector2(1 if k in [0,3] else -1,1 if k<2 else -1)
-		for i in 9:
-			var p := corner+Vector2.from_angle(PI*.5*k+PI*.5*i/8.)*round
-			points.append(p)
-			var u := (p-box.position)/box.size
-			tones.append(Color("#d3eafb").lerp(Color("#fff6da"),clampf(u.x*.30+u.y*.70,0.,1.)))
-	card.draw_polygon(points,tones)
-
-func _sign(at: Vector2) -> void:
-	if row.icon:
-		card.draw_texture_rect(row.icon,Rect2(at-Vector2.ONE*14.,Vector2.ONE*28.),false)
-		return
-	# 선물 상자
-	card.draw_rect(Rect2(at+Vector2(-10,-2),Vector2(20,13)),Color("#e5484d"))
-	card.draw_rect(Rect2(at+Vector2(-12,-6.5),Vector2(24,6)),Color("#f26a6e"))
-	card.draw_rect(Rect2(at+Vector2(-2.5,-6.5),Vector2(5,17.5)),Color("#ffd34d"))
-	for side: float in [-1.,1.]:
-		card.draw_colored_polygon(PackedVector2Array([at+Vector2(0,-6.5),at+Vector2(side*3.,-13.),at+Vector2(side*9.,-11.5),at+Vector2(side*7.,-6.5)]),Color("#ffc21f"))
-
-func _star(at: Vector2, r: float, tips := 4, fill := Color("#fff3b0"), line := Color("#c98a12")) -> void:
-	if r<.3:
-		return
-	var points := PackedVector2Array()
-	for i in tips*2:
-		points.append(at+Vector2.from_angle(TAU*i/(tips*2.)-PI*.5)*(r if i%2==0 else r*(.30 if tips==4 else .45)))
-	card.draw_colored_polygon(points,fill)
-	points.append(points[0])
-	card.draw_polyline(points,line if line.a>0. else fill,1.2,true)
+	var art := Comic.sticker("new")
+	var hit := clampf((_t-STAMP)/.18,0.,1.) if _t>=0. else 1.
+	card.draw_set_transform(Vector2(slide,lift)+NEW_AT,deg_to_rad(-5.),Vector2.ONE*(lerpf(2.1,1.,fall*fall)+.10*sin(hit*PI)*(1.-hit)))
+	card.draw_texture_rect(art,Comic.inside(art,Vector2.ZERO,NEW_WIDE),false,Color(1,1,1,fall))

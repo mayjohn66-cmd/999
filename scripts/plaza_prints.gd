@@ -5,8 +5,8 @@ extends Control
 const FONT := preload("res://assets/fonts/Jua-Regular.ttf")
 const INK := Color("#22283a")
 ## 거리 간판 (plaza_street.gd): [글자, 바탕, 글자색, 그림]
-const SHOPS := [["구포서점","2f6d94","fff6dc","book"],["봄날 꽃집","fff5f3","d8566c","flower"],["구구커피","4a3428","f5dfb4","cup"],["동네 빵집","8a5226","fff0c8","toast"],
-	["구포국수","b8342a","fff6dc","bowl"],["행복약국","2f9461","ffffff","cross"],["참새문구","f6c23a","2b3a5c","pencil"],["둥지 부동산","4f4390","fff6dc","house"]]
+const SHOPS := [["중앙서점","2f6d94","fff6dc","book"],["봄날 꽃집","fff5f3","d8566c","flower"],["구구커피","4a3428","f5dfb4","cup"],["동네 빵집","8a5226","fff0c8","toast"],
+	["광장국수","b8342a","fff6dc","bowl"],["행복약국","2f9461","ffffff","cross"],["참새문구","f6c23a","2b3a5c","pencil"],["둥지 부동산","4f4390","fff6dc","house"]]
 const STALLS := [["생선","2c5f86","ffffff"],["채소","4f8a34","fffbe6"],["꽃","fff3f4","d8566c"],["과일","d2452f","fff6dc"],["떡","fff6e4","8a5226"],["새 모이","e9a22e","3a2a18"]]
 const CORNERS := [["사진관","2d3a52","ffe08a"],["세탁소","3f86b8","ffffff"],["만두","c23b2c","fff0c8"],["미용실","f0a5b4","6b2436"],["철물점","e8b23a","2b3040"],["안경","fdfaf0","1f5fa8"],
 	["떡볶이","d9472f","fff6dc"],["과일나라","5f9a3a","fffbe6"],["수선집","7a5aa0","fff3dc"],["분식","f2c94c","a02c20"],["화장품","f7d9df","a83a5c"],["문구","2f8f86","ffffff"]]
@@ -156,10 +156,10 @@ func _street() -> void:
 	_icon("bus",Vector2(104,1318),62.,Color.WHITE,blue)
 	_sign(Rect2(4,1388,200,56),["버스","2f7fb8","ffffff"],50)
 	draw_rect(Rect2(212,1244,290,200),Color("#fffdf4"))
-	_sign(Rect2(212,1250,290,92),["구포구청","fffdf4","22283a"],62)
+	_sign(Rect2(212,1250,290,92),["중앙 광장","fffdf4","22283a"],62)
 	_sign(Rect2(226,1350,262,80),["1번 버스","86c452","22283a"],56)
-	_sign(Rect2(510,1244,510,84),["1  구포구청","263246","ffd75a"],66)
-	_sign(Rect2(510,1336,510,97),["구포 마을버스","86c452","fff6dc"],72)
+	_sign(Rect2(510,1244,510,84),["1  중앙 광장","263246","ffd75a"],66)
+	_sign(Rect2(510,1336,510,97),["도심 마을버스","86c452","fff6dc"],72)
 	for n in 12:
 		_sign(Rect2(2+n%2*512,1460+floorf(n/2.)*66,508,58),CORNERS[n],50)
 	draw_rect(Rect2(0,1856,708,112),Color("344654"))
@@ -179,7 +179,7 @@ func _draw() -> void:
 			_toast(Vector2(size.x*.775,size.y*.325),size.x*.120)
 			_line(words[0],size.y*.605,size.x*.285,Color("#c23b22"))
 			_line(words[1],size.y*.835,size.x*.300,INK)
-		"banner":     # 청사에 거는 현수막: 경축 / 비둘기 / 수 / 마리 돌파!
+		"banner":     # 본관에 거는 현수막: 경축 / 비둘기 / 수 / 마리 돌파!
 			draw_rect(Rect2(Vector2.ZERO,size),Color("#fffaf0"))
 			draw_rect(Rect2(0,0,size.x,size.y*.27),Color("#d8332f"))
 			draw_rect(Rect2(0,size.y*.27,size.x,12),Color("#f2b632"))
@@ -207,7 +207,7 @@ func _draw() -> void:
 			for row: Array in [[1.,"#a86a14"],[.955,"#ffd24a"],[.84,"#17605e"],[.80,"#1f8a80"],[.70,"#fff3cf"]]:
 				draw_circle(c,r*float(row[0]),Color(row[1]))
 			_pigeon(c+Vector2(0,-r*.02),r*.38,true)
-		"patch":      # 덧댄 글자판: 구포구청 → 구구구청
+		"patch":      # 덧댄 글자판: 중앙광장 → 구구광장
 			draw_rect(Rect2(Vector2.ZERO,size),Color("#c98f52"))
 			for k in 4:
 				draw_line(Vector2(0,size.y*(.2+.2*k)),Vector2(size.x,size.y*(.21+.2*k)),Color("#a8713a"),4.)

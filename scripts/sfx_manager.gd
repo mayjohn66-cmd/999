@@ -363,7 +363,7 @@ func _generate_all_sounds() -> void:
 		s_cl[i] = sin(TAU * 900.0 * float(i) / float(SAMPLE_RATE)) * (1.0 - u) * 0.35
 	_wav_click = _make_wav(s_cl)
 
-	# 10) 경쾌한 구포 산책 마림바 4마디 루프 BGM (120 BPM, 8초 루프!)
+	# 10) 경쾌한 광장 산책 마림바 4마디 루프 BGM (120 BPM, 8초 루프!)
 	var beat_sec := 0.25 # 8분음표 0.25초 -> 32스텝 = 8.0초
 	var total_n := int(SAMPLE_RATE * beat_sec * 32.0)
 	var s_bgm := PackedFloat32Array()

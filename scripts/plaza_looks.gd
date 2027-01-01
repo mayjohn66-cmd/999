@@ -1,8 +1,8 @@
 extends Node3D
 ## 마릿수에 따라 달라지는 광장 (마일스톤 아홉 개). 한 번 생긴 것은 계속 남고, 저장을 불러와도 그대로다.
-##  1 입간판   2 구청 현수막   3 로비의 첫 비둘기   4 축제 깃발   5 애드벌룬   6 비둘기 휘장
-##  7 로비를 차지한 비둘기   8 발코니의 구청장   9 구구구청 (항복한 뒤)
-## 구청 로비는 3단계부터 비둘기가 하나씩 자리를 차지하고, 현수막은 단계마다 새 숫자로 바뀐다.
+##  1 입간판   2 본관 현수막   3 로비의 첫 비둘기   4 축제 깃발   5 애드벌룬   6 비둘기 휘장
+##  7 로비를 차지한 비둘기   8 발코니의 시장님   9 구구광장 (항복한 뒤)
+## 본관 로비는 3단계부터 비둘기가 하나씩 자리를 차지하고, 현수막은 단계마다 새 숫자로 바뀐다.
 
 const Parts = preload("res://assets/models/park/plaza_looks.glb")
 const Prints = preload("res://scripts/plaza_prints.gd")
@@ -18,7 +18,7 @@ const BANNER := Vector3(2.58,14.05,-28.02)
 const BANNER_SIZE := Vector2(3.5,4.75)
 const TERRACE := Vector3(5.0,4.6,-22.40)
 const STEPS := Vector3(-2.7,.16,-17.6)
-const BODY := .5                  # 항복한 구청장 둘레를 막는 반지름. 얼굴이 사람 눈높이라 더 다가서면 머릿속이 보인다
+const BODY := .5                  # 항복한 시장님 둘레를 막는 반지름. 얼굴이 사람 눈높이라 더 다가서면 머릿속이 보인다
 const NAME_AT := Vector3(0,4.6,-22.2)
 const LANTERN := 3.62
 const FLAG_COLORS := ["#ef5b4c","#ffd047","#3fa7d6","#fff4dd","#59b86b"]
@@ -39,16 +39,16 @@ const CLERKS := [
 	[Vector3(.14,1.105,-24.24),6.,3],[Vector3(1.88,.77,-22.62),-62.,4],[Vector3(-.98,1.105,-24.24),14.,5],
 	[Vector3(-.40,.49,-22.72),-20.,6],[Vector3(1.88,.77,-23.74),-48.,7],[Vector3(.78,.47,-23.30),24.,8],[Vector3(-1.72,1.305,-22.86),30.,9]]
 const PLEAS := ["제발 말로 합시다, 말로!","민원 전화가 안 멈춰요!","밥은 딴 데서 줍시다, 네?","여기 새 좀 어떻게 해 봐요!"]
-const THANKS := ["새가 최고입니다!","오늘부터 구구구청이에요.","제 책상에도 둥지를 틀었어요.","빵값은 구청에서 냅니다… 농담이고요."]
+const THANKS := ["새가 최고입니다!","오늘부터 구구광장이에요.","제 책상에도 둥지를 틀었어요.","빵값은 제가 냅니다… 농담이고요."]
 
 var stage := 0
 var made := {}                    # 이름 → 놓인 것
 var player := Vector3.ZERO
 var fx: Node3D
 var mayor: Node3D
-var staged := false               # 엔딩이 구청장을 직접 움직이는 중
-var _planted := false             # 구청장이 제자리에 서서 그 둘레를 지도에 막아 두었다
-var doors: Array[Node3D] = []     # 구청 현관문 두 짝
+var staged := false               # 엔딩이 시장님을 직접 움직이는 중
+var _planted := false             # 시장님이 제자리에 서서 그 둘레를 지도에 막아 두었다
+var doors: Array[Node3D] = []     # 본관 현관문 두 짝
 var _mesh := {}
 var _paint: ShaderMaterial
 var _pane: ShaderMaterial
@@ -190,7 +190,7 @@ func _sparkle(at: Vector3, count := 10, spread := 2.4) -> void:
 # ---------------------------------------------------------------------------
 # 단계마다 생기는 것
 # ---------------------------------------------------------------------------
-## 늘 있는 구청 이름 간판
+## 늘 있는 광장 이름 간판
 func _name_sign() -> void:
 	var sign_root := Node3D.new()
 	sign_root.name = "NameSign"
@@ -206,7 +206,7 @@ func _name_sign() -> void:
 	words.curve_step = 2.
 	spread.spacing_glyph = int(roundf(1.58/words.pixel_size-FONT.get_string_size("구",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x))
 	words.font = spread
-	words.text = "구포구청"
+	words.text = "중앙광장"
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://scripts/block_letters.gdshader")
 	words.material = mat
@@ -217,7 +217,7 @@ func _name_sign() -> void:
 	node.position = Vector3(0,2.19,.095)
 	sign_root.add_child(node)
 
-## 늘 있는 구청 현관: 유리 여닫이문, 발판, 화분. 유리 너머로 로비가 보이고, 문은 엔딩에서만 열린다.
+## 늘 있는 본관 현관: 유리 여닫이문, 발판, 화분. 유리 너머로 로비가 보이고, 문은 엔딩에서만 열린다.
 func _entrance() -> void:
 	var root := Node3D.new()
 	root.name = "Entrance"
@@ -323,7 +323,7 @@ func _sign(fresh: bool) -> void:
 		fx.puffs(SIGN+Vector3.UP*.2,8)
 		_sparkle(SIGN+Vector3.UP*1.2)
 
-## 구청 유리벽에 거는 세로 현수막. 단계가 오르면 말아 올렸다가 새 숫자로 다시 펼친다.
+## 본관 유리벽에 거는 세로 현수막. 단계가 오르면 말아 올렸다가 새 숫자로 다시 펼친다.
 func _banner(fresh: bool, n: int) -> void:
 	var words := PackedStringArray([IncData.fmt_num(IncData.MILESTONES[n-1].at)])
 	var old: Node3D = made.get("banner")
@@ -414,7 +414,7 @@ func _bunting(fresh: bool) -> void:
 static func _hang(a: Vector3, b: Vector3, sag: float, u: float) -> Vector3:
 	return a.lerp(b,u)+Vector3.DOWN*sag*4.*u*(1.-u)
 
-## 구청 양옆 하늘의 애드벌룬
+## 본관 양옆 하늘의 애드벌룬
 func _sky(fresh: bool) -> void:
 	var root := _root("sky",Vector3.ZERO)
 	for i in 2:
@@ -437,28 +437,32 @@ func _sky(fresh: bool) -> void:
 func _crest(fresh: bool) -> void:
 	var root := _root("crest",Vector3(0,3.43,-21.24))
 	var badge := _sheet(root,"crest",Vector2(2.02,2.02),Vector2i(512,512),PackedStringArray(),Vector3.ZERO)
-	var patch := _root("patch",NAME_AT+Vector3(-.79,2.17,.14))
-	patch.rotation.z = -.075
-	var board := _sheet(patch,"patch",Vector2(1.52,1.52),Vector2i(400,400),PackedStringArray(["구"]),Vector3.ZERO)
-	board.position.z = .02
+	var patch := _root("patch",NAME_AT+Vector3(0,2.17,.16))      # "중앙" 위에 "구" 두 장을 덧대 구구광장이 된다
+	var boards: Array[Node3D] = []
+	for row: Array in [[-2.37,.05],[-.79,-.075]]:
+		var board := _sheet(patch,"patch",Vector2(1.52,1.52),Vector2i(400,400),PackedStringArray(["구"]),Vector3(row[0],0,.02*boards.size()))
+		board.rotation.z = row[1]
+		boards.append(board)
 	if fresh:
 		badge.scale = Vector3.ONE*.01
 		var spin := create_tween().set_parallel()
 		spin.tween_property(badge,"scale",Vector3.ONE,.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		spin.tween_property(badge,"rotation:z",0.,.8).from(-PI*2.).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 		_sparkle(root.position+Vector3(0,0,.6),14,3.4)
-		patch.scale = Vector3.ONE*2.4
-		patch.hide()
-		var nail := create_tween()
-		nail.tween_interval(.9)
-		nail.tween_callback(patch.show)
-		nail.tween_property(patch,"scale",Vector3.ONE,.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		nail.tween_callback(func() -> void:
-			Sfx.play_stamp()
-			fx.puffs(patch.position+Vector3(0,0,.4),9))
+		for i in boards.size():
+			var board := boards[i]
+			board.scale = Vector3.ONE*2.4
+			board.hide()
+			var nail := create_tween()
+			nail.tween_interval(.9+.34*i)
+			nail.tween_callback(board.show)
+			nail.tween_property(board,"scale",Vector3.ONE,.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			nail.tween_callback(func() -> void:
+				Sfx.play_stamp()
+				fx.puffs(patch.position+board.position+Vector3(0,0,.4),7))
 
 # ---------------------------------------------------------------------------
-# 구청장
+# 시장님
 # ---------------------------------------------------------------------------
 func _mayor_out(fresh: bool) -> void:
 	mayor = Mayor.new()
@@ -497,7 +501,7 @@ func say(words: String, seconds := 3.2) -> void:
 	_bubble.scale = Vector3.ONE*.4
 	create_tween().tween_property(_bubble,"scale",Vector3.ONE,.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-## 10억 마리 뒤: 현수막은 붉은 점령기, 현관 지붕 양쪽에는 깃발, 구청장은 광장에서 백기를 흔든다.
+## 10억 마리 뒤: 현수막은 붉은 점령기, 현관 지붕 양쪽에는 깃발, 시장님은 광장에서 백기를 흔든다.
 func _takeover(fresh: bool) -> void:
 	var root := _root("flags",Vector3.ZERO)
 	if not made.has("banner"):             # 엔딩을 본 저장을 불러왔다
@@ -506,7 +510,7 @@ func _takeover(fresh: bool) -> void:
 	for sheet in banner.get_children():
 		if sheet.has_meta("cloth"):
 			sheet.queue_free()
-	var cloth := _cloth(banner,"takeover",BANNER_SIZE,Vector2i(660,896),PackedStringArray(["구구구청"]),Vector3.ZERO,.10)
+	var cloth := _cloth(banner,"takeover",BANNER_SIZE,Vector2i(660,896),PackedStringArray(["구구광장"]),Vector3.ZERO,.10)
 	cloth.set_meta("cloth",true)
 	for x in [-8.9,8.9]:
 		var pole := Node3D.new()
@@ -553,7 +557,7 @@ func walk_home() -> void:
 		ease.tween_property(mayor,row[0],row[1],.9)
 	mayor.stroll(Ground.nearest(STEPS,.3),1.9)
 
-## 항복한 구청장은 계단 옆에 서 있다.
+## 항복한 시장님은 계단 옆에 서 있다.
 func settle_mayor() -> void:
 	if mayor==null:
 		return
@@ -573,7 +577,7 @@ func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 	var to := mayor.position+Vector3.UP*.95-eye
 	if to.length()>3.4 or look.dot(to.normalized())<.90:
 		return {}
-	return {"label":"구청장과 인사하기","act":_greet,"miss":look.angle_to(to)}
+	return {"label":"시장님과 인사하기","act":_greet,"miss":look.angle_to(to)}
 
 func _greet() -> void:
 	mayor.hop(.14)

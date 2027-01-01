@@ -1,10 +1,11 @@
 extends RefCounted
 ## 동물 동료가 대신 해 주는 일 다섯 가지 (v6.0 순수 도우미). 배수는 올려 주지 않고, 귀찮은 일을 눈앞에서 진짜로 한다.
-##   search  맡은 곳으로 가서 뒤지고 동전을 찾는다              (까마귀 · 까치 · 라쿤 · 너구리 · 수달 · 여우)
-##   refill  사람에게서 빵을 받아 맡은 살포기의 빵통에 넣는다   (시궁쥐 · 햄스터 · 다람쥐 · 청솔모)
-##   gift    사람 앞으로 와서 먹이나 동전을 준다                (참새 · 갈매기 · 뱁새 · 토끼 · 펭귄)
+##   search  맡은 곳으로 가서 뒤지고 동전을 찾는다. 한 곳에 하루 한 번  (까마귀 · 까치 · 라쿤 · 너구리 · 수달 · 여우)
+##   tend    아침마다 맡은 살포기를 켜고, 이따금 들러 살핀다    (시궁쥐 · 햄스터 · 다람쥐 · 청솔모)
+##   gift    사람 앞으로 와서 동전을 준다                       (뱁새 · 펭귄)
 ##   fetch   바닥의 동전을 몇 개씩 머리에 이고 와서 건네준다    (고양이 · 황구)
 ##   gather  흩어진 동전을 광장 한가운데에 가지런히 모아 둔다   (래서판다)
+## 참새와 토끼가 벌어 주는 시간, 갈매기가 저녁에 물어 오는 동전은 하루의 처음과 끝에 GameState가 센다.
 ## 몇 초마다 하는지와 무엇이 나오는지는 GameState가 정한다. 휘파람을 불면 하던 일을 놓고 달려온다.
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -14,6 +15,7 @@ const REACH := 22.0               # 이보다 먼 곳은 뒤지러 가지 않는
 const PILE := Vector3(0,0,.6)     # 래서판다가 동전을 모아 두는 광장 한가운데
 const PILE_MOST := 19
 const GATHER_EVERY := 24.0
+const TEND_EVERY := 26.0         # 살포기를 살피러 들르는 사이
 const GATHER_FROM := 4            # 이만큼 흩어져 있으면 모으러 나선다
 const CARRY := {"cat":5,"dog":8,"red_panda":8}
 const HURRY := {"cat":1.35,"dog":1.75,"red_panda":1.5}
@@ -40,8 +42,8 @@ static func job_of(id: String) -> String:
 	if IncData.SEARCHES.has(kind):
 		return "search"
 	if IncData.machine_of(id)!="":
-		return "refill"
-	if kind.begins_with("gift_"):
+		return "tend"
+	if kind in ["gift_coin_30pct","gift_coin_100pct"]:
 		return "gift"
 	if kind.begins_with("deliver_"):
 		return "fetch"
@@ -49,7 +51,7 @@ static func job_of(id: String) -> String:
 
 ## 처음 와서 첫 일을 하기까지. 온 보람이 바로 보이게 짧게 둔다.
 static func first_wait(job: String) -> float:
-	return {"search":randf_range(2.,4.),"gift":randf_range(5.,8.),"refill":1.5,"fetch":.5,"gather":2.}.get(job,0.)
+	return {"search":randf_range(2.,4.),"gift":randf_range(5.,8.),"tend":.3,"fetch":.5,"gather":2.}.get(job,0.)
 
 ## 할 일이 있는지 보고 나선다. 쉬고 있거나 집으로 돌아가는 동료만 부른다.
 func seek(row: Dictionary, delta: float) -> void:
@@ -61,10 +63,11 @@ func seek(row: Dictionary, delta: float) -> void:
 	var task := {}
 	match String(row.job):
 		"search": task = _find_place(row)
-		"refill":
+		"tend":
 			var id := IncData.machine_of(row.id)
-			if GameState.errand_ready(id) and crew.feeders and crew.feeders.at_work(id):
-				task = {"machine":id,"step":"ask"}
+			if GameState.machine_on(id) and crew.feeders and crew.feeders.at_work(id):
+				row.due = TEND_EVERY/GameState.helper_pace()*randf_range(.85,1.15)
+				task = {"machine":id,"step":"go","stand":crew.feeders.beside(id,row.actor.position,row.actor.girth)}
 		"gift": task = {"step":"go"}
 		"fetch":
 			var c := _next_coin(row)
@@ -93,16 +96,16 @@ func drop(row: Dictionary) -> void:
 	var task: Dictionary = row.task
 	if task.has("coin") and not task.coin.is_empty() and task.coin.state=="rest":
 		task.coin.claim = ""
-	if task.has("machine"):
-		GameState.cancel_errand(task.machine)
-		row.actor.swing(0.)
-	row.held.hide()
+	row.actor.swing(0.)
+	if row.held:
+		row.held.hide()
 	row.actor.stand(false)
 	row.task = {}
 	row.due = minf(row.due,randf_range(1.,2.5))
 
 func _done(row: Dictionary) -> void:
-	row.held.hide()
+	if row.held:
+		row.held.hide()
 	row.task = {}
 	crew.part(row)
 
@@ -114,7 +117,7 @@ func _set_out(row: Dictionary) -> void:
 	match String(row.job):
 		"search": crew.head(row,task.stand,_pace(row))
 		"fetch","gather": _run_to(row,task.coin.end)
-		"refill": row.replan = 0.
+		"tend": _run_to(row,task.stand)
 		"gift": _show_gift(row)
 
 func _run_to(row: Dictionary, to: Vector3) -> void:
@@ -132,7 +135,7 @@ func work(row: Dictionary, delta: float) -> void:
 	row.task.t += delta
 	match String(row.job):
 		"search": _search(row,delta)
-		"refill": _refill(row,delta)
+		"tend": _tend(row,delta)
 		"gift": _gift(row,delta)
 		_: _fetch(row,delta)
 
@@ -142,14 +145,15 @@ func _find_place(row: Dictionary) -> Dictionary:
 	var score := INF
 	for kind: String in IncData.SEARCHES[IncData.get_companion(row.id).kind]:
 		for spot: Dictionary in places.get(kind,[]):
+			if spot.done:                      # 누가 벌써 뒤졌다
+				continue
 			var d := _flat(spot.at,row.actor.position)
-			var s := d+randf()*6.+(30. if is_same(spot,row.last) else 0.)      # 가까운 데부터, 같은 곳만 뒤지지는 않는다
+			var s := d+randf()*6.      # 가까운 데부터
 			if d<REACH and s<score:
 				score = s
 				best = spot
 	if best.is_empty():
 		return {}
-	row.last = best
 	return {"spot":best,"stand":_beside(row,best),"step":"go"}
 
 ## 뒤질 때 설 자리. 분수대는 둘레 어디든, 나머지는 앞쪽.
@@ -181,81 +185,51 @@ func _search(row: Dictionary, delta: float) -> void:
 			if beat<.5 and _flat(actor.position,crew.player)<9.:
 				Sfx.cue("rummage_bush",-20.,1.05 if spot.kind=="bush_cluster" else 1.4,160)
 	if before<DIG*.86 and task.t>=DIG*.86:
-		var value := GameState.helper_find()
+		if not GameState.day_on or not crew.spots.take(spot):      # 그사이 사람이 먼저 뒤졌다
+			_done(row)
+			return
 		var at := actor.position.lerp(spot.aim,.35)+Vector3.UP*.12
 		at.y = maxf(actor.position.y+.2,minf(at.y,actor.position.y+.75))
-		crew.found(value,at)
+		crew.found(GameState.rummage().won,at)
 		actor.hop(.3)
 	if task.t>=DIG+.35:
 		_done(row)
 
-# --- 빵통 채우기 --------------------------------------------------------------
-func _refill(row: Dictionary, delta: float) -> void:
+# --- 살포기 돌보기 ------------------------------------------------------------
+## 기계 옆에 서서 앞발로 스위치를 당긴다. 아침의 첫 일이고, 그 뒤로는 잘 도는지 이따금 와서 툭툭 두드려 본다.
+func _tend(row: Dictionary, delta: float) -> void:
 	var task: Dictionary = row.task
 	var actor: Node3D = row.actor
 	if not crew.feeders.at_work(task.machine):
-		GameState.cancel_errand(task.machine)
 		_done(row)
 		return
 	match String(task.step):
-		"ask":                         # 사람에게 달려가 빵을 받는다. 가방의 수가 그만큼 준다
-			row.replan -= delta
-			if _flat(actor.position,crew.player)<1.7+actor.girth or task.t>12.:
-				actor.halt()
-				if GameState.pack_errand(task.machine)==0:         # 그사이 빵이 떨어졌거나 손으로 다 채웠다
-					_done(row)
-					row.due = 1.5
-					return
-				actor.hop(.24)
-				crew.hold(row,GameState.errand_food(task.machine))
-				task.step = "pick"
-				task.t = 0.
-			elif row.replan<=0.:
-				row.replan = .4
-				_run_to(row,crew.meet(row,1.4))
-		"pick":
-			actor.face(crew.player,delta,9.)
-			if task.t>.4:
-				task.step = "go"
-				task.t = 0.
-				task.stand = crew.feeders.beside(task.machine,actor.position,actor.girth)
-				_run_to(row,task.stand)
 		"go":
 			if not actor.moving() or task.t>12.:
 				actor.halt()
 				actor.stand(true)
-				task.step = "load"
+				task.step = "pat"
 				task.t = 0.
 				task.n = 0
-		"load":                        # 세 번에 나눠 던져 넣는다
-			actor.face(crew.feeders.mouth(task.machine),delta,9.)
+		"pat":
+			actor.face(crew.feeders.top(task.machine),delta,9.)
 			var u := fmod(task.t,.46)/.46
 			actor.swing(.26*sin(PI*clampf(u/.4,0.,1.))-.46*sin(PI*clampf((u-.34)/.66,0.,1.)))
-			row.held.visible = task.n<3
-			if task.t>=.46*task.n+.20 and task.n<3:
+			if task.t>=.46*task.n+.26 and task.n<3:
 				task.n += 1
-				var food := GameState.errand_food(task.machine)
-				if food!="":
-					crew.feeders.catch_food(task.machine,food,actor.carrier.to_global(actor.hand()),0.,_deliver.bind(task.machine) if task.n==3 else Callable())
-			if task.t>=1.75:
+				crew.feeders.patted(task.machine,task.n==3)
+			if task.t>=1.5:
 				actor.swing(0.)
 				actor.stand(false)
 				actor.hop(.2)
 				_done(row)
 
-func _deliver(id: String) -> void:
-	GameState.deliver_errand(id)
-	crew.feeders._filled(id)
-
 # --- 선물 ---------------------------------------------------------------------
 func _show_gift(row: Dictionary) -> void:
-	if IncData.get_companion(row.id).kind.begins_with("gift_coin"):
-		row.held.mesh = Money.mesh("coin500")
-		row.held.scale = Vector3.ONE*clampf(row.actor.tall*1.3,.5,.9)
-		row.held.rotation = Vector3.ZERO
-		row.held.show()
-	else:
-		crew.hold(row,GameState.selected_bait)
+	row.held.mesh = Money.mesh("coin500")
+	row.held.scale = Vector3.ONE*clampf(row.actor.tall*1.3,.5,.9)
+	row.held.rotation = Vector3.ZERO
+	row.held.show()
 	row.replan = 0.
 
 func _gift(row: Dictionary, delta: float) -> void:

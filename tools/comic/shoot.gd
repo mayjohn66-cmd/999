@@ -1,5 +1,5 @@
 extends SceneTree
-## 만화 컷의 배우를 게임 모델 그대로 찍는다: 나는 비둘기 여덟 종, 빵, 주인공의 팔, 구청 건물.
+## 만화 컷의 배우를 게임 모델 그대로 찍는다: 나는 비둘기 여덟 종, 빵, 주인공의 팔, 본관 건물.
 ## 먹선을 두르는 일은 ink.py가 한다. 모델이 바뀌면 둘을 차례로 다시 돌린다.
 ##   xvfb-run -a godot --path . --rendering-driver opengl3 -s res://tools/comic/shoot.gd -- 사진을 담을 폴더 [birds breads hand hall]
 

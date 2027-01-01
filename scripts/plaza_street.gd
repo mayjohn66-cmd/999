@@ -1,5 +1,5 @@
 extends Node3D
-## 광장 둘레의 거리: 상점과 장터의 간판, 구청 둘레를 도는 자동차와 마을버스.
+## 광장 둘레의 거리: 상점과 장터의 간판, 본관 둘레를 도는 자동차와 마을버스.
 ## 건물과 가판은 tools/plaza_street.py가 광장 GLB에 굽고, 글자와 움직이는 것은 여기서 더한다.
 
 const Prints = preload("res://scripts/plaza_prints.gd")
@@ -70,7 +70,7 @@ func _signs(plaza: Node3D) -> void:
 	_board(tool,Vector3(-15.2,1.77,26.05),Vector3.LEFT,Vector2(.70,.48),Rect2(212,1244,290,200))
 	# 잔디 스탠드 앞의 팻말
 	_board(tool,Vector3(13.685,.70,-9.72),Vector3(0,0,1),Vector2(.94,.38),Rect2(2,1974,520,210))
-	# 구청 현관 차양의 이름과 로비 안내 데스크 (tools/plaza_lobby.py)
+	# 본관 현관 차양의 이름과 로비 안내 데스크 (tools/plaza_lobby.py)
 	_board(tool,Vector3(0,2.204,-20.378),Vector3.RIGHT,Vector2(1.257,.176),Rect2(2,1862,700,98))
 	_board(tool,Vector3(0,.80,-24.048),Vector3.RIGHT,Vector2(.60,.26),Rect2(712,1862,230,98))
 	var skyline: Node = plaza.get_node_or_null("HanulSkyline")

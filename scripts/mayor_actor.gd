@@ -1,5 +1,5 @@
 extends "res://scripts/clay_actor.gd"
-## 구포구청장: 머리가 벗어진 성난 할아버지. 발코니에서 확성기로 애원하다가, 엔딩에서 비둘기에 파묻혀 백기를 흔든다.
+## 시장님: 머리가 벗어진 성난 할아버지. 저녁마다 뛰쳐나와 사람을 쫓아내고, 발코니에서 확성기로 애원하다가, 엔딩에서 비둘기에 파묻혀 백기를 흔든다.
 ## 몸은 기획이 준 mayor_bald.glb에 tools/rig_mayor.py가 관절을 넣은 것이고, 눈동자와 입은 mayor.gdshader가 그린다.
 
 const Model = preload("res://scripts/model_actor.gd")
@@ -27,6 +27,7 @@ var surrender := 0.0      # 백기를 든 정도
 var tremble := 0.0
 var glad := 0.0           # 항복한 뒤의 누그러진 얼굴
 var proud := 0.0          # 뒷짐을 지고 가슴을 편 정도
+var shoo := 0.0           # 성난 얼굴 그대로 두 팔을 크게 휘저어 쫓아내는 정도
 var struggle := 0.0       # 파묻혀 버둥거리는 정도: 몸이 좌우로 22도씩 흔들린다
 var armed := true         # 확성기를 들었다
 var limp := 0.0           # 백기를 힘없이 젓는 정도
@@ -272,7 +273,10 @@ func _shape(_in_air: bool) -> void:
 	var left := hip.lerp(swing,w).lerp(BEHIND*Vector3(-1,1,1),proud).lerp(fist,rage).lerp(flail,panic*(1.-w*.25))
 	var turn_l := ease_l.slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w).slerp(Quaternion.from_euler(Vector3(-.5,0,-1.5)),proud)
 	turn_l = turn_l.slerp(Quaternion.from_euler(Vector3(2.75,.15,.10)),rage).slerp(Quaternion.from_euler(Vector3(2.80,-.35,-.25-.35*sin(t*19.+.6))),panic*(1.-w*.25))
-	_reach("L",left,Vector3(-1.,-.30-.4*rage,lerpf(.45,.10,proud)),turn_l,lerpf(lerpf(.75,.25,glad),0.,panic))
+	var sweep := t*17.
+	left = left.lerp(Vector3(-.42-.12*sin(sweep),1.27+.25*sin(sweep+.5),-.30-.12*cos(sweep)),shoo)
+	turn_l = turn_l.slerp(Quaternion.from_euler(Vector3(2.70,-.35,-.25-.55*sin(sweep+.6))),shoo)
+	_reach("L",left,Vector3(-1.,-.30-.4*rage,lerpf(.45,.10,proud)),turn_l,lerpf(lerpf(.75,.25,glad),0.,maxf(panic,shoo)))
 	# 오른손: 확성기를 입에 대거나, 헛기침하는 입을 가리거나, 허둥대거나, 백기를 높이 흔든다
 	var rest := Vector3(.350,.790,-.020).lerp(Vector3(.335,.850+.03*absf(s),-.03+.20*s),w)
 	# 확성기는 고개가 향한 쪽을 가리키고, 얼굴이 보이게 살짝 아래로 숙인다
@@ -292,8 +296,10 @@ func _shape(_in_air: bool) -> void:
 	turn_r = turn_r.slerp(hold,megaphone)
 	turn_r = turn_r.slerp(Quaternion(Vector3.BACK,-lerpf(.42,.52,limp)*sin(_wave+.5))*Quaternion(Vector3.RIGHT,1.35),up)
 	var hand := rest.lerp(BEHIND,proud).lerp(Vector3(.415+.035*sin(t*18.1+1.),1.310+.085*sin(t*16.2+1.9),-.115),wild)
+	hand = hand.lerp(Vector3(.42+.12*sin(sweep+1.9),1.27+.25*sin(sweep+2.4),-.30-.12*cos(sweep+1.9)),shoo)
+	turn_r = turn_r.slerp(Quaternion.from_euler(Vector3(2.70,.35,.25+.55*sin(sweep+2.5))),shoo)
 	hand = hand.lerp(NECK+face*(LIPS+Vector3(.02,-.045+.02*hack,-.055))-face*cover*PALM,ahem)
-	_reach("R",hand.lerp(mouth,megaphone).lerp(high,up),Vector3(1.,-.55-.3*megaphone,lerpf(.35-.3*megaphone,.10,proud)),turn_r,lerpf(1.,0.,wild*(1.-up)*(1.-megaphone)))
+	_reach("R",hand.lerp(mouth,megaphone).lerp(high,up),Vector3(1.,-.55-.3*megaphone,lerpf(.35-.3*megaphone,.10,proud)),turn_r,lerpf(1.,0.,maxf(wild,shoo)*(1.-up)*(1.-megaphone)))
 	_horn.scale = Vector3.ONE*maxf(.001,1.-smoothstep(.0,.1,up))
 	_horn.visible = armed and up<.1
 	_flag.visible = up>.05

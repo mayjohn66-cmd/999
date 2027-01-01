@@ -51,7 +51,7 @@ class Bird:
 
 var quake := 0.0                  # 안에서 꿈틀대는 정도
 var leaving := -1.0
-var crown_at := Callable()        # 구청장 정수리의 자리를 알려 준다
+var crown_at := Callable()        # 시장님 정수리의 자리를 알려 준다
 var _birds: Array[Bird] = []
 var _batches: Array[MultiMesh] = []   # 종마다 [뒤쪽 새, 앞쪽 새]
 var _heart: MeshInstance3D        # 새 사이로 뒤가 비치지 않게 속을 채운다

@@ -1,4 +1,4 @@
-"""구포구청 현관 안쪽 로비. 유리문 너머로 보이고, 엔딩에서 문이 열리면 그대로 드러난다.
+"""중앙 광장 본관 현관 안쪽 로비. 유리문 너머로 보이고, 엔딩에서 문이 열리면 그대로 드러난다.
 build_plaza.py가 불러서 gupo_plaza.glb에 Lobby 묶음으로 함께 굽는다. 사람은 들어가지 않는다.
 글자는 scripts/plaza_street.gd, 유리와 여닫이문은 scripts/plaza_looks.gd가 붙인다."""
 from math import cos, sin, pi, tau
@@ -46,7 +46,7 @@ def room(pen):
 
 
 def crest(pen):
-    """벽의 구청 휘장: 해와 두 날개"""
+    """벽의 본관 휘장: 해와 두 날개"""
     x, y, z = 0, 1.50, BACK
     pen.box(x, 1.56, z+.02, 1.72, .84, .04, 'b9824e')
     pen.box(x, 1.56, z+.03, 1.60, .72, .04, 'c7925c')

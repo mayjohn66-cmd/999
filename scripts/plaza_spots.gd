@@ -1,6 +1,7 @@
 extends Node3D
 ## 광장 뒤지기 (ADR-044): 벤치 밑, 분리수거함, 화단 수풀, 자판기 반환구, 분수대, 우체통, 버스정류장 의자 밑에서 동전이 나온다.
-## 돈과 먹이가 모두 떨어져도 여기서 식빵 값을 모을 수 있다.
+## 한 곳에서는 하루에 한 번만 나온다. 사람이 뒤지든 동물이 뒤지든 똑같고, 다음 날 아침이면 다시 채워져 있다 (ADR-051).
+## 화단은 수풀이 촘촘히 늘어서 있으므로, 이어진 한 줄을 한 곳으로 친다.
 ## 차, 나무, 가로등, 먹이 금지 표지판은 동전 없이 반응만 한다: 경적, 떨어지는 잎, 댕~ 소리와 푸드덕 날아가는 새.
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -26,6 +27,7 @@ const HOLE := {"vending":Vector3(.43,0,.40),"bus_stop":Vector3(.03,0,-.16)}
 ## 앞쪽에서 다가서는 소품과, 그때 소품의 한가운데에서 떨어져 서는 거리
 const FRONT := {"vending":.80,"bench":.75,"mailbox":.75,"bus_stop":.42,"fountain":1.95,"trash_bin":.72}
 const SPLASH := 1.12              # 분수대의 물은 가운데에서 이만큼 앞에서 튄다
+const ROW := 1.6                  # 이보다 가까운 수풀은 한 화단이다
 ## 건드리면 들썩이는 만큼. 적지 않은 것은 1이다
 const SWAY := {"fountain":0.,"bus_stop":.22,"tree_round":.42,"lamppost":.2,"nopigeon_sign":.5}
 
@@ -55,7 +57,8 @@ func setup(plaza_props: Node3D, sim: SwarmSim, effects: Node3D) -> void:
 				point += (HOLE[kind] as Vector3).rotated(Vector3.UP,turn)
 			if FRONT.has(kind):
 				stand = Ground.nearest(at+Vector3(0,0,FRONT[kind]).rotated(Vector3.UP,turn),.16)
-			spots.append({"kind":kind,"index":i,"at":at,"aim":point,"stand":stand,"wait":0.,"seed":randf()})
+			spots.append({"kind":kind,"index":i,"at":at,"aim":point,"stand":stand,"wait":0.,"done":false,"seed":randf()})
+	_join_beds()
 	var node := MultiMeshInstance3D.new()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_glints = MultiMesh.new()
@@ -67,9 +70,35 @@ func setup(plaza_props: Node3D, sim: SwarmSim, effects: Node3D) -> void:
 	node.custom_aabb = AABB(Vector3(-60,-5,-60),Vector3(120,20,120))
 	add_child(node)
 
+## 이어진 수풀끼리 한 화단으로 묶는다. bed가 같으면 함께 비고 함께 찬다.
+func _join_beds() -> void:
+	var beds := 0
+	for spot in spots:
+		if spot.kind!="bush_cluster" or spot.has("bed"):
+			continue
+		var line := [spot]
+		while not line.is_empty():
+			var one: Dictionary = line.pop_back()
+			one.bed = beds
+			for other in spots:
+				if other.kind=="bush_cluster" and not other.has("bed") and one.at.distance_to(other.at)<ROW:
+					line.append(other)
+		beds += 1
+
+## 아침: 모든 곳이 다시 채워져 있다.
 func reset() -> void:
 	for spot in spots:
 		spot.wait = 0.
+		spot.done = false
+
+## 이곳의 동전을 오늘 몫으로 가져간다. 누가 벌써 뒤졌으면 false.
+func take(spot: Dictionary) -> bool:
+	if spot.done:
+		return false
+	for other in spots:
+		if is_same(other,spot) or spot.has("bed") and other.get("bed",-1)==spot.bed:
+			other.done = true
+	return true
 
 func find(_eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 	var best := {}
@@ -81,7 +110,7 @@ func find(_eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 		var to: Vector3 = spot.aim-_eye
 		var miss: float = look.cross(to).length()/rule[1]
 		if look.dot(to)>0. and miss<1. and miss<best.get("miss",9.):
-			best = {"miss":miss,"label":rule[3] if spot.wait<=0. or spot.kind in NO_COINS else "비었어요. 조금 뒤에 다시","act":_touch.bind(spot),"spot":spot,"lens":not spot.kind in NO_COINS}
+			best = {"miss":miss,"label":"오늘은 다 뒤졌어요" if spot.done else rule[3],"act":_touch.bind(spot),"spot":spot,"lens":not (spot.kind in NO_COINS or spot.done)}
 	return best
 
 func _touch(spot: Dictionary) -> void:
@@ -117,13 +146,15 @@ func _touch(spot: Dictionary) -> void:
 			return
 	Sfx.play_rummage()
 	rustle(spot)
-	if spot.wait>0.:
+	if not GameState.day_on or not take(spot):
 		return
-	spot.wait = GameState.ability("rummage_cooldown_mult")*randf_range(.85,1.2)
-	var value := GameState.rummage()
-	if value > 0:
-		Sfx.cue("rummage_coin_find", -9.)
-	swarm.coins.gift(value,spot.aim+(spot.stand-spot.at).normalized()*(SPLASH if spot.kind=="fountain" else .25))
+	var find := GameState.rummage()
+	var from: Vector3 = spot.aim+(spot.stand-spot.at).normalized()*(SPLASH if spot.kind=="fountain" else .25)
+	Sfx.cue("rummage_coin_find", -9.)
+	swarm.coins.gift(find.won,from)
+	if find.lucky:                # "재빠른 손놀림": 두 배가 나왔다
+		fx.stars(from+Vector3.UP*.2,12,Color("#ffe16a"),1.8)
+		fx.price(from+Vector3.UP*.55,find.won)
 
 func _sway(spot: Dictionary, amount := 1.) -> void:
 	props.nudge(spot.kind,spot.index,amount*SWAY.get(spot.kind,1.))
@@ -140,20 +171,20 @@ func _process(delta: float) -> void:
 	if GameState.paused or GameState.title_active or _glints==null:
 		return
 	_time += delta
-	# 돈도 먹이도 없으면 멀리서도 반짝여서 어디를 뒤질지 알려 준다.
-	var broke := GameState.stock_total()==0 and GameState.money<GameState.bait_won(IncData.START_BAIT)
-	var near := 26. if broke else 6.5
+	# 아직 한 번도 뒤져 보지 않았으면 멀리서도 반짝여서 어디를 뒤질지 알려 준다.
+	var new: bool = GameState.count("rummages")==0
+	var near := 12. if new else 6.5
 	var used := 0
 	for spot in spots:
 		spot.wait = maxf(0.,spot.wait-delta)
-		if spot.wait>0. or spot.kind in NO_COINS or used>=_glints.instance_count:
+		if spot.done or spot.kind in NO_COINS or used>=_glints.instance_count:
 			continue
 		if Vector2(spot.at.x-player.x,spot.at.z-player.z).length()>near:
 			continue
-		var u := fposmod(_time*(.62 if broke else .36)+spot.seed,1.)
+		var u := fposmod(_time*(.62 if new else .36)+spot.seed,1.)
 		if u>.34:
 			continue
-		var s := sin(PI*u/.34)*(2.3 if broke else 1.35)
+		var s := sin(PI*u/.34)*(2.3 if new else 1.35)
 		var side: Vector3 = (spot.stand-spot.at).normalized()*(.45 if spot.kind=="bush_cluster" else SPLASH if spot.kind=="fountain" else .05 if spot.kind=="vending" else .30)
 		_glints.set_instance_transform(used,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*s),spot.aim+side+Vector3(.12*sin(spot.seed*40.),.10,0)))
 		used += 1

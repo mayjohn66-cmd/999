@@ -89,10 +89,10 @@ func setup(eye: Camera3D, sim: SwarmSim) -> void:
 		_swap = true
 		_change_tool())
 	GameState.bait_throw_started.connect(_start_swing)
-	GameState.stock_changed.connect(_on_stock_changed)
+	GameState.bait_changed.connect(_on_bait_changed)
 	refresh()
 
-func _on_stock_changed() -> void:
+func _on_bait_changed(_id: String) -> void:
 	if _throw.is_empty():
 		refresh()
 	elif eating_now() and _throw.bait_def.id!=GameState.selected_bait:
@@ -139,7 +139,7 @@ func wind(extra: int, part: float) -> void:
 	_strain = part
 	pile.hold(extra,part,GameState.selected_bait)
 
-## 던지지 않고 그만두었다. 모은 것은 도로 가방으로 떨어진다.
+## 던지지 않고 그만두었다. 모은 것은 도로 떨어져 사라진다.
 func unwind() -> void:
 	charging = false
 	_strain = 0.
@@ -171,11 +171,11 @@ func refresh() -> void:
 		return
 	var food := GameState.selected_def()
 	_show_food(food)
-	held.visible = GameState.stock_total()>0 and not _half_eaten(food)
+	held.visible = not _half_eaten(food)
 
 ## 뜯어 쓰는 중인 빵은 다음에 던질 때 다시 꺼낸다.
 func _half_eaten(food: Dictionary) -> bool:
-	return food.family=="bread" and GameState.stock_of(food.id)>0 and GameState.portion_of(food.id)>0
+	return food.family=="bread" and GameState.portion_of(food.id)>0
 
 func hide_all() -> void:
 	rig.hide()
@@ -487,7 +487,7 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 	# 장전: 마지막 클릭 뒤 빈 용기를 아래로 쓱 → 다음 먹이
 	var reload_t := clampf((e-T.end-.04)/.26,0,1) if running and final else 0.0
 	if reload_t > 0:
-		var last := bool(_throw.is_last) or not _is_pack(GameState.selected_def())
+		var last := not _is_pack(GameState.selected_def())
 		var dip2 := sin(PI*reload_t) if not last else smoothstep(0,1,reload_t)
 		var drop := Vector3(0,-(.65 if last else .32)*dip2,.05*dip2)
 		left_rig.position += drop
@@ -569,7 +569,7 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 			_unlocked = true
 			if _throw.has("throw_id"):
 				GameState.unlock_throw(_throw.throw_id)
-	var show := not hidden and (active or GameState.stock_total()>0)
+	var show := not hidden
 	rig.visible = show
 	left_rig.visible = show
 	held.visible = false
@@ -581,7 +581,7 @@ func _animate_pack(delta: float, food: Dictionary, k: int) -> void:
 		if _left_part != rest:
 			_left_part = rest
 			Bait.apply_part(_left_bait, id, rest)
-	_left_bait.visible = _left_part != "" and not (_reloaded and (not active or bool(_throw.is_last) or not _is_pack(GameState.selected_def())))
+	_left_bait.visible = _left_part != "" and not (_reloaded and (not active or not _is_pack(GameState.selected_def())))
 	if running and not release_now and (reload_t >= 1 if final else e >= T.end + .22):
 		# 남은 용기는 다음 클릭까지 쥐고 있는다.
 		_throw = {}
@@ -696,7 +696,6 @@ func _animate_throw(delta: float) -> void:
 		var sweep := smoothstep(0,1,u)
 		var end := wind+swing
 		var reload_t := clampf((_elapsed-end)/.22,0,1)
-		var last := bool(_throw.is_last)
 		var snap := smoothstep(.28,.82,u)
 		var reach := Vector3(-.20,.16,-.38)
 		if family == "snack":
@@ -720,12 +719,8 @@ func _animate_throw(delta: float) -> void:
 			var return_t := 1.0+2.7*pow(back-1,3)+1.7*pow(back-1,2)
 			motion *= (1.0+.08*sin(PI*minf(1,reload_t*5)))*(1-dip)
 			angle *= 1-dip
-			if last:
-				angle.z += 12*sin(reload_t*TAU)
-				motion.y -= .65*dip
-			else:
-				motion.y -= .27*dip*(1-return_t)
-				opened *= 1-smoothstep(.35,.68,reload_t)
+			motion.y -= .27*dip*(1-return_t)
+			opened *= 1-smoothstep(.35,.68,reload_t)
 		base += motion
 		rot += angle
 		var since := _elapsed-wind-.55*swing
@@ -751,7 +746,7 @@ func _animate_throw(delta: float) -> void:
 		camera.rotate_object_local(Vector3.RIGHT,deg_to_rad(-12*follow))
 	rig.position = base
 	rig.rotation_degrees = rot
-	rig.visible = not hidden and (active or GameState.stock_total()>0) and not (_throw.is_empty() and _half_eaten(food))
+	rig.visible = not hidden and not (_throw.is_empty() and _half_eaten(food))
 	if family == "bread":
 		if food.id in PrepBait.LONG_LOAVES:
 			prep.hold_long_loaf(food.id)
@@ -773,4 +768,4 @@ func _animate_throw(delta: float) -> void:
 			elif not _reloaded:
 				_reloaded = true
 				_show_food(GameState.selected_def())
-				held.visible = not _throw.is_last and GameState.stock_total()>0
+				held.visible = true

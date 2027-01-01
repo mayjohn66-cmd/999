@@ -1,10 +1,10 @@
 extends Node3D
 ## 10억 마리 엔딩 (docs/animation_spec.md 4장). 사선 셔터가 "10억 마리!"를 찍고, 열리는 순간부터 13초가 흐른다.
-##   0~3초   enter  구청장이 뒷짐을 지고 광장 한가운데로 걸어 나와, 둘러보며 헛기침한다
-##   3~6초   shock  온 광장이 날아오른다. 화들짝 물러선 구청장 위로 하늘이 비둘기로 덮인다
-##   6~10초  bury   여덟 종이 와르르 쏟아져 버둥대는 구청장을 파묻는다
+##   0~3초   enter  시장님이 뒷짐을 지고 광장 한가운데로 걸어 나와, 둘러보며 헛기침한다
+##   3~6초   shock  온 광장이 날아오른다. 화들짝 물러선 시장님 위로 하늘이 비둘기로 덮인다
+##   6~10초  bury   여덟 종이 와르르 쏟아져 버둥대는 시장님을 파묻는다
 ##   10~13초 yield  더미 꼭대기로 백기가 쑥 올라온다 → 맑은 하늘과 무지개, 도장 → final 단추 둘
-## main이 매 프레임 advance()를 부른다. 그동안 카메라와 구청장은 이 장면이 맡는다.
+## main이 매 프레임 advance()를 부른다. 그동안 카메라와 시장님은 이 장면이 맡는다.
 
 signal over_now
 
@@ -89,7 +89,7 @@ func start(main: Node3D) -> void:
 	_shutter.covered.connect(_set_stage)
 	_shutter.play("10억 마리!","1,000,000,000 PIGEONS",HOLD)
 
-## 셔터가 다 덮은 동안: 구청장과 새를 제자리에 두고 카메라를 옮긴다.
+## 셔터가 다 덮은 동안: 시장님과 새를 제자리에 두고 카메라를 옮긴다.
 func _set_stage() -> void:
 	_staged = true
 	_m.hud.add_child(card)
@@ -191,7 +191,7 @@ func advance(delta: float) -> void:
 		_crowd.set_shader_parameter("amount",_cover)
 	_film(delta)
 
-## 구청장이 서 있을 자리와 바라볼 곳
+## 시장님이 서 있을 자리와 바라볼 곳
 func _act() -> void:
 	if phase!="enter":
 		return
@@ -259,14 +259,14 @@ func _ahem() -> void:
 	_mayor.clear_throat()
 
 func _ask() -> void:
-	card.say("아니, 구포구청 광장이 왜 이래?!",_head)
+	card.say("아니, 중앙 광장이 왜 이래?!",_head)
 	_want.shout = .75
 	Sfx.play_scene("rant",-7.,1.04)
 
 func _shut_up() -> void:
 	_want.shout = 0.
 
-## 구청장의 머리 위. 말풍선이 가리킨다.
+## 시장님의 머리 위. 말풍선이 가리킨다.
 func _head() -> Vector3:
 	return _mayor.crown()+Vector3.UP*.07
 
@@ -319,7 +319,7 @@ func _reveal() -> void:
 func _close_in() -> void:
 	_cut("bury",_from(HEAP,Vector3(.25,-.12,-.9)),HEAP,3.6)
 
-## 첫 새는 벗어진 머리 위에 톡 앉는다. 구청장은 얼어붙는다.
+## 첫 새는 벗어진 머리 위에 톡 앉는다. 시장님은 얼어붙는다.
 func _first_bird() -> void:
 	Sfx.play_scene("pop",-5.,1.25)
 	_want.tremble = 0.
@@ -411,7 +411,7 @@ func _stamp() -> void:
 		return
 	_stamped = true
 	card.skippable = false
-	card.stamp(PackedStringArray(["구포구청 항복!","클리어!"]))
+	card.stamp(PackedStringArray(["광장 점령 완료!","클리어!"]))
 	GameState.note_ending()           # 하늘에 무지개가 뜬다
 	_m.looks.reach(IncData.MILESTONES.size())
 	Sfx.play_stamp()

@@ -54,7 +54,6 @@ var hold: Node3D                  # 도구를 쥔 자리. 카메라의 자식
 var model: Node3D
 var ctx := {}                     # 아직 쏘지 않은 먹이
 var t := 99.                      # 방아쇠를 당긴 뒤 흐른 시간
-var stocked := true               # 먹이가 남아 있다
 var hidden := false               # 폰이나 메뉴가 화면을 덮었다
 var resting := false              # 엔딩 장면 동안에는 드론도 자리를 비운다
 var look := Vector2.ZERO          # 시선이 도는 빠르기
@@ -198,7 +197,6 @@ func advance(delta: float) -> void:
 	_up = minf(1.,_up+delta/RAISE)
 	_since += delta
 	t = _since*_pace if _since<9. else 99.
-	stocked = GameState.stock_total()>0 or not ctx.is_empty()
 	if ctx.is_empty():
 		load_food(GameState.selected_def())
 	match id:
@@ -237,14 +235,14 @@ func advance(delta: float) -> void:
 			_drone.leave()
 		else:
 			_drone.come(_aim())
-		_drone.fill(stocked)
+		_drone.fill(true)
 
 ## 걷고 둘러볼 때 손이 살짝 늦게 따라오고, 꺼내 들 때 아래에서 올라온다.
 func _sway(delta: float) -> void:
 	_lag = _lag.lerp(look,1.-exp(-9.*delta))
 	var off := look-_lag
 	var low := pow(1.-_up,2.)
-	var shift := Vector3(-off.x*.08,sin(_clock*2.2)*.008+off.y*.07-.80*low-(0. if stocked else .07),.10*low)+step
+	var shift := Vector3(-off.x*.08,sin(_clock*2.2)*.008+off.y*.07-.80*low,.10*low)+step
 	shift += Vector3(.006,-.030,.055)*strain+Vector3(sin(_clock*61.),sin(_clock*73.),0)*.0026*strain
 	for node: Node3D in [hold,rig,left_rig]:
 		node.position += shift
@@ -498,7 +496,7 @@ static func _fist(hand: DioramaBuilder.Fingers, close := 1.) -> void:
 ## 먹이 하나를 카메라에서 본 자리에 놓는다.
 func _lay(i: int, at: Vector3, turn: Basis, size := 1.) -> void:
 	var loaf := _loaves[i]
-	loaf.visible = size>.02 and stocked
+	loaf.visible = size>.02
 	if loaf.visible:
 		var basis := turn.scaled(Vector3.ONE*float(loaf.get_meta("size"))*size)
 		loaf.transform = Transform3D(basis,at-basis*(loaf.get_meta("mid") as Vector3))

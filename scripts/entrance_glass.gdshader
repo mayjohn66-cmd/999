@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled;
-// 구청 현관과 정류장의 유리: 뒤가 비치고, 비스듬한 하늘빛이 걷는 대로 미끄러진다.
+// 본관 현관과 정류장의 유리: 뒤가 비치고, 비스듬한 하늘빛이 걷는 대로 미끄러진다.
 uniform vec3 tint : source_color = vec3(1.0);
 varying vec3 at;
 

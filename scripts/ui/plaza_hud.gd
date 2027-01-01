@@ -1,14 +1,17 @@
 extends CanvasLayer
 class_name PlazaHud
-## 광장 화면 (v6.9). 늘 떠 있는 정보: 모은 비둘기 / 10억, 가진 돈, 남은 먹이, 그리고 한가운데의 조준점 ( · ).
+## 광장 화면 (v7.4 · ADR-051). 늘 떠 있는 정보: 오늘 모은 비둘기 / 10억, 저녁까지 남은 시간, 가진 돈, 지금 던지는 먹이, 그리고 조준점 ( · ).
 ## 나머지는 필요할 때만 잠깐 나온다: 가까이 있는 것의 이름, 처음 해 보는 조작, 피버, 선물, 축하.
-## 새 손님 소개와, 이웃이 끼어들어 스킬 개조를 권하는 대화는 광장을 멈추고 나온다.
+## 새 손님 소개와 메뉴와 도감은 광장을 멈추고 나온다. 저녁의 장면(정산 · 스킬 고르기 · 구구마켓)은 evening.gd가 차례로 부른다.
+## 시안: docs/references/in_game_hud_spec.png
 
 const Ink = preload("res://scripts/ui/ink_ui.gd")
+const Comic = preload("res://scripts/ui/comic.gd")
 const UISkin = preload("res://scripts/ui_skin.gd")
 const TitleMenu = preload("res://scripts/title_menu.gd")
 const Money = preload("res://scripts/ui/plaza_money.gd")
 const Goal = preload("res://scripts/ui/goal_bar.gd")
+const DayClock = preload("res://scripts/ui/day_clock.gd")
 const BaitBar = preload("res://scripts/ui/bait_bar.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const MilestoneCard = preload("res://scripts/ui/milestone_card.gd")
@@ -19,19 +22,23 @@ const SideNote = preload("res://scripts/ui/side_note.gd")
 const LENS: Texture2D = preload("res://assets/ui/ui_hud_rummage.png")
 
 signal phone_toggled(open: bool)
+signal left_market                 # 저녁의 구구마켓에서 [광장 나가기]를 눌렀다
 
 const CARD_SECONDS := 3.6          # 단계 축하 카드가 떠 있는 시간
+const SIGN_PX := 15                # 조준한 것의 이름
 
 var phone := preload("res://scripts/market_phone.gd").new()
 var market := GuguMarket.new()
 var goal: Control
+var clock: Control                # 저녁까지 남은 시간. 피버의 배수도 그 아래에 붙는다
 var money: Control
 var baits: Control
 var hints: Control
 var cross: Control                # 조준점: 왼쪽 반원은 모아 던지기, 오른쪽 반원은 휘파람
-var notes: Control                # 오른쪽 아래 한 줄 소식 (선물 · 자동 재주문 · 살포기를 채우면 새 친구까지 남은 먹이)
+var notes: Control                # 오른쪽 아래 한 줄 소식 (동물의 선물 · 살포기를 켜면 새 친구까지 남은 날)
 var settings_panel: SettingsPanel
 var phone_open := false
+var evening := false              # 하루가 끝나 저녁의 장면이 이어지는 중. 폰은 구구마켓이 되고 광장은 내내 멈춰 있다
 var call_focus := 0.          # 호출기와 주먹을 바라보는 동안 조준점과 안내를 잠시 걷는다
 var hold_celebrations := false   # 궤도 연출부터 바게트가 부스러질 때까지 새 알림을 대기시킨다
 var cinematic := false            # 엔딩과 인트로: 정보를 모두 감춘다
@@ -40,7 +47,8 @@ var _play: Control
 var _title: TitleMenu
 var _dim: ColorRect
 var _sms: Control
-var _close: Button
+var _exit: Button                 # 폰 바깥의 노란 단추: 낮에는 [오늘 종료], 저녁에는 [광장 나가기]
+var _close: Button                # 낮에 도감을 접는 단추
 var _subtitle: Label
 var _prompt: Control
 var _guide: Label
@@ -52,9 +60,7 @@ var _cheered := 0                 # 마지막으로 축하한 단계
 var _banner_left := 0.0
 var _card: Control
 var toast: Control                # 새 동물 발견. 떠 있는 동안 광장이 멈춘다
-var talk: Control                 # 이웃이 끼어들어 스킬 개조 셋을 권한다. 고를 때까지 광장이 멈춘다
-var calm := func() -> bool: return true       # 이웃이 끼어들어도 되는 때인지 (바게트가 떨어지는 중이면 기다린다)
-var _after := 0.0                 # 던져 넣은 빵이 다 들어갈 때까지 소개를 미루는 초
+var talk: Control                 # 저녁에 이웃이 찾아와 스킬 개조 셋을 권한다
 var _phone_tween: Tween
 var _opening_sms := false
 var _aim := ""
@@ -85,6 +91,8 @@ func _build_play() -> void:
 	_root.add_child(_play)
 	goal = Goal.new()
 	_play.add_child(goal)
+	clock = DayClock.new()
+	_play.add_child(clock)
 	money = Money.new()
 	_play.add_child(money)
 	baits = BaitBar.new()
@@ -96,20 +104,18 @@ func _build_play() -> void:
 	_play.add_child(cross)
 	notes = SideNote.new()
 	_play.add_child(notes)
-	GameState.bait_reordered.connect(func(id: String, n: int) -> void:
-		notes.add(ModelPhoto.bait(id),"자동 재주문","%s +%s"%[IncData.get_bait(id).name,IncData.comma(n)]))
-	GameState.tank_fed.connect(_on_fed)
+	GameState.machine_switched.connect(_on_switched)
 
 	_prompt = _build_prompt()
 	_play.add_child(_prompt)
-	_guide = _chip(19,Color(Ink.SHEET,.92),Ink.OFFWHITE)
+	_guide = _chip(17,Comic.BLACK,Color.WHITE)
 	_guide.name = "Guide"
 	_play.add_child(_guide)
 
 	_banner = PanelContainer.new()
 	_banner.name = "Banner"
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner.add_theme_stylebox_override("panel",Ink.sheet(Ink.YELLOW,18,5,4))
+	_banner.add_theme_stylebox_override("panel",Comic.Slab.make(Ink.YELLOW,Comic.BLACK,Vector2(44,13),Vector2(6,6),Vector2.ZERO,14.,5.))
 	_banner.hide()
 	_play.add_child(_banner)
 	var words := VBoxContainer.new()
@@ -128,49 +134,40 @@ func _build_play() -> void:
 	toast = Toast.new()
 	_play.add_child(toast)
 	talk = Talk.new()
-	_play.add_child(talk)
-	talk.opened.connect(_step_back.bind(true))
-	talk.closed.connect(_step_back.bind(false))
+	_root.add_child(talk)
+	talk.closed.connect(still)
 
-	_subtitle = _chip(20,UISkin.INK,UISkin.BUTTER)
+	_subtitle = _chip(20,Comic.BLACK,Ink.YELLOW)
 	_subtitle.name = "Subtitle"
 	_root.add_child(_subtitle)
 
-func _chip(px: int, bg: Color, fg: Color) -> Label:
-	var l := Ink.label("",px,fg)
+## 흰 테를 두른 기운 먹지에 글 한 줄
+func _chip(px: int, tone: Color, ink: Color) -> Label:
+	var l := Ink.label("",px,ink)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var box := Ink.sheet(bg,0,3,3)
-	box.content_margin_left = 18
-	box.content_margin_right = 18
-	box.content_margin_top = 8
-	box.content_margin_bottom = 9
-	l.add_theme_stylebox_override("normal",box)
+	l.add_theme_stylebox_override("normal",Comic.Slab.make(tone,Color.WHITE,Vector2(26,9),Vector2(4,4),Vector2.ZERO,8.,3.))
 	l.hide()
 	return l
 
-## 조준한 것에 할 수 있는 일: [E] 돋보기 뒤지기
+## 조준한 것에 할 수 있는 일: [E] 스프링클러 가동!
 func _build_prompt() -> Control:
 	var chip := Control.new()
 	chip.name = "Prompt"
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	chip.hide()
-	var paper := Ink.sheet(Ink.YELLOW,0,3,3)
 	chip.draw.connect(func() -> void:
-		chip.draw_style_box(paper,Rect2(Vector2.ZERO,chip.size))
-		Ink.key(chip,Vector2(16.,11.),"E")
-		var x := 16.+Ink.key_wide("E")+11.
+		Comic.panel(chip,Comic.slab(Rect2(Vector2.ZERO,chip.size),8.),Comic.BLACK,Color.WHITE,3.,Vector2(4,4))
+		var key := Rect2(18.,chip.size.y*.5-9.,19.,18.)
+		chip.draw_rect(key,Ink.YELLOW)
+		Comic.write(chip,Ink.BOLD,"E",key.get_center().x-Comic.wide(Ink.BOLD,"E",12)*.5,key.get_center().y,12,Comic.BLACK)
+		var x := key.end.x+8.
 		if _lens:
-			chip.draw_texture_rect(LENS,Rect2(x-3.,2.,40.,40.),false)
-			x += 41.
-		chip.draw_string(Ink.BOLD,Vector2(x,30.),_aim,HORIZONTAL_ALIGNMENT_LEFT,-1,19,Ink.INK))
+			chip.draw_texture_rect(LENS,Rect2(x-4.,chip.size.y*.5-17.,34.,34.),false)
+			x += 33.
+		Comic.write(chip,Ink.BOLD,_aim,x,chip.size.y*.5,SIGN_PX,Color.WHITE))
 	return chip
-
-## 이웃과 이야기하는 동안은 늘 떠 있던 정보를 치운다. 흐린 글씨가 대화와 겹쳐 보이지 않게.
-func _step_back(on: bool) -> void:
-	for part: Control in [goal,money,baits,hints,cross,notes,_prompt,_guide]:
-		part.modulate.a = 0. if on else 1.
 
 ## 가운데 정렬한 글자 상자. y는 위에서부터, 음수면 아래에서부터.
 func _put(l: Control, y: float) -> void:
@@ -178,7 +175,7 @@ func _put(l: Control, y: float) -> void:
 	l.reset_size()
 	l.position = Vector2((full.x-l.size.x)*.5,y if y>=0. else full.y+y-l.size.y)
 
-## 가까이 있는 것에 조준했을 때: "뒤지기" "쓰다듬기" "빵통 채우기"
+## 가까이 있는 것에 조준했을 때: "뒤지기" "쓰다듬기" "스프링클러 가동!"
 func aim(words: String, lens := false) -> void:
 	if words==_aim and lens==_lens:
 		return
@@ -187,9 +184,8 @@ func aim(words: String, lens := false) -> void:
 	cross.aim_at(words!="")
 	_prompt.visible = words!=""
 	if words!="":
-		var wide := Ink.BOLD.get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x
-		_prompt.size = Vector2(32.+Ink.key_wide("E")+11.+(41. if lens else 0.)+wide,46.)
-		_prompt.position = Vector2((_root.size.x-_prompt.size.x)*.5,_root.size.y*.5+46.)
+		_prompt.size = Vector2(45.+(33. if lens else 0.)+Comic.wide(Ink.BOLD,words,SIGN_PX)+20.,34.)
+		_prompt.position = Vector2((_root.size.x-_prompt.size.x)*.5,_root.size.y*.5+52.)
 		_prompt.queue_redraw()
 
 ## 처음 해 보는 조작을 한 줄로 알려 준다.
@@ -201,20 +197,17 @@ func guide(words: String) -> void:
 	if words!="":
 		_put(_guide,-128.)
 
-## 동물 친구가 선물을 물어다 주었다.
-func gift(id: String, what: Dictionary) -> void:
-	var from: String = IncData.get_companion(id).name+"의 선물"
-	if what.has("coins"):
-		notes.add(ModelPhoto.creature(id),from,"+"+IncData.fmt_won_short(what.coins.reduce(func(a: int, b: int) -> int: return a+b,0)))
-	else:
-		notes.add(ModelPhoto.creature(id),from,"%s +%s"%[IncData.get_bait(what.bait).name,IncData.comma(what.n)])
+## 동물 친구가 동전을 물어다 주었다.
+func gift(id: String, coins: Array[int]) -> void:
+	var won: int = coins.reduce(func(a: int, b: int) -> int: return a+b,0)
+	notes.add(ModelPhoto.creature(id),IncData.get_companion(id).name+"의 선물","+"+IncData.fmt_won_short(won))
 
-## 살포기를 손으로 채웠다: 대신 채워 줄 친구가 올 때까지 얼마나 더 넣으면 되는지 알려 준다.
-func _on_fed(id: String, _n: int) -> void:
+## 살포기를 손으로 켰다: 대신 켜 줄 친구가 올 때까지 며칠 더 켜면 되는지 알려 준다.
+func _on_switched(id: String, by_hand: bool) -> void:
 	var friend := IncData.get_companion(IncData.get_dispenser(id).helper)
 	var left: int = friend.need-GameState.companion_progress(friend.id)
-	if friend.by=="hopper_filled" and left>0 and not GameState.has_companion(friend.id):
-		notes.add(ModelPhoto.gear(id),"새 친구까지","먹이 %s개 더"%IncData.comma(left))
+	if by_hand and friend.by=="switched_on" and left>0 and not GameState.has_companion(friend.id):
+		notes.add(ModelPhoto.gear(id),"새 친구까지","%d번 더 켜기"%left)
 
 ## 입으로 내는 소리: "휘이이익~". 아래에서 떠올랐다 사라진다.
 func say(words: String) -> void:
@@ -271,12 +264,11 @@ func subtitle(words: String) -> void:
 func celebrate(title: String, text: String, seconds := 4.2) -> void:
 	_banner_queue.append([title,text,seconds])
 
-## 처음 온 동물이나 처음 온 종류의 비둘기를 알린다. after초 동안은 하던 일이 끝나기를 기다린다.
-func discover(id: String, after := 0.) -> void:
+## 처음 온 동물이나 처음 온 종류의 비둘기를 알린다.
+func discover(id: String) -> void:
 	toast.add(id)
-	_after = maxf(_after,after)
 
-## 단계 축하: 큰 카드 다음에 새로 열린 것을 알린다.
+## 단계 축하: 큰 카드가 물러나면 새로 생긴 것을 볼 틈을 준다.
 func milestone(stage: int) -> void:
 	var row: Dictionary = IncData.MILESTONES[stage-1]
 	_cheered = stage
@@ -284,9 +276,6 @@ func milestone(stage: int) -> void:
 	_banner.hide()
 	_banner_queue.push_front(["비둘기 %s 돌파!"%IncData.fmt_birds(row.at),row.title,CARD_SECONDS,row.news])
 	_banner_queue.insert(1,["","",2.2])         # 새로 생긴 것을 볼 틈
-	var fresh := IncData.unlocks(stage)
-	if not fresh.is_empty():
-		_banner_queue.insert(2,["구구마켓에 새 먹이!",", ".join(fresh),4.6])
 	_next_banner()
 
 func _next_banner() -> void:
@@ -316,11 +305,11 @@ func _next_banner() -> void:
 	tween.tween_property(_banner,"scale",Vector2.ONE,.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_banner,"modulate:a",1.,.16)
 
-## 겹치면 한 번에 하나씩: 단계 카드 → 끼어드는 이웃 → 새로 온 동물 → 축하 글. 폰이나 메뉴를 보는 동안은 기다린다.
+## 겹치면 한 번에 하나씩: 단계 카드 → 새로 온 동물 → 축하 글. 폰이나 메뉴를 보는 동안은 기다린다.
 func _process(delta: float) -> void:
 	_play.modulate.a = 1. - call_focus
 	_play.visible = not GameState.title_active and not cinematic
-	if not _play.visible or talk.advance(delta) or toast.advance(delta) or GameState.paused or phone_open:
+	if talk.advance(delta) or not _play.visible or toast.advance(delta) or GameState.paused or phone_open:
 		return
 	if _banner_left>0.:
 		_banner_left -= delta
@@ -332,16 +321,11 @@ func _process(delta: float) -> void:
 		_banner.hide()
 	if hold_celebrations:
 		return
-	_after = maxf(0.,_after-delta)
-	# 곧 나올 단계 카드나 엔딩이 있으면 이웃과 새 손님은 그 뒤에 나온다.
+	# 곧 나올 단계 카드나 엔딩이 있으면 새 손님은 그 뒤에 나온다.
 	var last := IncData.MILESTONES.size()
 	var due := mini(GameState.stage,last-1)>_cheered or GameState.stage>=last and not GameState.ending_seen
 	var next: Array = _banner_queue[0] if not _banner_queue.is_empty() else []
-	if next.size()>3 or not next.is_empty() and next[0]=="" or due or _after>0.:
-		_next_banner()
-	elif calm.call() and (talk.start(delta) or talk.near()):
-		pass                          # 끼어들었거나 곧 끼어든다. 새 손님과 축하 글은 그 뒤에
-	elif not toast.start():
+	if next.size()>3 or not next.is_empty() and next[0]=="" or due or not toast.start():
 		_next_banner()
 
 ## ---------------------------------------------------------------------------
@@ -356,36 +340,56 @@ func _build_phone() -> void:
 	_root.add_child(_dim)
 	_root.add_child(phone)
 	phone.hide()
-	market.status_draw = phone.draw_status
 	phone.app.add_child(market)
 	phone.clicked_outside.connect(func() -> void:
-		if phone_open:
+		if not evening:                  # 저녁의 구구마켓은 [광장 나가기]로만 나간다
 			close_phone())
 	_sms = _build_sms()
 	phone.app.add_child(_sms)
+	_exit = Button.new()
+	_exit.name = "Exit"
+	Comic.button(_exit,Ink.YELLOW,Comic.BLACK,22,Vector2(34,17),Comic.BLACK,13.)
+	_exit.pressed.connect(func() -> void:
+		if not phone_open:
+			return
+		Sfx.play_ui_click()
+		if evening:
+			left_market.emit()
+		else:
+			close_phone()
+			GameState.end_day())
+	_exit.hide()
+	_root.add_child(_exit)
 	_close = Button.new()
 	_close.name = "ClosePhone"
-	_close.text = "광장으로  Tab"
-	Ink.dark_button(_close,18,14)
+	_close.text = "닫기  TAB"
+	Comic.button(_close,Comic.BLACK,Color.WHITE,15,Vector2(20,9),Color.WHITE,8.)
 	_close.pressed.connect(close_phone)
 	_close.hide()
 	_root.add_child(_close)
 
+## 폰을 꺼낸다. 낮에는 도감만 보고, 물건을 사고 키우는 것은 저녁에 한다.
 func open_phone() -> void:
 	if phone_open or not GameState.in_play():
 		return
 	phone_open = true
 	_sms.hide()
 	market.show()
+	market.evening = evening
 	if toast.holding():               # 새 손님을 보다가 열면 그 동물부터 보여 준다
 		market.look_up(toast.row.id)
 	toast.dismiss()
 	market.opened()
+	_exit.text = "광장 나가기 →" if evening else "오늘 종료 →"
+	_exit.reset_size()
+	_exit.position = _root.size-_exit.size-Vector2(32.,26.)
+	_exit.show()
 	_close.reset_size()
-	_close.position = Vector2(_root.size.x*.5+232.,_root.size.y-_close.size.y-34.)
-	_close.show()
+	_close.position = Vector2(_exit.get_rect().get_center().x-_close.size.x*.5,_exit.position.y-_close.size.y-16.)
+	_close.visible = not evening
 	phone.mouse_filter = Control.MOUSE_FILTER_STOP
 	_raise(true)
+	still()
 	phone_toggled.emit(true)
 
 func close_phone() -> void:
@@ -393,10 +397,30 @@ func close_phone() -> void:
 		return
 	phone_open = false
 	market.put_away()
+	_exit.hide()
 	_close.hide()
 	phone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_raise(false)
+	still()
 	phone_toggled.emit(false)
+
+## 셔터 뒤에서 폰을 소리 없이 치운다.
+func put_phone_away() -> void:
+	if phone_open:
+		phone_open = false
+		market.put_away()
+		phone_toggled.emit(false)
+	if _phone_tween:
+		_phone_tween.kill()
+	for part: Control in [_exit,_close,phone,_dim]:
+		part.hide()
+	phone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phone.pocket = 1.
+
+## 저녁의 장면을 놓는 자리: 광장 정보 위, 이웃과 폰과 메뉴의 아래
+func lay(page: Control) -> void:
+	_root.add_child(page)
+	_root.move_child(page,talk.get_index())
 
 func _raise(up: bool) -> void:
 	if _phone_tween:
@@ -450,7 +474,7 @@ func _build_sms() -> Control:
 	status.draw.connect(phone.draw_status.bind(status))
 	col.add_child(status)
 	col.add_child(UISkin.text("‹    메시지",23,UISkin.NAVY))
-	for old in ["구포물산    ·    이번 전형에서는 아쉽게도…","은빛상사    ·    서류 심사 결과 불합격…"]:
+	for old in ["한빛물산    ·    이번 전형에서는 아쉽게도…","은빛상사    ·    서류 심사 결과 불합격…"]:
 		var row := UISkin.text(old,14)
 		UISkin.badge(row,Color("#f5f8fd"),Color("#53657b"),true)
 		col.add_child(row)
@@ -497,17 +521,18 @@ func menu_open() -> bool:
 	return settings_panel.visible
 
 func toggle_menu() -> void:
-	if settings_panel.visible:
-		close_menu()
-	else:
-		settings_panel.show()
-		GameState.paused = not GameState.title_active
+	settings_panel.visible = not settings_panel.visible
+	still()
 
 func close_menu() -> void:
 	settings_panel.hide()
-	GameState.paused = false
+	still()
 
-## 폰이나 메뉴, 새 손님 소개, 끼어든 이웃이 떠서 광장 조작을 막는지
+## 광장과 하루의 시계가 멈춰 있어야 하는지 다시 정한다: 메뉴 · 폰 · 새 손님 · 이웃 · 저녁 가운데 하나라도 떠 있으면 멈춘다.
+func still() -> void:
+	GameState.paused = not GameState.title_active and (settings_panel.visible or phone_open or toast.holding() or talk.holding() or evening)
+
+## 폰이나 메뉴, 새 손님 소개, 이웃이 떠서 광장 조작을 막는지
 func blocking() -> bool:
 	return phone_open or settings_panel.visible or toast.holding() or talk.holding()
 
@@ -531,13 +556,16 @@ func _on_title_dismissed() -> void:
 	subtitle("")
 	toast.clear()
 	talk.clear()
-	_step_back(false)
-	_after = 0.
 	_banner_queue.clear()
-	_banner_left = 0.
 	_cheered = GameState.stage
+	snap()
+
+## 아침이 되었거나 저장을 새로 읽었다: 모든 정보를 지금 값으로 바로 맞추고, 지나간 소식은 치운다.
+func snap() -> void:
+	_banner_left = 0.
+	_banner.hide()
+	_card.hide()
 	notes.clear()
-	cross.snap()
-	goal.snap()
-	money.snap()
+	for part: Control in [cross,goal,clock,money]:
+		part.snap()
 	baits.refresh()

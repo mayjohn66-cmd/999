@@ -1,10 +1,10 @@
 extends Node3D
 ## 광장에 사는 동물 동료 28종 (v6.2 · ADR-046). 한 종에 한 마리. 조건을 채우면 찾아와 인사하고 그대로 눌러산다.
-## 뒤지기, 빵통 채우기, 동전 배달, 선물처럼 맡은 일은 plaza_chores.gd가 시킨다. 일이 없을 때는 어슬렁거리고 재롱을 부린다.
+## 뒤지기, 살포기 켜기, 동전 배달, 선물처럼 맡은 일은 plaza_chores.gd가 시킨다. 일이 없을 때는 어슬렁거리고 재롱을 부린다.
 ## 휘파람을 불면 귀를 세우고 달려와 키 순서로 모여 앉아 하트를 날리고 재롱을 하나씩 부린다. 10억 마리에는 들어가지 않는다.
 ## 어떤 모델을 쓰는지는 companion_cast.gd가 정한다. 여기서는 어디에 살고 어떻게 오가는지만 정한다.
 
-signal gifted(id: String, gift: Dictionary)      # 참새 · 갈매기 · 뱁새 · 토끼 · 펭귄이 선물을 주었다
+signal gifted(id: String, coins: Array[int])      # 뱁새와 펭귄이 동전을 물어다 주었다
 
 const Cast = preload("res://scripts/companion_cast.gd")
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -53,7 +53,7 @@ var swarm: SwarmSim
 var fx: Node3D
 var strays: Node3D                # 얼굴을 내밀 수풀 자리를 함께 쓴다
 var spots: Node3D                 # 뒤질 곳들 (plaza_spots.gd)
-var feeders: Node3D               # 빵통을 채울 살포기들 (plaza_feeders.gd)
+var feeders: Node3D               # 담당 동물이 돌볼 살포기들 (plaza_feeders.gd)
 var chores := preload("res://scripts/plaza_chores.gd").new()
 var player := NOWHERE
 var eye := Vector3.ZERO
@@ -70,7 +70,6 @@ func setup(sim: SwarmSim, effects: Node3D) -> void:
 	fx = effects
 	chores.setup(self)
 	GameState.companion_unlocked.connect(_on_unlocked)
-	GameState.bait_reordered.connect(func(_id: String, _n: int) -> void: _cheer_one("elephant_shrew"))
 
 ## 저장해 둔 동료를 제자리에 앉힌다.
 func settle() -> void:
@@ -102,11 +101,11 @@ func _add(id: String, at: Vector3, yaw := 0.) -> Dictionary:
 	var actor: Node3D = Cast.add(self,id,at,yaw)
 	var job: String = chores.job_of(id)
 	var row := {"actor":actor,"id":id,"state":"stay","t":0.,"wait":randf_range(.8,3.),"play":randf_range(4.,12.),"home":_home(id),
-		"job":job,"due":chores.first_wait(job),"task":{},"bag":[],"last":{},"held":null,
+		"job":job,"due":chores.first_wait(job),"task":{},"bag":[],"held":null,
 		"replan":0.,"slot":Vector2(0,2.),"reply":-1.,"cute":-1.,"since":99.,"ears":0.,"bush":{}}
 	if LIVES[id].has("perch"):
 		swarm.flock.vacate(LIVES[id].at,.5)
-	if job!="":
+	if job=="gift":
 		var held := MeshInstance3D.new()
 		held.visible = false
 		held.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -115,27 +114,12 @@ func _add(id: String, at: Vector3, yaw := 0.) -> Dictionary:
 	rows[id] = row
 	return row
 
-## 앞발이나 부리에 먹이를 든다.
-func hold(row: Dictionary, food: String) -> void:
-	var held: MeshInstance3D = row.held
-	SwarmSim.dress_piece(held,food)
-	var bounds := held.mesh.get_aabb().size
-	held.scale = Vector3.ONE*(row.actor.tall*(.80 if int(IncData.get_bait(food).size)<3 else 1.1)/maxf(.01,maxf(bounds.x,maxf(bounds.y,bounds.z))))
-	held.position = row.actor.hand()
-	held.rotation = Vector3(.3,.4,0)
-	held.show()
-
 # ---------------------------------------------------------------------------
 # 처음 오는 날
 # ---------------------------------------------------------------------------
 func _on_unlocked(id: String) -> void:
 	if not GameState.title_active and not rows.has(id):
 		_late.append(id)
-
-func _cheer_one(id: String) -> void:
-	if rows.has(id):
-		rows[id].actor.hop()
-		fx.stars(rows[id].actor.top(),6)
 
 ## 기다리는 동료를 한 마리씩 들여보낸다. 넣은 모델은 뒤에서 읽어 두었다가 준비되면 들어온다.
 func _open_door(delta: float) -> void:
@@ -203,20 +187,16 @@ func meet(row: Dictionary, r := 3.1) -> Vector3:
 	var side: float = [.45,1.35,.9][int(GameState.companions.get(row.id,0))%3]*minf(1.,r/3.1+.2)
 	return Ground.nearest(player+facing*r+Vector3(facing.z,0,-facing.x)*side,.3)
 
-## 참새나 토끼가 사람 앞에서 물어 온 것을 준다: 먹이는 가방으로, 동전은 발 앞에.
+## 뱁새와 펭귄이 물어 온 동전을 사람 발 앞에 내려놓는다.
 func give(row: Dictionary) -> void:
-	var gift := GameState.helper_gift(row.id)
 	var from: Vector3 = row.actor.carrier.to_global(row.actor.hand())
 	fx.hearts(row.actor.top(),4,row.actor.tall)
 	fx.stars(row.actor.top(),5)
-	if gift.has("coins"):
-		for i in gift.coins.size():
-			swarm.coins.drop(gift.coins[i],from,.08*i,Ground.nearest(row.actor.position.lerp(player,.42)+Vector3(randf_range(-.4,.4),0,randf_range(-.4,.4)),.2))
-	else:
-		for i in 3:
-			swarm.toss(gift.bait,from,swarm.coins.pocket,.07*i,.42,.35,.15)
+	var coins := GameState.helper_gift(row.id)
+	for i in coins.size():
+		swarm.coins.drop(coins[i],from,.08*i,Ground.nearest(row.actor.position.lerp(player,.42)+Vector3(randf_range(-.4,.4),0,randf_range(-.4,.4)),.2))
 	_call(row,true)
-	gifted.emit(row.id,gift)
+	gifted.emit(row.id,coins)
 
 ## 뒤져서 찾은 동전이 톡 솟는다. 가까이서 찾았으면 사람에게 날아온다.
 func found(value: int, at: Vector3) -> void:

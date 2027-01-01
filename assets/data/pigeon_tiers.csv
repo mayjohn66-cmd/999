@@ -1,9 +1,9 @@
 tier_id,tier_index,name_ko,represents_count,unlock_pigeons_total,world_height_m,albedo_hex,shader_fx,rarity,model_ref,toast_quip_ko
-pigeon_t0_street,0,구포 길비둘기,1,0,0.34,#8E969E,matte,normal,pigeon.glb,구포구청 앞 광장의 영원한 터줏대감.
+pigeon_t0_street,0,길비둘기,1,0,0.34,#8E969E,matte,normal,pigeon.glb,도심 중앙 광장의 영원한 터줏대감.
 pigeon_t1_fantail,1,공작 비둘기,10,50,0.36,#F7F7F5,matte,normal,pigeon_fantail.glb,부채 꼬리를 쫙 펼치고 광장을 누빈다.
 pigeon_t2_bread,2,식빵 목도리 비둘기,100,500,0.38,#D9A66C,matte,normal,pigeon_bread.glb,목에 식빵을 꿰고 다니는 전설의 밈 비둘기.
 pigeon_t3_crowned,3,빅토리아 왕관비둘기,1000,5000,0.41,#4C7BA6,matte,normal,pigeon_crowned.glb,레이스 왕관 깃털이 우아하지만 눈은 멍청하다.
-pigeon_t4_hiphop,4,힙합 썬글라스 비둘기,10000,50000,0.43,#5A626A,matte,rare,pigeon_hiphop.glb,선글라스와 금목걸이로 구포광장 서열 1위.
+pigeon_t4_hiphop,4,힙합 썬글라스 비둘기,10000,50000,0.43,#5A626A,matte,rare,pigeon_hiphop.glb,선글라스와 금목걸이로 중앙 광장 서열 1위.
 pigeon_t5_jacobin,5,자코뱅 갈기비둘기,100000,500000,0.45,#9B5A3C,matte,rare,pigeon_jacobin.glb,사자 갈기 같은 풍성한 깃털 목도리가 트레이드마크.
 pigeon_t6_emperor,6,황금 제왕 비둘기,1000000,5000000,0.48,#F4B83E,metallic_gold,rare,pigeon_emperor.glb,황금 깃털에 빨간 망토를 두른 100만 군단의 황제.
 pigeon_t7_angel,7,무지개 천사 비둘기,10000000,50000000,0.52,#FFFFFF,rainbow_cycle,rare,pigeon_angel.glb,10억 군단의 전설. 머리 위 천사 링이 빛난다.

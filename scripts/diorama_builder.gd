@@ -1,13 +1,13 @@
 extends RefCounted
 class_name DioramaBuilder
 
-## 구포구청 앞 광장과 1인칭 손·다리를 조립한다.
+## 중앙 광장과 1인칭 손·다리를 조립한다.
 ## 광장 GLB는 tools/build_plaza.py가 굽고, 되풀이되는 소품은 park_props.gd, 먼 도시는 plaza_skyline.gd가 놓는다.
 
 const ParkProps = preload("res://scripts/park_props.gd")
 
 static func build_plaza(parent: Node3D) -> Dictionary:
-	## ADR-018 · ADR-022: 한울시 구포구청 신청사와 앞마당 석재 광장 (원화 gupo_office_plaza_fpv.jpg)
+	## ADR-018 · ADR-022: 한울시 중앙 광장의 본관과 앞마당 석재 광장 (원화 gupo_office_plaza_fpv.jpg)
 	## 반복 소품은 assets/models/park/park_*.glb가 있으면 그것을, 없으면 gupo_props.glb를 쓴다.
 	var refs: Dictionary = {}
 	var root := Node3D.new()

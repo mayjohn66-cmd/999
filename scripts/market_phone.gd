@@ -155,13 +155,12 @@ func _slab(w: float, h: float, radius: float, z: float, depth: float, color: Col
 	return _part(st.commit(),Vector3(0,0,z),color)
 
 func _build_phone() -> void:
-	_slab(383,659,49,-6,32,Color("#35445b"))
-	_slab(381,657,48,-4,5,Color("#a2b2c3"))
-	_slab(377,653,46,-1,5,Color("#10121a"))
+	_slab(383,659,49,-6,32,Color("#1d1f26"))      # 시안처럼 새까만 테두리. 화면을 파고드는 카메라 구멍은 없다
+	_slab(377,653,46,-1,5,Color("#0d0e12"))
 	for y in [162,91,-12]:
 		var key := BoxMesh.new()
 		key.size = Vector3(9,54 if y != -12 else 76,14)
-		_part(key,Vector3(-193 if y != -12 else 193,y,-20),Color("#69788f"))
+		_part(key,Vector3(-193 if y != -12 else 193,y,-20),Color("#2b2e37"))
 	var screen := _slab(DISPLAY.x, DISPLAY.y, 34, 0, 0, Color.WHITE)
 	var shader := Shader.new()
 	shader.code = """
@@ -174,7 +173,7 @@ uniform float support;
 void fragment(){
 	vec3 c = texture(app_tex,UV).rgb;
 	float d = UV.x + UV.y*1.35 + angle;
-	float shine = (1.0-smoothstep(0.0,0.08,abs(d-0.47)))*0.10 + (1.0-smoothstep(0.1,0.72,d))*0.08;
+	float shine = (1.0-smoothstep(0.0,0.08,abs(d-0.47)))*0.035;      // 밝은 화면의 회색 칸이 지워지지 않게 아주 옅게
 	// Soft contact at the two thumb pads, in display pixels.
 	vec2 px = UV * vec2(350.,626.);
 	float left = support * (1. - smoothstep(15.,46.,distance(px,vec2(-9.,430.))));
@@ -185,11 +184,6 @@ void fragment(){
 	glass.shader = shader
 	glass.set_shader_parameter("app_tex",app.get_texture())
 	screen.material_override = glass
-	_slab(94,25,12,1,1,Color("#080910")).position.y = 289
-	_slab(102,5,2,1,1,Color("#101119")).position.y = -301
-	_slab(58,4,2,1,1,Color("#526078")).position.y = 319
-	_joint(Vector3(33,289,2),Vector3(33,289.1,2),7,Color("#243248"))
-	_joint(Vector3(34,291,8),Vector3(34,291.1,8),2,Color("#8bb9de"))
 
 func draw_status(bar: Control) -> void:
 	var ink := Color("#24242c")

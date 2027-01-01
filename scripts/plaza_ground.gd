@@ -48,7 +48,7 @@ static func block_box(at: Vector3, half: Vector2, yaw := 0.0, round := 0.0) -> v
 		var from := Vector2i(((Vector2(at.x, at.z) - near - Data.ORIGIN) / COARSE).floor())
 		_mark(Rect2i(from, Vector2i((near * 2.0 / COARSE).ceil()) + Vector2i.ONE).intersection(_grid.region))
 
-## 처음 지도로 되돌린다 (입간판이나 구청장이 막던 자리를 다시 연다).
+## 처음 지도로 되돌린다 (입간판이나 시장님이 막던 자리를 다시 연다).
 static func reset() -> void:
 	_cells = PackedByteArray()
 	_grid = null

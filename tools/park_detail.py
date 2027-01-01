@@ -1,4 +1,4 @@
-"""광장의 벤치, 구청 문장, 승용차, 나무, 덤불, 가로등. 단위는 m, +Y가 위, 앞은 +Z, 왼쪽(Left)은 −X.
+"""광장의 벤치, 본관 문장, 승용차, 나무, 덤불, 가로등. 단위는 m, +Y가 위, 앞은 +Z, 왼쪽(Left)은 −X.
   python3 tools/park_detail.py [이름 …]   →  assets/models/park/park_<이름>.glb
 이름 붙은 부품으로 나뉘어 있다 (부품 이름표: assets/models/park/README.md). 나뭇결과 잎의 얼룩은 점의 색에 그늘까지 구워 둔다."""
 from math import cos, sin, pi, tau, sqrt
@@ -482,7 +482,7 @@ def car_compact():
               lambda y,x,z:(x,y,z-.697-(y-1.35)*.53),8)
 
 
-BUILDERS = {'bench':(bench,'벤치'),'emblem_crest':(emblem_crest,'구청 문장'),'car_compact':(car_compact,'승용차'),
+BUILDERS = {'bench':(bench,'벤치'),'emblem_crest':(emblem_crest,'본관 문장'),'car_compact':(car_compact,'승용차'),
             'tree_round':(tree_round,'나무'),'bush_cluster':(bush_cluster,'덤불'),'lamppost':(lamppost,'가로등')}
 
 

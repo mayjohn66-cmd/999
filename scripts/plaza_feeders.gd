@@ -2,8 +2,8 @@ extends Node3D
 ## 광장에 세우는 자동 살포기 4종 (ADR-049).
 ## 사면 정해진 자리에 쿵 내려앉고, GameState.dispenser_fired가 울릴 때마다 저마다의 방식으로 먹이를 뿌린다.
 ## 몇 마리가 모이고 얼마가 떨어지는지는 첫 조각이 바닥에 닿을 때 GameState.resolve_throw()가 정한다.
-## 빵통에 든 먹이를 쓴다. 비면 축 처져 멈추고 "충전 필요 [E]"를 띄운다. 가까이 가서 E로 가방의 먹이를 붓거나,
-## 맡은 동물(쥐 · 햄스터 · 다람쥐 · 청솔모)이 와 있으면 알아서 채워 준다. 그 동물은 손으로 몇 번 채워 줘야 찾아온다. 머리 위 막대가 남은 빵이다.
+## 아침마다 꺼진 채 축 처져 있다 (ADR-051). 가까이 가서 E로 켜면 잠시 예열한 뒤 저녁까지 지금 든 먹이를 끝없이 뿌린다.
+## 맡은 동물(쥐 · 햄스터 · 다람쥐 · 청솔모)이 와 있으면 광장에 나가자마자 켜져 있다. 그 동물은 손으로 몇 번 켜 줘야 찾아온다.
 ## 스킬 개조를 골랐으면 네 대가 모두 달라진다. 오버클럭: 덜덜 떨며 연기와 불꽃을 뿜는다. 알뜰 압축: 꾹 눌린 작은 빵이 나가고
 ## 떨어진 자리에서 새싹이 반짝인다. 완전 자동화: 머리 위의 초록 등이 깜빡이며 바쁘게 돈다.
 
@@ -15,12 +15,12 @@ const Shadow = preload("res://scripts/soft_shadow.gd")
 const NOWHERE := Vector3(0,-99,0)
 
 ## at 놓이는 자리 · front 앞이 보는 쪽 · block 발로 막는 (가로, 세로) 절반 · round 둥근 받침의 반지름
-## crowd 한 번 뿌릴 때 달려오는 새. 사람이 먹이를 던지면 여기서 먹던 새도 그쪽으로 달려간다 (plaza_flock).
+## name 눈앞에서 켤 때 부르는 짧은 이름 · crowd 한 번 뿌릴 때 달려오는 새. 사람이 먹이를 던지면 여기서 먹던 새도 그쪽으로 달려간다 (plaza_flock).
 const SLOTS := {
-	"auto_01_sprinkler": {"at":Vector3(-2.3,0,2.4),"front":Vector3(0,0,7.4),"block":Vector2(.28,.28),"round":.28,"shade":Vector2(.86,.86),"crowd":8},
-	"auto_02_catapult": {"at":Vector3(4.0,0,-1.5),"front":Vector3(.6,0,-3.8),"block":Vector2(.45,.60),"round":0.,"shade":Vector2(1.3,1.6),"crowd":7},
-	"auto_03_feeder_booth": {"at":Vector3(-3.0,0,-4.0),"front":Vector3(-.6,0,4.),"block":Vector2(.54,.54),"round":0.,"shade":Vector2(1.5,1.4),"crowd":6},
-	"auto_04_bread_turret": {"at":Vector3(2.7,0,-4.6),"front":Vector3(0,0,7.4),"block":Vector2(.42,.42),"round":.42,"shade":Vector2(1.3,1.3),"crowd":4},
+	"auto_01_sprinkler": {"name":"스프링클러","at":Vector3(-2.3,0,2.4),"front":Vector3(0,0,7.4),"block":Vector2(.28,.28),"round":.28,"shade":Vector2(.86,.86),"crowd":8},
+	"auto_02_catapult": {"name":"투석기","at":Vector3(4.0,0,-1.5),"front":Vector3(.6,0,-3.8),"block":Vector2(.45,.60),"round":0.,"shade":Vector2(1.3,1.6),"crowd":7},
+	"auto_03_feeder_booth": {"name":"배급기","at":Vector3(-3.0,0,-4.0),"front":Vector3(-.6,0,4.),"block":Vector2(.54,.54),"round":0.,"shade":Vector2(1.5,1.4),"crowd":6},
+	"auto_04_bread_turret": {"name":"포탑","at":Vector3(2.7,0,-4.6),"front":Vector3(0,0,7.4),"block":Vector2(.42,.42),"round":.42,"shade":Vector2(1.3,1.3),"crowd":4},
 }
 const FALL := .52                 # 하늘에서 떨어지는 시간
 const DROP := 7.5                 # 떨어지기 시작하는 높이
@@ -32,14 +32,13 @@ const CUP := Vector3(-.025,.52,.63)       # 투석기 바가지 (팔의 축에�
 const CHUTE := Vector3(0,.33,-.50)        # 배급기 서랍
 const MUZZLE := Vector3(.15,.50,-.76)     # 포탑의 포구 (포탑의 축에서)
 const CRUMB_COLORS := [Color("#e9a63c"),Color("#ffd98a")]
-const HUNGRY := "충전 필요 [E]"
-const FEED_REACH := 2.9           # 이만큼 가까이 가면 빵통을 채울 수 있다
-const POUR := 1.15                # 부은 빵이 빵통에 다 들어가고 별이 튀기까지
+const ASLEEP := "스위치 켜기 [E]"
+const WARMING := "예열 중"
+const TOUCH := 2.9                # 이만큼 가까이 가면 켤 수 있다
 const RELEASE := {"spin_4way":0.,"arc_lob":.15,"chute_pour":.08,"turret_360":0.}
 const LONG := {"spin_4way":0.,"arc_lob":2.12,"chute_pour":.82,"turret_360":.42}      # 한 번 뿌리는 동작의 길이. 더 자주 뿌리면 그만큼 빨리 움직인다
-const GAUGE := Vector2(.66,.13)   # 빵통 게이지의 크기(m)
-const GAUGE_UP := .24             # 기계 머리에서 게이지까지
-const LID := .66                  # 화면 한가운데에서 위쪽 끝까지의 이만큼까지만 쓴다. 그 위는 마릿수 막대와 피버 표시의 자리다
+const CRY_UP := .34                # 기계 머리에서 그 말까지
+const LID := .66                  # 화면 한가운데에서 위쪽 끝까지의 이만큼까지만 쓴다. 그 위는 마릿수와 남은 시간의 자리다
 const SIGN := Vector4(0,.545,.135,.125)   # 배급기 앞면의 식빵 간판 (가운데와 절반 크기)
 const SMOKE := [Color("#5f5a63"),Color("#8c8690"),Color("#b9b2b6")]
 const LEAFY := Color("#6fd44f")
@@ -50,14 +49,12 @@ const SCAN := .48                 # 포탑이 쉴 때 광장을 훑어 도는 �
 var swarm: SwarmSim
 var fx: Node3D
 var player := NOWHERE
-var resting := false:             # 엔딩 장면 동안에는 쉰다. 머리 위의 말과 게이지도 감춘다
+var resting := false:             # 쫓겨나는 장면과 엔딩 동안에는 쉰다. 머리 위의 말도 감춘다
 	set(on):
 		resting = on
-		GameState.machines_rest = on
 		if on:
 			for id: String in rows:
 				rows[id].cry.hide()
-				rows[id].gauge.hide()
 var rows := {}                    # 이름 → {root, model, move, state, t, ...}
 var _news: Array[String] = []     # 폰을 닫으면 놓거나 키울 살포기
 var _gap := 0.
@@ -68,22 +65,39 @@ func setup(sim: SwarmSim, effects: Node3D) -> void:
 	Gear.warm()
 	GameState.dispenser_grew.connect(_on_grew)
 	GameState.dispenser_fired.connect(_on_fired)
+	GameState.machine_switched.connect(_on_switched)
 	GameState.mod_picked.connect(func(id: String) -> void:
 		if IncData.get_mod(id).group=="dispenser":
 			for row: Dictionary in rows.values():
 				_jolt(row,.24)
 				fx.stars(row.root.position+Vector3.UP*float(row.def.tall)*.9,8))
 
-## 저장해 둔 살포기를 말없이 제자리에 놓는다. 바닥 지도를 처음으로 되돌린 다음에 부른다.
-func settle() -> void:
+## 아침마다 제자리에 놓는다. 바닥 지도를 처음으로 되돌린 다음에 부른다.
+## 어젯밤에 산 것은 하늘에서 떨어지고 키운 것은 폴짝 뛰며 커지게 welcome()에 남겨 둔다. 저장을 막 불러왔으면(loud가 아니면) 말없이 모두 놓는다.
+func settle(loud := false) -> void:
+	var before := rows.keys()
 	for id: String in rows:
 		rows[id].root.queue_free()
 	rows.clear()
-	_news.clear()
+	if not loud:
+		_news.clear()
 	resting = false
+	_gap = 1.2
 	for id: String in GameState.dispensers:
+		if loud and _news.has(id) and not before.has(id):
+			continue
 		_stand(id)
 		_block(id)
+		if _news.has(id):
+			rows[id].root.scale = Vector3.ONE*size_at(maxi(1,GameState.dispenser_level(id)-1))
+
+## 담당 동물이 톡톡 두드려 켠다. 마지막 한 번에 부르르 깨어난다.
+func patted(id: String, last: bool) -> void:
+	if not rows.has(id):
+		return
+	_jolt(rows[id],.20 if last else .10)
+	if last:
+		fx.stars(top(id),6)
 
 func _on_grew(id: String, _level: int) -> void:
 	if not GameState.title_active and not _news.has(id):
@@ -105,7 +119,6 @@ func welcome(delta: float) -> void:
 		var row := _stand(id)
 		row.state = "fall"
 		row.t = 0.
-		row.gauge.hide()                  # 빵통 막대는 내려앉은 뒤에 뜬다
 		Sfx.cue("stinger_whoosh",-15.)
 
 static func _far(a: Vector3, b: Vector3) -> float:
@@ -131,8 +144,8 @@ func _stand(id: String) -> Dictionary:
 	mount.add_child(model)
 	var row := {"id":id,"def":def,"slot":slot,"root":root,"mount":mount,"model":model,"move":model.find_child("Move",true,false),
 		"shade":Shadow.add(root,slot.shade,Vector3.ZERO,.46),"state":"work","t":randf_range(.4,1.),"ctx":{},
-		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"clock":randf()*9.,"spin":0.,"burst":2,"rest":Vector3.ZERO,"load":[],"food":"","meals":[],"tired":0.,
-		"cry":_cry(mount,def.tall),"gauge":_gauge(mount,def.tall),"level":_level(id),"was":0.,"batch":1,"eyed":false,"pace":1.}
+		"turn":0.,"aim":0.,"jolt":0.,"beat":9.,"clock":randf()*9.,"spin":0.,"burst":2,"rest":Vector3.ZERO,"load":[],"food":"","tired":float(not GameState.machine_on(id)),
+		"cry":_cry(mount,def.tall),"eyed":false,"pace":1.}
 	if row.move!=null:
 		row.rest = row.move.position
 	match String(def.pattern):
@@ -151,10 +164,10 @@ func quake(wave: RefCounted) -> void:
 func _paint(row: Dictionary) -> ShaderMaterial:
 	return (row.model.get_node("Body") as MeshInstance3D).material_override
 
-## 빵통이 비었을 때 머리 위에 뜨는 말
+## 꺼져 있거나 예열하는 동안 머리 위에 뜨는 말
 func _cry(root: Node3D, tall: float) -> Label3D:
 	var words := Label3D.new()
-	words.text = HUNGRY
+	words.text = ASLEEP
 	words.font = preload("res://assets/fonts/BlackHanSans-Regular.ttf")
 	words.font_size = 48
 	words.outline_size = 16
@@ -162,25 +175,10 @@ func _cry(root: Node3D, tall: float) -> Label3D:
 	words.outline_modulate = Color("#1a1a20")
 	words.pixel_size = .0042
 	words.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	words.position.y = tall+.34
+	words.position.y = tall+CRY_UP
 	words.hide()
 	root.add_child(words)
 	return words
-
-## 머리 위의 빵통 게이지: 남은 빵만큼 찬 막대
-func _gauge(root: Node3D, tall: float) -> MeshInstance3D:
-	var bar := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = GAUGE
-	var paint := ShaderMaterial.new()
-	paint.shader = preload("res://scripts/hopper_gauge.gdshader")
-	paint.render_priority = 3
-	quad.material = paint
-	bar.mesh = quad
-	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bar.position.y = tall+GAUGE_UP
-	root.add_child(bar)
-	return bar
 
 func _block(id: String) -> void:
 	var slot: Dictionary = SLOTS[id]
@@ -226,14 +224,14 @@ func _jolt(row: Dictionary, amount: float) -> void:
 	row.beat = 0.
 
 # ---------------------------------------------------------------------------
-# 빵통 채우기
+# 켜기
 # ---------------------------------------------------------------------------
 ## 서 있고 쉬지 않는 살포기인지
 func at_work(id: String) -> bool:
 	return not resting and rows.has(id) and rows[id].state=="work"
 
-## 빵을 넣는 곳. 투석기는 바가지 아래 몸통, 나머지는 지붕의 깔때기.
-func mouth(id: String) -> Vector3:
+## 기계의 꼭대기. 연기가 오르고 별이 튀는 자리다. 투석기는 바가지 아래 몸통.
+func top(id: String) -> Vector3:
 	var row: Dictionary = rows[id]
 	return row.mount.to_global(Vector3(0,float(row.def.tall)*(.62 if row.def.pattern=="arc_lob" else .92),0))
 
@@ -254,73 +252,41 @@ func beside(id: String, from: Vector3, girth: float) -> Vector3:
 			best = p
 	return best if near<INF else Ground.nearest(best,.2)
 
-## 먹이 하나가 from에서 빵통으로 날아 들어간다. then은 닿는 순간 부른다.
-func catch_food(id: String, bait: String, from: Vector3, delay := 0., then := Callable()) -> void:
-	if not rows.has(id):
-		return
-	swarm.toss(bait,from,mouth(id),delay,.36,.42,.17)
-	rows[id].meals.append([delay+.36,then])
-
-## 빵통이 찬 정도 (0 ~ 1)
-static func _level(id: String) -> float:
-	return minf(1.,float(GameState.tank_of(id))/GameState.tank_size(id))
-
-## 사람이 가까이에서 쳐다볼 때: 빈 자리가 있으면 E로 고른 먹이를 붓는다.
+## 사람이 가까이에서 쳐다볼 때: 꺼져 있으면 E로 켠다.
 func find(eye: Vector3, look: Vector3, feet: Vector3) -> Dictionary:
 	var best := {}
 	for id: String in rows:
 		var row: Dictionary = rows[id]
 		row.eyed = false
-		if row.state!="work" or not row.meals.is_empty() or GameState.tank_room(id)<maxi(1,GameState.tank_size(id)/10):
+		if row.state!="work" or GameState.machine_on(id) or not GameState.day_on:
 			continue
 		var tall: float = row.def.tall
 		var to: Vector3 = row.root.position+Vector3.UP*tall*.55-eye
 		var miss: float = look.cross(to).length()/(tall*.5+.18)
-		if _far(row.root.position,feet)>FEED_REACH or look.dot(to)<=0. or miss>1. or miss>=float(best.get("miss",INF)):
+		if _far(row.root.position,feet)>TOUCH or look.dot(to)<=0. or miss>1. or miss>=float(best.get("miss",INF)):
 			continue
 		row.eyed = true
-		best = {"miss":miss,"label":"빵통 채우기" if GameState.stock_total()>0 else "넣을 먹이가 없어요","act":feed.bind(id),"key":"E"}
+		best = {"miss":miss,"label":row.slot.name+" 가동!","act":GameState.switch_on.bind(id),"key":"E"}
 	return best
 
-## 가방의 먹이를 들어가는 만큼 와르르 붓는다. 가방은 바로 줄고, 막대는 먹이가 들어가는 대로 차오른다.
-func feed(id: String) -> void:
-	if not rows.has(id) or not rows[id].meals.is_empty():
+## 덜컥! 잠들어 있던 기계가 깨어난다.
+func _on_switched(id: String, by_hand: bool) -> void:
+	if not rows.has(id):
 		return
 	var row: Dictionary = rows[id]
-	var bait := GameState.selected_bait
-	row.was = row.level
-	var n := GameState.fill_tank(id)
-	if n==0:
-		return
-	var loaves := clampi(ceili(n/4.),3,9)
-	row.batch = loaves
-	for i in loaves:
-		catch_food(id,bait,swarm.coins.pocket+Vector3(randf_range(-.12,.12),randf_range(-.04,.06),0),.055*i,_filled.bind(id) if i==loaves-1 else Callable())
-	Sfx.play_rummage()
-
-func _filled(id: String) -> void:
-	var row: Dictionary = rows[id]
-	_jolt(row,.20)
-	fx.stars(mouth(id),7)
-	if _far(player,row.root.position)<9.:
-		Sfx.cue("phone_tab_tap",-12.,1.25)
-
-func _eat(row: Dictionary, delta: float) -> void:
-	for meal: Array in row.meals:
-		meal[0] -= delta
-	while not row.meals.is_empty() and row.meals[0][0]<=0.:
-		var then: Callable = row.meals.pop_front()[1]
-		_jolt(row,.10)
-		fx.puffs(mouth(row.id),2,Color("#ffe9b8"))
-		if then.is_valid():
-			then.call()
+	_jolt(row,.24 if by_hand else .12)
+	row.t = .9
+	fx.stars(top(id),9 if by_hand else 5)
+	if by_hand:
+		fx.puffs(row.root.position+Vector3.UP*.1,6)
+		Sfx.play_stinger_stamp()
 
 # ---------------------------------------------------------------------------
 # 뿌리기
 # ---------------------------------------------------------------------------
 func _on_fired(id: String, ctx: Dictionary) -> void:
 	if not rows.has(id) or rows[id].state!="work":
-		GameState.resolve_throw(ctx)               # 보여 줄 살포기가 없어도 빵값은 한다
+		GameState.resolve_throw(ctx)               # 보여 줄 살포기가 없어도 제 몫은 한다
 		return
 	var row: Dictionary = rows[id]
 	if not row.ctx.is_empty():                 # 화면이 느려 아직 못 쏜 것이 있으면 먼저 내보낸다
@@ -417,12 +383,11 @@ func _advance(row: Dictionary, delta: float) -> void:
 		return
 	if not row.ctx.is_empty() and row.t>=RELEASE[row.def.pattern]:
 		_release(row)
-	_eat(row,delta)
-	var empty := GameState.tank_of(row.id)<=0
-	row.tired = move_toward(row.tired,1. if empty and row.t>.8 else 0.,delta*2.5)
+	var on := GameState.machine_on(row.id)
+	row.tired = move_toward(row.tired,0. if on else 1.,delta*2.5)
 	row.clock += delta
-	_show_level(row,empty,delta)
-	var awake: float = 1.-row.tired                    # 빵이 떨어지면 떨림도, 훑어보기도, 불빛도 잦아든다
+	_speak(row,on)
+	var awake: float = 1.-row.tired                    # 꺼져 있으면 떨림도, 훑어보기도, 불빛도 없다
 	var a: float = row.jolt*exp(-7.5*row.beat)*cos(23.*row.beat)+.05*row.tired
 	match String(row.def.pattern):
 		"spin_4way":                                   # 빵가루 병이 달달 떨며 돈다
@@ -462,7 +427,7 @@ func _advance(row: Dictionary, delta: float) -> void:
 func near(row: Dictionary) -> bool:
 	return _far(player,row.root.position)<18.
 
-## 오버클럭 폭주 가동: 쉴 새 없이 덜덜거리고, 꼭대기에서 연기가 오르고 이따금 불꽃이 튄다. 빵이 떨어지면 잦아든다.
+## 오버클럭 폭주 가동: 쉴 새 없이 덜덜거리고, 꼭대기에서 연기가 오르고 이따금 불꽃이 튄다. 꺼지면 잦아든다.
 func _overheat(row: Dictionary, awake: float, seen: bool, delta: float) -> float:
 	row.model.position.x = .009*awake*sin(row.clock*83.)
 	row.model.position.z = .007*awake*sin(row.clock*97.+1.)
@@ -472,13 +437,13 @@ func _overheat(row: Dictionary, awake: float, seen: bool, delta: float) -> float
 		return 0.
 	if row.smoke<=0.:
 		row.smoke = randf_range(.13,.22)
-		fx.spawn(fx.PUFF,mouth(row.id)+Vector3(randf_range(-.10,.10),.04,randf_range(-.10,.10)),Vector3(randf_range(-.12,.22),randf_range(.7,1.05),randf_range(-.12,.12)),
+		fx.spawn(fx.PUFF,top(row.id)+Vector3(randf_range(-.10,.10),.04,randf_range(-.10,.10)),Vector3(randf_range(-.12,.22),randf_range(.7,1.05),randf_range(-.12,.12)),
 			randf_range(.9,1.35),randf_range(.22,.38),SMOKE[randi()%3],{"drag":.35,"sway":.35})
 	if row.spit<=0.:
 		row.spit = randf_range(.35,.85)
 		for i in 4:
 			var a := randf()*TAU
-			fx.spawn(fx.STAR,mouth(row.id),Vector3(cos(a)*randf_range(.5,1.4),randf_range(1.,2.2),sin(a)*randf_range(.5,1.4)),randf_range(.35,.6),randf_range(.06,.11),
+			fx.spawn(fx.STAR,top(row.id),Vector3(cos(a)*randf_range(.5,1.4),randf_range(1.,2.2),sin(a)*randf_range(.5,1.4)),randf_range(.35,.6),randf_range(.06,.11),
 				Color("#ff9a2e") if i%2 else Color("#ffe27a"),{"fall":6.,"spin":6.})
 	return .020*awake*sin(row.clock*61.)
 
@@ -531,38 +496,28 @@ func _lamp(row: Dictionary) -> Array:
 		parts.append(part)
 	return [parts[1].material_override,parts[2]]
 
-## 빵통 게이지. 비면 막대 대신 "충전 필요 [E]"가 까딱인다.
-func _show_level(row: Dictionary, empty: bool, delta: float) -> void:
-	var near := _far(player,row.root.position)
-	var real := _level(row.id)
-	if not row.meals.is_empty() and real>row.was:          # 던져 넣은 먹이가 들어가는 대로 차오른다
-		real = lerpf(row.was,real,1.-minf(1.,float(row.meals.size())/row.batch))
-	row.level = move_toward(row.level,real,delta*(2. if real>row.level else 4.))
-	var over := _over(row) if near<5. else -INF
-	row.cry.visible = empty and row.tired>.5 and row.meals.is_empty() and near<16. and not row.eyed and over<-.14      # 쳐다보면 조준점 아래의 [E] 안내가 대신한다
-	if row.cry.visible:
-		row.cry.position.y = float(row.def.tall)+.30+.03*sin(row.clock*3.4)
-		row.cry.scale = Vector3.ONE*(1.+.05*absf(sin(row.clock*3.4)))
-	row.gauge.visible = not row.cry.visible and near<16.
-	if row.gauge.visible:
-		var paint: ShaderMaterial = (row.gauge.mesh as QuadMesh).material
-		paint.set_shader_parameter("part",row.level)
-		paint.set_shader_parameter("show",1.-smoothstep(12.,16.,near))
-		var tall: float = row.def.tall
-		var down := clampf(over,0.,tall*.5)
-		row.gauge.position.y = tall+GAUGE_UP-down
-		paint.set_shader_parameter("front",minf(down*4.,.9))
+## 꺼져 있으면 "스위치 켜기 [E]"가 까딱이고, 켜고 나면 첫 먹이가 나올 때까지 "예열 중"이 뜬다.
+func _speak(row: Dictionary, on: bool) -> void:
+	var gap := _far(player,row.root.position)
+	var warming: bool = on and float(GameState.machines[row.id])>0.
+	# 쳐다보면 조준점 아래의 [E] 안내가 대신한다
+	row.cry.visible = GameState.day_on and not row.eyed and (not on and gap<16. or warming and gap<9.) and (gap>=5. or _over(row)<0.)
+	if not row.cry.visible:
+		return
+	row.cry.text = WARMING if on else ASLEEP
+	row.cry.modulate = Color("#fff4dc") if on else Color("#ffd23b")
+	row.cry.position.y = float(row.def.tall)+CRY_UP-.04+.03*sin(row.clock*3.4)
+	row.cry.scale = Vector3.ONE*(1.+.05*absf(sin(row.clock*3.4)))
 
-## 키 큰 기계 앞에 바짝 서면 머리 위의 게이지가 화면 위쪽의 마릿수 막대와 겹친다. 겹치지 않으려면 얼마나 내려야 하는지 (0보다 작으면 그대로 둔다)
+## 키 큰 기계 앞에 바짝 서면 머리 위의 말이 화면 위쪽의 마릿수나 남은 시간과 겹친다. 얼마나 넘어섰는지 (0보다 작으면 겹치지 않는다)
 func _over(row: Dictionary) -> float:
 	var camera := get_viewport().get_camera_3d()
 	if camera==null:
 		return -INF
-	var tall: float = row.def.tall
-	var at: Vector3 = camera.global_transform.affine_inverse()*row.mount.to_global(Vector3.UP*(tall+GAUGE_UP))
+	var at: Vector3 = camera.global_transform.affine_inverse()*row.mount.to_global(Vector3.UP*(float(row.def.tall)+CRY_UP))
 	var up: Vector3 = camera.global_basis.inverse()*Vector3.UP
 	var lid := tan(deg_to_rad(camera.fov*.5))*LID
-	return (at.y+GAUGE.y*.5+lid*at.z)/maxf(.2,up.y+lid*up.z)/float(row.root.scale.y)
+	return (at.y+.10+lid*at.z)/maxf(.2,up.y+lid*up.z)/float(row.root.scale.y)
 
 static func _bump(at: float, rise: float, top: float, down: float) -> float:
 	return smoothstep(rise,top,at)*(1.-smoothstep(top,down,at))
@@ -618,9 +573,8 @@ func _swing_arm(row: Dictionary) -> void:
 	if t>2.:
 		a += .022*(1.-row.tired)*sin(row.clock*2.1)
 	row.move.rotation.x = a
-	var food := GameState.tank_food(row.id)
-	var full: float = smoothstep(1.95,2.1,t)*float(food!="") if t>.60 else 1. if t<RELEASE.arc_lob else 0.
-	if full>0. and t>.60 and row.food!=food:
+	var full: float = smoothstep(1.95,2.1,t) if t>.60 else 1. if t<RELEASE.arc_lob else 0.
+	if full>0. and t>.60 and row.food!=GameState.selected_bait:
 		_fill_cup(row)
 	for bit: MeshInstance3D in row.load:
 		bit.visible = full>0.
@@ -628,15 +582,14 @@ func _swing_arm(row: Dictionary) -> void:
 
 ## 바가지에 다음에 쏠 먹이를 담아 둔다.
 func _fill_cup(row: Dictionary) -> void:
-	var id := GameState.tank_food(row.id)
-	row.food = id
+	row.food = GameState.selected_bait
 	for bit: MeshInstance3D in row.load:
 		bit.queue_free()
 	row.load = []
 	for i in 3:
 		var bit := MeshInstance3D.new()
 		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		SwarmSim.dress_piece(bit,id if id!="" else IncData.START_BAIT)
+		SwarmSim.dress_piece(bit,row.food)
 		var box := bit.mesh.get_aabb()
 		bit.set_meta("size",.125/maxf(.01,box.get_longest_axis_size()))
 		bit.position = CUP+Vector3([-.045,.05,0.][i],[.015,.02,.055][i],[.03,.0,-.045][i])
