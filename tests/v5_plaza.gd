@@ -1948,6 +1948,12 @@ func _part_ultimate() -> void:
 	var aligned := true
 	var descent := true
 	var cut: CanvasLayer = call.cut
+	var climbing := true
+	var altitude := 0.
+	var ground_frames := 0
+	var approaching := true
+	var distance := INF
+	var approach_frames := 0
 	var stops := [Vector2(cut.DEPLOYED,cut.PREPARE),Vector2(cut.READY,cut.CHARGE),Vector2(cut.CHARGED,cut.RELEASE)]
 	var frozen := [[],[],[]]
 	var holds := [0,0,0]
@@ -1989,12 +1995,28 @@ func _part_ultimate() -> void:
 		if cut.visible:
 			var t: float = cut.elapsed
 			if t<cut.UPLINK:
-				unlit = unlit and not cut.flash.visible and not cut.frame.visible
+				unlit = unlit and not cut.flash.visible and not cut.frame.visible and not cut.ascent.visible
+			elif t<cut.UPLINK+cut.Ascent.CLOUD:
+				var eye: Camera3D = cut.ascent.eye
+				var up: float = eye.global_position.y-m.camera.global_position.y
+				if ground_frames==0:
+					climbing = eye.global_position.distance_to(m.camera.global_position)<.02 and eye.global_basis.z.dot(m.camera.global_basis.z)>.998
+				climbing = climbing and up>=altitude and cut.ascent.visible and not cut.frame.visible and not cut.flash.visible
+				climbing = climbing and eye.get_world_3d()==m.camera.get_world_3d() and root.get_camera_3d()==m.camera
+				altitude = up
+				ground_frames += 1
+			elif t<cut.ARRIVED:
+				var gap: float = cut.camera.global_position.distance_to(cut.bus.global_position)
+				approaching = approaching and gap<=distance and cut.frame.visible and not cut.flash.visible
+				approaching = approaching and cut.ascent.feed.render_target_update_mode==SubViewport.UPDATE_DISABLED
+				approaching = approaching and absf(cut.hinges[0].rotation.y)>1. and cut._uv(cut.bus.global_position).distance_to(Vector2(.5,.5))<.25
+				distance = gap
+				approach_frames += 1
 			if t>=cut.RELEASE+.40 and t<cut.ENTRY:
 				quiet_sky = quiet_sky and not cut.flash.visible and cut.rings.all(func(r: Node3D) -> bool: return not r.visible)
 			orbit_seen = orbit_seen or t<.3
 			var view: Transform3D = cut.camera.global_transform
-			if last_view!=Transform3D.IDENTITY and t<cut.ENTRY:
+			if last_view!=Transform3D.IDENTITY and t>=cut.ARRIVED and t<cut.ENTRY:
 				camera_step = maxf(camera_step,last_view.origin.distance_to(view.origin))
 				descent = descent and view.origin.y<=last_view.origin.y+.001
 			last_view = view
@@ -2146,6 +2168,8 @@ func _part_ultimate() -> void:
 				expected = strike_script.CHARGE_SOUND
 			elif call.strike.t>=cut.PREPARE:
 				expected = strike_script.ARM_SOUND
+			elif call.strike.t<cut.ARRIVED:
+				expected = strike_script.ASCENT_SOUND
 			synchronized = synchronized and clip==expected and call.strike._audio.bus==&"SFX"
 			if log.born<0.:
 				log.born = t0
@@ -2228,6 +2252,8 @@ func _part_ultimate() -> void:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
 	_check(orbit_seen and locked and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
+	_check(climbing and altitude>30. and ground_frames>=24,"호출기 시점에서 광장 지붕 위로 솟아오른다 (%.1fm, %d프레임)"%[altitude,ground_frames])
+	_check(approaching and distance<13. and approach_frames>=24,"구름을 지나 날개가 접힌 위성에 접근한 뒤에 전개한다 (%d프레임)"%approach_frames)
 	_check(unlit and call._hold.get_child_count()==1 and call.get_child_count()==0,"단추를 누를 때 섬광, 불꽃과 지상 광선이 없다")
 	_check(quiet_sky,"발사 직후 포구 충격파가 사라지면 재진입 전까지 추가 섬광이 없다")
 	_check(not early_lift and rising>.20 and wave_frozen and mark.position.is_zero_approx(),"착탄 뒤 입간판이 들리고 정지 중에는 멈췄다가 제자리에 내려온다 (최고 %.2fm)"%rising)
@@ -2238,8 +2264,8 @@ func _part_ultimate() -> void:
 	_check(tracked>=10 and overtook>=36 and trail_only>=9,"재진입 때 빵을 중앙에 잡았다가 가속으로 놓쳐 연기만 남는다 (%d, %d, %d프레임)"%[tracked,overtook,trail_only])
 	_check(launched and in_frame,"0.06초 안에 발사대 화면을 벗어나 대기권에서 다시 빵 전체를 보여 준다")
 	_check(waiting and ground_wait>=42 and ground_wait<=54,"과녁만 보이며 광장 복귀 후 잠시 기다린다 (%d프레임)"%ground_wait)
-	_check(synchronized and sounds.size()==5,"전개, 장전, 충전, 발사, 착탄마다 전용 소리를 한 번씩 맞춘다")
-	_check(strike_script.LOAD_SOUND.get_length()<cut.PREPARE and cut.PREPARE+strike_script.ARM_SOUND.get_length()<cut.CHARGE and cut.CHARGE+strike_script.CHARGE_SOUND.get_length()<cut.RELEASE-.14,"기계음과 충전음이 각 대기 구간에서 잦아든다")
+	_check(synchronized and sounds.size()==6,"상승, 전개, 장전, 충전, 발사, 착탄마다 소리를 한 번씩 맞춘다")
+	_check(cut.ARRIVED+strike_script.LOAD_SOUND.get_length()<cut.PREPARE and cut.PREPARE+strike_script.ARM_SOUND.get_length()<cut.CHARGE and cut.CHARGE+strike_script.CHARGE_SOUND.get_length()<cut.RELEASE-.14,"기계음과 충전음이 각 대기 구간에서 잦아든다")
 	_check(strike_script.LAUNCH_SOUND.get_length()+cut.RELEASE+strike_script.ARRIVAL_PAUSE<=strike_script.CONTACT and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"접촉 직후 암전 중에는 조용하고 착탄음이 끝날 때까지 재생한다")
 	_check(log.resolved>=strike_script.HIT and log.resolved<strike_script.HIT+.04,"자동 정산보다 착탄 판정이 먼저다 (과녁 이후 %.3f초)"%log.resolved)
 	_check(descent and aligned and camera_step<.42,"준비 중 카메라가 부드럽게 내려가고 발사축이 돌지 않는다 (최대 이동 %.3f)"%camera_step)
@@ -2247,7 +2273,7 @@ func _part_ultimate() -> void:
 	_check(turn_frames>=20 and tilt>1.6 and aimed_frames>=4,"반 박자 뒤에 고개만 돌려 낙하 중인 바게트를 다시 잡는다 (%d, %.2f, %d)"%[turn_frames,tilt,aimed_frames])
 	_check(diagonal and side_frames>=75 and first_nose.x<.4 and first_nose.y<.28 and last_nose.x>.79 and last_nose.y>.72,"대기권을 뚫은 뒤 왼쪽 위부터 오른쪽 아래까지 불길이 이어진다 (%d프레임, %s → %s)"%[side_frames,first_nose,last_nose])
 	_check(drift<.001,"발사대가 반동으로 기울어도 바게트는 조준축을 따라간다 (편차 %.5f)"%drift)
-	_check(call.cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"복귀 후 궤도 화면은 그리지 않는다")
+	_check(cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED and cut.ascent.feed.render_target_update_mode==SubViewport.UPDATE_DISABLED,"복귀 후 위성과 상승 화면은 그리지 않는다")
 	_check(log.hold[0]<.12 and absf(log.hold[-1]-2.40)<.05,"호출기를 꺼내고 신호를 보낸 다음 내린다 (%.2f ~ %.2f초)"%[log.hold[0],log.hold[-1]])
 	var span := func(rows: Array, from: float, to: float) -> Array:
 		return rows.filter(func(row: Array) -> bool: return row[0]>=from and row[0]<=to).map(func(row: Array) -> float: return row[1])
@@ -2309,7 +2335,16 @@ func _part_ultimate() -> void:
 	await _seconds(.3)
 	_key(KEY_Q)
 	await _until(func() -> bool: return is_instance_valid(call.strike),call.FIRE+.5)
-	await _seconds(1.5)
+	await _seconds(.32)
+	var held_eye: Transform3D = cut.ascent.eye.global_transform
+	var held_time: float = cut.elapsed
+	GS.paused = true
+	await _seconds(.20)
+	_check(not cut.visible and held_eye==cut.ascent.eye.global_transform and held_time==cut.elapsed and cut.ascent.feed.render_target_update_mode==SubViewport.UPDATE_DISABLED,"상승 도중 멈추면 시점과 광장 촬영도 멈춘다")
+	GS.paused = false
+	await _seconds(.1)
+	_check(cut.ascent.is_visible_in_tree() and cut.ascent.eye.global_position.y>held_eye.origin.y and is_equal_approx(cut.elapsed,call.strike.t),"다시 시작하면 같은 높이에서 상승이 이어진다")
+	await _seconds(cut.ARRIVED-.32)
 	_check(GS.count("ultimates")==3 and not cut.relay.active and cut.frame.size==root.get_visible_rect().size,"세 번째 호출까지 위성을 전체 화면으로 보여 준다")
 	var aim: Vector3 = call.strike.position-m.player.at
 	var off: float = absf(angle_difference(m.player.yaw,atan2(-aim.x,-aim.z)))
@@ -2337,7 +2372,7 @@ func _part_ultimate() -> void:
 	await _seconds(call.FREE+.45)
 	var relay: Control = cut.relay
 	var window := relay.get_global_rect()
-	_check(GS.count("ultimates")==4 and call.broadcast and relay.active and cut.visible and cut.frame.visible,"네 번째부터 왼쪽 위에 중계를 켠다")
+	_check(GS.count("ultimates")==4 and call.broadcast and relay.active and cut.visible and cut.frame.visible and cut.ascent.visible,"네 번째부터 왼쪽 위 중계 안에서 구름을 뚫고 위성에 접근한다")
 	_check(window.position.x>=0. and window.position.y>=0. and not window.intersects(m.hud.goal.get_global_rect()) and window.end.y<root.get_visible_rect().size.y*.5,"중계 창은 목표 막대와 조준점을 비운다")
 	_check(m.can_act() and not call.busy() and m.hud.call_focus==0. and call.gaze().is_zero_approx() and is_equal_approx(yaw,m.player.yaw),"중계 카메라가 플레이어의 시선과 조작을 가져가지 않는다")
 	m.hud.toggle_menu()
@@ -2390,7 +2425,7 @@ func _part_ultimate() -> void:
 	GS.ultimate_left = 0.
 	_key(KEY_Q)
 	await _seconds(call.FIRE+.55)
-	_check(is_instance_valid(call.strike) and relay.active and cut.frame.is_visible_in_tree(),"다섯 번째 호출도 작은 창에서 시작한다")
+	_check(is_instance_valid(call.strike) and relay.active and cut.ascent.is_visible_in_tree() and cut.ascent.feed.size==cut.stage.size,"다섯 번째 호출도 작은 창에서 상승한다")
 	_check(await _throw_once(),"위성 중계 중에도 손으로 먹이를 던질 수 있다")
 	_check(relay.active and not call.strike._hit,"일반 투척으로 중계가 끊기지 않는다")
 	m._on_title_dismissed()
@@ -2890,6 +2925,8 @@ func _part_mods() -> void:
 	await _until(func() -> bool: return m.feeders.rows.size()==4,8.)
 	await _seconds(2.)
 	var most := {}
+	# 궤도 연출과 동물 등장 시각이 바뀌어도 수풀에서 날린 잎을 살포기의 새싹으로 세지 않는다.
+	var sprouts := [m.feeders.LEAFY,m.feeders.LEAFY.lightened(.2)]
 	for id: String in ["","mod_disp_overclock","mod_disp_eco","mod_disp_idleking"]:
 		GS.mods = {id:1} if id!="" else {}
 		GS.stock = {"bread_white":9000}
@@ -2906,7 +2943,7 @@ func _part_mods() -> void:
 		await _until(func() -> bool:
 			for p: Dictionary in m.fx._items:
 				seen.smoke += int(p.cell==m.fx.PUFF and p.color in m.feeders.SMOKE)
-				seen.leaf += int(p.cell==m.fx.LEAF)
+				seen.leaf += int(p.cell==m.fx.LEAF and p.color in sprouts)
 			for r: Dictionary in m.feeders.rows.values():
 				if r.has("lamp") and id=="mod_disp_idleking":
 					seen.blink[r.lamp[1].visible] = true

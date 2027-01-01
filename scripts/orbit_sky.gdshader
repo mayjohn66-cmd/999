@@ -11,6 +11,7 @@ uniform float closeup;
 uniform float crane;
 uniform float charge;
 uniform float tilt_down;
+uniform float approach;
 
 float hash(vec2 p){
 	vec3 q = fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -56,9 +57,10 @@ vec3 orbit(vec2 p){
 	float push = crane;
 	// 카메라의 틸트와 함께 수평선이 위로 지나가며 바로 아래 구름과 바다가 보인다.
 	float dip = 2.22*tilt_down;
-	float radius_earth = 2.+1.75*tilt_down;
-	vec2 st = p-vec2(.085*push,.21*push-dip);
-	vec2 q = p-vec2(.19-.13*push,radius_earth+.16+.20*push+.04*closeup-dip);
+	// 고도가 오르며 화면 아래의 넓은 대기층이 휘어진 지구의 가장자리로 좁혀진다.
+	float radius_earth = 2.+1.75*tilt_down+4.4*approach;
+	vec2 st = (p-vec2(.085*push,.21*push-dip+.26*approach))*(1.+.72*approach);
+	vec2 q = p-vec2(.19-.13*push,radius_earth+.16+.20*push+.04*closeup-dip+.36*approach);
 	float d = length(q)-radius_earth;
 	vec3 c;
 	if(d<0.){
@@ -70,10 +72,11 @@ vec3 orbit(vec2 p){
 		c = mix(vec3(.008,.018,.079),vec3(.04,.122,.29),p.y+.5);
 		c += vec3(.27,.25,.65)*.12*noise(st*4.)+vec3(.76,.88,1.)*dust;
 		c += vec3(.064,.45,1.)*(.53*exp(-d*8.)+.5*exp(-d*39.));
+		c += approach*vec3(.076,.35,.76)*(.33+exp(-d*2.1));
 	}
 	c += vec3(.64,.92,1.)*exp(-abs(d)*142.);
 	// 광원은 패널 옆 수평선에서 떠오르고 대기권 진입 전에 사라진다.
-	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push);
+	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push+.36*approach);
 	float radius = length(sun);
 	float dawn = (1.-closeup)*(1.-smoothstep(.28,.39,push));
 	c += dawn*(vec3(1.,.51,.13)*(.61*exp(-radius*5.)+exp(-radius*20.))

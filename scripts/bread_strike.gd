@@ -13,6 +13,7 @@ const Approach = preload("res://scripts/strike_approach.gd")
 const Crater = preload("res://scripts/strike_crater.gd")
 const Rubble = preload("res://scripts/strike_rubble.gd")
 const Aura = preload("res://scripts/strike_aura.gd")
+const ASCENT_SOUND := preload("res://assets/audio/sfx/stinger_whoosh.wav")
 const LOAD_SOUND := preload("res://assets/audio/sfx/orbit_load.wav")
 const ARM_SOUND := preload("res://assets/audio/sfx/orbit_arm.wav")
 const CHARGE_SOUND := preload("res://assets/audio/sfx/orbit_charge.wav")
@@ -133,7 +134,7 @@ func _ready() -> void:
 	wave.impulse = clampf(bulk,.83,1.28)
 	_audio.bus = "SFX"
 	add_child(_audio)
-	_play_clip(LOAD_SOUND)
+	_play_clip(ASCENT_SOUND)
 	var layer := CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
@@ -251,6 +252,8 @@ func _exit_tree() -> void:
 func _sync_volume() -> void:
 	# 중계되는 위성 소리는 광장 소리보다 한 발 물리고, 낙하음은 지상에서 그대로 받는다.
 	var level := -6. if _relay and t<Orbit.LENGTH else 0.
+	if _audio.stream==ASCENT_SOUND:
+		level -= 3.
 	_audio.volume_db = -80. if Sfx.muted else level
 
 # 각 단계의 첫 프레임에 효과음을 붙여 정지 구간을 비운다. 장면을 바꾸면 함께 정지한다.
@@ -259,6 +262,8 @@ func _play_clip(clip: AudioStream) -> void:
 	if not _primary and clip!=IMPACT_SOUND:
 		return
 	_audio.stream = clip
+	# 상승 바람이 구름 너머에서 잦아들고, 도착한 뒤에만 전개 구동음이 난다.
+	_audio.pitch_scale = .38 if clip==ASCENT_SOUND else 1.
 	_sync_volume()
 	if DisplayServer.get_name() != "headless":
 		_audio.play()
@@ -289,6 +294,8 @@ func _process(delta: float) -> void:
 		_play_clip(CHARGE_SOUND)
 	elif before<Orbit.PREPARE and t>=Orbit.PREPARE:
 		_play_clip(ARM_SOUND)
+	elif before<Orbit.ARRIVED and t>=Orbit.ARRIVED:
+		_play_clip(LOAD_SOUND)
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true
 		crater.prepare(position,bulk,wave,ctx.get("shot",0))

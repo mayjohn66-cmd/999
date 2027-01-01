@@ -79,7 +79,7 @@ const PARTS: Array[String] = [
 const LATER: Array[String] = ["bread_beam","strike_target","strike_fire","strike_wave","strike_wake","strike_glint",
 	"bread_glow","aura_wheat","aura_light","hopper_gauge","gear","glass","rainbow"]
 const LATER_MANY: Array[String] = ["coin","fx_sprite","fx_ring","aura_sparks","strike_boards"]    # 여러 개를 한 번에 그리는 것
-const LATER_FLAT: Array[String] = ["ui/discovery_veil"]            # 화면에 덧씌우는 것
+const LATER_FLAT: Array[String] = ["ui/discovery_veil","orbit_ascent"]    # 화면에 덧씌우는 것
 const LOADED := .72        # 파일을 다 불러왔을 때의 막대
 const BUILT := .78         # 광장을 세웠을 때의 막대
 const UNVEIL_STEPS := 14   # 광장을 처음 그리는 일을 나누는 프레임
