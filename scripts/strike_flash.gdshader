@@ -16,18 +16,16 @@ float strokes(float angle, float radius, float count, float seed) {
 	return (1.-smoothstep(width,width+.026,d))*step(.001,width);
 }
 
-void fragment() {
+float shock(vec2 p, vec2 screen_pos, vec2 pixel) {
 	float cut = step(.31,phase);
 	float slam = step(.68,phase);
-	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.);
-	vec2 p = (SCREEN_UV-center)*aspect;
 	float r = length(p);
 	float a = atan(p.y,p.x+.000001)/TAU+.5;
-	vec2 uv = center+(SCREEN_UV-center)/(1.+.045*cut+.045*slam);
+	vec2 uv = center+(screen_pos-center)/(1.+.045*cut+.045*slam);
 	vec3 rgb = texture(scene,uv).rgb;
 	vec3 weight = vec3(.299,.587,.114);
 	float l = dot(rgb,weight);
-	vec2 px = SCREEN_PIXEL_SIZE*1.7;
+	vec2 px = pixel*1.7;
 	float edge = length(vec2(l-dot(texture(scene,uv+vec2(px.x,0.)).rgb,weight),
 		l-dot(texture(scene,uv+vec2(0.,px.y)).rgb,weight)));
 	float outline = smoothstep(.13,.21,edge);
@@ -62,5 +60,17 @@ void fragment() {
 	}
 	float silhouette = 1.-smoothstep(.035,.08,l);
 	light *= 1.-cut*silhouette*(1.-smoothstep(.075,.15,abs(p.x)))*step(.065,-p.y);
+	return light;
+}
+
+void fragment() {
+	vec2 aspect = vec2(SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x,1.);
+	vec2 p = (SCREEN_UV-center)*aspect;
+	float light = 0.;
+	if (phase>=0.) {
+		light = shock(p,SCREEN_UV,SCREEN_PIXEL_SIZE);
+	} else if (phase>=-1.) {
+		light = contact_sparks(p/.36,phase,SCREEN_PIXEL_SIZE.y*3.8);
+	}
 	COLOR = vec4(vec3(light),1.);
 }

@@ -1824,6 +1824,8 @@ func _check_lift() -> void:
 	var far := Cast.add(m,"capybara",Vector3(-16,.16,0))
 	var outside := Cast.add(m,"cat_base",Vector3(-27,.16,0))
 	var flying := Cast.add(m,"sparrow",Vector3(-2,.16,0))
+	var duck := Cast.add(m,"white_duck",Vector3(-3,.16,0))
+	var shadow: Vector3 = duck._shadow.position
 	flying.fly(Vector3(4,.16,3),1.2)
 	var foot := near.transform
 	var held := Node3D.new()
@@ -1831,9 +1833,10 @@ func _check_lift() -> void:
 	held.position = near.hand()
 	var hand := held.global_position
 	var head: Vector3 = near.top()
-	for actor: Node3D in [near,far,outside,flying]:
+	for actor: Node3D in [near,far,outside,flying,duck]:
 		wave.toss(actor)
 	wave.advance(.36)
+	_check(duck.carrier.position.y<1. and duck.carrier.position.x< -1. and duck._shadow.position.x<shadow.x-1.,"흰오리는 낮고 길게 밀리고 그늘도 몸을 따라간다")
 	_check(near.carrier.position.y>1.6 and far.launch_id==0,"압력선이 가까운 동물부터 크게 들어 올린다")
 	_check(near.transform==foot and held.global_position.y>hand.y+1. and near.carrier.global_position.x>near.position.x,"발밑 자리는 보존하고 동물과 들고 있던 물건이 함께 밀린다")
 	_check(near.top().y>head.y+1. and near.top().x>head.x,"머리에 이고 있는 동전의 위치도 기울기에 맞춰 뜬다")
@@ -1848,13 +1851,14 @@ func _check_lift() -> void:
 	wave.advance(.97)
 	_check(far.carrier.position.y>.5 and far.carrier.position.x<0.,"먼 동물도 조금 늦게 바깥쪽으로 튄다")
 	wave.advance(2.8)
+	_check(duck.launch_id==0 and duck._shadow.position==shadow,"흰오리가 균형을 되찾으면 그늘도 제자리로 돌아온다")
 	_check(outside.launch_id==0 and flying.launch_id==0 and flying.flying(),"범위 밖과 이미 날던 동물은 건드리지 않는다")
 	_check(near.carrier.transform==Transform3D.IDENTITY and far.carrier.transform==Transform3D.IDENTITY and held.global_position.is_equal_approx(hand),"반동이 끝나면 착지하고 파지 위치도 복구된다")
 	wave.toss(near)
 	wave.advance(.45)
 	wave.clear()
 	_check(near.launch_id==0 and near.carrier.transform==Transform3D.IDENTITY,"도중 취소해도 뜬 채로 남지 않는다")
-	for actor: Node3D in [near,far,outside,flying]:
+	for actor: Node3D in [near,far,outside,flying,duck]:
 		actor.free()
 
 func _part_ultimate() -> void:
@@ -1899,6 +1903,15 @@ func _part_ultimate() -> void:
 	var bait: Dictionary = IncData.get_bait("bread_soboro")
 	var flash_frames := 0
 	var glints := [0,0]
+	var black_frames := 0
+	var previous_tip := INF
+	var previous_step := INF
+	var full_speed_frames := 0
+	var brake_frames := 0
+	var slows := true
+	var swept := false
+	var crater_seen := false
+	var patched := false
 	var shock_clean := true
 	var crest := false
 	var recoil_seen := false
@@ -2143,20 +2156,47 @@ func _part_ultimate() -> void:
 				waiting = waiting and not cut.visible and call.strike._mark.visible and not call.strike._loaf.visible
 				waiting = waiting and not call.strike._hit and not call.strike._flash.visible and log.resolved<0.
 			var shot_now: Node3D = call.strike
-			if shot_now.approach.glint.visible:
-				var phase: float = shot_now.approach._cel.get_shader_parameter("phase")
-				glints[0 if phase<-.5 else 1] += 1
-				shock_clean = shock_clean and phase<0. and not shot_now._flash.visible and not shot_now._hit
+			var tip: Vector3 = shot_now._loaf.transform*shot_now._tip
+			shock_clean = shock_clean and not shot_now.approach.glint.visible
+			if shot_now.t<strike_script.CONTACT:
+				shock_clean = shock_clean and not shot_now._flash.visible and not shot_now._hit
+				if shot_now.t>=strike_script.AIM:
+					var drop := previous_tip-tip.y
+					slows = slows and tip.y>=0. and drop>0. and drop<=previous_step+.0001
+					if shot_now.t<strike_script.CONTACT-strike_script.BRAKE:
+						if is_finite(previous_step) and absf(drop-previous_step)<.0001:
+							full_speed_frames += 1
+					elif tip.y<1.:
+						brake_frames += 1
+					previous_tip = tip.y
+					previous_step = drop
+			elif shot_now._flash.visible:
+				var phase: float = shot_now._flash.material.get_shader_parameter("phase")
+				if phase < -1.:
+					black_frames += 1
+					shock_clean = shock_clean and tip.length()<.001 and glints[0]==0
+				elif phase<0.:
+					glints[0 if phase<-.5 else 1] += 1
+					shock_clean = shock_clean and black_frames>=2 and flash_frames==0
+				else:
+					flash_frames += 1
+				flash_after_hit = flash_after_hit or shot_now._hit or call.cut.visible
 			if shot_now._wake.visible:
 				crest = crest or shot_now._wake.scale.x>shot_now._wave.scale.x
 				shock_clean = shock_clean and shot_now._hit
 			if shot_now._gust.visible and shot_now.recoil>.05:
 				recoil_seen = true
-			if shot_now.rubble.visible and not lifted:
-				for bird in m.swarm.flock.count.x:
-					if m.swarm.flock._drift[bird].y>1.:
-						lifted = true
-						break
+			if shot_now.rubble.visible and not (lifted and swept):
+				var birds = m.swarm.flock
+				for bird in birds.count.x:
+					lifted = lifted or birds._drift[bird].y>1.
+					if birds._mate[bird]==birds.BLOWN:
+						swept = swept or (birds._arc[bird]<1. and birds._goal[bird].distance_to(birds._from[bird])>2.)
+			if shot_now.crater.radius>1. and shot_now.crater._boards.visible:
+				var hole: Vector4 = m.spots.props.paving.get_shader_parameter("pit0")
+				crater_seen = hole.w>1. and shot_now.crater._boards.multimesh.visible_instance_count>0
+			if crater_seen and shot_now.crater.radius==0.:
+				patched = m.spots.props.paving.get_shader_parameter("pit0").w==0. and not shot_now.crater._boards.visible
 			if shot_now.rubble.visible and not scattered:
 				scattered = shot_now._hit and shot_now.rubble._chips.size()>=20 and shot_now.rubble.multimesh.visible_instance_count>0
 			if shot_now.t>strike_script.HIT+2.4:
@@ -2165,9 +2205,6 @@ func _part_ultimate() -> void:
 				settled = settled and flock._gust.slice(0,flock.count.x).count(0)==flock.count.x
 			if shot_now.t>strike_script.HIT+1.8:
 				release_clean = not shot_now._wake.visible and not shot_now._gust.visible and shot_now.recoil==0.
-			if call.strike._flash.visible:
-				flash_frames += 1
-				flash_after_hit = flash_after_hit or call.strike._hit or call.cut.visible
 			if log.struck<0. and call.strike._hit:
 				log.struck = t0
 				m.hud.celebrate("알림 대기 시험","",.6)
@@ -2203,7 +2240,7 @@ func _part_ultimate() -> void:
 	_check(waiting and ground_wait>=42 and ground_wait<=54,"과녁만 보이며 광장 복귀 후 잠시 기다린다 (%d프레임)"%ground_wait)
 	_check(synchronized and sounds.size()==5,"전개, 장전, 충전, 발사, 착탄마다 전용 소리를 한 번씩 맞춘다")
 	_check(strike_script.LOAD_SOUND.get_length()<cut.PREPARE and cut.PREPARE+strike_script.ARM_SOUND.get_length()<cut.CHARGE and cut.CHARGE+strike_script.CHARGE_SOUND.get_length()<cut.RELEASE-.14,"기계음과 충전음이 각 대기 구간에서 잦아든다")
-	_check(strike_script.LAUNCH_SOUND.get_length()+cut.RELEASE+strike_script.ARRIVAL_PAUSE<=strike_script.HIT-strike_script.FLASH and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"착탄 직전에 잠시 조용해지고 착탄음이 끝날 때까지 재생한다")
+	_check(strike_script.LAUNCH_SOUND.get_length()+cut.RELEASE+strike_script.ARRIVAL_PAUSE<=strike_script.CONTACT and strike_script.IMPACT_SOUND.get_length()<strike_script.STUCK,"접촉 직후 암전 중에는 조용하고 착탄음이 끝날 때까지 재생한다")
 	_check(log.resolved>=strike_script.HIT and log.resolved<strike_script.HIT+.04,"자동 정산보다 착탄 판정이 먼저다 (과녁 이후 %.3f초)"%log.resolved)
 	_check(descent and aligned and camera_step<.42,"준비 중 카메라가 부드럽게 내려가고 발사축이 돌지 않는다 (최대 이동 %.3f)"%camera_step)
 	_check(fixed_view and delay_frames>=6 and recoil>.12,"발사 반동은 포신에서만 보이고 회전 내내 카메라 위치와 화각은 고정된다 (%d프레임)"%delay_frames)
@@ -2219,12 +2256,15 @@ func _part_ultimate() -> void:
 	_check(contact_frames>=6 and log.at.distance_to(expected_target)<.1,"주먹은 버튼을 따라 움직이고 과녁은 시선 연출에 끌려가지 않는다 (%d프레임)"%contact_frames)
 	_check(span.call(log.press,.1,1.83).max()<.05 and span.call(log.press,1.91,2.09).min()>.99,"덮개가 열린 다음에 단추를 누른다")
 	_check(span.call(log.stow,.16,2.22).min()>.99 and span.call(log.stow,2.65,6.).max()<.01,"들고 있던 것은 내려갔다가 돌아온다")
-	_check(absf(log.born-2.10)<.05 and absf(log.struck-11.44)<.06 and absf(log.gone-15.04)<.15,"내려찍은 다음 신호를 보내고 기존 시간대로 착탄과 분해가 이어진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
+	_check(absf(log.born-2.10)<.05 and absf(log.struck-call.FIRE-strike_script.HIT)<.06 and absf(log.gone-call.FIRE-strike_script.SPAN)<.15,"내려찍은 다음 감속과 쇼크 코마를 거쳐 착탄과 분해가 이어진다 (%.2f, %.2f, %.2f초)"%[log.born,log.struck,log.gone])
 	_check(split_frames>=36 and cleared,"윗조각이 먼저 떨어지고 밑동과 충돌까지 차례로 사라진다 (%d프레임)"%split_frames)
 	_check(unobstructed and not m.hud.hold_celebrations and m.hud._banner.visible,"무너지는 바게트를 가리지 않고 기다린 알림이 뒤에 나온다")
-	_check(glints[0]>=7 and glints[1]>=7 and shock_clean,"두 번의 반짝임이 흑백 작화 전에 끝난다")
+	_check(full_speed_frames>=49 and brake_frames in [8,9,10],"등속 낙하를 유지하다 마지막 1m 안에서만 감속한다 (%d, %d프레임)"%[full_speed_frames,brake_frames])
+	_check(slows and previous_step<.01 and black_frames in [2,3,4],"접촉 직전만 느려지고 닿는 시점에 암전한다 (%d프레임)"%black_frames)
+	_check(glints[0]>=7 and glints[1]>=7 and shock_clean,"접촉 전에는 반짝이지 않고 암전 후 두 번 반짝인 다음 흑백 작화로 잇는다")
 	_check(crest and recoil_seen and release_clean,"먼지보다 압력선이 먼저 지나가고 반동과 화면 효과가 풀린다")
-	_check(lifted and scattered and settled,"바닥 새와 파편이 솟았다가 착지하고 연출이 정리된다")
+	_check(lifted and swept and scattered and settled,"일부 새는 높게, 일부는 낮고 멀리 날아가고 큐브가 모두 착지한다")
+	_check(crater_seen and patched,"착탄 지면이 패이고 타일이 들렸다가 빵이 사라질 때 모두 복구된다")
 	_check(flash_frames>=9 and flash_frames<=13 and not flash_after_hit,"광장 복귀 후 착탄 직전에만 흑백 섬광 (%d프레임)"%flash_frames)
 	_check(absf(log.free-2.46)<.04 and m.hud._play.modulate.a>.99,"호출기를 내린 뒤 손과 안내가 돌아온다 (%.2f초)"%log.free)
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
@@ -2320,6 +2360,10 @@ func _part_ultimate() -> void:
 	await _seconds(.22)
 	_check(not cut.visible and not relay.active and cut.stage.render_target_update_mode==SubViewport.UPDATE_DISABLED,"낙하 영상 뒤에는 중계를 끝낸다")
 	_check(shot.approach.signpost.visible and shot._ring.get_shader_parameter("warning")>.5,"상공에 도달하면 바닥 위험 구역을 펼치고 삼각 표지를 띄운다")
+	await _until(func() -> bool: return shot.t>=strike_script.CONTACT-.04,2.5)
+	_check(not shot.approach.glint.visible and not shot._flash.visible,"중계도 접촉 직전에는 별이 뜨지 않는다")
+	await _until(func() -> bool: return shot.t>=strike_script.CONTACT,.2)
+	_check(shot.approach.glint.visible and shot.approach._cel.get_shader_parameter("phase")==-2. and not shot._flash.visible,"중계에서는 접촉한 곳만 먼저 검게 물든다")
 	await _until(func() -> bool: return shot.t>=strike_script.HIT-.30,2.5)
 	_check(not shot._hit and shot.approach.glint.visible and not shot.approach.signpost.visible and shot.approach._cel.get_shader_parameter("phase")<0.,"경고 표지 뒤에 별빛이 반짝인다")
 	var moving := true
@@ -2331,7 +2375,7 @@ func _part_ultimate() -> void:
 			local_cuts += 1
 		var prior: float = shot._loaf.position.y
 		await process_frame
-		moving = moving and not shot._flash.visible and shot._loaf.position.y<prior
+		moving = moving and not shot._flash.visible and shot._loaf.position.y<=prior+.001
 	_check(shot._hit and moving and not cut.visible and not shot.approach.glint.visible and local_cuts>=9,"중계 뒤에는 화면을 멈추지 않고 착탄점에서만 쇼크 코마가 터진다")
 	_check(log.birds>previous_birds and GS._pending.is_empty(),"중계가 닫혀도 실제 충돌 시각에만 정산한다")
 	GS.ultimate_left = 0.
@@ -2753,13 +2797,19 @@ func _part_mods() -> void:
 		var finish: float = base_end+(IncData.AURA_SECONDS if id=="mod_orbital_aura" else call.Strike.STUCK)
 		var aura_beats := 0
 		var aura_clear := false
+		var holes := 0
 		while clock<finish+.6:
 			await process_frame
 			clock += 1./FPS
 			log.most = maxi(log.most,call.strikes.size())
 			log.gold = maxf(log.gold,m.sky.gold)
 			log.chip = log.chip or GS.aura_left>0. and m.hud.goal._fever_left>0. and GS.fever_left<=0. and GS.rush_left<=0.
+			var open := 0
 			for one: Node3D in call.strikes:
+				if one.crater.radius>.3:
+					var pit: Vector4 = m.spots.props.paving.get_shader_parameter(one.crater._slot)
+					if Vector2(pit.x,pit.y).distance_to(Vector2(one.position.x,one.position.z))<.001 and is_equal_approx(pit.w,one.crater.radius):
+						open += 1
 				if one.aura and one.aura.visible:
 					aura_beats = maxi(aura_beats,one.aura._beat+1)
 				if one.aura and one.t>one.HIT+one.stay:
@@ -2770,8 +2820,13 @@ func _part_mods() -> void:
 					log.near = minf(log.near,Vector2(one.position.x-m.player.at.x,one.position.z-m.player.at.z).length())
 				if one._hit and not log.hit.has(one.get_instance_id()):
 					log.hit.append(one.get_instance_id())
+			holes = maxi(holes,open)
 			if log.gone<0. and not log.hit.is_empty() and call.strikes.is_empty():
 				log.gone = clock
+		var closed: bool = call.Strike.Crater.MASKS.all(func(key: StringName) -> bool:
+			var pit = m.spots.props.paving.get_shader_parameter(key)
+			return pit==null or pit.w==0.)
+		_check(holes==row[1] and closed,"%s: 각 착탄점에 독립적인 구멍을 냈다가 모두 복구한다 (%d)"%[id,holes])
 		_check(got.n==row[1] and log.hit.size()==row[1] and log.spots.size()==row[1],"%s: %d번 떨어지고 그때마다 정산한다 (%d, %d)"%[id,row[1],log.hit.size(),got.n])
 		_check(is_equal_approx(log.bulk,row[3]),"%s: 바게트의 몸집 ×%.2f (%.2f)"%[id,row[3],log.bulk])
 		_check(log.near>call.SAFE-.1 and log.spots.all(func(p: Vector3) -> bool: return Ground.clear(p.x,p.z,.7)),"%s: 사람에게서 떨어진 빈 바닥 (%.1fm)"%[id,log.near])

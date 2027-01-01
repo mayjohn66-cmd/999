@@ -1,8 +1,10 @@
 extends Node3D
-## 광장의 경고와 착탄 예고. 두 번 반짝인 뒤 같은 자리에서 흑백 작화로 넘어간다.
+## 광장의 경고, 접촉 후 암전과 흑백 작화. 첫 세 번과 중계가 같은 시계를 쓴다.
 
-const TWINKLE := .50
-const HEIGHT := .62
+const BLACK := .05
+const SPARK := .24
+const CUTS := .16
+const DURATION := BLACK+SPARK+CUTS
 
 var signpost := MeshInstance3D.new()
 var glint := MeshInstance3D.new()
@@ -18,7 +20,6 @@ func _ready() -> void:
 	_cel.render_priority = 5
 	signpost.material_override = _sign
 	glint.material_override = _cel
-	glint.position.y = HEIGHT
 	for card: MeshInstance3D in [signpost,glint]:
 		card.mesh = plate
 		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -36,11 +37,26 @@ func warning(seconds: float, scale_factor: float) -> void:
 	signpost.scale = Vector3.ONE*(1.12+.12*beat+.20*sin(PI*pop))*scale_factor
 	signpost.position.y = 1.61+.08*beat+.32*(1.-pop)
 
-## 중계와 연타의 후속타는 플레이어 시야 전체를 덮지 않고 착탄점만 흑백으로 터뜨린다.
-func twinkle(before: float, flash: float, fullscreen: bool, bulk: float) -> void:
-	glint.visible = before>0. and before<=TWINKLE and not (fullscreen and before<=flash)
-	if not glint.visible:
+## -2 암전, -1..0 두 번의 반짝임, 0..1 쇼크 코마. 접촉 전에는 그리지 않는다.
+func contact(elapsed: float, fullscreen: bool, bulk: float, overlay: ColorRect) -> void:
+	var active := elapsed>=0. and elapsed<DURATION
+	glint.visible = active and not fullscreen
+	overlay.visible = active and fullscreen
+	if not active:
 		return
-	glint.scale = Vector3.ONE*(6.2*clampf(bulk,.8,1.18))
-	# 첫 두 박자는 작게, 크게. 뒤의 세 컷은 화면 전체 연출과 같은 시계를 쓴다.
-	_cel.set_shader_parameter("phase",(flash-before)/(TWINKLE-flash) if before>flash else 1.-before/flash)
+	var phase := -2.
+	if elapsed>=BLACK+SPARK:
+		phase = (elapsed-BLACK-SPARK)/CUTS
+	elif elapsed>=BLACK:
+		phase = (elapsed-BLACK)/SPARK-1.
+	if glint.visible:
+		glint.scale = Vector3.ONE*(7.4*clampf(bulk,.8,1.18))
+		_cel.set_shader_parameter("phase",phase)
+		return
+	var view := get_viewport()
+	var cam := view.get_camera_3d()
+	var focus := Vector2(.5,.6)
+	if cam and not cam.is_position_behind(global_position):
+		focus = cam.unproject_position(global_position)/view.get_visible_rect().size
+	overlay.material.set_shader_parameter("center",focus.clamp(Vector2.ZERO,Vector2.ONE))
+	overlay.material.set_shader_parameter("phase",phase)

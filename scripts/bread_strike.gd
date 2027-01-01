@@ -9,6 +9,8 @@ signal struck                     # 바게트가 바닥에 꽂혔다
 const Ground = preload("res://scripts/plaza_ground.gd")
 const Money = preload("res://scripts/coin_mesh.gd")
 const Orbit = preload("res://scripts/orbit_cut.gd")
+const Approach = preload("res://scripts/strike_approach.gd")
+const Crater = preload("res://scripts/strike_crater.gd")
 const Rubble = preload("res://scripts/strike_rubble.gd")
 const Aura = preload("res://scripts/strike_aura.gd")
 const LOAD_SOUND := preload("res://assets/audio/sfx/orbit_load.wav")
@@ -20,10 +22,10 @@ const ARRIVAL_PAUSE := .70        # 광장 복귀 후 과녁만 보이는 한 �
 const WHISTLE := Orbit.LENGTH+ARRIVAL_PAUSE
 const SIGHT_ON := .34             # 버튼과 가드가 화면을 벗어난 뒤에만 레이저를 켠다.
 const AIM := WHISTLE+.11          # 낙하음이 먼저 들리고 광장 상공에 바게트가 보인다
-const FALL := .85                 # 떨어지는 시간
-const HOLD := .14                 # 땅에 닿기 직전 낙하만 잠깐 멈춘다
-const FLASH := .19
-const HIT := AIM+FALL+HOLD
+const FALL := 1.02
+const BRAKE := .15               # 지면까지 약 90cm가 남는 마지막 9프레임(60fps)에만 감속
+const CONTACT := AIM+FALL         # 꼭짓점이 닿는 순간. 여기까지 반짝임이 없다
+const HIT := CONTACT+Approach.DURATION  # 흑백 작화가 끝나면 폭발과 정산
 const STUCK := 1.88               # 박혀 있는 시간
 const BREAK_FRONT := .90          # 윗부분부터 밑동까지 갈라지는 시간
 const CRUMBLE := BREAK_FRONT+.82  # 떨어지는 조각과 마지막 빵가루까지
@@ -48,7 +50,7 @@ var swarm: SwarmSim
 var ctx := {}                     # 떨어지면 정산할 먹이 100개
 var size := 1.                    # 단계가 오르면 과녁과 충격파도 커진다
 var wave := preload("res://scripts/plaza_impact.gd").new()
-var approach := preload("res://scripts/strike_approach.gd").new()
+var approach := Approach.new()
 var bulk := 1.                    # 바게트의 몸집
 var stay := STUCK                 # 박혀 있는 시간
 var golden := false               # 박혀 있는 동안 황금빛을 뿜는다 (잔향 빵가루 오오라)
@@ -76,7 +78,7 @@ var _fire := MeshInstance3D.new()
 var _wave := MeshInstance3D.new()
 var _wake := MeshInstance3D.new()
 var _wind := ShaderMaterial.new()
-var _slabs := MeshInstance3D.new()
+var crater := Crater.new()
 var rubble := Rubble.new()
 var _coins := MultiMeshInstance3D.new()
 var _throws: Array[Array] = []    # 금화마다 [뜨는 때, 나가는 속도, 도는 축, 도는 빠르기]
@@ -92,11 +94,12 @@ var _flame := ShaderMaterial.new()
 var _dust := ShaderMaterial.new()
 var _scale := 1.
 var _mid := Vector3.ZERO
+static var _tip := Vector3.INF     # 최종 자세에서 광장에 가장 먼저 닿는 실제 꼭짓점
 
 ## 불꽃과 바닥 조각의 모양을 미리 만들어 둔다. 처음 부르는 순간에 만들면 10ms쯤 멈칫한다.
 static func warm() -> void:
 	_sheath()
-	_broken()
+	Crater.warm()
 	Rubble.tile()
 	Money.mesh("coin500")
 
@@ -183,6 +186,16 @@ func _ready() -> void:
 	var box := _loaf.mesh.get_aabb()
 	_scale = LONG*bulk/box.get_longest_axis_size()
 	_mid = box.get_center()
+	if not _tip.is_finite():
+		# 세 종류의 크기와 발사 방향이 달라도 기울기와 길이 대 두께 비율은 같다.
+		var rest := (_stand*Basis(Vector3.RIGHT,-PI*.5)).scaled_local(Vector3(1.,FAT,FAT))
+		var vertical := rest.transposed()*Vector3.UP
+		var low := INF
+		for point: Vector3 in _loaf.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var h := vertical.dot(point)
+			if h<low:
+				low = h
+				_tip = point
 	if golden:
 		aura = Aura.new()
 		add_child(aura)
@@ -211,7 +224,7 @@ func _ready() -> void:
 	_wake.mesh = rim
 	_wake.material_override = _wind
 	_wake.extra_cull_margin = 4.
-	_slabs.mesh = _broken()
+	add_child(crater)
 	rubble.hide()
 	add_child(rubble)
 	_coins.multimesh = MultiMesh.new()
@@ -225,7 +238,7 @@ func _ready() -> void:
 		var a := i*2.4
 		var up := lerpf(6.4,10.6,fposmod(i*.618,1.))
 		_throws.append([.012*i*fposmod(i*.37,1.),Vector3(cos(a),0,sin(a))*lerpf(1.7,5.2,fposmod(i*.755,1.))+Vector3.UP*up,Vector3(sin(a),.4,cos(a)).normalized(),lerpf(7.,14.,fposmod(i*.29,1.))])
-	for node: GeometryInstance3D in [_mark,_beam,_core,_loaf,_fire,_wave,_wake,_slabs,_coins]:
+	for node: GeometryInstance3D in [_mark,_beam,_core,_loaf,_fire,_wave,_wake,_coins]:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	_shade = preload("res://scripts/soft_shadow.gd").add(self,Vector2(1,1),Vector3.UP*.02,.5)
@@ -263,12 +276,13 @@ func _process(delta: float) -> void:
 		_audio.stream_paused = quiet
 	if GameState.paused:
 		_flash.hide()
+		approach.glint.hide()
 		if _primary:
 			_gust.hide()
 		_loaf.material_override = _crust
 		return
-	if before<HIT-FLASH and t>=HIT-FLASH:
-		_audio.stop()                     # 흑백 섬광이 뜨는 동안에는 낙하음을 끊는다
+	if before<CONTACT and t>=CONTACT:
+		_audio.stop()                     # 바닥에 닿는 순간 낙하음을 끊고 흑백 컷 동안 정적을 둔다
 	elif before<Orbit.RELEASE and t>=Orbit.RELEASE:
 		_play_clip(LAUNCH_SOUND)
 	elif before<Orbit.CHARGE and t>=Orbit.CHARGE:
@@ -277,6 +291,7 @@ func _process(delta: float) -> void:
 		_play_clip(ARM_SOUND)
 	if not _fled and t>=AIM-.35:                # 그늘이 지면 과녁 안에 있던 새들이 비켜 난다
 		_fled = true
+		crater.prepare(position,bulk,wave,ctx.get("shot",0))
 		rubble.prepare(position,swarm.coins.player,bulk,ctx.get("shot",0))
 		swarm.flock.startle(position,RING*size*.8,70)
 	if not _hit and t>=HIT:
@@ -334,6 +349,14 @@ func girth() -> float:
 	var released := smoothstep(.36*BREAK_FRONT,BREAK_FRONT,t-HIT-stay)
 	return BODY*bulk*smoothstep(Orbit.RELEASE-.35,Orbit.RELEASE+.15,t)*(1.-released)
 
+## 감속 구간의 평균 속도는 직전 속도의 1/3이다. 경계에서 위치와 속도를 모두 잇고, 닿을 때만 멈춘다.
+func _clearance() -> float:
+	var left := clampf(CONTACT-t,0.,FALL)
+	var speed := (SKY-SUNK*bulk)/(FALL-BRAKE+BRAKE/3.)
+	if left>=BRAKE:
+		return speed*(left-BRAKE+BRAKE/3.)
+	return speed*BRAKE/3.*pow(left/BRAKE,3.)
+
 func _shape() -> void:
 	var after := t-HIT
 	# 중계 중에는 표식이 먼저 광장에 고정된다. 대기권 영상이 끝나는 시각에 경고로 전환한다.
@@ -344,16 +367,15 @@ func _shape() -> void:
 	if _relay:
 		approach.warning(t-Orbit.RETURN,clampf(bulk,.88,1.2))
 		_ring.set_shader_parameter("warning",alert)
-	var stop_motion := not _relay and _primary
-	approach.twinkle(-after,FLASH,stop_motion,bulk)
+	approach.contact(t-CONTACT,not _relay and _primary,bulk,_flash)
 	_ring.set_shader_parameter("open",(1.+.22*sin(PI*spread))*(1.-pow(1.-spread,3.)))
-	_ring.set_shader_parameter("close",clampf(t/HIT,0.,1.))
+	_ring.set_shader_parameter("close",clampf(t/CONTACT,0.,1.))
 	_ring.set_shader_parameter("power",1. if after<0. else 1.-smoothstep(stay-.5,stay+CRUMBLE,after))
-	_ring.set_shader_parameter("burst",0. if after<0. else minf(1.,after/.10))
+	_ring.set_shader_parameter("burst",0. if after<0. else clampf(after/.14,.001,1.))
 	# 빛기둥: 넓게 내리꽂혔다가 가늘어지고, 바게트가 지나가면 꺼진다
 	# 복귀 섬광이 걷히면 기둥이 가늘어지고 낙하 직전에 다시 밝아진다.
 	var wait := smoothstep(Orbit.RETURN,Orbit.LENGTH+.19,t)*(1.-smoothstep(WHISTLE-.20,AIM,t))
-	var on := smoothstep(Orbit.RETURN,Orbit.LENGTH,t)*(1.-smoothstep(AIM+.22,HIT-FLASH,t))*(1.-.62*wait)
+	var on := smoothstep(Orbit.RETURN,Orbit.LENGTH,t)*(1.-smoothstep(AIM+.22,CONTACT-.18,t))*(1.-.62*wait)
 	var wide := (lerpf(2.7,1.35,smoothstep(.10,AIM,t))+.10*sin(t*26.))*(1.-.58*wait)*size
 	if _relay:
 		on = smoothstep(SIGHT_ON,SIGHT_ON+.13,t)*(1.-smoothstep(AIM,AIM+.31,t))
@@ -367,60 +389,41 @@ func _shape() -> void:
 	_heart.set_shader_parameter("power",on*.95)
 	# 바게트
 	_loaf.visible = t>=AIM and after<stay
-	_flash.visible = stop_motion and after >= -FLASH and after < 0.
-	if _flash.visible:
-		_loaf.material_override = _ink
-		var view := get_viewport()
-		var cam := view.get_camera_3d()
-		var focus := Vector2(.5,.6)
-		if cam and not cam.is_position_behind(global_position):
-			focus = cam.unproject_position(approach.glint.global_position)/view.get_visible_rect().size
-		_flash.material.set_shader_parameter("center",focus.clamp(Vector2.ZERO,Vector2.ONE))
-		_flash.material.set_shader_parameter("phase",1.+after/FLASH)
-	elif _loaf.material_override == _ink:
-		_loaf.material_override = _crust
-	var held := clampf(after+FLASH,0.,HOLD) if stop_motion else 0.
-	var u := clampf((t-AIM-held)/(FALL if stop_motion else FALL+HOLD),0.,1.)
-	# 과녁 위 한 뼘을 남겨 흑백 프레임 동안 멈추고, 마지막 세 프레임에 지면을 뚫는다.
-	var stop := 1.-(FLASH-HOLD)/FALL
-	var back := lerpf(SKY,SUNK*bulk+1.25,pow(minf(u/stop,1.),1.26))
-	if stop_motion:
-		back *= 1.-clampf((u-stop)/(1.-stop),0.,1.)
-	else:
-		back = SKY*(1.-pow(u,1.45))
-	var turn := -PI*.5-Orbit.LOAF_TURN*(1.-u)
+	var u := clampf((t-AIM)/FALL,0.,1.)
+	# 직전까지 빠르게 낙하 → 짧은 감속과 접촉 암전 → 마지막 먹선에서 바닥을 뚫고 들어간다.
+	var sink := SUNK*bulk*smoothstep(-.065,0.,after)
+	var back := _clearance()-sink
+	var turn := -PI*.5-Orbit.LOAF_TURN*(1.-smoothstep(0.,.60,u))
 	var shiver := 0. if after<0. else .085*exp(-4.2*after)*sin(after*27.)
-	var squash := 1.06 if after<0. else 1.-.105*exp(-8.*after)*cos(after*26.)
+	var squash := 1.+.045*(1.-smoothstep(.0,.60,u)) if after<0. else 1.-.105*exp(-8.*after)*cos(after*26.)
 	var basis := Basis(_stand.z,shiver)*_stand*Basis(Vector3.RIGHT,turn)
-	# 무너지는 동안에도 원래 크기의 좌표계를 유지해 단면과 껍질이 이어지게 한다.
 	var thick := _scale*FAT*(2.-squash)
 	_loaf.basis = basis.scaled_local(Vector3(_scale*squash,thick,thick))
-	_loaf.position = -basis.x*((LONG*.5*squash-SUNK)*bulk+back)-_loaf.basis*_mid
+	_loaf.position = _up*back-_loaf.basis*_tip
+	var skin := _ink if _flash.visible and t>=HIT-Approach.CUTS else _crust
+	if _loaf.material_override!=skin:
+		_loaf.material_override = skin
 	var gone := 1.-smoothstep(.35*BREAK_FRONT,BREAK_FRONT+.38,after-stay)
 	_shade.visible = u>0. and gone>.01
 	_shade.scale = Vector3.ONE*lerpf(1.2,5.,u*u)*maxf(.02,gone)
-	# 깨져서 들린 바닥 조각과 금화 분수
-	_slabs.visible = after>=0. and gone>.01
-	if _slabs.visible:
-		var pop := minf(1.,after/.13)
-		var out := (1.+.35*sin(PI*pop))*pop*gone
-		_slabs.scale = Vector3(lerpf(.8,1.,pop),maxf(.01,out),lerpf(.8,1.,pop))*bulk
-	_coins.visible = after>0. and after<2.
+	# 금화 분수는 큐브가 먼저 솟은 뒤 따라 나온다.
+	_coins.visible = after>.17 and after<2.17
 	if _coins.visible:
-		_fountain(after)
+		_fountain(after-.17)
 	# 불꽃: 바게트를 감싸고 꼬리를 끈다
-	_fire.visible = u>0. and after<.16 and not _flash.visible
-	_fire.position = _up*(back-SUNK*bulk)
+	_fire.visible = u>0. and (t<CONTACT-.14 or (after>=0. and after<.16))
+	_fire.position = _up*back
 	var flare := 1.+1.1*smoothstep(0.,.16,after)
 	_fire.scale = Vector3(flare*.84,1.-.55*smoothstep(0.,.16,after),flare*.84)*bulk
-	_flame.set_shader_parameter("power",smoothstep(0.,.12,u)*(1.-smoothstep(.02,.16,after)))
-	if u>0. and u<1. and t>=_spill and not _flash.visible:
+	_flame.set_shader_parameter("power",smoothstep(0.,.12,u)*(1.-smoothstep(.72,.85,u)) if after<0. else 1.-smoothstep(.02,.16,after))
+	if u>0. and u<.82 and t>=_spill:
 		_spill = t+.016
 		_trail(position+_up*(back+LONG*bulk*randf_range(.7,1.1)))
 	# 빵가루 충격파: 광장 끝까지 퍼지며 낮아진다
 	var far := clampf(after/wave.TRAVEL,0.,1.)
 	var r := wave.radius(far)
 	if after>=0.:
+		crater.advance(after,after-stay)
 		wave.advance(after)
 		rubble.advance(after,fx)
 		if _primary:
@@ -432,7 +435,7 @@ func _shape() -> void:
 		_wind.set_shader_parameter("power",smoothstep(0.,.044,after)*(1.-smoothstep(.18,.94,after)))
 	_wave.visible = after>0. and far<1.
 	if _wave.visible:
-		var tall := lerpf(2.5,.55,far)+.84*sin(PI*minf(after/.62,1.))*bulk
+		var tall := lerpf(1.54,.49,far)+.56*sin(PI*minf(after/.62,1.))*bulk
 		var dust_radius := wave.radius(clampf((after-.067)/wave.TRAVEL,0.,1.))
 		_wave.scale = Vector3(dust_radius,tall,dust_radius)
 		_wave.position.y = tall*.5-.05
@@ -473,7 +476,6 @@ func _backwash(after: float) -> void:
 func _trail(at: Vector3) -> void:
 	var side := Vector3(randf_range(-1,1),0,randf_range(-1,1))
 	fx.spawn(fx.PUFF,at+side*.7,side*1.6+Vector3.UP*2.,.55,1.15,Color("#ffcf7a"),{"drag":2.5})
-	fx.spawn(fx.STAR,at+side,side*3.+Vector3.UP*3.,.45,.55,GOLD,{"spin":8.})
 	swarm.sprinkle(at,side*3.+Vector3.UP*2.,CRUMBS[randi()%2],.9,3.4)
 
 const CRUMBS := [Color("#e9a63c"),Color("#ffd98a")]
@@ -498,10 +500,10 @@ func _land() -> void:
 	fx.ring(floor,REACH*size,1.25,CREAM)
 	fx.ring(floor+Vector3.UP*.01,REACH*.72*size,1.05,GOLD,.06)
 	fx.ring(floor+Vector3.UP*.02,REACH*.45*size,.80,Color("#ffe7a6"),.12)
-	for i in 26:
-		var a := TAU*i/26.+randf_range(-.1,.1)
+	for i in 18:
+		var a := TAU*i/18.+randf_range(-.1,.1)
 		var way := Vector3(cos(a),0,sin(a))
-		fx.spawn(fx.PUFF,position+way*1.3+Vector3.UP*.3,way*randf_range(4.,8.)+Vector3.UP*randf_range(.6,2.6),randf_range(.7,1.15),randf_range(.9,1.7),
+		fx.spawn(fx.PUFF,position+way*1.3+Vector3.UP*.3,way*randf_range(4.,8.)+Vector3.UP*randf_range(.6,2.6),randf_range(.7,1.15),randf_range(.63,1.17),
 			Color("#f6e3bd") if i%3 else Color("#ffd98a"),{"drag":3.2})
 	for i in 14:
 		var a := randf()*TAU
@@ -577,41 +579,3 @@ static func _sheath() -> ArrayMesh:
 	st.generate_normals()
 	_shell = st.commit()
 	return _shell
-
-## 바게트가 뚫고 들어간 자리: 광장 타일이 깨져 꽃잎처럼 들려 있다.
-static var _tiles: ArrayMesh
-
-static func _broken() -> ArrayMesh:
-	if _tiles!=null:
-		return _tiles
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 8
-	for i in 24:
-		var outer := i%2==1
-		var a := TAU*i/24.+rng.randf_range(-.08,.08)
-		var far := rng.randf_range(1.42,1.62) if outer else rng.randf_range(.98,1.12)
-		var half := Vector3(rng.randf_range(.17,.27),.055,rng.randf_range(.20,.34))*(.9 if outer else 1.15)
-		var tilt := rng.randf_range(.25,.5) if outer else rng.randf_range(.75,1.15)
-		var basis := Basis(Vector3.UP,PI*.5-a)*Basis(Vector3.RIGHT,tilt)*Basis(Vector3.UP,rng.randf_range(-.5,.5))
-		var at := Vector3(cos(a)*far,half.z*sin(tilt)*.72,sin(a)*far)
-		var top := (Color("#f7eada") if i%3 else Color("#f3bfa9")).srgb_to_linear()
-		var side := (Color("#cdb096") if i%3 else Color("#c98c78")).srgb_to_linear()
-		for axis in 3:
-			for dir: float in [1.,-1.]:
-				var n := Vector3.ZERO
-				n[axis] = dir
-				var u := Vector3.ZERO
-				u[(axis+1)%3] = 1.
-				var v := n.cross(u)
-				st.set_normal((basis*n).normalized())
-				st.set_color(top if axis==1 and dir>0. else side)
-				var p: Array[Vector3] = []
-				for k: Vector2 in [Vector2(-1,-1),Vector2(-1,1),Vector2(1,1),Vector2(1,-1)]:
-					p.append(at+basis*((n+u*k.x+v*k.y)*half))
-				for k: int in [0,1,2,0,2,3]:
-					st.add_vertex(p[k])
-	_tiles = st.commit()
-	_tiles.surface_set_material(0,Money.material())
-	return _tiles

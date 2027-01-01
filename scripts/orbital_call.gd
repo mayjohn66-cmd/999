@@ -163,7 +163,7 @@ func gaze() -> Vector2:
 	var settle := smoothstep(Strike.STUCK+.14,Strike.STUCK+Strike.BREAK_FRONT+.27,after)
 	var up: float = smoothstep(.10,Strike.AIM,t)*(1.-settle)
 	var tip := 4.5*smoothstep(.32,1.12,after)*(1.-settle)
-	var follow := smoothstep(Strike.AIM-.46,Strike.AIM+.31,t)*(1.-smoothstep(-.52,-Strike.FLASH,after))
+	var follow := smoothstep(Strike.AIM-.46,Strike.AIM+.16,t)*(1.-smoothstep(Strike.AIM+.24,Strike.CONTACT-.10,t))
 	var thump := 0.
 	for one in strikes:
 		var age: float = one.t-Strike.HIT
@@ -224,6 +224,10 @@ func _drop(ctx: Dictionary, at: Vector3) -> void:
 	away.y = 0.
 	ctx.at = at
 	var one: Node3D = Strike.call_down(self,_fx,_swarm,ctx,at,away.normalized(),broadcast)
+	# 다음 발의 타일이 앞서 파인 자리를 덮지 않게 세 발이 서로의 자리를 기억한다.
+	for other: Node3D in strikes:
+		other.crater.nearby.append(Vector2(at.x,at.z))
+		one.crater.nearby.append(Vector2(other.position.x,other.position.z))
 	if strikes.is_empty():
 		one.orbit_advanced.connect(cut.advance)
 	strikes.append(one)

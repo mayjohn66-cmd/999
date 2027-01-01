@@ -442,6 +442,7 @@ func _on_struck(strike: Node3D) -> void:
 		hud.boom("콰앙!!",roundi(92.*lerpf(1.,strike.bulk,.6)))
 	var wave: RefCounted = strike.wave
 	wave.sweep(spots.props,fx,swarm.flock)
+	strike.crater.bind_floor(spots.props.paving)
 	looks.quake(wave)
 	feeders.quake(wave)
 	swarm.flock.loft(wave)
