@@ -1868,6 +1868,14 @@
 - **[DESIGN | 2027-01-01 v7.7 — 10억 마리 엔딩 결과 화면 멀티컷 만화 스플래시 확정 (`docs/references/ending_result_spec.png` v3)]** `@JUICE`
   - 일일 정산(`day_settlement_spec.png`)과 동일한 아메리칸 코믹 멀티컷 구조로 통일: **좌측 55% 라이브 3D 항복 광장 1컷 + 우측 45% 4분할 사선 만화 컷**(`시장님이 항복했어요!` / `걸린 일수 · 플레이 타임` / `함께 사는 동물 28/28` / `최고 1일 기록 10억+ 마리`).
   - 하단 버튼은 `광장에 계속 있기` 제거 → **`[타이틀로]` 단일 버튼**으로 깔끔하게 마감!
+- **[DESIGN | 2027-01-01 v7.10 — 팝 코믹 영어 효과음 투명 PNG 8종 & 누락 스펙 아이콘 3종 + `빠른 모으기` 업그레이드 납품 완료!]** `@JUICE` `@IMPL`
+  - **팝 코믹 영어 효과음 스티커 8종 (`docs/ui_assets/sfx_comic/`)**: 컬러 그라데이션+하프톤 말풍선 폭발 스티커 투명 PNG 8종 완비!
+    - `ui_sfx_coo.png` (`COO!`) · `ui_sfx_whoosh.png` (`WHOOSH!`) · `ui_sfx_ching.png` (`CHING!`) · `ui_sfx_boom.png` (`BOOM!`)
+    - `ui_sfx_fweet.png` (`FWEET!`) · `ui_sfx_stop.png` (`STOP!`) · `ui_sfx_new.png` (`NEW!`) · `ui_sfx_clear.png` (`CLEAR!`)
+  - **신규 로우폴리 3D 스펙 아이콘 3종 (`docs/ui_assets/icons/`, `256×256` RGBA)**:
+    - `ico_upg_bait_charge.png` (`꾹 눌러 와르르`) · `ico_upg_charge_speed.png` (`빠른 모으기`) · `ico_upg_day_time.png` (`여유로운 산책`)
+  - **데이터 업데이트 (`@IMPL`)**: `player_upgrades.csv`에 `upg_charge_speed` (`빠른 모으기`, 차징 시간 `-10%/Lv`, Lv.5) 추가, `skill_mods.csv`의 `오버클럭 폭주` 패널티를 무한 투척에 맞춰 `가동 지연 [+3초]`로 정리.
+  - **타이틀 로고**: 기존 `docs/ui_assets/ui_title_logo.png` (왕관 `BILLIGEON` 로고) 그대로 유지 확정!
 
 
 
