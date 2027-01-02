@@ -128,7 +128,7 @@ flowchart TD
 ### 🎭 3인 NPC 만화 컷신 난입 — 스킬 빌드 선택 이벤트 (`ADR-050` / `ADR-052` 개정 · `docs/data/skill_mods.csv`)
 - **아트 정책 (`ADR-052` — 조연 인간 NPC 3인 고대비 2D 셀 일러스트 + 사물/동물/시장님 3D 하이브리드)**:
   - **좌측 NPC 컷**: 3D 인간 모델 대신 **빌리전 오리지널 고대비 2D 캐릭터 일러스트**(`docs/ui_assets/portraits/npc_{baker,police,rider}_{neutral,smug,surprised}.png`, 스타일 마스터: `docs/references/npc_portrait_style_master.jpg`)를 사선 만화 컷 안에 출력! **굵고 각진 오리지널 선화 + 강렬한 웜/쿨 명암 대비(순흑 먹음영 + 짙은 인디고/플럼 그림자)**, 표정 스왑 일관성을 위해 **손에 물건을 쥐지 않은 맨손 바스트업** 규격 적용. *(시장님 `mayor_bald.glb`는 3D 광장 쫓아내기 & 10억 마리 최종보스 연출 전용!)*
-  - **우측 선택지 3컷 (`ADR-052` · `animation_spec.md` §5.F)**: 단순 아이콘/3D 대신 좌측 NPC와 통일된 **전용 2D 고대비 만화 컷 일러스트 12종(`docs/ui_assets/skill_mods/mod_*.png`)** + 비선택 슬레이트 / 호버 풀컬러 전환 + **`12fps` 만화 집중선 셰이더 + 프리셋별 경량 모션(`vibrate_rapid`/`slam_pulse`/`burst_bounce`/`aura_float`) + 영어 만화 효과음(`docs/ui_assets/sfx_comic/`) 바운스**로 살아 움직이는 모션 코믹 연출!
+  - **우측 선택지 3컷 (`ADR-052` · `animation_spec.md` §5.F)**: 단일 통짜 그림 대신 **굵은 먹선 팝-카툰 투명 PNG 파츠(`docs/ui_assets/skill_mods/part_comic_*.png` · `fx_comic_*.png`)를 컷 내부에 5레이어로 다층 조립**! 비선택 슬레이트 / 호버 풀컬러 전환 + `12fps` 만화 집중선 셰이더 + 파츠별 실제 이동/발사/낙하/충격파 애니메이션 + 하단 영어 만화 효과음(`docs/ui_assets/sfx_comic/`) 바운스 *(상단 타이틀 `0~14%` · 중앙 히어로 `15~76%` · 하단 SFX `76~100%` 3단 배분 규칙 엄수)*!
   - **하단 만화 말풍선**: `docs/ui_assets/ui_comic_speech_bubble.png` 기반 말풍선 안에 호버한 스킬의 핵심 키워드 형광펜(`line_up_ko` / `line_down_ko`) + NPC 1줄 구어체 대사(`npc_hover_ko`) 실시간 표시! *(시각 시안: `docs/references/skill_mod_choice_spec.png`)*
   - **도감·발견 팝업·장비 상점**: 이미 확보된 3D `.glb` 자산 전원을 `photo_studio.gd` 실시간/사전 3D 스튜디오 렌더로 통일.
 - **난입 매칭 (`ADR-053` · 해당 영역 전부 MAX 달성 시 "만렙 진화" 컷신 발동 · `docs/data/skill_mods.csv`)**:

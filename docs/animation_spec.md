@@ -145,42 +145,40 @@
   3. **3박자 — 광장 복귀 → 묵직한 운석 낙하 → 유일한 1회 임팩트 프리즈 → 대폭발 (`3.04s ~ 4.30s`)**: 광장 복귀 대기(`ARRIVAL_PAUSE`)를 `0.22s`로 두어 황금 과녁을 한 호흡 인지시키고, `FALL`을 **`0.90s`**(`BRAKE 0.13s`)로 복구해 버스 크기 바게트의 묵직한 낙하감 유지 → 지면 충돌 직전 흑백 쇼크 코마(유일한 1회 정지!) 직후 `docs/ui_assets/sfx_comic/ui_sfx_boom.png` (**`BOOM!`**)와 함께 대폭발!
 - **라운드 타이머 연동**: 궤도 바게트 컷신 재생 중에는 하루 제한시간 타이머(`45~120초`)를 일시 정지해 플레이어 시간 손실 방지.
 
-### F. 🎭 스킬 개조 4컷 만화 컷신 "모션 코믹" 애니메이션 규격 (`ADR-052` · `v7.20` · `docs/data/skill_mods.csv`)
-- **핵심 컨셉**: 정지된 2D 만화 페이지가 아니라 **스파이더버스 · 페르소나식 `12fps` 스텝 모션 코믹**으로, 단일 일러스트(좌측 NPC 9종 + 우측 선택지 12종)에 **가볍지만 확실히 살아 움직이는 애니메이션**을 부여!
-- **레이어 구조 (각 선택지 컷 내부)**:
-  1. **배경 셰이더 (`CanvasItem` Shader)**: 비선택 시 저채도 슬레이트(`saturation = 0.12`, 정지) → 호버 시 즉시 **풀컬러 점등 + `12fps` 양자화(`floor(TIME * 12.0) / 12.0`) 만화 집중선/스피드라인 회전·스크롤!**
-  2. **중앙 2D 컷 일러스트 (`docs/ui_assets/skill_mods/{panel_art_ref}`, `512×768` 2:3 세로 컷)**: `ADR-052` 고대비 각진 셀 그림체 단일 일러스트 (납품 전까지 `icon_ref` 폴백 표시). 호버 시 아래 `anim_preset` 경량 루프 실행!
-  3. **전경 코믹 효과음 스티커 (`docs/ui_assets/sfx_comic/{sfx_ref}`)**: 호버 순간 컷 하단에서 탄성 바운스 팝인(`0.75 → 1.08 → 1.0`, `0.18s`) 후 `±3°` 경쾌한 까딱 루프!
+### F. 🎭 스킬 개조 4컷 만화 컷신 "다층 팝-카툰 모션 코믹" 애니메이션 규격 (`ADR-052` · `v7.24` · `docs/data/skill_mods.csv`)
+- **핵심 컨셉**: 배경과 사물이 한 장에 붙은 정지 그림을 통째로 흔드는 대신, **투명 팝-카툰 파츠 PNG(`docs/ui_assets/skill_mods/`, `384×384` RGBA)를 컷(`clip_contents = true`) 내부에 다층 조립**해 각 파츠가 독립적으로 날아가고·내려찍히고·떨어지는 **진짜 살아 움직이는 `12fps` 모션 코믹** 구현!
+- **3단 수직 배분 & 여백(Safe-Zone) 필수 규칙 (파츠 뭉침·겹침 금지!)**:
+  1. **상단 `0% ~ 14%` (스킬명 배지 구역)**: 다크 만화 타이틀 배지 전용 — 메인 오브젝트나 비둘기 얼굴 침범 금지.
+  2. **중앙 `15% ~ 76%` (히어로 액션 구역 — 대·중·소 배분)**:
+     - **메인 히어로 1종**: 컷 폭의 **`50~60%`** 크기로 시선 중심 고정.
+     - **서브/이동 파츠(빵 조각·동전·비둘기 등)**: 컷 폭의 **`16~26%`** 소형으로 축소하고 사선·호(Arc) 궤적을 따라 충분한 여백을 두고 분산 배치 *(중앙 한 곳에 뭉치기 금지!)*.
+     - **후면 FX 레이어**: 폭발 별·충격파·후광은 메인 히어로 **뒤쪽**에 살짝 낮춘 알파/스케일로 깔아 주인공 실루엣을 또렷하게 살림.
+  3. **하단 `76% ~ 100%` (코믹 SFX 전용 구역)**: `docs/ui_assets/sfx_comic/{sfx_ref}` 스티커가 튀어오르는 전용 공간 — 호루라기·비둘기 얼굴·손 등 핵심 파츠가 SFX에 가려지지 않도록 **`y <= 76%`** 위로 배치!
+- **컷 내부 5레이어 구조**:
+  1. **Layer 1 (배경 셰이더)**: 비선택 시 저채도 슬레이트(`saturation = 0.12`, 정지) → 호버 시 즉시 원색 그라데이션 + **`12fps` 양자화(`floor(TIME * 12.0) / 12.0`) 만화 집중선/대각 스피드라인**!
+  2. **Layer 2 (후면 FX PNG)**: `fx_comic_starburst.png` · `fx_comic_shockring.png` · `fx_comic_rainbow_notes.png` · `fx_comic_lightning.png` · `fx_comic_steam_puff.png` · `fx_comic_halo_rays.png`
+  3. **Layer 3 (메인 히어로 PNG)**: 각 스킬의 대표 카툰 오브젝트 1종
+  4. **Layer 4 (이동/스폰 서브 PNG)**: 실제 궤적을 따라 발사·낙하·회전하는 카툰 파츠 2~6개
+  5. **Layer 5 (전경 효과음 PNG)**: 호버 시 하단에서 탄성 팝인(`0.75 → 1.08 → 1.0`, `0.18s`) 후 `±3°` 까딱 루프
 - **3단계 연출 타임라인**:
-  1. **등장 (`0.00s ~ 0.42s` — 페이지 전개)**:
-     - `0.00s`: 광장 일시정지 + 배경 암전(`0.14s`) + **좌측 NPC 컷** 위에서 `쾅!` 슬라이드 인(`0.14s`, `TRANS_BACK`) + 기본 표정(`neutral`) → `0.18s` 시점 `smug` 눈 반짝 전환!
-     - `0.12s ~ 0.30s`: **우측 3개 선택지 사선 컷**이 왼→오 **`0.06s` 스태거**로 `찰칵-찰칵-찰칵` 슬라이드·팝인!
-     - `0.26s ~ 0.42s`: 하단 만화 말풍선(`ui_comic_speech_bubble.png`) 탄성 팝업 + 인트로 대사(`npc_intro_ko`) 출력.
-  2. **호버 / 키보드 `1·2·3` 포커스 (살아 움직이는 루프)**:
-     - **선택지 컷**: 프레임 스케일 `1.00 → 1.05` (`0.12s`, `TRANS_BACK`) + 황금 하이라이트 외곽 테두리 점등 + `12fps` 집중선 + 아래 4종 `anim_preset` 중 해당 모션 재생:
-       | `anim_preset` | 적용 스킬 성격 | Godot `Tween` / `_process` 경량 모션 (`12fps` 스텝 권장) |
-       |---|---|---|
-       | **`vibrate_rapid`** | 기관총 손목 · 즉발 기습 · 오버클럭 폭주 · 3연타 폭격 | 일러스트 위치 `±2.5px` 고속 지글 진동 + 미세 기울기 `±1.2°` (`12fps` 스텝) |
-       | **`slam_pulse`** | 거대 압축빵 · 헤비 운석 | `scale (1.0 → 1.07 → 0.98 → 1.0)` 쿵-쿵 묵직한 임팩트 펄스 (`0.55s` 주기) + 쿵 시점 `Y +4px` 펀치 |
-       | **`burst_bounce`** | 산탄 폭죽 · 황금 동전 비 · 방치형 자동화 | `scale (1.04, 0.96) ↔ (0.97, 1.04)` 스쿼시&스트레치 통통 바운스 (`0.48s` 주기) + 회전 `±2.5°` |
-       | **`aura_float`** | 장기전 교향곡 · 알뜰 압축 · 잔향 오오라 | 부드러운 상하 부유(`sin(t * 3.5) * 6px`) + 은은한 황금/무지개 글로우 맥동 (`modulate` `1.0 ↔ 1.12`) |
-     - **좌측 NPC 반응 연동**: 호버 대상이 바뀔 때마다 좌측 NPC 초상화가 **`Y -10px → 0px` (`0.12s`, `TRANS_BACK`)** 통통 튀며 `npc_hover_expr` (`neutral` / `smug` / `surprised`)로 즉시 표정 교체 + 말풍선 대사(`npc_hover_ko`) 및 장단점 형광펜 갱신!
-  3. **선택 확정 피니시 (`0.35s` 임팩트 클로즈)**:
-     - 클릭 또는 `1/2/3` 확정 시: 선택한 컷만 **`0.06s` 흑백 고대비 임팩트 플래시 → `1.12×` 쾅! 확대 + 미세 화면 셰이크(`±4px`)** → 나머지 2컷 바깥 슬라이드 퇴장 → `0.22s` 사선 페이지 스와이프로 광장 즉시 복귀!
-- **12종 선택지 컷 일러스트 제작 브리프 (`docs/ui_assets/skill_mods/mod_*.png` · 쿼터 해제 후 일괄 납품)**:
-  - 공통 규격: `512×768` (`2:3` 세로 사선 컷 대응) · `ADR-052` 굵은 각진 오리지널 선화 + 강렬한 웜/쿨 고대비 셀 채색 · 텍스트/말풍선 제외(효과음은 Godot에서 `sfx_comic` PNG 오버레이).
-  - `mod_throw_minigun.png`: 잔상 남기며 초고속 연사하는 손 & 탄피처럼 쏟아지는 식빵 세례 + 대각 스피드라인
-  - `mod_throw_megaloaf.png`: 황금빛으로 압축돼 광장 바닥을 쿵! 내려찍는 초대형 통식빵과 바닥 균열 충격파
-  - `mod_throw_firework.png`: 착지 순간 불꽃놀이처럼 사방으로 펑! 터져 나가는 바삭한 빵조각 폭죽
-  - `mod_whistle_symphony.png`: 호루라기에서 무지개 음표 파동이 하늘까지 길게 퍼지며 몰려드는 비둘기 떼
-  - `mod_whistle_snap.png`: 번개처럼 즉각 터지는 붉은 음파 충격파 + 놀라 뛰쳐나오는 비둘기 급돌격
-  - `mod_whistle_coinrain.png`: 광장 하늘에서 반짝이는 500원 황금 동전이 소나기처럼 쏟아지는 대박 비
-  - `mod_disp_overclock.png`: 기어에서 스파크와 빨간 증기가 뿜어지며 광속 회전하는 폭주 자동 살포기
-  - `mod_disp_eco.png`: 황금 아우라를 뿜는 초고농축 식빵 1조각 주변으로 비둘기들이 떼로 몰려드는 컷
-  - `mod_disp_idleking.png`: 선글라스 낀 설치류/고양이 동료와 자동 살포기가 척척 합동 작전하는 컷
-  - `mod_orbital_heavy.png`: 대기권을 뚫고 불타며 수직 강하하는 버스 크기 초대형 운석 바게트
-  - `mod_orbital_aura.png`: 광장 한가운데 꽂힌 거대 바게트에서 황금 버프 파동이 일렁이는 성물 컷
-  - `mod_orbital_triple.png`: 하늘에서 3줄기 레이저 궤적을 그리며 연달아 쏟아지는 3연발 바게트 폭격
+  1. **등장 (`0.00s ~ 0.42s`)**: 광장 일시정지 + 좌측 NPC 컷 위에서 `쾅!` 슬라이드 인(`0.14s`) → 우측 3개 사선 컷 `0.06s` 스태거 전개 → 하단 만화 말풍선(`ui_comic_speech_bubble.png`) 탄성 팝업.
+  2. **호버 / 키보드 `1·2·3` 포커스**: 컷 확대(`1.05×`) + 황금 테두리 + `12fps` 집중선 + 아래 12종 다층 레시피 애니메이션 활성화 + **좌측 NPC 톡 바운스(`Y -10px → 0px`) & `npc_hover_expr` 표정 자동 전환!**
+  3. **선택 확정 (`0.35s`)**: 선택 컷 `0.06s` 흑백 임팩트 플래시 → `1.12×` 쾅 확대 + 미세 화면 셰이크 → 사선 페이지 스와이프 퇴장.
+- **12개 선택지별 다층 파츠 조립 & 모션 레시피 (`docs/ui_assets/skill_mods/` 15종 납품 완료 + Pack 3 3종 예정)**:
+  | `mod_id` | 배경 톤 | Layer 2 (후면 FX) | Layer 3 (메인 히어로) | Layer 4 (서브/이동 파츠 모션) | Layer 5 (SFX) |
+  |---|---|---|---|---|---|
+  | `mod_throw_minigun` | 시안 대각선 | `fx_comic_starburst` (소형 펄스) | `part_comic_hands` (좌하단 고속 왕복 진동) | `part_comic_bread_slice` ×4 (손끝→우상단 대각 연속 발사!) | `ui_sfx_whoosh` |
+  | `mod_throw_megaloaf` | 블루 집중선 | `fx_comic_shockring` + `fx_comic_starburst` (착지 시 팡! 확대) | `part_comic_megaloaf` (상단→중앙 쿵! 낙하 & 스쿼시 반복) | `part_comic_bread_slice` ×2 (좌우로 튀는 소형 파편) | `ui_sfx_boom` |
+  | `mod_throw_firework` | 네이비 집중선 | `fx_comic_starburst` (`0.4→1.15×` 펑 폭발 루프) | `part_comic_megaloaf` (중앙 톡 쪼개짐 펄스) | `part_comic_bread_slice` ×5 (중앙→사방 방사형 발사!) | `ui_sfx_boom` |
+  | `mod_whistle_symphony` | 스카이 집중선 | `fx_comic_rainbow_notes` (좌하→우상 물결 부유) | `part_comic_whistle` (좌중단 `±6°` 경쾌한 까딱) | `part_comic_pigeon_fly` ×2 (무지개 따라 상하 펄럭 비행) | `ui_sfx_fweet` |
+  | `mod_whistle_snap` | 크림슨 집중선 | `fx_comic_lightning` + `fx_comic_starburst` (고속 번쩍) | `part_comic_whistle` (중앙 강렬 진동) | `part_comic_pigeon_fly` ×3 (사방에서 중앙→전방 급돌진!) | `ui_sfx_fweet` |
+  | `mod_whistle_coinrain` | 골드 집중선 | `fx_comic_halo_rays` (상단 저속 회전) | `part_comic_pigeon_derp` ×2 (하단 `y=62~74%` 좌우 까딱) | `part_comic_coin` ×5 (상단→하단 시차 소나기 낙하!) | `ui_sfx_ching` |
+  | `mod_disp_overclock` | 레드 집중선 | `fx_comic_lightning` + `fx_comic_steam_puff` (펑펑 분출) | `part_comic_turret_hot` *(Pack3 예정 · 임시 `ico_auto_turret`)* 고속 진동 | `part_comic_bread_slice` ×4 (사방 고속 사출!) | `ui_sfx_boom` |
+  | `mod_disp_eco` | 에메랄드 광선 | `fx_comic_halo_rays` (중앙 성스러운 회전) | `part_comic_bread_slice` (중앙 상단 우아하게 부유·발광) | `part_comic_pigeon_derp` ×2 (하단에서 올려다보며 콩콩!) | `ui_sfx_coo` |
+  | `mod_disp_idleking` | 파스텔 스카이 | `fx_comic_halo_rays` (은은한 반짝임) | `part_comic_cool_pets` *(Pack3 예정 · 임시 `ico_animal_cat`)* 느긋하게 까딱 | `part_comic_turret_cool` *(임시 `ico_auto_sprinkler`)* + `part_comic_bread_slice` ×3 포물선 살포 | `ui_sfx_new` |
+  | `mod_orbital_heavy` | 오렌지 대각선 | `fx_comic_starburst` + `fx_comic_shockring` (하단 착지 충격) | `part_comic_baguette_fire` (대형 `62%` 대각 강하 펄스!) | `fx_comic_steam_puff` ×2 (양옆 연기 확산) | `ui_sfx_boom` |
+  | `mod_orbital_aura` | 선셋 골드 | `fx_comic_halo_rays` + `fx_comic_shockring` (동심원 파동) | `part_comic_baguette_holy` (중앙 수직 기립 · 황금 글로우) | `part_comic_pigeon_derp` ×2 (양옆 경배 까딱!) | `ui_sfx_coo` |
+  | `mod_orbital_triple` | 딥네이비 대각선 | `fx_comic_lightning` (3줄기 번쩍) | `part_comic_baguette_fire` ×3 (대·중·소 3발 시차 `0.16s` 연속 수직/대각 낙하!) | `fx_comic_steam_puff` ×2 (착지 연기 펑!) | `ui_sfx_boom` |
 
 ---
 

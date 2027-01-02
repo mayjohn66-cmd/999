@@ -1929,6 +1929,13 @@
     - 신입 순경: `npc_police_{neutral,smug,surprised}.png`
     - 배달 라이더: `npc_rider_{neutral,smug,wink,surprised}.png` *(기존 `wink` 호환 + `skill_mods.csv`용 `smug` 동시 제공)*
   - 이어서 스킬 개조 우측 선택지 전용 2D 만화 컷 일러스트 12종(`docs/ui_assets/skill_mods/mod_*.png`)을 순차 납품할 예정입니다. *(궤도 바게트용 4번째 신규 NPC는 추후 별도 추가 예정)*
+- **[DESIGN | 2027-01-03 v7.24 — 스킬 개조 우측 3컷 "다층 팝-카툰 투명 파츠 15종" 1차 납품 (`docs/ui_assets/skill_mods/`) & 3단 여백 배분·애니메이션 레시피 확정 (`docs/animation_spec.md` §5.F)]** `@JUICE`
+  - **구조 업그레이드 (`[USER]` 확정)**: 통짜 그림 흔들기 대신 **굵은 먹선 팝-카툰 투명 PNG 파츠(`384×384` RGBA)를 컷(`clip_contents = true`) 안에 5레이어로 다층 조립**해 각 파츠가 독립적으로 발사·낙하·회전·충격파 연출을 수행합니다!
+  - **납품 완료 15종 (`docs/ui_assets/skill_mods/`)**:
+    - 오브젝트 9종: `part_comic_hands.png` · `part_comic_bread_slice.png` · `part_comic_megaloaf.png` · `part_comic_baguette_fire.png` · `part_comic_baguette_holy.png` · `part_comic_whistle.png` · `part_comic_pigeon_derp.png` · `part_comic_pigeon_fly.png` · `part_comic_coin.png`
+    - 이펙트 6종: `fx_comic_starburst.png` · `fx_comic_shockring.png` · `fx_comic_rainbow_notes.png` · `fx_comic_lightning.png` · `fx_comic_steam_puff.png` · `fx_comic_halo_rays.png`
+    - *(1·2·4차 이벤트는 100% 완비! 3차 자동 살포기용 3종 `part_comic_turret_cool/hot` · `part_comic_cool_pets`는 이미지 쿼터 리셋 즉시 추가 납품 — 그 전까지 `ico_auto_*` · `ico_animal_cat` 임시 폴백 사용 가능)*
+  - **중요 배분(Safe-Zone) 주의**: 파츠가 한곳에 뭉치거나 하단 SFX가 핵심 파츠를 가리지 않도록 **`0~14%` 타이틀 / `15~76%` 메인 히어로(50~60%) + 소형 이동 서브 파츠(16~26%) / `76~100%` 하단 SFX 전용 구역** 3단 배분 규칙을 꼭 지켜서 조립 부탁드립니다! (`docs/animation_spec.md` §5.F 12종 전체 레시피 표 참조)
 
 
 
