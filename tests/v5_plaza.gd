@@ -2106,6 +2106,8 @@ func _part_ultimate() -> void:
 	_check(GS.count("ultimates")==1 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 부르고 90초를 쉰다 (%.1f초)"%GS.ultimate_left)
 	_key(KEY_Q)
 	_check(GS.count("ultimates")==1 and slot._nope>.5,"또 누르면 칸만 흔들린다")
+	var cover: PackedVector2Array = slot.Comic.grown(slot.Comic.slab(Rect2(494.5,38.,slot.SLOT,slot.TALL),slot.LEAN),-3.)
+	_check(range(1,901).all(func(k: int) -> bool: return not Geometry2D.triangulate_polygon(slot._shutter(cover,k/900.)).is_empty()),"쉬는 칸의 덮개는 막 부른 순간(꽉 찬 바퀴)부터 걷힐 때까지 끊기지 않고 그려진다")
 	for i in int((call.FIRE+strike_script.SPAN+.36)*FPS):
 		await process_frame
 		t0 += 1./FPS
@@ -2363,9 +2365,9 @@ func _part_ultimate() -> void:
 						swept = swept or (birds._arc[bird]<1. and birds._goal[bird].distance_to(birds._from[bird])>2.)
 			if shot_now.crater.radius>1. and shot_now.crater._boards.visible:
 				var hole: Vector4 = m.spots.props.paving.get_shader_parameter("pit0")
-				crater_seen = hole.w>1. and shot_now.crater._boards.multimesh.visible_instance_count>0
+				crater_seen = hole.w>1. and shot_now.crater._boards.multimesh.visible_instance_count>0 and m.spots.props.paving.shader==m.spots.props.HOLED
 			if crater_seen and shot_now.crater.radius==0.:
-				patched = m.spots.props.paving.get_shader_parameter("pit0").w==0. and not shot_now.crater._boards.visible
+				patched = m.spots.props.paving.get_shader_parameter("pit0").w==0. and not shot_now.crater._boards.visible and m.spots.props.paving.shader!=m.spots.props.HOLED
 			if shot_now.rubble.visible and not scattered:
 				scattered = shot_now._hit and shot_now.rubble._chips.size()>=20 and shot_now.rubble.multimesh.visible_instance_count>0
 			if shot_now.t>strike_script.HIT+2.4:
@@ -2981,7 +2983,7 @@ func _part_mods() -> void:
 				log.gone = clock
 		var closed: bool = call.Strike.Crater.MASKS.all(func(key: StringName) -> bool:
 			var pit = m.spots.props.paving.get_shader_parameter(key)
-			return pit==null or pit.w==0.)
+			return pit==null or pit.w==0.) and m.spots.props.paving.shader!=m.spots.props.HOLED
 		_check(holes==row[1] and closed,"%s: 각 착탄점에 독립적인 구멍을 냈다가 모두 복구한다 (%d)"%[id,holes])
 		_check(got.n==row[1] and log.hit.size()==row[1] and log.spots.size()==row[1],"%s: %d번 떨어지고 그때마다 정산한다 (%d, %d)"%[id,row[1],log.hit.size(),got.n])
 		_check(is_equal_approx(log.bulk,row[3]),"%s: 바게트의 몸집 ×%.2f (%.2f)"%[id,row[3],log.bulk])
@@ -4101,6 +4103,26 @@ func _to_title(act: Callable) -> void:
 	m.bot = true
 	await _seconds(.6)
 
+## 셰이더 파일은 모두 시작 화면 뒤에서 미리 그려 둔다. 빠진 것은 처음 나오는 순간에 화면을 멈칫하게 한다.
+func _drawn_early() -> void:
+	var tour: RefCounted = load("res://scripts/first_draw.gd").new()
+	tour._things(m)
+	tour._screens(m)
+	for part: GeometryInstance3D in m.orbital.cut.find_children("*","GeometryInstance3D",true,false):    # 위성 장면은 통째로 미리 그린다
+		tour._dress(part,[false])
+	var ready := ["plaza_sky","plaza_prop","npc_toon","npc_toon_line"]       # 하늘, 쓰는 물건이 없는 것, 이웃의 무대에서 그려 보는 것
+	for key: Array in tour._known:
+		if key[0] is Shader:
+			ready.append(key[0].resource_path.get_file().get_basename())
+	for bit: Node in tour._dots:
+		bit.free()
+	var missing: Array[String] = []
+	for dir in ["res://scripts","res://scripts/ui"]:
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension()=="gdshader" and not file.get_basename() in ready:
+				missing.append(file)
+	_check(missing.is_empty(),"셰이더를 모두 시작할 때 미리 그려 둔다. 빠진 것은 scripts/first_draw.gd의 목록에 적는다: %s"%[missing])
+
 func _menu_words() -> Array:
 	return m.hud._title.buttons.map(func(b: Button) -> String: return b.text)
 
@@ -4116,6 +4138,7 @@ func _part_title() -> void:
 	_check(GS.title_active and not m.can_act(),"처음에는 타이틀")
 	await _seconds(1.)
 	_check(not m.swarm.warm(),"시작 화면 뒤에서 먹이 모습을 모두 만들어 둔다")
+	_drawn_early()
 	var menu: Control = m.hud._title
 	var art: TextureRect = menu.wordmark.get_node("Logo")
 	var spot := art.get_global_rect()

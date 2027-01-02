@@ -10,7 +10,7 @@ const SHUDDER := 1.12
 static var _bowl: ArrayMesh
 static var _board: ArrayMesh
 
-var _floor: ShaderMaterial
+var _floor: Node3D                 # park_props.gd
 var _slot: StringName
 var _bulk := 1.
 var _pit: MeshInstance3D
@@ -127,8 +127,8 @@ func _in_other_pit(p: Vector2) -> bool:
 			return true
 	return false
 
-func bind_floor(material: ShaderMaterial) -> void:
-	_floor = material
+func bind_floor(props: Node3D) -> void:
+	_floor = props
 
 func advance(age: float, breaking: float) -> void:
 	_boards.visible = age<SHUDDER and _boards.multimesh.visible_instance_count>0
@@ -143,10 +143,10 @@ func advance(age: float, breaking: float) -> void:
 	if _pit.visible:
 		var s := radius/PIT
 		_pit.scale = Vector3(s,s*(1.+.43*sin(PI*opened)),s)
-	if _floor:
-		_floor.set_shader_parameter(_slot,Vector4(global_position.x,global_position.z,global_position.y,radius))
+	if is_instance_valid(_floor):
+		_floor.pierce(_slot,Vector4(global_position.x,global_position.z,global_position.y,radius))
 
 func _exit_tree() -> void:
-	if _floor:
-		_floor.set_shader_parameter(_slot,Vector4.ZERO)
-		_floor = null
+	if is_instance_valid(_floor):
+		_floor.pierce(_slot,Vector4.ZERO)
+	_floor = null

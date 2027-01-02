@@ -1,5 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
+global uniform float plaza_time;     // 광장이 멈추면 같이 멈추는 시계 (main.gd)
 
 // CanvasLayer 아래의 전체 화면 ColorRect에 붙인다. strength가 0이면 완전히 투명하다.
 uniform float strength : hint_range(0., 1.) = 0.;
@@ -14,7 +15,7 @@ float hash(float id) {
 
 void fragment() {
 	vec2 p = (UV-focus)*vec2(view_aspect,1.);
-	float t = clock < 0. ? TIME : clock;
+	float t = clock < 0. ? plaza_time : clock;
 	float sector = (atan(p.y,p.x+.00001)/TAU+.5)*124.;
 	float id = floor(sector);
 	float seed = hash(id);

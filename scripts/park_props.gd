@@ -4,6 +4,7 @@ extends Node3D
 const LowPoly = preload("res://scripts/low_poly.gd")
 const Layout = preload("res://scripts/plaza_layout.gd")
 const DefaultModels = preload("res://assets/models/park/gupo_props.glb")
+const HOLED = preload("res://scripts/strike_paving.gdshader")
 
 const CAR_COLOURS := [Color.WHITE,Color("#a5c7dd"),Color("#f7cfc4"),Color("#f3d98a"),Color("#b4dccb")]
 const CONTACT := {
@@ -18,6 +19,7 @@ const TURNED := {"vending":-90.,"fountain":-90.}
 
 var _paint: ShaderMaterial
 var paving := ShaderMaterial.new()   # 광장별로 분리한 세 발의 착탄 구멍
+var _pits := {}                    # 뚫려 있는 구멍
 var _leaves := ShaderMaterial.new()
 var _painted: Array[ShaderMaterial] = []
 var _touchable := {}               # 종류 → [[MultiMesh, 덩어리의 자리]]
@@ -29,7 +31,7 @@ var _shaking: Array[Dictionary] = []
 
 func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 	_paint = paint
-	paving.shader = preload("res://scripts/strike_paving.gdshader")
+	paving.shader = paint.shader
 	_painted.append(paving)
 	_leaves.shader = preload("res://scripts/plaza_tree.gdshader")
 	_painted.append(_leaves)
@@ -72,6 +74,18 @@ func _import(scene: PackedScene, height: float, sun: Vector3) -> Array:
 	var ratio := height/bounds.size.y
 	var normalize := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*ratio),-pivot*ratio)
 	return skins.map(func(skin: Dictionary) -> Array: return [skin.mesh,normalize,skin.kind,skin.art])
+
+## 착탄 구멍 하나를 뚫거나 메운다(반경 0): 중심 xz, 지면 높이, 반경.
+## 구멍을 셈하는 바닥은 화면 한 장을 8% 늦추므로 하나라도 뚫려 있는 동안만 그 셰이더로 그린다.
+func pierce(slot: StringName, pit: Vector4) -> void:
+	paving.set_shader_parameter(slot,pit)
+	if pit.w>0.:
+		_pits[slot] = true
+	else:
+		_pits.erase(slot)
+	var shader: Shader = _paint.shader if _pits.is_empty() else HOLED
+	if paving.shader!=shader:
+		paving.shader = shader
 
 func set_light(tint: Color) -> void:
 	RenderingServer.global_shader_parameter_set("plaza_tint",tint)       # 살포기(facet.gdshader)

@@ -75,9 +75,12 @@ static func _fan(spec: Array, outer: bool) -> ArrayMesh:
 				st.add_vertex(a if face>0 else b)
 				st.add_vertex(b if face>0 else a)
 	st.generate_normals()
+	st.set_material(coat())
+	return st.commit()
+
+static func coat() -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	return st.commit()
+	return mat

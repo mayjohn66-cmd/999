@@ -93,6 +93,8 @@ func _draw_call(box: Rect2) -> void:
 
 ## 네 변 안에서 위쪽부터 시계 방향으로 걷히는 부채꼴. part만큼 남았다.
 static func _shutter(shape: PackedVector2Array, part: float) -> PackedVector2Array:
+	if part>.9995:
+		return shape               # 한 바퀴를 다 도는 부채꼴은 처음과 끝이 겹쳐 그려지지 않는다
 	var c := Vector2.ZERO
 	for p in shape:
 		c += p/shape.size()

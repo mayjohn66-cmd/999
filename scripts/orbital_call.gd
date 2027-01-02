@@ -40,6 +40,7 @@ const TURN_OWN := .5              # 직접 이만큼 빠르게 둘러보면 손�
 const VOLLEY := .45               # 3연타 융단: 다음 바게트의 과녁이 켜지기까지
 const APART := 3.2                # 그 바게트들 사이의 거리 (이보다 가깝게는 떨어지지 않는다)
 const SPREAD := .40               # 가운데 것에서 왼쪽 · 오른쪽으로 벌어지는 각도(라디안)
+const SIGHTS: Array[float] = [.5,1.,1.63,3.17,3.82,5.1]    # 상승, 앞뒤 추진, 충전, 발사, 재진입: 위성 장면의 물건이 빠짐없이 나오는 순간
 
 var hidden := false:              # 폰이나 메뉴가 화면을 덮었다
 	set(value):
@@ -220,6 +221,14 @@ func _call_down(aim: Vector3) -> void:
 	for ctx: Dictionary in _ctx.get("more",[]):
 		taken.append(_beside(taken))
 		_queue.append([VOLLEY*(taken.size()-1),ctx,taken[-1]])
+
+## 시작 화면 뒤에서 위성 장면을 몇 순간만 그려 본다(first_draw.gd). 안 그러면 셰이더를 만드느라 첫 Q가 여러 번 멈칫한다.
+func rehearse() -> void:
+	cut.play()
+	for t: float in SIGHTS:
+		cut.advance(t)
+		await get_tree().process_frame
+	cut.stop()
 
 func _drop(ctx: Dictionary, at: Vector3) -> void:
 	var away := at-_camera.global_position

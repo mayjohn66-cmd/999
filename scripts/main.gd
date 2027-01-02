@@ -479,7 +479,7 @@ func ultimate() -> void:
 func _on_struck(strike: Node3D) -> void:
 	var wave: RefCounted = strike.wave
 	wave.sweep(spots.props,fx,swarm.flock)
-	strike.crater.bind_floor(spots.props.paving)
+	strike.crater.bind_floor(spots.props)
 	looks.quake(wave)
 	feeders.quake(wave)
 	swarm.flock.loft(wave)

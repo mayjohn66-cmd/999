@@ -147,7 +147,7 @@ func _ready() -> void:
 	# 3연타는 첫 파동만 렌즈를 스친다. HUD보다 아래에서 광장 화면을 한 번만 읽는다.
 	if _primary:
 		_boom = TextureRect.new()
-		_boom.texture = preload("res://assets/ui_sfx_boom.png")
+		_boom.texture = preload("res://assets/ui/sfx_comic/ui_sfx_boom.png")
 		_boom.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_boom.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_boom.mouse_filter = Control.MOUSE_FILTER_IGNORE

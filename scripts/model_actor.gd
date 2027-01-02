@@ -725,6 +725,10 @@ void fragment() {
 		_shaders.line = shader
 	return _shaders.line
 
+## 넣어 준 동물 모델이 입는 셰이더. 시작 화면 뒤에서 미리 그려 둔다(first_draw.gd).
+static func shaders() -> Array[Shader]:
+	return [_shader(true,false),_line_shader()]
+
 ## 그림이 크면 작게 줄인 단계(밉맵)부터 쓴다. 광장의 작은 동물이라 차이는 보이지 않고 그래픽 메모리는 1/4만 쓴다.
 ## 줄인 단계가 없는 그림에는 만들어 준다. 없으면 멀리서 자글거린다.
 static func _slim(art: Texture2D) -> Texture2D:
