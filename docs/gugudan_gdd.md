@@ -125,12 +125,11 @@ flowchart TD
 ### 🏆 최종 엔딩 — 시장님 비둘기 파묻힘 항복!
 - 누적 조류 군단 **`1,000,000,000` (10억 마리)** 달성 즉시, **시장님**이 광장에 나왔다가 **비둘기 10억 마리에게 덥쳐져 파묻히며 백기를 흔들고 항복하는 코미디 피날레 컷신** 재생! *(엔딩 후 무한 모드 계속 플레이 가능)*
 
-### 🎭 3인 NPC 3D 만화 컷신 난입 — 스킬 빌드 선택 이벤트 (`ADR-050` · `v7.0` · `docs/data/skill_mods.csv`)
-- **아트 정책 (`ADR-050` — 2D AI 일러스트 전면 배제 · 100% 3D 통일)**:
-  - 유저의 2D AI 일러스트 거부감을 원천 차단하기 위해, **모든 2D AI 캐릭터 초상화·일러스트를 인게임에서 배제**하고 **100% 로우폴리 3D 모델 + Godot `SubViewport` & 툰 외곽선 셰이더(`npc_toon_line.gdshader`)**로 통일!
-  - **좌측 NPC 컷**: 6등신 로우폴리 3D NPC 3종(`npc_baker.glb` · `npc_police.glb` · `npc_rider.glb`)을 `SubViewport` 3D 카메라로 사선 만화 컷 안에 실시간 출력! *(탈모 시장님은 10억 마리 최종보스 연출을 위해 난입 제외!)*
-  - **우측 선택지 3컷**: 2D AI 그림 대신 **실제 보유 3D `.glb`(식빵 · 바게트 · 포탑 · 호루라기 등)**를 극단적 만화 앵글 + 플랫 아메리칸 그래픽노블 배경(비선택 슬레이트·호버 풀컬러) + 굵은 흰색·검정외곽선 효과음(`타다닥! · 콰아앙!! · 파앙!!`)으로 3D 렌더!
-  - **하단 만화 말풍선**: 좌측 NPC 컷으로 꼬리가 뻗은 깔끔한 만화 말풍선 안에 호버한 스킬의 핵심 키워드 형광펜(`line_up_ko` / `line_down_ko`) + NPC 1줄 구어체 대사(`npc_hover_ko`) 실시간 표시! *(시각 시안: `docs/references/skill_mod_choice_spec.png`)*
+### 🎭 3인 NPC 만화 컷신 난입 — 스킬 빌드 선택 이벤트 (`ADR-050` / `ADR-052` 개정 · `docs/data/skill_mods.csv`)
+- **아트 정책 (`ADR-052` — 조연 인간 NPC 3인 고대비 2D 셀 일러스트 + 사물/동물/시장님 3D 하이브리드)**:
+  - **좌측 NPC 컷**: 3D 인간 모델 대신 **빌리전 오리지널 고대비 2D 캐릭터 일러스트**(`docs/ui_assets/portraits/npc_{baker,police,rider}_{neutral,smug,surprised}.png`, 스타일 마스터: `docs/references/npc_portrait_style_master.jpg`)를 사선 만화 컷 안에 출력! **굵고 각진 오리지널 선화 + 강렬한 웜/쿨 명암 대비(순흑 먹음영 + 짙은 인디고/플럼 그림자)**, 표정 스왑 일관성을 위해 **손에 물건을 쥐지 않은 맨손 바스트업** 규격 적용. *(시장님 `mayor_bald.glb`는 3D 광장 쫓아내기 & 10억 마리 최종보스 연출 전용!)*
+  - **우측 선택지 3컷**: **실제 보유 3D `.glb`(식빵 · 바게트 · 포탑 · 호루라기 등)**를 극단적 만화 앵글 + 플랫 아메리칸 그래픽노블 배경(비선택 슬레이트·호버 풀컬러) + 굵은 만화 효과음(`docs/ui_assets/sfx_comic/`)으로 3D 렌더!
+  - **하단 만화 말풍선**: `docs/ui_assets/ui_comic_speech_bubble.png` 기반 말풍선 안에 호버한 스킬의 핵심 키워드 형광펜(`line_up_ko` / `line_down_ko`) + NPC 1줄 구어체 대사(`npc_hover_ko`) 실시간 표시! *(시각 시안: `docs/references/skill_mod_choice_spec.png`)*
   - **도감·발견 팝업·장비 상점**: 이미 확보된 3D `.glb` 자산 전원을 `photo_studio.gd` 실시간/사전 3D 스튜디오 렌더로 통일.
 - **난입 매칭 (`docs/data/skill_mods.csv`)**:
   - **🥖 빵집 사장님 (1차 — 좌클릭 차징 해금 후)**: `기관총 손목` / `거대 압축빵` / `산탄 폭죽`

@@ -1896,9 +1896,15 @@
   - **권장 수치 보정 (연속 흐름 유지 + 무게감 복구, 총 `~4.3초`)**:
     - `orbit_sequence.gd`: `DIP = 0.14`, `RISE = 0.70`, `DOCK = 1.05` *(도킹·해치·레티클 `parallel()` 유지)*, `BUILD = 1.15` *(단일 `EASE_IN` 가속 유지)* → 위성 컷신 `3.04s`
     - `bread_strike.gd`: `ARRIVAL_PAUSE = 0.22` *(광장 복귀 과녁 인지 한 호흡)*, `FALL = 0.90` *(버스 크기 바게트 운석 낙하감 복구!)*, `BRAKE = 0.13` → 흑백 임팩트 프리즈 → `BOOM!` 대폭발!
-- **[DESIGN | 2027-01-02 v7.18 — 6등신 로우폴리 3D NPC 1호 `빵집 사장님` (`docs/models/characters/npc_baker.glb`) 1차 납품 완료!]** `@JUICE`
+- **[DESIGN | 2027-01-02 v7.18 — 6등신 로우폴리 3D NPC 1호 `빵집 사장님` (`docs/models/characters/npc_baker.glb`) 1차 납품 완료!]** `@JUICE` *(⚠️ `v7.19 / ADR-052`에 의해 폐기됨 — 아래 최신 공지 확인)*
   - 규격: `6,000 tris` · 키 `1.65m` · `-Z` 정면 · `Y=0.0` 접지 · 무광 플랫 셰이딩 (`Roughness 0.88`) · 얼굴 눈/다크서클 2D 텍스처 투영 보정 완료!
   - `ADR-050` 3D `SubViewport` 만화 스킬 개조 컷신 좌측 패널에 바로 테스트 연동해 보실 수 있습니다. *(추후 미세 다듬기 및 나머지 2인 `npc_police.glb` · `npc_rider.glb` 순차 납품 예정)*
+- **[DESIGN | 2027-01-02 v7.19 — `ADR-052` 조연 인간 NPC 3인 2D 고대비 각진 셀 일러스트 확정 (`npc_baker.glb` 3D 폐기)]** `@JUICE`
+  - **결정 사항 (`[USER]` 직접 확정)**:
+    1. 3D 인간 캐릭터(`npc_baker.glb` 등) 제작을 공식 폐기하고 임시 납품본 `docs/models/characters/npc_baker.glb`를 저장소에서 제거했습니다. *(3D 광장은 비둘기 · 동물 28종 · 장비/살포기/소품 · 시장님 `mayor_bald.glb` 그대로 유지!)*
+    2. 스킬 개조 만화 컷신 **좌측 NPC 패널**은 `SubViewport` 3D 대신 **2D 표정 포트레이트(`assets/portraits/npc_{baker,police,rider}_{neutral,smug,surprised}.png`)** 출력으로 확정합니다! *(우측 선택지 3컷은 기존 `ADR-050`대로 보유 3D `.glb` 만화 앵글 렌더 유지)*
+    3. **신규 2D 그림체 마스터 확정 (`docs/references/npc_portrait_style_master.jpg`)**: **굵고 각진 오리지널 선화 + 강렬한 웜/쿨 고대비 셀 채색(순흑 먹음영 + 인디고/플럼 그림자)** + **손에 소품을 쥐지 않은 깔끔한 맨손 바스트업** 규격 확정!
+    4. 현재 이미지 생성 일시 쿼터 쿨다운(`~4h40m`) 해제 즉시 신규 그림체 3인×3표정 투명 PNG 9종을 `docs/ui_assets/portraits/`에 일괄 교체 납품할 예정입니다. *(임시로 기존 `docs/ui_assets/portraits/` 파일명으로 UI 레이아웃 먼저 연결해두시면 파일 교체만으로 바로 적용됩니다!)*
 
 
 
