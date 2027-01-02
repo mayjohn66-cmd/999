@@ -199,6 +199,7 @@ func _reset_plaza(loud: bool) -> void:
 	player.pose(camera,1.)
 	swarm.clear()
 	fx.clear()
+	confetti.clear()
 	orbital.clear()
 	spots.reset()
 	strays.reset()

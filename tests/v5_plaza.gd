@@ -221,6 +221,18 @@ func _tap(button: Control) -> void:
 func _shown() -> int:
 	return roundi(m.swarm.flock.Mix.MOST*GS.get_swarm_density_scale())
 
+## 지금 화면에 그려져 있는 동전 · 부스러기 · 하트와 반짝이 · 색종이 · 뒤질 곳의 반짝임. 광장이 멈추면 마지막에 그린 것이 그대로 남는다.
+func _still_drawn() -> Dictionary:
+	var out := {}
+	for place: Node in [m.swarm.coins,m.swarm.specks,m.fx,m.confetti,m.spots]:
+		var n := 0
+		for node: Node in [place]+place.get_children():
+			if node is MultiMeshInstance3D and node.visible:
+				n += node.multimesh.instance_count if node.multimesh.visible_instance_count<0 else node.multimesh.visible_instance_count
+		if n>0:
+			out[{m.swarm.coins:"coins",m.swarm.specks:"specks",m.fx:"fx",m.confetti:"confetti",m.spots:"glints"}[place]] = n
+	return out
+
 func _on_ground_value() -> int:
 	var sum := 0
 	for c: Dictionary in m.swarm.coins.items:
@@ -1592,11 +1604,17 @@ func _part_day() -> void:
 	await _until(func() -> bool: return not GS._pending.is_empty(),2.)
 	var won: int = GS.day_won
 	var ground: int = GS.ground_value
+	# 하트가 피고 색종이가 날리는 한가운데서 하루가 끝난다
+	m.fx.hearts(Vector3(0,1,2),6)
+	m.fx.ring(Vector3(0,.1,2),4.,9.,Color.WHITE)
+	m.confetti.burst(Vector3(0,.4,2))
 	GS.day_left = .01
 	await _until(func() -> bool: return eve.on(),1.)
 	_check(books.size()==1 and books[0].birds==4 and books[0].day==1 and books[0].record and books[0].won>=won+roundi(ground*.5/10.)*10,"날아가던 먹이까지 세어 오늘의 장부를 적는다 %s"%[books])
 	_check(eve.phase==eve.CHASE and not m.can_act() and hud.cinematic,"해가 지면 시장님이 쫓아낸다")
 	await process_frame
+	var drawn := _still_drawn()
+	_check(drawn.has("coins") and drawn.has("fx") and drawn.has("confetti"),"쫓겨나는 동안은 동전과 하트와 색종이가 그대로 보인다 %s"%[drawn])
 	_check(not hud._play.visible and not m.hands.rig.is_visible_in_tree(),"화면 정보와 손을 치운다")
 	# 1.5초 동안: 달려와 코앞에서 밀어낸다. 무엇을 눌러도 건너뛰거나 메뉴가 열리지 않는다
 	var near := 99.
@@ -1620,6 +1638,8 @@ func _part_day() -> void:
 	_check(near<1.4 and back>1.8,"코앞(%.2fm)까지 달려와 %.1fm 밀어낸다"%[near,back])
 	_check(not hud.menu_open() and not hud.phone_open and eve.phase==eve.PAGE and page.on() and not page.settled(),"끝나면 정산지가 펼쳐진다. 마구 누른 글쇠는 듣지 않는다")
 	_check(page.book==books[0] and GS.pigeons==0 and m.swarm.flock.count==Vector3i.ZERO and _on_ground_value()==0,"정산지에는 오늘의 장부가 실리고, 그 뒤에서 광장이 빈다 (%d마리, 동전 %d)"%[GS.pigeons,_on_ground_value()])
+	drawn = _still_drawn()
+	_check(drawn.is_empty(),"광장이 멈추기 전에 그려 둔 동전과 하트와 색종이도 함께 지워진다 %s"%[drawn])
 	_check(eve._mayor==null and root.disable_3d,"정산지가 덮은 동안은 광장을 그리지 않는다")
 	# 숫자가 올라가는 동안 누르면 끝까지 보여 주고, 다 보고 누르면 구구마켓이다
 	_key(KEY_SPACE)

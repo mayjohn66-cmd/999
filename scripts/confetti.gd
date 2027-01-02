@@ -40,6 +40,10 @@ func burst(at: Vector3, power := 7., reach := 6.) -> void:
 	show()
 	set_process(true)
 
+func clear() -> void:
+	hide()
+	set_process(false)
+
 func _process(delta: float) -> void:
 	if GameState.paused:
 		return

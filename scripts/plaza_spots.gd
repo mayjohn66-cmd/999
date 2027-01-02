@@ -90,6 +90,8 @@ func reset() -> void:
 	for spot in spots:
 		spot.wait = 0.
 		spot.done = false
+	if _glints:
+		_glints.visible_instance_count = 0
 
 ## 이곳의 동전을 오늘 몫으로 가져간다. 누가 벌써 뒤졌으면 false.
 func take(spot: Dictionary) -> bool:

@@ -148,11 +148,15 @@ func stars(at: Vector3, count := 6, color := Color("#ffe16a"), spread := 1.6) ->
 func bang(at: Vector3) -> void:
 	spawn(BANG,at,Vector3(0,.35,0),.75,.34,Color("#ffd23f"),{"drag":2.,"turn":0.})
 
+## 모두 치운다. 저녁에는 광장이 멈춰 새로 그리지 않으므로, 그려 둔 것까지 여기서 지운다.
 func clear() -> void:
 	_items.clear()
 	_rings.clear()
 	for words in _prices:
 		words.hide()
+	if _sprites:
+		_sprites.visible_instance_count = 0
+		_circles.visible_instance_count = 0
 
 func _process(delta: float) -> void:
 	if GameState.paused:

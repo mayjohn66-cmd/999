@@ -23,15 +23,16 @@ const CUTS := [
 	[Vector2(650.5,42),Vector2(942.5,42),Vector2(914.5,475.5),Vector2(622,487)],
 	[Vector2(951,42),Vector2(1232,42),Vector2(1232,464),Vector2(922.5,475.5)],
 ]
-## 말풍선의 테두리. 꼬리 끝(TAIL)과 그 양옆 밑동만 뾰족하게 둔다
-const BUBBLE := [Vector2(813,685),Vector2(322,684),Vector2(132,679.5),Vector2(98,671),Vector2(82,661),Vector2(70,649),Vector2(62,635),Vector2(58.5,623),Vector2(57,588),Vector2(65,563),Vector2(79,546.5),
-	Vector2(88,541),Vector2(121,529),Vector2(157,525.7),Vector2(178,482),Vector2(220.5,522),Vector2(331,517),Vector2(579,512.3),Vector2(975,512.3),Vector2(1152,517.7),Vector2(1181,522),Vector2(1203,532),
-	Vector2(1217,546),Vector2(1226.5,567),Vector2(1229,584),Vector2(1229,610),Vector2(1224,633),Vector2(1218,645),Vector2(1205,660),Vector2(1191,669),Vector2(1172,676),Vector2(1137,681.5)]
-const TAIL := 14
+## 말풍선. 받은 그림을 절반쯤으로 줄여 놓는다. 꼬리와 네 모서리는 그대로 두고 그 사이만 옆으로 늘인다
+const BALLOON: Texture2D = preload("res://assets/ui/ui_comic_speech_bubble.png")
+const BUBBLE := Rect2(57,482,1173,205)
+const PAINT := Rect2(12,12,645,394)                     # 그림에서 말풍선이 있는 자리
+const SLICE := [12.,62.,76.,205.,595.,657.]             # 왼쪽 모서리 | 늘이는 곳 | 꼬리 | 늘이는 곳 | 오른쪽 모서리
+const TAIL := 187.0                                     # 꼬리를 놓는 자리. 이웃의 컷 아래
 const SAY := Vector2(125,584)      # 말의 왼쪽 끝과 가운데 높이
 const SAY_WIDE := 880.0
 const MARKS := Vector2(125,620)    # 형광펜 줄
-const GO := Rect2(1036,569,164,72)
+const GO := Rect2(1022,569,164,72)
 const GREEN := Color("#34d399")
 const PINK := Color("#fb7185")
 const ORANGE := Color("#ff6b35")
@@ -93,7 +94,6 @@ var _held := false
 var _hits := 0
 var _quake := 0.0
 var _puff := 0.0                  # 말이 바뀔 때 말풍선이 살짝 부푼다
-static var _round := PackedVector2Array()
 
 func _ready() -> void:
 	name = "NpcTalk"
@@ -475,28 +475,11 @@ func _draw_rim() -> void:
 	rim.draw_rect(box.grow(-3.),ORANGE)
 	Comic.write(rim,Ink.BOLD,_name,box.position.x+14.,box.get_center().y,17,Color.WHITE)
 
-## 꼬리만 뾰족하고 나머지는 둥근 말풍선: 꼬리 밑동에서 밑동까지의 모서리를 네 번 깎는다
-static func _balloon() -> PackedVector2Array:
-	if _round.is_empty():
-		var body := PackedVector2Array()
-		for i in BUBBLE.size()-1:
-			body.append(BUBBLE[(TAIL+1+i)%BUBBLE.size()])
-		for pass_ in 4:
-			var next := PackedVector2Array([body[0]])
-			for i in body.size()-1:
-				next.append(body[i].lerp(body[i+1],.25 if i>0 else .0))
-				next.append(body[i].lerp(body[i+1],.75 if i<body.size()-2 else 1.))
-			body = next
-		_round = body
-		_round.append(BUBBLE[TAIL])
-	return _round
-
 func _draw_bubble() -> void:
-	var line := _balloon()
-	Comic.fill(_bubble,line,Color.WHITE)
-	var ring := line.duplicate()
-	ring.append(line[0])
-	_bubble.draw_polyline(ring,Comic.BLACK,4.,true)
+	var k := BUBBLE.size.y/PAINT.size.y
+	var at := [BUBBLE.position.x,BUBBLE.position.x+(SLICE[1]-SLICE[0])*k,TAIL,TAIL+(SLICE[3]-SLICE[2])*k,BUBBLE.end.x-(SLICE[5]-SLICE[4])*k,BUBBLE.end.x]
+	for i in 5:
+		_bubble.draw_texture_rect_region(BALLOON,Rect2(at[i],BUBBLE.position.y,at[i+1]-at[i],BUBBLE.size.y),Rect2(SLICE[i],PAINT.position.y,SLICE[i+1]-SLICE[i],PAINT.size.y),Color.WHITE,false,false)
 	if _ids.is_empty():
 		return
 	var words := "\"%s\""%_line

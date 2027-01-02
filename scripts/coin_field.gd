@@ -105,8 +105,14 @@ func restore(value: int, around: Vector3) -> void:
 		var a := i*2.4
 		drop(pile[i],Ground.nearest(around+Vector3(cos(a),0,sin(a)-.6)*(1.4+.35*i)),.3+.08*i)
 
+## 모두 치운다. 저녁에는 광장이 멈춰 새로 그리지 않으므로, 그려 둔 것까지 여기서 지운다.
 func clear() -> void:
 	items.clear()
+	for kind: String in _batches:
+		_batches[kind].visible_instance_count = 0
+	if _stars:
+		_stars.visible_instance_count = 0
+		_shades.visible_instance_count = 0
 
 ## 가장 오래 놓여 있던 것을 가장 가까운 동전에 합친다.
 func _merge() -> void:
