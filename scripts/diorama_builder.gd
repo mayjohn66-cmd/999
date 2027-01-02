@@ -29,12 +29,13 @@ void fragment() {
 """
 	var paint := ShaderMaterial.new()
 	paint.shader = shader
+	var props := ParkProps.new()
+	# 포장석 아래 받침면도 함께 뚫되, 하늘과 별도 소품에는 구멍을 내지 않는다.
 	for mesh: MeshInstance3D in plaza.find_children("*","MeshInstance3D",true,false):
-		mesh.material_override = paint
+		mesh.material_override = props.paving
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	plaza.set_meta("paint",paint)
 	plaza.name = "Plaza"
-	var props := ParkProps.new()
 	props.name = "ParkProps"
 	plaza.add_child(props)
 	props.build(paint)

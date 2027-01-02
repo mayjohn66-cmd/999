@@ -219,7 +219,7 @@ func _shape(_in_air: bool) -> void:
 	var shake := tremble*sin(t*47.)*.018
 	var tall_now := spring(_start)
 	var stretch := Vector3(1./sqrt(tall_now),tall_now,1./sqrt(tall_now))
-	var ahem := smoothstep(.0,.22,_cough)*(1.-smoothstep(COUGH-.25,COUGH,_cough))
+	var ahem := smoothstep(.0,.31,_cough)*(1.-smoothstep(COUGH-.32,COUGH,_cough))
 	var hack := maxf(exp(-absf(_cough-.38)*16.),exp(-absf(_cough-.64)*16.))*ahem      # 콜록, 콜록
 	var breath := .008*sin(t*2.2)
 	# 다리: 앞으로 뻗을 때 무릎을 접고, 딛는 발의 신발 바닥이 땅에 닿게 몸을 내린다
@@ -270,9 +270,13 @@ func _shape(_in_air: bool) -> void:
 	var fist := Vector3(-.330,1.210+.045*sin(t*21.),-.215)
 	var flail := Vector3(-.415-.035*sin(t*19.),1.310+.085*sin(t*17.),-.115)
 	var rage := megaphone*shout*(1.-panic)
-	var left := hip.lerp(swing,w).lerp(BEHIND*Vector3(-1,1,1),proud).lerp(fist,rage).lerp(flail,panic*(1.-w*.25))
+	# 뒷짐을 먼저 풀고 양옆으로 손을 빼낸 뒤 어깨 높이까지 들어 올린다.
+	var flinch := panic*(1.-w*.25)*smoothstep(.045,.235,_start)
+	var release_arc := .14*sin(PI*proud)*panic
+	var left := hip.lerp(swing,w).lerp(BEHIND*Vector3(-1,1,1),proud).lerp(fist,rage).lerp(flail,flinch)
+	left.x -= release_arc
 	var turn_l := ease_l.slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w).slerp(Quaternion.from_euler(Vector3(-.5,0,-1.5)),proud)
-	turn_l = turn_l.slerp(Quaternion.from_euler(Vector3(2.75,.15,.10)),rage).slerp(Quaternion.from_euler(Vector3(2.80,-.35,-.25-.35*sin(t*19.+.6))),panic*(1.-w*.25))
+	turn_l = turn_l.slerp(Quaternion.from_euler(Vector3(2.75,.15,.10)),rage).slerp(Quaternion.from_euler(Vector3(2.80,-.35,-.25-.35*sin(t*19.+.6))),flinch)
 	var sweep := t*17.
 	left = left.lerp(Vector3(-.42-.12*sin(sweep),1.27+.25*sin(sweep+.5),-.30-.12*cos(sweep)),shoo)
 	turn_l = turn_l.slerp(Quaternion.from_euler(Vector3(2.70,-.35,-.25-.55*sin(sweep+.6))),shoo)
@@ -289,16 +293,19 @@ func _shape(_in_air: bool) -> void:
 	var high := Vector3(lerpf(.385,.05,out)+.055*sin(_wave),1.365+sprout,lerpf(-.085,.0,out))
 	var turn_r := Quaternion.from_euler(Vector3(.35,0,-.05)).slerp(Quaternion.from_euler(Vector3(1.35,0,0)),w)
 	turn_r = turn_r.slerp(Quaternion.from_euler(Vector3(-.5,0,1.5)),proud)
-	var wild := panic*(1.-w*.25)*float(not armed)
+	var wild := flinch*float(not armed)
 	var cover := Quaternion.from_euler(Vector3(1.9,0,.95))
 	turn_r = turn_r.slerp(Quaternion.from_euler(Vector3(2.80,.35,.25+.35*sin(t*18.1+2.1))),wild)
 	turn_r = turn_r.slerp(face*cover,ahem)
 	turn_r = turn_r.slerp(hold,megaphone)
 	turn_r = turn_r.slerp(Quaternion(Vector3.BACK,-lerpf(.42,.52,limp)*sin(_wave+.5))*Quaternion(Vector3.RIGHT,1.35),up)
 	var hand := rest.lerp(BEHIND,proud).lerp(Vector3(.415+.035*sin(t*18.1+1.),1.310+.085*sin(t*16.2+1.9),-.115),wild)
+	hand.x += release_arc
 	hand = hand.lerp(Vector3(.42+.12*sin(sweep+1.9),1.27+.25*sin(sweep+2.4),-.30-.12*cos(sweep+1.9)),shoo)
 	turn_r = turn_r.slerp(Quaternion.from_euler(Vector3(2.70,.35,.25+.55*sin(sweep+2.5))),shoo)
-	hand = hand.lerp(NECK+face*(LIPS+Vector3(.02,-.045+.02*hack,-.055))-face*cover*PALM,ahem)
+	# 손목이 등에서 입까지 몸통을 관통하지 않도록 오른쪽 허리를 돌아간다.
+	var cover_at := NECK+face*(LIPS+Vector3(.02,-.045+.02*hack,-.055))-face*cover*PALM
+	hand = hand.lerp(cover_at,ahem)+Vector3(.27,-.13,0.)*sin(PI*ahem)*proud
 	_reach("R",hand.lerp(mouth,megaphone).lerp(high,up),Vector3(1.,-.55-.3*megaphone,lerpf(.35-.3*megaphone,.10,proud)),turn_r,lerpf(1.,0.,maxf(wild,shoo)*(1.-up)*(1.-megaphone)))
 	_horn.scale = Vector3.ONE*maxf(.001,1.-smoothstep(.0,.1,up))
 	_horn.visible = armed and up<.1

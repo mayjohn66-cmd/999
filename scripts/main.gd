@@ -477,10 +477,9 @@ func ultimate() -> void:
 
 ## 콰과광! 바게트가 꽂혔다: 화면이 번쩍하고 광장의 모든 것이 들썩인다.
 func _on_struck(strike: Node3D) -> void:
-	if not orbital.broadcast:
-		hud.boom("콰앙!!",roundi(92.*lerpf(1.,strike.bulk,.6)))
 	var wave: RefCounted = strike.wave
 	wave.sweep(spots.props,fx,swarm.flock)
+	strike.crater.bind_floor(spots.props.paving)
 	looks.quake(wave)
 	feeders.quake(wave)
 	swarm.flock.loft(wave)

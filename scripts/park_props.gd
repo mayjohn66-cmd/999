@@ -17,6 +17,7 @@ const CONTACT := {
 const TURNED := {"vending":-90.,"fountain":-90.}
 
 var _paint: ShaderMaterial
+var paving := ShaderMaterial.new()   # 광장별로 분리한 세 발의 착탄 구멍
 var _leaves := ShaderMaterial.new()
 var _painted: Array[ShaderMaterial] = []
 var _touchable := {}               # 종류 → [[MultiMesh, 덩어리의 자리]]
@@ -28,6 +29,8 @@ var _shaking: Array[Dictionary] = []
 
 func build(paint: ShaderMaterial, directory := Layout.PARK) -> void:
 	_paint = paint
+	paving.shader = preload("res://scripts/strike_paving.gdshader")
+	_painted.append(paving)
 	_leaves.shader = preload("res://scripts/plaza_tree.gdshader")
 	_painted.append(_leaves)
 	var defaults := DefaultModels.instantiate()

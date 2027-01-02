@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 // 궤도 바게트의 황금 과녁. 떨어질 때가 가까울수록 밝은 고리가 가운데로 조여든다(close).
-// 바게트가 꽂히고 나면(burst) 과녁은 사라지고 바닥이 별 모양으로 갈라진 자국이 남는다.
+// 바게트가 꽂히고 나면(burst) 과녁은 사라지고 바닥이 갈라진 자국만 단면 바깥에 남는다.
 global uniform float plaza_time;
 uniform float open = 1.;
 uniform float close = 0.;
@@ -46,15 +46,23 @@ void fragment() {
 	float r = length(p);
 	float a = atan(p.y, p.x);
 	if (burst > 0.) {
-		float n = 13.;
-		float cell = floor(a / TAU * n + .5);
-		float k = 1. - abs(fract(a / TAU * n + .5) - .5) * 2.;
-		float edge = mix(.27, .50 + .13 * sin(cell * 5.1), pow(k, 3.2)) * mix(.4, 1., burst);
-		float px = fwidth(r) * 1.5;
-		float crack = 1. - smoothstep(edge - px, edge, r);
-		float inner = 1. - smoothstep(edge * .62 - px, edge * .62, r);
-		ALBEDO = mix(dirt * 1.5, dirt, inner);
-		ALPHA = crack * (.62 + .22 * inner) * power;
+		// 단면을 덮지 않는 가는 균열. 타일 경계에서 방향을 꺾고 바깥으로 갈수록 가늘어진다.
+		float px = max(.001,fwidth(r));
+		float s = a/TAU*15. + .5;
+		float cell = floor(s);
+		float seed = sin(cell*7.1);
+		float end_r = (.59+.19*seed) * mix(.39,1.,burst);
+		float along = r/max(.01,end_r);
+		float turn = abs(fract(r*6.8+cell*.32)-.5)*.53-.13;
+		float line = fract(s)-.5+turn*seed;
+		float width = mix(.021,.001,clamp(along,0.,1.));
+		float fork = abs(line-.84*(r-.41))*r*.419;
+		float branch = (1.-smoothstep(.0,width*.62+px,fork))*smoothstep(.39,.47,r);
+		float main_line = 1.-smoothstep(width,width+px,abs(line)*r*.419);
+		float rim = 1.-smoothstep(.28,.44,r);
+		float crack = max(branch,main_line)*(1.-smoothstep(end_r-.07,end_r,r));
+		ALBEDO = dirt;
+		ALPHA = max(.88*crack,.32*rim)*smoothstep(.20,.26,r)*power;
 	} else if (relay) {
 		// 가느다란 거리계만 두었다가 상공 진입 시 사선 띠와 안쪽을 향하는 네 화살표를 펼친다.
 		float size = max(.001,open*mix(.34,.93,warning));

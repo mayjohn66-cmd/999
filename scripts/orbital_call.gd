@@ -1,6 +1,6 @@
 extends Node3D
 ## 필살기 "궤도 바게트" (v6.9 · Q)의 1인칭: 손에 든 것을 잠깐 내리고, 호출기를 꺼내 덮개를 딸깍 열고, 빨간 단추를 쾅 누른다.
-## 꺼내기 → 시선 고정 → 안전 가드 → 주먹 → 궤도로 컷. 궤도와 착탄은 같은 시계를 쓴다.
+## 꺼내기 → 시선 고정 → 안전 가드 → 주먹 → 상공으로 상승. 궤도와 착탄은 같은 시계를 쓴다.
 
 signal shaken(amount: float)
 signal struck(strike: Node3D)
@@ -96,6 +96,8 @@ func setup(camera: Camera3D, swarm: SwarmSim, fx: Node3D, hands: Node) -> void:
 	for node: Node3D in [_hold,_right,_left]:
 		node.hide()
 		camera.add_child(node)
+	SwarmSim.dress_piece(cut.projectile,"bread_baguette",false)
+	cut.relay.goal_width = preload("res://scripts/ui/goal_bar.gd").WIDTH
 	_camera.add_child(cut)
 	Strike.warm()
 	GameState.ultimate_started.connect(_begin)
@@ -163,7 +165,7 @@ func gaze() -> Vector2:
 	var settle := smoothstep(Strike.STUCK+.14,Strike.STUCK+Strike.BREAK_FRONT+.27,after)
 	var up: float = smoothstep(.10,Strike.AIM,t)*(1.-settle)
 	var tip := 4.5*smoothstep(.32,1.12,after)*(1.-settle)
-	var follow := smoothstep(Strike.AIM-.46,Strike.AIM+.31,t)*(1.-smoothstep(-.52,-Strike.FLASH,after))
+	var follow := smoothstep(Strike.AIM-.46,Strike.AIM+.16,t)*(1.-smoothstep(Strike.AIM+.24,Strike.CONTACT-.10,t))
 	var thump := 0.
 	for one in strikes:
 		var age: float = one.t-Strike.HIT
@@ -224,6 +226,10 @@ func _drop(ctx: Dictionary, at: Vector3) -> void:
 	away.y = 0.
 	ctx.at = at
 	var one: Node3D = Strike.call_down(self,_fx,_swarm,ctx,at,away.normalized(),broadcast)
+	# 다음 발의 타일이 앞서 파인 자리를 덮지 않게 세 발이 서로의 자리를 기억한다.
+	for other: Node3D in strikes:
+		other.crater.nearby.append(Vector2(at.x,at.z))
+		one.crater.nearby.append(Vector2(other.position.x,other.position.z))
 	if strikes.is_empty():
 		one.orbit_advanced.connect(cut.advance)
 	strikes.append(one)

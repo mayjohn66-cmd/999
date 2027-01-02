@@ -2,11 +2,8 @@ extends MultiMeshInstance3D
 ## 균열에서 뜯겨 나간 포장석. 한 묶음으로 그리며 착탄 시계만 사용한다.
 
 const Ground = preload("res://scripts/plaza_ground.gd")
-const GRAVITY := 21.
+const GRAVITY := 29.
 const BOUNCE := .21
-const EDGE := [Vector2(-.5,-.29),Vector2(.14,-.52),Vector2(.5,-.17),
-	Vector2(.32,.48),Vector2(-.26,.37),Vector2(-.55,.06)]
-
 class Chip:
 	var start: Vector3
 	var shift: Vector3
@@ -22,42 +19,49 @@ static var _tile: ArrayMesh
 var _chips: Array[Chip] = []
 var _end := 0.
 
-## 밝은 윗면, 깨진 모서리, 어두운 시멘트 단면. 금화나 빵가루와 다른 실루엣을 낸다.
+## 날아가는 돌은 정육면체에 가까운 덩어리, 들썩이는 포장석은 같은 단면의 얇은 판이다.
 static func tile() -> ArrayMesh:
-	if _tile:
-		return _tile
+	if not _tile:
+		_tile = block(false)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://scripts/facet.gdshader")
+		mat.next_pass = ToonFactory._get_outline_pass(.007)
+		_tile.surface_set_material(0,mat)
+	return _tile
+
+static func block(board: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
-	for i in EDGE.size():
-		var p: Vector2 = EDGE[i]
-		var q: Vector2 = EDGE[(i+1)%EDGE.size()]
-		var a := Vector3(p.x,.045,p.y)
-		var b := Vector3(q.x,.045,q.y)
-		var c := Vector3(.86*p.x,.11,.86*p.y)
-		var d := Vector3(.86*q.x,.11,.86*q.y)
-		var e := Vector3(.91*p.x,-.11,.91*p.y)
-		var f := Vector3(.91*q.x,-.11,.91*q.y)
-		st.set_color(Color("#ffefdb").srgb_to_linear())
-		for v: Vector3 in [Vector3.UP*.11,c,d]:
+	var bevel := .025 if board else .065
+	var rise := .14 if board else .068
+	for i in 4:
+		var turn := Basis(Vector3.UP,-PI*.5*i)
+		var a := turn*Vector3(-.5+bevel,.5,-.5+bevel)
+		var b := turn*Vector3(.5-bevel,.5,-.5+bevel)
+		var c := turn*Vector3(-.5,.5-rise,-.5)
+		var d := turn*Vector3(.5,.5-rise,-.5)
+		var e := turn*Vector3(-.5,-.5,-.5)
+		var f := turn*Vector3(.5,-.5,-.5)
+		st.set_color(Color.WHITE if board else Color("#ffedd3").srgb_to_linear())
+		for v: Vector3 in [Vector3.UP*.5,a,b]:
 			st.add_vertex(v)
-		st.set_color(Color("#ddc4ac").srgb_to_linear())
-		for v: Vector3 in [c,a,b,c,b,d]:
+		st.set_color(Color("#f1d6b7").srgb_to_linear())
+		for v: Vector3 in [c,d,b,c,b,a]:
 			st.add_vertex(v)
-		st.set_color(Color("#bda48e").srgb_to_linear())
-		for v: Vector3 in [a,e,f,a,f,b]:
+		st.set_color(Color("#b59b85" if i%2 else "#d2b094").srgb_to_linear())
+		for v: Vector3 in [e,f,d,e,d,c]:
 			st.add_vertex(v)
-		st.set_color(Color("#a08976").srgb_to_linear())
-		for v: Vector3 in [Vector3.DOWN*.15,f,e]:
+		st.set_color(Color("#907563").srgb_to_linear())
+		for v: Vector3 in [Vector3.DOWN*.5,f,e]:
 			st.add_vertex(v)
+		if board:
+			# 밑판은 타일과 같은 한 번의 그리기로 처리하되, 그림자는 지면에 남긴다.
+			st.set_color(Color(1.,1.,1.,0.))
+			for v: Vector3 in [Vector3.ZERO,e,f]:
+				st.add_vertex(v)
 	st.generate_normals()
-	_tile = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 1.
-	mat.next_pass = ToonFactory._get_outline_pass(.008)
-	_tile.surface_set_material(0,mat)
-	return _tile
+	return st.commit()
 
 func prepare(at: Vector3, player: Vector3, bulk: float, shot: int) -> void:
 	hide()
@@ -75,14 +79,17 @@ func prepare(at: Vector3, player: Vector3, bulk: float, shot: int) -> void:
 	var eye := (player-at).slide(Vector3.UP)
 	for i in count:
 		var chip := Chip.new()
-		var large := i%3==0
-		var angle := i*2.399963+shot*.71+rng.randf_range(-.15,.15)
+		# 큰 돌 하나가 치솟고 그 방향으로 조금씩 늦게 두세 개의 작은 조각이 따라간다.
+		var group := i>>2
+		var rank := i%4
+		var large := rank==0
+		var angle := group*2.399963+shot*.71+.35+rank*rng.randf_range(-.14,.14)
 		var out := Vector3(cos(angle),0,sin(angle))
-		var size := power*(rng.randf_range(.44,.71) if large else rng.randf_range(.12,.30))
-		chip.start = out*bulk*rng.randf_range(1.04,1.68)
-		chip.launch = rng.randf_range(.015,.15) if large else rng.randf_range(.0,.075)
-		chip.span = sqrt(power)*rng.randf_range(.79 if large else .53,1.24)
-		var travel := rng.randf_range(4.6 if large else 2.4,6.8)*power
+		var size := power*(rng.randf_range(.63,.91) if large else .40*pow(.58,rank-1))*rng.randf_range(.84,1.08)
+		chip.start = out*bulk*rng.randf_range(1.28,1.67)
+		chip.launch = .008+.014*(group%4)+.026*rank
+		chip.span = sqrt(power)*(1.16-.09*(group%4)-.058*rank+rng.randf_range(-.036,.055))
+		var travel := rng.randf_range(3.8,5.9)*power*(1.+rank*.08)
 		# 가까운 카메라를 향하는 조각은 플레이어 앞에서 먼저 내려앉는다.
 		if out.dot(eye.normalized())>.76:
 			travel = minf(travel,maxf(.6,eye.length()-chip.start.length()-2.))
@@ -92,13 +99,13 @@ func prepare(at: Vector3, player: Vector3, bulk: float, shot: int) -> void:
 			land = at+chip.start+out*travel
 		chip.shift = out*travel
 		chip.shift.y = Ground.height(land.x,land.z)-at.y
-		chip.size = Vector3(size,size*rng.randf_range(.85,1.43),size*rng.randf_range(.52,1.16))
+		chip.size = Vector3(size,size*rng.randf_range(.83,1.07),size*rng.randf_range(.82,1.08))
 		chip.flat = Basis(Vector3.UP,angle)
 		chip.axis = (out.cross(Vector3.UP)+Vector3.UP*rng.randf_range(-.64,.64)).normalized()
-		chip.spin = TAU*roundf(rng.randf_range(1.,2.3))*(1. if i%2 else -1.)
+		chip.spin = (TAU if large else 2.*TAU)*(1. if i%2 else -1.)
 		_chips.append(chip)
 		_end = maxf(_end,chip.launch+chip.span*(1.+BOUNCE)+.43)
-		multimesh.set_instance_color(i,Color(1.,.64,.51) if i%3==1 else Color.WHITE)
+		multimesh.set_instance_color(i,Color(1.,.64,.51) if group%3==1 else Color.WHITE)
 	multimesh.visible_instance_count = 0
 
 func advance(age: float, effects: Node3D) -> void:
@@ -122,11 +129,11 @@ func advance(age: float, effects: Node3D) -> void:
 		p += chip.shift.slide(Vector3.UP)*.085*v*(2.-v)
 		if down>=0. and not chip.landed:
 			chip.landed = true
-			if i%3==0:
+			if i%4==0:
 				effects.puffs(global_position+chip.start+chip.shift,1,Color("#dac6ac"))
 		# 착지 직전에도 같은 방향으로 돌다가 평평해진다.
 		var angle := chip.spin*(1.-pow(1.-u,1.26))+.48*sin(PI*v)
 		var turn := Basis(chip.axis,angle)*chip.flat
 		var scale_now := chip.size*maxf(.001,fade*smoothstep(0.,.048,t))
-		p.y += .11*scale_now.y
+		p.y += .5*scale_now.y
 		multimesh.set_instance_transform(i,Transform3D(turn.scaled_local(scale_now),p))

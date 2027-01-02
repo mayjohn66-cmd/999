@@ -1,7 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded;
 uniform float view_aspect = 1.777778;
-uniform float clock;
 uniform bool entry;
 uniform float progress;
 uniform vec2 nose;
@@ -10,7 +9,11 @@ uniform vec2 rail;
 uniform float closeup;
 uniform float crane;
 uniform float charge;
-uniform float tilt_down;
+uniform vec3 globe;
+uniform float limb;
+uniform float tangent;
+uniform mat3 axes;
+uniform float approach;
 
 float hash(vec2 p){
 	vec3 q = fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -32,55 +35,24 @@ float stars(vec2 p, float density){
 	return step(.82,n)*(1.-smoothstep(.0,size,length(q)))*(.26+.53*pow(n,17.));
 }
 
-// 입체처럼 휘어 보이는 해안선, 구름층과 밤 쪽의 도시 불빛.
-vec3 surface(vec2 q, float depth){
-	vec2 p = vec2(atan(q.x,-q.y)*6.+clock*.052,sqrt(depth)*4.);
-	vec2 drift = p*vec2(2.1,3.5)+vec2(.17*clock,13.);
-	float terrain = noise(p)+.41*noise(p*2.5)+.18*noise(p*7.)+.09*noise(p*16.);
-	float land = smoothstep(.87,.90,terrain);
-	float day = 1.-smoothstep(-.02,.93,q.x+.26*depth);
-	vec3 sea = mix(vec3(.015,.14,.37),vec3(.025,.53,.77),smoothstep(.27,.92,terrain));
-	vec3 ground = mix(vec3(.13,.54,.52),vec3(.48,.71,.48),smoothstep(.9,1.34,terrain));
-	vec3 c = mix(sea,ground,land);
-	float vapor = noise(drift)+.51*noise(drift*2.4)+.21*noise(drift*6.3)+.09*noise(drift*13.2);
-	float cloud = smoothstep(.94,1.15,vapor);
-	c = mix(c,vec3(.58,.79,.92),smoothstep(.80,1.04,vapor)*.44);
-	c = mix(c,vec3(.88,.97,1.),cloud*.96);
-	vec3 night = vec3(.018,.052,.18)+c*vec3(.075,.17,.26);
-	float village = smoothstep(.86,.99,noise(p*98.))*smoothstep(.45,.79,noise(p*11.));
-	night += vec3(1.,.67,.23)*land*(1.-cloud)*village;
-	return mix(night,c,day);
-}
-
-vec3 orbit(vec2 p){
-	float push = crane;
-	// 카메라의 틸트와 함께 수평선이 위로 지나가며 바로 아래 구름과 바다가 보인다.
-	float dip = 2.22*tilt_down;
-	float radius_earth = 2.+1.75*tilt_down;
-	vec2 st = p-vec2(.085*push,.21*push-dip);
-	vec2 q = p-vec2(.19-.13*push,radius_earth+.16+.20*push+.04*closeup-dip);
-	float d = length(q)-radius_earth;
-	vec3 c;
-	if(d<0.){
-		c = surface(q,-d);
-		c = mix(c,c*vec3(.62,.77,.84)+vec3(.035,.11,.19),tilt_down);
-		c = mix(c,vec3(.48,.83,1.),exp(d*10.));
-	}else{
-		float dust = stars(st,43.)+stars(st*1.19+.38,16.);
-		c = mix(vec3(.008,.018,.079),vec3(.04,.122,.29),p.y+.5);
-		c += vec3(.27,.25,.65)*.12*noise(st*4.)+vec3(.76,.88,1.)*dust;
-		c += vec3(.064,.45,1.)*(.53*exp(-d*8.)+.5*exp(-d*39.));
-	}
-	c += vec3(.64,.92,1.)*exp(-abs(d)*142.);
-	// 광원은 패널 옆 수평선에서 떠오르고 대기권 진입 전에 사라진다.
-	vec2 sun = p-vec2(-.53+.085*push,.29+.21*push);
+// 구체와 같은 투영을 사용해 넓은 화각과 카메라 반동에도 광륜이 지표면을 따라간다.
+vec3 orbit(vec2 p) {
+	vec3 ray = normalize(vec3(p.x*tangent*2.,-p.y*tangent*2.,-1.));
+	float d = max(.0,limb-dot(ray,globe));
+	vec3 world = axes*ray;
+	vec2 st = world.xy/(.80-.40*world.z);
+	float dust = stars(st,40.)+stars(st*1.19+.38,15.);
+	vec3 c = mix(vec3(.008,.018,.079),vec3(.04,.122,.29),p.y+.5);
+	c += vec3(.27,.25,.65)*.12*noise(st*4.)+vec3(.76,.88,1.)*dust;
+	c += vec3(.064,.45,1.)*(.54*exp(-d*9.)+.5*exp(-d*44.));
+	c += approach*vec3(.076,.35,.76)*(.36+exp(-d*2.1));
+	c += vec3(.64,.92,1.)*exp(-d*179.);
+	vec2 sun = p-vec2(-.53+.085*crane,.18+.21*crane+.36*approach);
 	float radius = length(sun);
-	float dawn = (1.-closeup)*(1.-smoothstep(.28,.39,push));
+	float dawn = (1.-closeup)*(1.-smoothstep(.30,.72,crane));
 	c += dawn*(vec3(1.,.51,.13)*(.61*exp(-radius*5.)+exp(-radius*20.))
 		+vec3(1.,.95,.77)*(1.-smoothstep(.031,.051,radius)+.62*exp(-abs(sun.y)*260.-abs(sun.x)*5.)));
-	float vignette = smoothstep(.24,1.1,length(p));
-	float dim = charge;
-	return c*(1.-.34*vignette-.27*dim);
+	return c*(1.-.34*smoothstep(.24,1.1,length(p))-.27*charge);
 }
 
 // 측면 쇼트. 먼 구름은 수평선에 눌리고 가까운 구름은 렌즈를 더 빨리 스친다.

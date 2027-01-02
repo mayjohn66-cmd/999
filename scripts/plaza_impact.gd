@@ -11,6 +11,8 @@ const ANIMAL_GRAVITY := 20.
 const REBOUND := .26              # 첫 착지 속도의 일부만 돌려준다
 const BEND_TIME := 1.02
 const MAX_BEND := 14.
+## 낮게 휩쓸렸다가 날갯짓으로 버티는 동료. 발자리는 기존 행동이 그대로 사용한다.
+const GLIDE := ["crow","magpie","bushtit","chicken","mallard_duck","white_duck","parrot"]
 # 가장 가까운 곳에서 들리는 높이(m). 화단과 정류장, 주차된 차는 작게 반응한다.
 const LIFT := {
 	"trash_bin":.53, "bench":.39, "mailbox":.36, "nopigeon_sign":.42,
@@ -30,6 +32,7 @@ class Response:
 	var flight: float
 	var started := false
 	var landed := false
+	var glide := false
 
 var center: Vector3
 var reach: float
@@ -81,6 +84,9 @@ func _add(at: Vector3, height: float, id: String, index: int, mount: Node3D) -> 
 	if distance>=reach:
 		return
 	var s := Response.new()
+	if id=="animal" and mount.who in GLIDE:
+		s.glide = true
+		height *= .27
 	s.at = at
 	s.id = id
 	s.index = index
@@ -139,7 +145,7 @@ func _tossing(s: Response, t: float) -> bool:
 	# 도중에 휘파람을 불어 날아가기 시작하면 실제 고도만큼만 반동을 덜어 낸다.
 	if actor.flying():
 		height = maxf(0.,height-maxf(0.,actor.global_position.y-s.at.y))
-	actor.ride_wave(s.axis.cross(Vector3.UP),t,height,s.strength)
+	actor.ride_wave(s.axis.cross(Vector3.UP),t,height,s.strength,s.glide)
 	return true
 
 func advance(age: float) -> void:

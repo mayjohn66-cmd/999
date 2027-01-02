@@ -3,7 +3,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, depth_test_dis
 
 #include "res://scripts/strike_cel.gdshaderinc"
 
-uniform float phase; // -1..0 반짝임, 0..1 국소 쇼크 코마
+uniform float phase;
 
 void vertex() {
 	// 시선을 돌려도 발광 중심은 착탄점에 고정하고, 가까이 다가가도 화면을 가리지 않는다.
@@ -20,28 +20,21 @@ void fragment() {
 	vec3 c;
 	float alpha;
 	if (phase<0.) {
-		// 살짝 비튼 작은 별이 닫히고 곧바로 큰 별의 가로 획이 길게 뻗는다.
-		float big = step(-.5,phase);
-		float t = fract((phase+1.)*2.);
-		float open = smoothstep(0.,.26,t)*(1.-smoothstep(.38,.94,t));
-		float angle = mix(.31,-.09,big)+.10*(1.-open);
-		vec2 q = mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*p;
-		float r = mix(.36,.59,big)*open;
-		float d = glint_shape(q*vec2(1.22,.84))-r;
-		d = min(d,glint_shape((p-mix(vec2(-.31,-.20),vec2(.42,-.28),big))*vec2(1.15,.86))-.145*open);
-		d = min(d,glint_shape(p-mix(vec2(.23,.12),vec2(-.43,.17),big))-.093*open);
-		float aa = max(fwidth(d)*.6,px);
-		float halo = (1.-smoothstep(.03,.62,length(p)))*.76*open;
-		float slit = abs(p.y+.064*p.x)+.019*abs(p.x);
-		float ray = 1.-smoothstep(.018*open,.018*open+px,slit);
-		ray *= 1.-smoothstep(.68,.97,abs(p.x));
-		float sweep = 1.-smoothstep(.006,.006+px,abs(p.x+.54*p.y)+.012*abs(p.y));
-		ray = max(ray,sweep*open);
-		float body = 1.-smoothstep(.062-aa,.062+aa,d);
-		c = mix(vec3(1.,.44,.035),vec3(.20,.065,.025),body);
-		c = mix(c,vec3(1.,.56,.015),1.-smoothstep(.038-aa,.038+aa,d));
-		c = mix(c,vec3(1.,1.,.92),max(big*ray,1.-smoothstep(-aa,aa,d)));
-		alpha = max(halo,max(body,big*ray))*smoothstep(0.,.13,open);
+		float blink = 0.;
+		if (phase>=-1.) {
+			blink = contact_sparks(p,phase,px);
+		}
+		c = vec3(blink);
+		// 중계에서는 먹선을 착탄점 주위에만 집중한다. 두 번째 별에 맞춰 끝선도 한 번 튄다.
+		vec2 ink = p*vec2(1.,1.17);
+		float spoke = (atan(ink.y,ink.x+.00001)/TAU+.5)*31.;
+		float mark = floor(spoke)+step(-.5,phase)*32.;
+		float taper = pow(1.-abs(2.*fract(spoke)-1.),3.8);
+		float span = .52+.046*ink_seed(mark+1.)+taper*(.13+.26*ink_seed(mark+4.));
+		float edge = length(ink)-span;
+		float aa = clamp(fwidth(edge)*.46,px,.04);
+		alpha = max(blink,1.-smoothstep(-aa,aa,edge));
+		c += .96*max(0.,1.-smoothstep(0.,aa+.009,abs(edge+.009)))*taper;
 	} else {
 		float cut = step(.31,phase);
 		float slam = step(.68,phase);

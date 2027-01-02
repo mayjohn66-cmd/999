@@ -36,6 +36,7 @@ const ROAM := 1.25                   # 제자리에서 멀어져도 되는 거�
 const EMPEROR := 6                   # 황금 제왕은 가슴을 펴고 천천히 걷는다
 const SWAGGER := .55
 enum B { WANDER, IDLE, PREEN, NAP, LOOK, SQUABBLE, FLEE, HOP, FEED, FLY, LEAVE }
+const BLOWN := -6                 # 낮은 비행으로 바깥쪽에 착지한다
 const B_WEIGHTS := [[B.WANDER,40.0],[B.IDLE,16.0],[B.PREEN,7.0],[B.NAP,3.5],[B.LOOK,11.0],[B.SQUABBLE,12.0],[B.HOP,9.0]]
 
 var count := Vector3i.ZERO        # 지금 보이는 바닥 · 지붕 · 하늘
@@ -107,7 +108,7 @@ var _level := PackedByteArray()
 var _crumbs := PackedByteArray()  # 1 = 쥐나 살포기의 먹이를 먹는 중. 사람이 던지면 두고 달려간다
 var _landed := PackedFloat32Array()           # 내려앉은 지 몇 초인지
 var _gust := PackedInt64Array()               # 바닥 새를 들어 올린 충격파. 연타 중에는 중복해서 들지 않는다.
-var _launch := PackedVector4Array()           # 정점의 변위 xyz, 파면이 닿는 시각 w
+var _launch := PackedVector4Array()           # xz 이동량, y 정점(음수면 낮은 비행), w 파면이 닿는 시각
 var _drift := PackedVector3Array()
 var _all: Array = []
 
@@ -743,12 +744,13 @@ func startle(at: Vector3, reach: float, most := 40) -> int:
 		Sfx.play_wingbeats()
 	return flown
 
-## 먹이 자리와 합류 예약은 보존한다. 이미 공중에 있는 새와 착탄 이후 도착한 새는 제외한다.
+## 대략 세 마리에 한 마리는 높이 뜨고, 나머지는 날개를 펴고 바깥쪽에 내린다.
 func loft(wave: RefCounted) -> void:
 	wave.released.connect(_ground_gust,CONNECT_ONE_SHOT)
 	var source := wave.get_instance_id()
+	var order := 0
 	for i in count.x:
-		if _gust[i]!=0 or _air[i]!=0 or _st[i]==B.LEAVE:
+		if _gust[i]!=0 or _air[i]!=0 or _st[i]==B.LEAVE or _mate[i]==BLOWN:
 			continue
 		var d: Vector3 = positions[i]-wave.center
 		if absf(d.y)>.8:
@@ -761,11 +763,16 @@ func loft(wave: RefCounted) -> void:
 		var high := lerpf(1.35,2.65,_seed[i])*strength
 		if high<.12:
 			continue
-		var out := d.normalized()*strength*lerpf(.52,1.18,_seed[i])
-		# 눈앞에 있는 새가 위로 튀면서 시야를 덮지 않도록 통로를 남긴다.
-		var to_eye := (player-positions[i]).slide(Vector3.UP)
-		if out.dot(to_eye)>0.:
-			out = out.limit_length(maxf(0.,to_eye.length()-1.45))
+		var out := d.normalized() if r>.01 else Vector3.RIGHT.rotated(Vector3.UP,i*GOLDEN)
+		order += 1
+		if order%3==1:
+			out *= strength*lerpf(.52,1.18,_seed[i])
+			var to_eye := (player-positions[i]).slide(Vector3.UP)
+			if out.dot(to_eye)>0.:
+				out = out.limit_length(maxf(0.,to_eye.length()-1.45))
+		else:
+			out = out.rotated(Vector3.UP,(_seed[i]-.5)*.72)*lerpf(2.9,5.2,_seed[i])*strength
+			high = -lerpf(.42,.85,_seed[i])*strength
 		_gust[i] = source
 		_launch[i] = Vector4(out.x,high,out.z,_time+wave.arrival(r))
 
@@ -781,6 +788,11 @@ func _loft_step(i: int) -> void:
 	var t := _time-arc.w
 	if t<0.:
 		return
+	if arc.y<0.:
+		_gust[i] = 0
+		if _st[i]!=B.LEAVE and not _air[i]:
+			_blow_out(i,Vector3(arc.x,0.,arc.z),-arc.y)
+		return
 	var u := t/sqrt(.4*arc.y)
 	if u>=1.:
 		_gust[i] = 0
@@ -791,6 +803,27 @@ func _loft_step(i: int) -> void:
 	var high := 4.*u*(1.-u)
 	var side := high*(1.28-.56*u)
 	_drift[i] = Vector3(arc.x*side,arc.y*high,arc.z*side)
+
+## 가던 길로 되감지 않는다. 시야와 화단을 피해 실제 비행으로 밀려난 자리에 안착한다.
+func _blow_out(i: int, push: Vector3, high: float) -> void:
+	var start := positions[i]
+	var far := push.length()
+	var direction := push.normalized()
+	var eye := (player-start).slide(Vector3.UP)
+	if eye.dot(push)>0. and eye.length()<far+1.6 and absf(eye.cross(direction).y)<1.7:
+		direction = direction.rotated(Vector3.UP,1.03 if eye.cross(direction).y>=0. else -1.03)
+	var end := start
+	var steps := ceili(far/.38)
+	for k in steps:
+		var p := start+direction*(far*(k+1)/steps)
+		if not Ground.open(p.x,p.z) or absf(Ground.height(p.x,p.z)-start.y)>.35:
+			break
+		if Ground.clear(p.x,p.z,.14):
+			end = p
+	end.y = Ground.height(end.x,end.z)
+	var span := clampf(.31+.096*start.distance_to(end)+.08*_seed[i],.34,.92)
+	_fly(i,end,0.,span,high)
+	_mate[i] = BLOWN
 
 ## 비둘기 대군 폭주: 광장의 새가 모두 point로 달려들고, 지붕의 새도 우르르 날아 내려온다.
 func stampede(point: Vector3, pieces: Array, from_roof := 60) -> void:
@@ -975,6 +1008,7 @@ func _simulate(dt: float) -> void:
 		var due := true
 		if _gust[i]!=0:
 			_loft_step(i)
+			st = _st[i]
 		elif st<B.FLEE:
 			var skip := every[level]
 			due = (i+_tick)%skip==0
@@ -1015,7 +1049,7 @@ func _simulate(dt: float) -> void:
 			if left<span:
 				_air[i] = 1
 				var f := clampf(1.-left/span,0.,1.)
-				var k := 1.-(1.-f)*(1.-f) if _mate[i]==-3 else f*f*(3.-2.*f)
+				var k := 1.-(1.-f)*(1.-f) if _mate[i]==-3 or _mate[i]==BLOWN else f*f*(3.-2.*f)
 				var from := _from[i]
 				var to := _goal[i]
 				var was := p
