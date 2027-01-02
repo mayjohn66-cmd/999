@@ -56,11 +56,11 @@ static func panel(on: CanvasItem, points: PackedVector2Array, tone: Color, rim :
 
 ## 사선 막대의 from ~ to만큼 (0 ~ 1). 끝도 같은 기울기로 잘린다.
 static func band(on: CanvasItem, box: Rect2, lean: float, from: float, to: float, tone: Color, tail := Color.TRANSPARENT) -> void:
-	if to<=from:
-		return
 	var run := box.size.x-lean
 	var a := box.position.x+run*clampf(from,0.,1.)
 	var b := box.position.x+run*clampf(to,0.,1.)
+	if b-a<.1:                                # 실오라기만도 못한 조각은 그릴 수 없다
+		return
 	var points := PackedVector2Array([Vector2(a+lean,box.position.y),Vector2(b+lean,box.position.y),Vector2(b,box.end.y),Vector2(a,box.end.y)])
 	if tail.a>0.:
 		on.draw_polygon(points,PackedColorArray([tail,tone,tone,tail]))

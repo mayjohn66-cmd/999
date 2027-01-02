@@ -28,7 +28,7 @@ const PEOPLE := {
 const GAMES := "0000,0111,0222,1012,1120,1201,2021,2102,2210"
 const STEP := .25
 ## 뒤지는 동물마다 하루에 뒤질 곳 (광장에 있는 수). 한 곳은 누가 뒤지든 하루에 한 번만 동전이 나온다
-const PLACES := {"crow": 4, "magpie": 10, "raccoon": 1, "raccoon_dog": 9, "otter": 1, "fox": 2}
+const PLACES := {"crow": 4, "magpie": 10, "raccoon": 1, "raccoon_dog": 28, "otter": 1, "fox": 2}
 const CHASE := 1.5               # 저녁에 시장님이 쫓아오는 시간
 const CHOICE := 12.0             # 이웃의 말을 듣고 스킬 하나를 고르는 시간
 

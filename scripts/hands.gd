@@ -87,7 +87,9 @@ func setup(eye: Camera3D, sim: SwarmSim) -> void:
 	camera.add_child(pile)
 	GameState.tool_changed.connect(func(_id: String) -> void:
 		_swap = true
-		_change_tool())
+		_change_tool()
+		if hidden:                            # 폰으로 사는 동안에는 광장이 멈춰 있어 다음 프레임에 감춰 주지 못한다
+			hide_all())
 	GameState.bait_throw_started.connect(_start_swing)
 	GameState.bait_changed.connect(_on_bait_changed)
 	refresh()
