@@ -6,6 +6,9 @@ extends "res://scripts/ui/comic_page.gd"
 const Goal = preload("res://scripts/ui/goal_bar.gd")
 const PIGEON: Texture2D = preload("res://assets/ui/icons/ico_pigeon_street.png")
 const COIN: Texture2D = preload("res://assets/ui/ui_hud_coin.png")
+const COO: Texture2D = preload("res://assets/ui/sfx_comic/ui_sfx_coo.png")
+const CHING: Texture2D = preload("res://assets/ui/sfx_comic/ui_sfx_ching.png")
+const WHOOSH: Texture2D = preload("res://assets/ui/sfx_comic/ui_sfx_whoosh.png")
 const CUTS := [
 	{"art":"blue","shape":[Vector2(20,19),Vector2(814,19),Vector2(772,420),Vector2(20,388)],"from":Vector2(-1.,-.25)},
 	{"art":"orange","shape":[Vector2(832,19),Vector2(1420,19),Vector2(1420,420),Vector2(784,446)],"from":Vector2(1.,-.35)},
@@ -65,16 +68,25 @@ func _fill(on: Control, i: int, u: float) -> void:
 		2: _draw_rate(on,u)
 		3: _draw_record(on,u)
 
+## 효과음 스티커. 컷이 찍히자마자 그 위에 쾅 붙는다. 자리는 시안에 효과 글씨가 있는 곳이다.
+func _noise(on: Control, i: int, art: Texture2D, middle: Vector2, side: float) -> void:
+	var hit := clampf((_t-_comes(i)-SLAM*.7)/.15,0.,1.)
+	if hit<=0.:
+		return
+	on.draw_set_transform(middle*K,0.,Vector2.ONE*lerpf(1.8,1.,Comic.back(hit)))
+	on.draw_texture_rect(art,Comic.inside(art,Vector2.ZERO,side),false)
+	on.draw_set_transform(Vector2.ZERO)
+
 func _draw_birds(on: Control, u: float) -> void:
 	Comic.tag(on,_box(Vector2(46,44),Vector2(214,88)),"오늘 모은 비둘기",15,Ink.YELLOW)
 	Comic.stamp(on,PIGEON,Comic.inside(PIGEON,Vector2(624,203)*K,236.*K),Vector2(10,8))
-	Comic.cry(on,"구구구!!",Vector2(372,146)*K,44,-.15)
+	_noise(on,0,COO,Vector2(372,146),186.)
 	_count(on,IncData.comma(int(lerpf(0.,book.birds,u)))+"마리",IncData.comma(book.birds)+"마리",Vector2(60,307),76,452.,Color.WHITE,u,15,Vector2(6,6))
 
 func _draw_won(on: Control, u: float) -> void:
 	Comic.tag(on,_box(Vector2(858,104),Vector2(970,147)),"오늘 수익",15,Ink.YELLOW)
 	Comic.stamp(on,COIN,Comic.inside(COIN,Vector2(1280,170)*K,216.*K),Vector2(9,8))
-	Comic.cry(on,"챠링!!",Vector2(1052,209)*K,44,.14)
+	_noise(on,1,CHING,Vector2(1060,211),172.)
 	_count(on,"+₩ "+IncData.comma(int(lerpf(0.,book.won,u))),"+₩ "+IncData.comma(book.won),Vector2(846,357),66,540.,PALE,u)
 	if book.get("gift",0)>0 and u>=1.:
 		Comic.write(on,Ink.BOLD,"갈매기가 물어 온 %s 포함"%IncData.fmt_won_short(book.gift),850.*K,304.*K,14,Color.WHITE,6)
@@ -83,7 +95,7 @@ func _draw_rate(on: Control, u: float) -> void:
 	Comic.tag(on,_box(Vector2(46,442),Vector2(198,485)),"평균 유입 속도",15,Ink.YELLOW)
 	if _food:
 		Comic.stamp(on,_food,Comic.inside(_food,Vector2(446,580)*K,208.*K),Vector2(8,8))
-	Comic.cry(on,"폭발!!",Vector2(226,563)*K,42,-.10)
+	_noise(on,2,WHOOSH,Vector2(228,563),176.)
 	var words := rate_text(lerpf(0.,book.rate,u)) if u<1. else rate_text(book.rate)
 	var px := Comic.fit(Ink.NUMBER,rate_text(book.rate),66,330.*K)
 	var w := Comic.shout(on,Ink.NUMBER,words,Vector2(58,703)*K,px,Comic.SKY,14,Vector2(5,5))

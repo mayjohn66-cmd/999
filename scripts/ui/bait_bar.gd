@@ -12,6 +12,8 @@ var _bump := 0.0                  # 던질 때마다 톡
 var _ready_pop := 0.0             # 필살기가 다 찼다: 통!
 var _nope := 0.0                  # 아직 못 쓴다: 도리도리
 var _clock := 0.0
+var _bread: Texture2D             # 그리는 동안만 들고 있으면 화면에 나오기 전에 지워져 하얀 네모가 된다
+var _caller: Texture2D
 
 func _ready() -> void:
 	name = "Baits"
@@ -61,8 +63,8 @@ func _draw() -> void:
 	var all := w+(SLOT+3. if GameState.ultimate>0 else 0.)
 	var box := Rect2((size.x-all)*.5,size.y-TALL,w,TALL)
 	Comic.panel(self,Comic.slab(box,LEAN),Comic.WHITE,Comic.BLACK,4.,Vector2(5,5))
-	var art := ModelPhoto.bait(def.id)
-	draw_texture_rect(art,Comic.inside(art,box.position+Vector2(46.,TALL*.5),58.*(1.-.12*sin(PI*_bump))),false)
+	_bread = ModelPhoto.bait(def.id)
+	draw_texture_rect(_bread,Comic.inside(_bread,box.position+Vector2(46.,TALL*.5),58.*(1.-.12*sin(PI*_bump))),false)
 	Comic.write(self,Ink.BOLD,"TIER %d · 무한 투척"%def.tier,box.position.x+79.,box.position.y+24.,12,Color("#c8500f"))
 	Comic.write(self,Ink.BOLD,def.name,box.position.x+79.,box.position.y+44.,20,Comic.BLACK)
 	if GameState.ultimate>0:
@@ -79,8 +81,8 @@ func _draw_call(box: Rect2) -> void:
 	if ready:
 		Comic.fill(self,Comic.grown(shape,4.+2.*breath),Color("#ffc52e",.25+.25*breath))
 	Comic.panel(self,shape,Comic.BLACK,Ink.YELLOW if ready else Color("#8b8f9a"),3.,Vector2(5,5))
-	var art := ModelPhoto.gear(IncData.ultimate().id)
-	draw_texture_rect(art,Comic.inside(art,box.get_center()+Vector2(0.,1.),box.size.y-13.),false,Color.WHITE if ready else Color(.66,.66,.70))
+	_caller = ModelPhoto.gear(IncData.ultimate().id)
+	draw_texture_rect(_caller,Comic.inside(_caller,box.get_center()+Vector2(0.,1.),box.size.y-13.),false,Color.WHITE if ready else Color(.66,.66,.70))
 	if not ready:
 		draw_colored_polygon(_shutter(Comic.grown(shape,-3.),clampf(left/GameState.ultimate_cooldown(),0.,1.)),Color(.04,.05,.08,.62))
 		var words := str(ceili(left))

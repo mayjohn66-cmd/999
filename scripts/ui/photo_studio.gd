@@ -104,12 +104,14 @@ static func pose(parent: Node, id: String, turn := 28.) -> Node3D:
 		hat.visible = id=="santa"
 	return model
 
-## 무대 위에서 숨 쉬고 두리번거리게 한다. 동물은 광장의 바닥 높이를 따르므로 그만큼 내려 준다.
+## 무대 위에서 숨 쉬고 두리번거리게 한다. 동물은 광장의 바닥 높이를 따르므로, 그 바닥에 올려놓고 움직인 다음 무대의 바닥으로 내린다.
 static func live(model: Node3D, delta: float) -> void:
 	if model.has_method("rest"):
+		var ground := Ground.height(model.position.x,model.position.z)
+		model.position.y += ground
 		model.rest(delta)
 		model.advance(delta)
-		model.position.y -= Ground.height(model.position.x,model.position.z)
+		model.position.y -= ground
 
 static func _stand(parent: Node, id: String, facing: float) -> Node3D:
 	if Cast.STAND_INS.has(id):

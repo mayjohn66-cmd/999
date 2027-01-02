@@ -100,7 +100,7 @@ static func shout(on: CanvasItem, font: Font, text: String, at: Vector2, px: int
 	write(on,font,text,at.x+drop.x,at.y+drop.y,px,BLACK,edge)
 	return write(on,font,text,at.x,at.y,px,color,edge)
 
-## 기울여 내지르는 효과 글씨 (구구구!! 챠링!!). middle이 글씨 한가운데다.
+## 기울여 내지르는 효과 글씨 (거기 서!! 두둥!!). middle이 글씨 한가운데다.
 static func cry(on: CanvasItem, text: String, middle: Vector2, px: int, turn: float, color := Color.WHITE, size := 1.) -> void:
 	on.draw_set_transform_matrix(Transform2D(Vector2.from_angle(turn)*size,(Vector2.from_angle(turn+PI*.5)+Vector2(-.20,0.))*size,middle))
 	shout(on,Ink.BOLD,text,Vector2(-wide(Ink.BOLD,text,px)*.5,0.),px,color,roundi(px*.26),Vector2(4,4))

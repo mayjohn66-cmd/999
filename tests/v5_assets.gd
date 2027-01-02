@@ -37,6 +37,7 @@ func _run() -> void:
 	_words()
 	_splash()
 	_scripts()
+	_pictures()
 	_shaders()
 	print("%d개 확인, %d개 실패" % [_checks, _fails])
 	print("V5_ASSETS_OK" if _fails == 0 else "V5_ASSETS_FAIL")
@@ -838,6 +839,17 @@ func _scripts() -> void:
 			if file.ends_with(".gd"):
 				var script: Resource = load(folder + "/" + file)
 				_check(script is GDScript and (script as GDScript).can_instantiate(), "읽히지 않는 스크립트: " + file)
+
+## 그리는 함수 안에서만 들고 있던 그림은 화면에 나오기 전에 지워져 하얀 네모가 된다.
+## 화면을 그리지 않는 시험에서는 보이지 않으므로 코드에서 찾는다. 그림은 변수나 Comic._art가 쥐고 있어야 한다.
+func _pictures() -> void:
+	var loose := RegEx.create_from_string("(?m)^\\t+var (\\w+)[^=\\n]*= *(?:ModelPhoto\\.|load\\()")
+	for folder: String in ["res://scripts", "res://scripts/ui"]:
+		for file in DirAccess.get_files_at(folder):
+			if file.ends_with(".gd"):
+				for body in FileAccess.get_file_as_string(folder + "/" + file).split("func "):
+					for found in loose.search_all(body):
+						_check(not body.contains("draw_texture_rect(%s," % found.get_string(1)), "%s: 그리는 동안만 들고 있는 그림 %s" % [file, found.get_string(1)])
 
 ## 광장이 멈추면(메뉴, 발견 카드) 셰이더로 움직이는 것도 멈춰야 한다. 그래서 TIME 대신 main.gd가 돌리는 plaza_time을 쓴다.
 ## 하늘만 예외다. 구름이 아주 천천히 흐르고, 하늘빛을 다시 굽는 때가 TIME에 걸려 있다.

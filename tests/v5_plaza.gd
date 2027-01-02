@@ -3412,6 +3412,21 @@ func _part_toast() -> void:
 	m.ending.skip()
 	await _seconds(1.)
 	_check(not toast.visible and not GS.paused,"결과 만화가 나온 뒤에도 겹치지 않는다")
+	# 무대 위의 동물은 얼마나 자주 그리든 제자리에 발을 붙이고 있다
+	var Studio: GDScript = load("res://scripts/ui/photo_studio.gd")
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var slipped := []
+	for def in IncData.companions():
+		for fps: float in [24.,60.,144.]:
+			var animal: Node3D = Studio.pose(stage,def.id,-28.)
+			for i in int(3.*fps):
+				Studio.live(animal,1./fps)
+			if animal.position.length()>.02:
+				slipped.append("%s %d %s"%[def.id,fps,animal.position])
+			animal.free()
+	stage.free()
+	_check(slipped.is_empty(),"배너 속 동물 28종의 발이 바닥에 붙어 있다 %s"%[slipped])
 
 # ---------------------------------------------------------------------------
 # 단계마다 달라지는 광장

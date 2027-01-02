@@ -193,6 +193,11 @@ func look(camera: Camera3D, delta: float) -> void:
 
 func _draw_ink() -> void:
 	var full := _ink.size
+	if _mayor and _mayor.visible and _t<LENGTH-.1:
+		var eye: Camera3D = _m.camera
+		var head := _mayor.crown()+Vector3.UP*.16+eye.global_basis.x*.24
+		if not eye.is_position_behind(head):
+			_angry(eye.unproject_position(head),clampf(34.*3.4/maxf(.8,eye.global_position.distance_to(head)),10.,58.))
 	var in_ := clampf((_t-.06)/.16,0.,1.)
 	if in_>0.:
 		var shiver := Vector2(sin(_t*83.),cos(_t*71.))*2.5*(1.-smoothstep(.3,.6,_t))
@@ -201,11 +206,6 @@ func _draw_ink() -> void:
 		var box := Comic.inside(sign_,Vector2(full.x*.5+388.,148.),maxf(1.,236.*pop))
 		_ink.draw_texture_rect(sign_,box,false)
 		Comic.cry(_ink,"거기 서!!",Vector2(full.x*.5-34.,128.)+shiver,104,-.07,Color.WHITE,lerpf(.4,1.,Comic.back(in_)))
-	if _mayor and _mayor.visible and _t<LENGTH-.1:
-		var eye: Camera3D = _m.camera
-		var head := _mayor.crown()+Vector3.UP*.16+eye.global_basis.x*.24
-		if not eye.is_position_behind(head):
-			_angry(eye.unproject_position(head),clampf(34.*3.4/maxf(.8,eye.global_position.distance_to(head)),10.,58.))
 	var white := smoothstep(CATCH+.10,LENGTH-.02,_t)
 	if white>0.:
 		_ink.draw_rect(Rect2(Vector2.ZERO,full),Color(1,1,1,white))

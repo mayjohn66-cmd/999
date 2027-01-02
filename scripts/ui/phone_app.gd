@@ -68,6 +68,7 @@ var _chip_row: HBoxContainer
 var _foot: Control
 var _tip: Button                  # 코끼리 땃쥐의 추천
 var _tip_row := {}
+var _tip_art: Texture2D           # 그리는 동안만 들고 있으면 화면에 나오기 전에 지워져 하얀 네모가 된다
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _held: Callable
@@ -395,8 +396,7 @@ func _build_tip() -> Button:
 	b.draw.connect(func() -> void:
 		if _tip_row.is_empty():
 			return
-		var art := ModelPhoto.creature(IncData.companion_for("morning_quick_prep").id)
-		b.draw_texture_rect(art,Rect2(9,3,34,34),false)
+		b.draw_texture_rect(_tip_art,Rect2(9,3,34,34),false)
 		b.draw_string(FontScope.PHONE_BOLD,Vector2(51,25),"추천",HORIZONTAL_ALIGNMENT_LEFT,-1,12,YELLOW)
 		var words: String = _tip_row.name
 		b.draw_string(FontScope.PHONE_BOLD,Vector2(81,25),words,HORIZONTAL_ALIGNMENT_LEFT,-1,_fit(words,b.size.x-118.,14,11),Color.WHITE)
@@ -411,6 +411,8 @@ func _build_tip() -> Button:
 func _show_tip() -> void:
 	_tip_row = Advice.best() if evening and GameState.helps("morning_quick_prep") else {}
 	_tip.get_parent().visible = not _tip_row.is_empty() and tab!="book"
+	if _tip_art==null and not _tip_row.is_empty():
+		_tip_art = ModelPhoto.creature(IncData.companion_for("morning_quick_prep").id)
 	_tip.queue_redraw()
 
 ## ---------------------------------------------------------------------------
