@@ -76,8 +76,10 @@ const PARTS: Array[String] = [
 	"res://scripts/ui/plaza_hud.gd",
 	"res://scripts/first_draw.gd",
 ]
-const LOADED := .72        # 파일을 다 불러왔을 때의 막대
-const BUILT := .78         # 광장을 세웠을 때의 막대
+const LOADED := .62        # 파일을 다 불러왔을 때의 막대
+const BUILT := .68         # 광장을 세웠을 때의 막대
+const SEEN := .76          # 눈에 보이는 광장을 다 그렸을 때의 막대
+const INCH := .05          # 그 뒤로는 한 장 그릴 때마다 남은 거리의 1/20씩. 처음 켠 PC에서 가장 오래 걸리는 자리다
 const UNVEIL_STEPS := 14   # 광장을 처음 그리는 일을 나누는 프레임
 const FILL_SPEED := 1.6    # 막대가 1초에 차오를 수 있는 양
 const FULL_HOLD := .25     # 100%를 보여 주는 시간
@@ -94,6 +96,7 @@ var _status: Label
 var _tip: Label
 var _pen := StyleBoxFlat.new()
 var _goal := 0.
+var _inching := false
 var _shown := 0.
 var _statuses: Array[String] = []
 var _word_left := WORD_SECONDS
@@ -152,10 +155,11 @@ func _unveil(game: Node) -> void:
 		thing.layers = 0
 	for i in UNVEIL_STEPS:
 		await get_tree().process_frame
-		_goal = lerpf(BUILT,1.,(i+1.)/(UNVEIL_STEPS+1.))
+		_goal = lerpf(BUILT,SEEN,(i+1.)/UNVEIL_STEPS)
 		for thing: Variant in things.slice(things.size()*i/UNVEIL_STEPS,things.size()*(i+1)/UNVEIL_STEPS):
 			if is_instance_valid(thing):
 				thing.layers = layers[thing]
+	_inching = true
 	await load("res://scripts/first_draw.gd").run(game,page)    # 아직 안 보이는 것
 
 ## 불러오는 동안에는 아무것도 눌리지 않는다.
@@ -165,6 +169,8 @@ func _input(_event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(page):
 		return
+	if _inching:
+		_goal += (1.-_goal)*INCH
 	if _shown<_goal:
 		_shown = minf(_goal,_shown+minf(delta,.1)*FILL_SPEED)
 		_percent.text = "%d%%"%floori(_shown*100.)

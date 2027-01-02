@@ -12,7 +12,7 @@ const Feathers = preload("res://scripts/flight_feathers.gd")
 const Talk = preload("res://scripts/ui/npc_talk.gd")
 const CRUMBS = preload("res://assets/models/baits/long/orbit_crumbs.scn")
 
-const BATCH := 12          # 한 프레임에 찍는 점. 막대와 문구가 계속 움직이게 나눈다
+const BATCH := 6           # 한 프레임에 찍는 점. 막대와 문구가 계속 움직이게 나눈다
 const ROW := 24
 
 var _dots: Array[Node] = []
@@ -68,11 +68,24 @@ func _dress(thing: GeometryInstance3D, ways: Array) -> void:
 func _first(paint: Material, way: int) -> bool:
 	if paint==null or (paint is ShaderMaterial and paint.shader==null):
 		return false
-	var key := [paint.shader if paint is ShaderMaterial else paint,way]
+	var key := [_look(paint),way]
 	if _known.has(key):
 		return false
 	_known[key] = true
 	return true
+
+## 이것이 같은 재질은 같은 셰이더를 쓴다. 표준 재질은 켜고 끈 것만 셰이더를 바꾸고, 색과 그림은 상관없다.
+func _look(paint: Material) -> Array:
+	var look := []
+	if paint is ShaderMaterial:
+		look.append(paint.shader)
+	else:
+		for one: Dictionary in paint.get_property_list():
+			if one.type==TYPE_BOOL or one.type==TYPE_INT:
+				look.append(paint.get(one.name))
+	if paint.next_pass:
+		look.append(_look(paint.next_pass))
+	return look
 
 func _dot(paint: Material, many: bool) -> void:
 	if not _first(paint,int(many)):

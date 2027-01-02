@@ -4111,10 +4111,12 @@ func _drawn_early() -> void:
 	for part: GeometryInstance3D in m.orbital.cut.find_children("*","GeometryInstance3D",true,false):    # 위성 장면은 통째로 미리 그린다
 		tour._dress(part,[false])
 	var ready := ["plaza_sky","plaza_prop","npc_toon","npc_toon_line"]       # 하늘, 쓰는 물건이 없는 것, 이웃의 무대에서 그려 보는 것
-	for key: Array in tour._known:
-		if key[0] is Shader:
-			ready.append(key[0].resource_path.get_file().get_basename())
 	for bit: Node in tour._dots:
+		var paint: Material = bit.material if bit is Control else (bit.multimesh.mesh if bit is MultiMeshInstance3D else bit.mesh).material
+		while paint:
+			if paint is ShaderMaterial:
+				ready.append(paint.shader.resource_path.get_file().get_basename())
+			paint = paint.next_pass
 		bit.free()
 	var missing: Array[String] = []
 	for dir in ["res://scripts","res://scripts/ui"]:
