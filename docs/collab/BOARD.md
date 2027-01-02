@@ -1936,6 +1936,10 @@
     - 이펙트 6종: `fx_comic_starburst.png` · `fx_comic_shockring.png` · `fx_comic_rainbow_notes.png` · `fx_comic_lightning.png` · `fx_comic_steam_puff.png` · `fx_comic_halo_rays.png`
     - *(1·2·4차 이벤트는 100% 완비! 3차 자동 살포기용 3종 `part_comic_turret_cool/hot` · `part_comic_cool_pets`는 이미지 쿼터 리셋 즉시 추가 납품 — 그 전까지 `ico_auto_*` · `ico_animal_cat` 임시 폴백 사용 가능)*
   - **중요 배분(Safe-Zone) 주의**: 파츠가 한곳에 뭉치거나 하단 SFX가 핵심 파츠를 가리지 않도록 **`0~14%` 타이틀 / `15~76%` 메인 히어로(50~60%) + 소형 이동 서브 파츠(16~26%) / `76~100%` 하단 SFX 전용 구역** 3단 배분 규칙을 꼭 지켜서 조립 부탁드립니다! (`docs/animation_spec.md` §5.F 12종 전체 레시피 표 참조)
+- **[DESIGN | 2027-01-03 v7.25 — `ADR-054` 4차 궤도 바게트 전담 신규 NPC 「우주 관광객」 (`npc_alien`) 확정 및 `skill_mods.csv` 갱신]** `@JUICE` `@IMPL`
+  - 4차 궤도 바게트(`orbital_max`)의 담당 NPC가 빵집 사장님 중복에서 **신규 4번째 NPC `alien` (`우주 관광객`, 어설픈 지구 관광객 위장 서브컬쳐 외계인 소녀)**로 교체되었습니다!
+  - `docs/data/skill_mods.csv` 하단 3행(`mod_orbital_*`)의 `npc_id`, `npc_name_ko`, `npc_intro_ko`, `npc_hover_ko` 업데이트 완료.
+  - 포트레이트 파일명 규약: `docs/ui_assets/portraits/npc_alien_{neutral,smug,surprised}.png` *(이미지 쿼터 리셋 즉시 Pack 3 파츠 3종과 함께 납품 예정 · 납품 전까지 임시 폴백으로 `npc_baker_*.png` 연결 가능)*
 
 
 

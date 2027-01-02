@@ -74,3 +74,20 @@ Full-body front-facing symmetrical 45-degree A-pose 3D anime game character mode
 ```text
 Full-body front-facing symmetrical 45-degree A-pose 3D anime game character model of a regal, charismatic final-boss Korean District Mayor anime woman in high-budget Korean/Japanese subculture style (Honkai Star Rail and Blue Archive 3D cel-shaded aesthetic). Tall commanding 6.2-head proportions, 176cm tall, empty open 5-finger hands held cleanly away from body. CRITICAL RIGGING-FRIENDLY SILHOUETTE: glossy deep crimson-burgundy hair styled cleanly UP into an elegant regal braided chignon updo (ZERO long hair touching shoulders or arms), sharp proud ruby-red eyes behind clean sleek gold-rimmed half-glasses (NO dangling glasses chain), confident haughty smirk. Wearing a tailored waist-length pure-white and royal-navy military-style admiral jacket worn properly with arms cleanly through the sleeves (NO flapping shoulder cape!), chunky sculpted gold epaulettes on shoulders, crimson ribbon cravat at collar, flat gold-trimmed diagonal ceremonial Mayor sash across chest, sleek single-layer high-waisted navy pencil skirt, sheer dark tights, and polished navy-and-gold heels. Clean crisp cel-shaded 3D game model render, watertight solid geometry, bright even diffuse studio lighting, pure solid flat white #FFFFFF background, ZERO ground shadow, no props in hands, no text.
 ```
+
+---
+
+## 5. 🛸 4번째 신규 2D 서브컬쳐 NPC 확정 — 「우주 관광객」 (`npc_alien`, `ADR-052` · `ADR-054`)
+
+- **역할**: **4차 궤도 바게트(`orbital_max`)** 만렙 진화 이벤트 전담 *(기존 빵집 사장님 2차 중복 해소 → 4인 각자 1개 스킬 전담!)*
+- **컨셉 (A안 확정 — 어설픈 지구인 위장 관광객)**:
+  - 지구 명물 "비둘기 10억 마리"가 우주에서도 보여서 구경 온 4차원 서브컬쳐 외계인 소녀.
+  - 본인은 완벽하게 지구인 관광객으로 위장했다고 굳게 믿고 있지만, **머리 위 빛나는 더듬이 2개를 숨기는 걸 깜빡했고 별빛 눈동자도 대놓고 외계인**!
+- **확정 외형 (`ADR-052` 굵은 각진 선화 + 고대비 웜/쿨 셀 채색 · 맨손 바스트업)**:
+  - **피부·얼굴**: 밝은 서브컬쳐 인간형 피부톤 *(초록 외계인 배제!)* · **보라/마젠타 눈동자 안에 황금 4각 별빛 동공**
+  - **헤어**: **민트-시안 ↔ 연보라 투톤 롱 웨이브 헤어** *(기존 단발·양갈래·울프컷과 100% 차별화)* + 정수리에서 삐죽 솟은 **빛나는 외계 더듬이 2개**
+  - **복장**: 흰 이너 티셔츠 위에 걸쳐 입은 **화려한 파스텔/네온 하와이안 셔츠** + 어깨에 살짝 걸친 반투명 홀로그램 사이버 재킷 + 목에 건 **레트로 필름 카메라** *(손에는 아무것도 쥐지 않음!)*
+- **3표정 구성 (`npc_alien_{neutral,smug,surprised}.png`, `512×512` RGBA, 쿼터 해제 후 출력 예정)**:
+  - `neutral`: 별 눈동자로 지구 광장을 호기심 가득 바라보는 4차원 천진난만 미소 (더듬이 쫑긋)
+  - `smug`: UFO 출력을 장난감처럼 만지며 신난 장난꾸러기 윙크/미소 (빈 손 허리)
+  - `surprised`: *"어?! 더듬이 들켰나?!"* / *"출력 너무 세게 올렸나?!"* 쿨-인디고 쇼크 음영 + 두 빈 손 들썩 당황!
