@@ -1913,6 +1913,9 @@
        - **호버**: 저채도 슬레이트 → 풀컬러 + `1.05×` 확대 + **`12fps` 집중선 셰이더** + `anim_preset` 4종(`vibrate_rapid` · `slam_pulse` · `burst_bounce` · `aura_float`) + `sfx_ref` 효과음 PNG 바운스 + **좌측 NPC 톡 바운스 & `npc_hover_expr` 표정 자동 스왑!**
        - **확정**: `0.06s` 흑백 임팩트 플래시 → `1.12×` 쾅 확대 → 사선 스와이프 퇴장
     3. `docs/data/skill_mods.csv`에 **`panel_art_ref` · `anim_preset` · `sfx_ref` · `npc_hover_expr`** 4개 컬럼 추가 완료! *(이미지 쿼터 리셋 후 일러스트 12종 납품 전까지 `icon_ref`를 임시 폴백 텍스처로 연결해 애니메이션 틀을 먼저 구현해두시면 바로 스왑 가능합니다!)*
+- **[DESIGN | 2027-01-02 v7.21 — 스펙 업그레이드 아이콘 15종 스마트폰 앱 타일 임시 교체 납품 (`docs/ui_assets/icons/ico_upg_*.png`) & 최종 RPG 스킬 아이콘 방향 기록]** `@JUICE`
+  - **임시 납품**: 기존 3D 오브젝트 형태였던 `ico_upg_*.png` 15종을 깔끔한 **스퀘어클 앱 타일 2D 아이콘(`256×256` RGBA)**으로 1차 교체해 두었습니다 (`upg_day_time` · `upg_bait_charge` · `upg_charge_speed` · `×2` 대박 `rummage_cd` 포함 15종 완비).
+  - **최종 목표 스타일 (`[USER]` 레퍼런스 고정)**: 추후 최종본은 단순 유틸 앱 느낌이 아니라 **클래식 한국 RPG 스킬 아이콘 감성**(굵은 검정 외곽선 프레임 + 역동적인 액션 실루엣/졸라맨·에너지 파동·강렬한 명암, 레퍼런스: `docs/references/ref_skill_icon_maple.jpg`, `docs/references/ref_skill_icon_dfo.png`)으로 고도화 교체 예정! *(파일명 `ico_upg_*.png` 동일 유지 → 코드 수정 없이 자동 스왑 가능)*
 
 
 
