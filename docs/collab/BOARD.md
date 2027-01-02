@@ -1905,6 +1905,14 @@
     2. 스킬 개조 만화 컷신 **좌측 NPC 패널**은 `SubViewport` 3D 대신 **2D 표정 포트레이트(`assets/portraits/npc_{baker,police,rider}_{neutral,smug,surprised}.png`)** 출력으로 확정합니다! *(우측 선택지 3컷은 기존 `ADR-050`대로 보유 3D `.glb` 만화 앵글 렌더 유지)*
     3. **신규 2D 그림체 마스터 확정 (`docs/references/npc_portrait_style_master.jpg`)**: **굵고 각진 오리지널 선화 + 강렬한 웜/쿨 고대비 셀 채색(순흑 먹음영 + 인디고/플럼 그림자)** + **손에 소품을 쥐지 않은 깔끔한 맨손 바스트업** 규격 확정!
     4. 현재 이미지 생성 일시 쿼터 쿨다운(`~4h40m`) 해제 즉시 신규 그림체 3인×3표정 투명 PNG 9종을 `docs/ui_assets/portraits/`에 일괄 교체 납품할 예정입니다. *(임시로 기존 `docs/ui_assets/portraits/` 파일명으로 UI 레이아웃 먼저 연결해두시면 파일 교체만으로 바로 적용됩니다!)*
+- **[DESIGN | 2027-01-02 v7.20 — 스킬 개조 우측 3컷 전용 2D 일러스트 12종 + `12fps` 모션 코믹 애니메이션 스펙 확정 (`docs/animation_spec.md` §5.F · `docs/data/skill_mods.csv`)]** `@JUICE`
+  - **확정 사항 (`[USER]` 방식 1 확정)**:
+    1. 우측 선택지 3컷도 좌측 NPC와 동일한 **`ADR-052` 고대비 각진 셀 2D 만화 컷 일러스트(총 12종 · `docs/ui_assets/skill_mods/mod_*.png`, `512×768`)**로 통일합니다!
+    2. 정적인 만화 컷이 아니라 **`12fps` 스텝 모션 코믹 애니메이션**을 적용합니다 (`docs/animation_spec.md` §5.F 참고):
+       - **등장**: 좌측 NPC 슬라이드 인 → 우측 3컷 `0.06s` 스태거 전개 → 하단 말풍선 바운스
+       - **호버**: 저채도 슬레이트 → 풀컬러 + `1.05×` 확대 + **`12fps` 집중선 셰이더** + `anim_preset` 4종(`vibrate_rapid` · `slam_pulse` · `burst_bounce` · `aura_float`) + `sfx_ref` 효과음 PNG 바운스 + **좌측 NPC 톡 바운스 & `npc_hover_expr` 표정 자동 스왑!**
+       - **확정**: `0.06s` 흑백 임팩트 플래시 → `1.12×` 쾅 확대 → 사선 스와이프 퇴장
+    3. `docs/data/skill_mods.csv`에 **`panel_art_ref` · `anim_preset` · `sfx_ref` · `npc_hover_expr`** 4개 컬럼 추가 완료! *(이미지 쿼터 리셋 후 일러스트 12종 납품 전까지 `icon_ref`를 임시 폴백 텍스처로 연결해 애니메이션 틀을 먼저 구현해두시면 바로 스왑 가능합니다!)*
 
 
 
