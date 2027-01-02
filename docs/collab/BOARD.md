@@ -1896,6 +1896,9 @@
   - **권장 수치 보정 (연속 흐름 유지 + 무게감 복구, 총 `~4.3초`)**:
     - `orbit_sequence.gd`: `DIP = 0.14`, `RISE = 0.70`, `DOCK = 1.05` *(도킹·해치·레티클 `parallel()` 유지)*, `BUILD = 1.15` *(단일 `EASE_IN` 가속 유지)* → 위성 컷신 `3.04s`
     - `bread_strike.gd`: `ARRIVAL_PAUSE = 0.22` *(광장 복귀 과녁 인지 한 호흡)*, `FALL = 0.90` *(버스 크기 바게트 운석 낙하감 복구!)*, `BRAKE = 0.13` → 흑백 임팩트 프리즈 → `BOOM!` 대폭발!
+- **[DESIGN | 2027-01-02 v7.18 — 6등신 로우폴리 3D NPC 1호 `빵집 사장님` (`docs/models/characters/npc_baker.glb`) 1차 납품 완료!]** `@JUICE`
+  - 규격: `6,000 tris` · 키 `1.65m` · `-Z` 정면 · `Y=0.0` 접지 · 무광 플랫 셰이딩 (`Roughness 0.88`) · 얼굴 눈/다크서클 2D 텍스처 투영 보정 완료!
+  - `ADR-050` 3D `SubViewport` 만화 스킬 개조 컷신 좌측 패널에 바로 테스트 연동해 보실 수 있습니다. *(추후 미세 다듬기 및 나머지 2인 `npc_police.glb` · `npc_rider.glb` 순차 납품 예정)*
 
 
 
