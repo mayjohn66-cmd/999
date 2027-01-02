@@ -72,9 +72,6 @@ func _photos() -> void:
 		_check(not file.ends_with(".png") or file.get_basename() in ids, "쓰지 않는 사진: " + file)
 	_drawings(photo)
 
-## 기획 그림이 아직 없어서 게임의 빵 모델로 찍어 둔 임시 그림
-const OURS := ["ico_upg_bait_charge.png"]
-
 ## 기획이 그려 준 그림: 원본(docs/ui_assets)과 같은 파일이고, 작게 그려도 깨끗하게 밉맵을 갖고, 쓰지 않는 그림이 없다.
 func _drawings(photo: GDScript) -> void:
 	var used := {}
@@ -97,12 +94,8 @@ func _drawings(photo: GDScript) -> void:
 		used[file] = true
 		_check(ResourceLoader.exists("res://assets/ui/icons/" + file + ".png"), up.name + ": 그림 있음")
 	var files: Array = Array(ResourceLoader.list_directory("res://assets/ui/icons/")).filter(func(f: String) -> bool: return f.ends_with(".png")).map(func(f: String) -> String: return "icons/" + f)
-	_check(files.size() == 58, "그림 58장 (%d)" % files.size())
-	for name in OURS:
-		_check(not FileAccess.file_exists("res://docs/ui_assets/icons/" + name), name + ": 기획 그림이 왔다. 임시 그림을 바꿔 넣는다")
+	_check(files.size() == 59, "그림 59장 (%d)" % files.size())
 	for name: String in files + ["ui_hud_pigeon_count.png", "ui_hud_coin.png", "ui_hud_whistle.png", "ui_hud_rummage.png"]:
-		if name.get_file() in OURS:
-			continue
 		_check(not name.begins_with("icons/") or used.has(name.get_file().get_basename()), "쓰지 않는 그림: " + name)
 		_check(FileAccess.get_md5("res://assets/ui/" + name) == FileAccess.get_md5("res://docs/ui_assets/" + name), name + ": 기획 원본과 같다")
 		var texture: Texture2D = load("res://assets/ui/" + name)
@@ -269,7 +262,7 @@ func _models() -> void:
 		_check(ResourceLoader.exists(path), piece + ": 모델 있음")
 	print("광장 삼각형 ", _triangles("res://assets/models/park/gupo_plaza.glb")[0])
 
-## 구청장: 납품 파일에 tools/rig_mayor.py가 관절과 표정 자리를 넣은 것. 눈동자와 입은 셰이더가 그린다.
+## 시장님: 납품 파일에 tools/rig_mayor.py가 관절과 표정 자리를 넣은 것. 눈동자와 입은 셰이더가 그린다.
 func _mayor() -> void:
 	var path: String = load("res://scripts/clay_actor.gd").LOOKS.mayor.file
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -278,7 +271,7 @@ func _mayor() -> void:
 	file.seek(20)
 	var doc: Dictionary = JSON.parse_string(file.get_buffer(long).get_string_from_utf8())
 	_check(doc.asset.get("extras", {}).get("source", "") == FileAccess.get_md5("res://docs/models/characters/mayor_bald.glb"),
-		"구청장: 새 모델이 왔다. python3 tools/rig_mayor.py 를 돌린다")
+		"시장님: 새 모델이 왔다. python3 tools/rig_mayor.py 를 돌린다")
 	var mayor: Node3D = load("res://scripts/mayor_actor.gd").new()
 	root.add_child(mayor)
 	mayor.setup()
@@ -289,18 +282,18 @@ func _mayor() -> void:
 	var index: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
 	var weights: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
-	_check(index.size() / 3 > 5900 and index.size() / 3 <= 5994, "구청장 삼각형 %d" % (index.size() / 3))
+	_check(index.size() / 3 > 5900 and index.size() / 3 <= 5994, "시장님 삼각형 %d" % (index.size() / 3))
 	var loose := 0
 	for i in points.size():
 		if absf(weights[i * 4] + weights[i * 4 + 1] + weights[i * 4 + 2] + weights[i * 4 + 3] - 1.) > .01:
 			loose += 1
-	_check(loose == 0, "구청장: 관절을 덜 따르는 점 %d개" % loose)
+	_check(loose == 0, "시장님: 관절을 덜 따르는 점 %d개" % loose)
 	# 그려져 있던 눈동자와 다문 입은 지웠다 (안 지우면 셰이더가 그린 것과 겹쳐 두 벌로 보인다)
 	var art: Image = (mayor.ART as Texture2D).get_image()
 	art.decompress()
 	for spot: Array in [[Vector2(.0761, 1.4098), .80], [Vector2(-.0779, 1.4098), .80], [Vector2(0, 1.2880), .45], [Vector2(.035, 1.2845), .45], [Vector2(-.035, 1.2845), .45]]:
 		var tone := _face_tone(a, art, spot[0])
-		_check(tone.a > 0. and tone.v > spot[1] and tone.get_luminance() > spot[1], "구청장 얼굴 %s에 그려진 것이 남았다 %s" % [spot[0], tone])
+		_check(tone.a > 0. and tone.v > spot[1] and tone.get_luminance() > spot[1], "시장님 얼굴 %s에 그려진 것이 남았다 %s" % [spot[0], tone])
 	# 달릴 때: 딛는 발이 땅에 닿는다
 	var joint := func(k: int) -> int:         # 그물에 적힌 번호는 스킨의 차례다
 		return rig.find_bone(skin.skin.get_bind_name(k)) if skin.skin.get_bind_name(k) != &"" else skin.skin.get_bind_bone(k)
@@ -308,7 +301,7 @@ func _mayor() -> void:
 	for i in points.size():
 		if weights[i * 4] > .9 and rig.get_bone_name(joint.call(bones[i * 4])).begins_with("Foot"):
 			shoes.append(i)
-	_check(shoes.size() > 200, "구청장 신발의 점 %d개" % shoes.size())
+	_check(shoes.size() > 200, "시장님 신발의 점 %d개" % shoes.size())
 	var lowest := 9.
 	var highest := -9.
 	for i in 90:
@@ -322,7 +315,7 @@ func _mayor() -> void:
 			low = minf(low, (rig.get_bone_global_pose(b) * rig.get_bone_global_rest(b).affine_inverse() * points[v]).y)
 		lowest = minf(lowest, low)
 		highest = maxf(highest, low)
-	_check(lowest > -.02 and highest < .05, "구청장이 달릴 때 발이 땅에 닿는다 (%.3f ~ %.3f)" % [lowest, highest])
+	_check(lowest > -.02 and highest < .05, "시장님이 달릴 때 발이 땅에 닿는다 (%.3f ~ %.3f)" % [lowest, highest])
 	# 확성기는 어디를 보든 입에 붙어 있다
 	mayor.megaphone = 1.
 	for look: Vector3 in [Vector3(0, 1.4, -4), Vector3(0, -3.4, -8), Vector3(-3, 1.4, -3), Vector3(3, 2.4, -3)]:

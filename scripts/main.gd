@@ -209,9 +209,11 @@ func _reset_plaza(loud: bool) -> void:
 ## 새 아침 (evening이 셔터 뒤에서 부른다)
 func open_plaza() -> void:
 	_reset_plaza(true)
+	sky.snap()                        # 어젯밤의 갠 하늘이 아니라 새 아침의 하늘로
 
 ## 정산지가 화면을 덮었다: 시장님이 쫓아낸 광장을 비운다.
 func rest_plaza() -> void:
+	GameState.clear_plaza()
 	_reset_plaza(false)
 
 ## 하루가 끝났다. 10억 마리를 모은 날은 쫓아내는 대신 항복 장면이 시작된다.
@@ -610,6 +612,14 @@ func _next_hint() -> String:
 func _exit_tree() -> void:
 	Sfx.plaza_ambience(false)
 
+## 화면이나 손을 빌린 장면이 이어지는 중인지. 그동안은 하루가 흐르지 않는다.
+## 궤도 바게트는 호출기를 쥔 때부터 바닥에 꽂힐 때까지다. 작은 창으로 중계할 때는 그동안에도 놀 수 있어 하루가 그대로 흐른다.
+func _borrowed() -> bool:
+	if evening.holds() or _glide>0. or orbital.busy():
+		return true
+	return not orbital.broadcast and orbital.falling() \
+		and (orbital.strikes.is_empty() or not orbital._queue.is_empty() or orbital.strikes.any(func(one: Node3D) -> bool: return not one._hit))
+
 func _process(delta: float) -> void:
 	Sfx.plaza_ambience(GameState.in_play() and (not GameState.paused or hud.toast.holding() or hud.talk.holding()) and ending == null)
 	if not GameState.paused:
@@ -627,7 +637,7 @@ func _process(delta: float) -> void:
 			hands.left_rig.hide()
 			_title.advance(delta)
 		return
-	GameState.clock_held = orbital.busy() or orbital.falling() or evening.holds() or _glide>0.       # 화면을 빌린 장면 동안은 하루가 흐르지 않는다
+	GameState.clock_held = _borrowed()
 	evening.advance(delta)
 	if GameState.paused:
 		return

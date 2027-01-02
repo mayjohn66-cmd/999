@@ -85,15 +85,6 @@ func _part(mesh: Mesh, pos: Vector3, col: Color) -> MeshInstance3D:
 	grip.add_child(part)
 	return part
 
-func _joint(a: Vector3, b: Vector3, radius: float, color: Color) -> void:
-	var capsule := CapsuleMesh.new()
-	capsule.radial_segments = 16
-	capsule.rings = 6
-	capsule.height = a.distance_to(b) + 2*radius
-	capsule.radius = radius
-	var node := _part(capsule, (a+b)/2, color)
-	node.quaternion = Quaternion(Vector3.UP, (b-a).normalized())
-
 const Fingers = preload("res://scripts/finger_rig.gd")
 var fingers: Array[Fingers] = []
 var hands: Array[Node3D] = []

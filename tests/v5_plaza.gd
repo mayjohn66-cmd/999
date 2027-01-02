@@ -1,7 +1,7 @@
 extends SceneTree
 ## 광장 놀이 시험 (v7). 장면을 진짜로 켜고 걷고, 던지고, 줍고, 휘파람을 불고, 저녁을 맞고, 엔딩까지 본다.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 60 --path . -s res://tests/v5_plaza.gd -- walk
-## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins helpers feeders refill tools charge ultimate talk mods neighbors friends whistle sky toast looks street phone title ending skip load
+## 갈래: walk flock colors first throw bread snack spec_walk spec_throw coins helpers feeders switch day tools charge ultimate talk mods neighbors friends whistle sky toast looks street phone title ending skip load
 ## 한꺼번에: bash tests/run_v5.sh   (마지막 줄이 V5_PLAZA_OK면 통과)
 
 const Ground = preload("res://scripts/plaza_ground.gd")
@@ -28,11 +28,11 @@ func _run() -> void:
 	await process_frame
 	GS = root.get_node("GameState")
 	GS.settings_save_enabled = false
-	GS.save_enabled = part in ["title","skip","load"]
+	GS.save_enabled = part in ["title","day","ending","skip","load"]
 	GS.title_transition_failsafe_sec = 8.      # 화면 없이 돌려도 연출이 정산하는지 본다
 	GS.throw_failsafe_sec = 5.
 	seed(11)
-	if part not in ["toast","switch"]:
+	if part not in ["toast","switch","day"]:
 		process_frame.connect(_greet)
 	await call("_part_"+part)
 	print("%s: %d개 확인, %d개 실패" % [part,_checks,_fails])
@@ -1572,6 +1572,130 @@ func _part_switch() -> void:
 	_check(await _until(func() -> bool: return row.state=="work" and row.task.get("step","")=="pat",15.)>=0.,"시궁쥐가 스프링클러 곁에 와서 두드린다")
 
 # ---------------------------------------------------------------------------
+# 하루의 끝: 시장님 쫓아내기 → 정산 → 구구마켓 → 셔터 → 다음 날 아침
+# ---------------------------------------------------------------------------
+func _part_day() -> void:
+	await _open(func() -> void: GS.money = 700)
+	var hud: CanvasLayer = m.hud
+	var eve: Node3D = m.evening
+	var page: Control = eve.page
+	var books := []
+	GS.day_ended.connect(func(result: Dictionary) -> void: books.append(result))
+	GS.day_seconds = 45.
+	GS.day_left = 30.
+	for i in 3:
+		await _throw_once()
+		await _until(func() -> bool: return m.hands.can_click() and GS._pending.is_empty(),4.)
+	# 마지막 한 조각은 날아가는 중에 해가 진다. 그것까지 오늘 몫이다
+	m.press()
+	m._holding = false
+	await _until(func() -> bool: return not GS._pending.is_empty(),2.)
+	var won: int = GS.day_won
+	var ground: int = GS.ground_value
+	GS.day_left = .01
+	await _until(func() -> bool: return eve.on(),1.)
+	_check(books.size()==1 and books[0].birds==4 and books[0].day==1 and books[0].record and books[0].won>=won+roundi(ground*.5/10.)*10,"날아가던 먹이까지 세어 오늘의 장부를 적는다 %s"%[books])
+	_check(eve.phase==eve.CHASE and not m.can_act() and hud.cinematic,"해가 지면 시장님이 쫓아낸다")
+	await process_frame
+	_check(not hud._play.visible and not m.hands.rig.is_visible_in_tree(),"화면 정보와 손을 치운다")
+	# 1.5초 동안: 달려와 코앞에서 밀어낸다. 무엇을 눌러도 건너뛰거나 메뉴가 열리지 않는다
+	var near := 99.
+	var back := 0.
+	var eye: Vector3 = m.camera.global_position
+	var flying := 0
+	var took := 0.
+	while eve.phase==eve.CHASE and took<4.:
+		if int(took*FPS)%9==0:
+			for key in [KEY_SPACE,KEY_ESCAPE,KEY_TAB,KEY_Q,KEY_E]:
+				_key(key)
+			_mouse(true)
+			_mouse(false)
+		await process_frame
+		took += 1./FPS
+		if eve._mayor and eve._mayor.visible:
+			near = minf(near,Vector2(eve._mayor.position.x-m.player.at.x,eve._mayor.position.z-m.player.at.z).length())
+		back = maxf(back,m.camera.global_position.distance_to(eye))
+		flying = maxi(flying,m.swarm.flock.count.y if "count" in m.swarm.flock else 0)
+	_check(absf(took-1.5)<.1,"쫓아내기는 1.5초다 (%.2f초)"%took)
+	_check(near<1.4 and back>1.8,"코앞(%.2fm)까지 달려와 %.1fm 밀어낸다"%[near,back])
+	_check(not hud.menu_open() and not hud.phone_open and eve.phase==eve.PAGE and page.on() and not page.settled(),"끝나면 정산지가 펼쳐진다. 마구 누른 글쇠는 듣지 않는다")
+	_check(page.book==books[0] and GS.pigeons==0 and m.swarm.flock.count==Vector3i.ZERO and _on_ground_value()==0,"정산지에는 오늘의 장부가 실리고, 그 뒤에서 광장이 빈다 (%d마리, 동전 %d)"%[GS.pigeons,_on_ground_value()])
+	_check(eve._mayor==null and root.disable_3d,"정산지가 덮은 동안은 광장을 그리지 않는다")
+	# 숫자가 올라가는 동안 누르면 끝까지 보여 주고, 다 보고 누르면 구구마켓이다
+	_key(KEY_SPACE)
+	_check(not page.settled(),"펼쳐지자마자는 넘어가지 않는다")
+	await _seconds(.7)
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(hud.menu_open(),"정산을 보다가도 Esc로 메뉴를 연다")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_key(KEY_SPACE)
+	_check(page.settled() and eve.phase==eve.PAGE,"한 번 누르면 숫자가 끝까지 올라간다")
+	_key(KEY_SPACE)
+	_check(eve.phase==eve.MARKET and hud.phone_open and not page.on() and not root.disable_3d and GS.paused,"한 번 더 누르면 구구마켓이다")
+	_check(GS.day==2 and not GS.day_on and GS.read_save().day==2,"정산이 끝나면 이튿날로 저장된다 (DAY %d)"%GS.day)
+	await _seconds(.5)
+	# 번 돈으로 빵을 산다. 나가면 셔터 너머로 그 빵을 쥔 새 아침이 열린다
+	_press(hud.market.cards.bread_morning.button)
+	_check(GS.selected_bait=="bread_morning","번 돈으로 모닝빵을 산다 (₩%d)"%GS.money)
+	hud._exit.pressed.emit()
+	hud._exit.pressed.emit()
+	_check(eve.phase==eve.LEAVE and hud.phone_open,"[광장 나가기]를 누르면 셔터가 내려온다")
+	took = await _until(func() -> bool: return eve.phase==eve.NONE,3.)
+	_check(took>.1 and took<1.2 and not hud.phone_open and GS.day_on and GS.day==2 and GS.pigeons==0,"셔터 뒤에서 둘째 날 아침이 열린다 (%.2f초, DAY %d)"%[took,GS.day])
+	await _frames(3)
+	var shut: bool = GS.clock_held
+	took = await _until(func() -> bool: return not GS.clock_held and m.can_act(),2.)
+	_check(shut and took>.1 and GS.day_left>GS.day_length()-.1,"셔터가 다 열린 뒤에 하루가 흐르기 시작한다 (%.2f초, %.2f초 남음)"%[took,GS.day_left])
+	_check(m.swarm.flock.count.x==0 and _on_ground_value()==0 and m.player.at.distance_to(Vector3(0,m.player.at.y,8.))<4.,"빈 광장의 입구에서 시작한다 (%s, %d마리)"%[m.player.at,m.swarm.flock.count.x])
+	_check(hud._play.visible and not hud.cinematic and not GS.paused,"화면 정보가 돌아온다 %s"%[[hud._play.visible,hud.cinematic,GS.paused]])
+	await _throw_once()
+	await _until(func() -> bool: return GS._pending.is_empty(),4.)
+	_check(GS.pigeons==2,"모닝빵 한 조각에 두 마리 (%d마리)"%GS.pigeons)
+	# 해가 지기 직전에 닿은 단계와 새 친구는 저녁을 방해하지 않고, 다음 날 아침에 축하한다
+	GS.day_left = .12
+	GS.add_pigeons(60)
+	await _until(func() -> bool: return eve.on(),1.)
+	_check(GS.stage==1 and m.looks.stage==0 and GS.has_companion("sparrow"),"해가 지기 직전에 50마리에 닿고 참새가 온다")
+	var shown := 0
+	for i in int(6.*FPS):
+		await process_frame
+		shown += int(hud.toast.visible or hud._card.is_visible_in_tree())
+		if eve.phase==eve.PAGE and i%20==0:
+			_key(KEY_SPACE)
+		if eve.phase==eve.MARKET:
+			break
+	_check(eve.phase==eve.MARKET and shown==0,"저녁에는 축하 카드도 새 친구 배너도 나오지 않는다 (%d번)"%shown)
+	await _leave_market()
+	_check(await _until(func() -> bool: return hud._card.is_visible_in_tree(),2.)>=0.,"아침이 되면 단계를 축하한다")
+	_check(await _until(func() -> bool: return hud.toast.holding(),12.)>=0. and m.looks.stage==1,"그다음에 새 친구를 소개한다 (%s)"%hud.toast.row.get("name",""))
+	var met: Array = await _watch_toasts(20.,func() -> bool: return hud.toast.waiting()==0 and not hud.toast.visible)
+	_check("sparrow" in met and IncData.tiers()[1].id in met,"참새와 새 비둘기를 차례로 소개한다 %s"%[met])
+	# 낮에 [오늘 종료]로 일찍 마친다. 산 만큼만 하루로 친다
+	GS.day_seconds = 45.
+	GS.day_left = 30.
+	_key(KEY_TAB)
+	await _seconds(.4)
+	hud._exit.pressed.emit()
+	_check(books.size()==3 and absf(books[2].seconds-15.)<.2 and eve.phase==eve.CHASE and not hud.phone_open,"[오늘 종료]를 누르면 그 자리에서 하루를 마친다 %s"%[books[-1]])
+	# 여러 날을 이어서 살아도 쌓이는 것이 없다
+	var counts := []
+	for i in 3:
+		await _until(func() -> bool: return eve.phase==eve.PAGE,4.)
+		await _seconds(.7)
+		_key(KEY_SPACE)
+		_key(KEY_SPACE)
+		await _seconds(.3)
+		await _leave_market()
+		await _seconds(1.)
+		counts.append([int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))])
+		if i<2:
+			GS.end_day()
+	_check(absi(counts[2][0]-counts[1][0])<=6 and counts[2][1]<=counts[0][1],"여러 날을 살아도 쌓이는 것이 없다 %s"%[counts])
+	_check(GS.day==6 and m.can_act(),"여섯째 날 아침이다 (DAY %d)"%GS.day)
+
+# ---------------------------------------------------------------------------
 # 꾹 눌러 와르르: 누르는 동안 모이고, 놓으면 모은 만큼 한꺼번에 날아간다. 조준점의 왼쪽 반원이 따라 찬다
 # ---------------------------------------------------------------------------
 func _part_charge() -> void:
@@ -1819,22 +1943,29 @@ func _part_ultimate() -> void:
 	var strike_script: Script = call.Strike
 	_check_lift()
 	var slot: Control = m.hud.baits
-	GS.auto_reorder = false                    # 떨어진 먹이를 저절로 주문하면 셈을 볼 수 없다
 	GS.counts = {"throws":40,"picked":40,"whistles":9}
-	GS.stock = {"bread_soboro":1000}
-	GS.selected_bait = "bread_soboro"
-	GS.stock_changed.emit()
+	_hold("bread_soboro")
 	_stand(Vector3(0,0,7.4),Vector3(0,.8,0))
 	await _seconds(.6)
 	# 사기 전에는 Q가 아무 일도 하지 않는다
 	_key(KEY_Q)
 	await _seconds(.4)
-	_check(GS.count("ultimates")==0 and GS.stock_total()==1000 and not call.busy(),"사기 전에는 Q를 눌러도 아무 일이 없다")
-	_check(GS.buy_ultimate() and GS.ultimate==1,"필살기를 산다")
+	_check(GS.count("ultimates")==0 and not call.busy(),"사기 전에는 Q를 눌러도 아무 일이 없다")
+	_evening_phone()
+	_check(GS.buy_ultimate() and GS.ultimate==1,"저녁에 필살기를 산다")
+	_key(KEY_Q)
+	_next_morning()
+	_check(GS.count("ultimates")==0 and is_equal_approx(GS.ultimate_left,45.),"저녁에는 부를 수 없고, 아침에는 반만 기다리면 된다 (%.1f초)"%GS.ultimate_left)
+	_flock(80_000_000)
+	m.looks.stage = GS.stage
+	m.swarm.flock.settle(Vector3(0,0,1.2))
+	_stand(Vector3(0,0,7.4),Vector3(0,.8,0))
 	await _seconds(.2)
 	_check(m.hud._banner.visible and "필살기" in m.hud._banner.find_children("*","Label",true,false).reduce(func(a: String, b: Label) -> String: return a+b.text+"|",""),"무엇이고 어떻게 쓰는지 알려 준다")
 	await _until(func() -> bool: return not m.hud._banner.visible and m.hud._banner_queue.is_empty(),12.)
 	await _seconds(.6)
+	_check(not "Q" in m._next_hint(),"아직 쉬는 중이면 Q를 권하지 않는다 (%s)"%m._next_hint())
+	GS.ultimate_left = 0.
 	_check("Q" in m._next_hint(),"한 번도 쓰지 않았으면 Q를 귀띔한다 (%s)"%m._next_hint())
 	# 한 번 부른다. 프레임마다 적어 둔다
 	var log := {"lid":[],"press":[],"stow":[],"resolved":-1.,"struck":-1.,"born":-1.,"gone":-1.,"free":-1.,"hold":[],"low":9.,"look":0.,"birds":0,"coins":[],"won":0,"peak":0}
@@ -1916,13 +2047,17 @@ func _part_ultimate() -> void:
 	var wave_frozen := false
 	var mark: Node3D = m.looks.made.sign.get_node("Mount")
 	var expected_target: Vector3 = call._target(m.player.look())
+	var sun: float = GS.day_left               # 하루가 얼마나 남았는지
+	var dusk := [0.,0.]                        # 꽂히기 전과 뒤에 흐른 하루
 	_key(KEY_Q)
-	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 먹이 100개를 쓰고 90초를 쉰다 (%d개, %.1f초)"%[GS.stock_total(),GS.ultimate_left])
+	_check(GS.count("ultimates")==1 and is_equal_approx(GS.ultimate_left,90.),"Q를 누르면 부르고 90초를 쉰다 (%.1f초)"%GS.ultimate_left)
 	_key(KEY_Q)
-	_check(GS.count("ultimates")==1 and GS.stock_total()==900 and slot._nope>.5,"또 누르면 칸만 흔들린다")
+	_check(GS.count("ultimates")==1 and slot._nope>.5,"또 누르면 칸만 흔들린다")
 	for i in int((call.FIRE+strike_script.SPAN+.36)*FPS):
 		await process_frame
 		t0 += 1./FPS
+		dusk[0 if log.struck<0. else 1] += sun-GS.day_left
+		sun = GS.day_left
 		if cut.visible:
 			var t: float = cut.elapsed
 			if t<cut.UPLINK:
@@ -2141,6 +2276,7 @@ func _part_ultimate() -> void:
 			log.gone = t0
 		log.look = maxf(log.look,m.camera.rotation.x-m.player.pitch)
 	_check(orbit_seen and locked and launched and not call.cut.visible,"위성 발사 후 광장 복귀")
+	_check(dusk[0]<=3./FPS and dusk[1]>3.3 and dusk[1]<4.3,"장면을 보는 동안에는 하루가 흐르지 않고, 꽂히면 다시 흐른다 (%.2f초, %.2f초)"%dusk)
 	_check(unlit and call._hold.get_child_count()==1 and call.get_child_count()==0,"단추를 누를 때 섬광, 불꽃과 지상 광선이 없다")
 	_check(quiet_sky,"발사 직후 포구 충격파가 사라지면 재진입 전까지 추가 섬광이 없다")
 	_check(not early_lift and rising>.20 and wave_frozen and mark.position.is_zero_approx(),"착탄 뒤 입간판이 들리고 정지 중에는 멈췄다가 제자리에 내려온다 (최고 %.2fm)"%rising)
@@ -2180,7 +2316,7 @@ func _part_ultimate() -> void:
 	_check(log.low>5.5 and Ground.clear(log.at.x,log.at.z,1.),"바게트는 사람에게서 떨어진 빈 바닥에 꽂힌다 (%.1fm)"%log.low)
 	_check(log.look>.05,"떨어지는 바게트를 올려다본다 (%.2f)"%log.look)
 	var want: float = 100.*GS.bait_birds(bait)*250.*1.5*IncData.RUSH
-	_check(absf(log.birds-want)<=1. and GS.pigeons-before>=log.birds,"맨손의 250배에 피버 1.5배와 대군 2배가 곱해져 온다 (%d마리, 셈은 %d)"%[log.birds,int(want)])
+	_check(absf(log.birds-want)<=1. and GS.pigeons-before>=log.birds,"먹이 100개가 250배에 피버 1.5배와 대군 2배로 곱해져 온다 (%d마리, 셈은 %d)"%[log.birds,int(want)])
 	_check(log.coins.size()==IncData.TOOL_COIN_COUNT[7] and log.won>0,"동전 분수가 솟는다 (%d개, ₩%d)"%[log.coins.size(),log.won])
 	_check(GS.fever_left>0. and GS.rush_left>5. and GS.rush_left<IncData.RUSH_SECONDS and is_equal_approx(GS.fever_mult(),1.5*IncData.RUSH),"꽂힌 뒤에는 피버와 비둘기 대군이 이어진다 (피버 %.1f초, 대군 %.1f초)"%[GS.fever_left,GS.rush_left])
 	_check(is_equal_approx(m.camera.fov,m.player.FOV) or absf(m.camera.fov-m.player.FOV)<1.,"끝나면 화면이 제자리로 돌아온다 (%.1f)"%m.camera.fov)
@@ -2234,21 +2370,20 @@ func _part_ultimate() -> void:
 	GS.paused = false
 	await _until(func() -> bool: return not is_instance_valid(call.strike) and not call.falling(),strike_script.SPAN)
 	await _seconds(.5)
-	# 먹이가 모자라면 남은 만큼. 하나도 없으면 쓸 수 없다
+	# 네 번째부터는 작은 창으로 본다. 손이 자유로우니 하루도 흐른다
 	GS.ultimate_left = 0.
-	GS.stock = {"bread_soboro":30}
-	GS.stock_changed.emit()
-	var share := [0.]
-	GS.ultimate_started.connect(func(ctx: Dictionary) -> void: share[0] = ctx.share)
 	var previous_birds: int = log.birds
 	var yaw: float = m.player.yaw
+	sun = GS.day_left
 	_key(KEY_Q)
-	_check(is_equal_approx(share[0],30.) and GS.stock_total()==0,"서른 개뿐이면 서른 개만큼 온다 (%.0f)"%share[0])
-	await _seconds(call.FREE+.45)
+	await _seconds(call.FREE-.1)
+	_check(sun-GS.day_left<=1./FPS+.001 and call.busy(),"호출기를 누르는 동안은 하루가 멈춰 있다 (%.2f초)"%(sun-GS.day_left))
+	await _seconds(.55)
+	_check(call.falling() and sun-GS.day_left>.3,"중계가 시작되면 하루가 다시 흐른다 (%.2f초)"%(sun-GS.day_left))
 	var relay: Control = cut.relay
 	var window := relay.get_global_rect()
 	_check(GS.count("ultimates")==4 and call.broadcast and relay.active and cut.visible and cut.frame.visible,"네 번째부터 왼쪽 위에 중계를 켠다")
-	_check(window.position.x>=0. and window.position.y>=0. and not window.intersects(m.hud.goal.get_global_rect()) and window.end.y<root.get_visible_rect().size.y*.5,"중계 창은 목표 막대와 조준점을 비운다")
+	_check(window.position.x>=0. and window.position.y>=0. and not window.intersects(Rect2(m.hud.goal.global_position+m.hud.goal.BOX.position,m.hud.goal.BOX.size).grow(8.)) and window.end.y<root.get_visible_rect().size.y*.5,"중계 창은 목표 막대와 조준점을 비운다")
 	_check(m.can_act() and not call.busy() and m.hud.call_focus==0. and call.gaze().is_zero_approx() and is_equal_approx(yaw,m.player.yaw),"중계 카메라가 플레이어의 시선과 조작을 가져가지 않는다")
 	m.hud.toggle_menu()
 	var stopped: float = cut.elapsed
@@ -2284,25 +2419,28 @@ func _part_ultimate() -> void:
 		moving = moving and not shot._flash.visible and shot._loaf.position.y<prior
 	_check(shot._hit and moving and not cut.visible and not shot.approach.glint.visible and local_cuts>=9,"중계 뒤에는 화면을 멈추지 않고 착탄점에서만 쇼크 코마가 터진다")
 	_check(log.birds>previous_birds and GS._pending.is_empty(),"중계가 닫혀도 실제 충돌 시각에만 정산한다")
-	GS.ultimate_left = 0.
 	slot._nope = 0.
 	_key(KEY_Q)
-	_check(GS.ultimate_left==0. and slot._nope>.5 and GS.count("ultimates")==4,"먹이가 없어 실패한 호출은 세지 않는다")
+	_check(GS.ultimate_left>0. and slot._nope>.5 and GS.count("ultimates")==4,"쉬는 동안 누른 것은 세지 않는다")
 	await _until(func() -> bool: return not call.falling() and not is_instance_valid(call.strike),6.)
 	_check(not cut.visible and not is_instance_valid(shot),"중계를 마치고 광장에 잔상이 없다")
-	# 떨어지는 도중에 이어하기를 하면 모두 치워지고, 먹이는 잃지 않는다
-	GS.stock = {"bread_soboro":500}
-	GS.stock_changed.emit()
+	# 떨어지는 도중에 해가 지면 하늘을 비우고, 그 바게트는 오늘 몫으로 센다
 	GS.ultimate_left = 0.
 	_key(KEY_Q)
 	await _seconds(call.FIRE+.55)
 	_check(is_instance_valid(call.strike) and relay.active and cut.frame.is_visible_in_tree(),"다섯 번째 호출도 작은 창에서 시작한다")
 	_check(await _throw_once(),"위성 중계 중에도 손으로 먹이를 던질 수 있다")
 	_check(relay.active and not call.strike._hit,"일반 투척으로 중계가 끊기지 않는다")
-	m._on_title_dismissed()
-	await _seconds(.3)
-	_check(not is_instance_valid(call.strike) and not call.falling() and m.hands.stowed==0. and not cut.visible and not relay.active,"다시 시작하면 하늘과 중계 창이 모두 비워진다")
-	_check(await _until(func() -> bool: return GS._pending.is_empty(),call.FIRE+strike_script.HIT+1.)>=0.,"부른 바게트는 그래도 정산된다")
+	before = GS.pigeons
+	previous_birds = log.birds
+	GS.day_left = .01
+	await _seconds(.1)
+	_check(not GS.day_on and not is_instance_valid(call.strike) and not call.falling() and not cut.visible and not relay.active,"해가 지면 하늘과 중계 창이 모두 비워진다")
+	_check(GS._pending.is_empty() and GS.pigeons-before>=log.birds-previous_birds and log.birds>previous_birds and m.evening._book.birds==GS.pigeons,"떨어지던 바게트도 오늘 몫으로 센다 (%d마리)"%(log.birds-previous_birds))
+	await _until(func() -> bool: return m.evening.phase==m.evening.PAGE,4.)
+	_next_morning()
+	_check(m.hands.stowed==0. and m.can_act() and GS.pigeons==0,"다음 날 아침의 손과 하늘은 비어 있다")
+	_flock(80_000_000)
 	# 바게트로 10억을 넘기면, 다 떨어진 뒤에 엔딩이 시작된다
 	await _until(func() -> bool: return m.can_act(),4.)
 	GS.pigeons = IncData.GOAL-1000
@@ -2591,9 +2729,7 @@ func _part_talk() -> void:
 func _part_mods() -> void:
 	await _open(func() -> void:
 		_flock(600)
-		GS.upgrades = {"upg_bait_charge":3,"upg_bait_bag_bonus":9}
-		GS.stock = {"bread_white":9000})
-	m.hud.calm = func() -> bool: return false
+		GS.upgrades = {"upg_bait_charge":3})
 	var got := {"n":0,"birds":0,"ctx":{}}
 	GS.throw_resolved.connect(func(ctx: Dictionary, r: Dictionary) -> void:
 		got.n += 1
@@ -2680,7 +2816,7 @@ func _part_mods() -> void:
 			clock += 1./FPS
 			log.most = maxi(log.most,call.strikes.size())
 			log.gold = maxf(log.gold,m.sky.gold)
-			log.chip = log.chip or GS.aura_left>0. and m.hud.goal._fever_left>0. and GS.fever_left<=0. and GS.rush_left<=0.
+			log.chip = log.chip or GS.aura_left>0. and m.hud.clock._fever_left>0. and GS.fever_left<=0. and GS.rush_left<=0.
 			for one: Node3D in call.strikes:
 				if one.aura and one.aura.visible:
 					aura_beats = maxi(aura_beats,one.aura._beat+1)
@@ -2706,11 +2842,12 @@ func _part_mods() -> void:
 			_check(aura_beats==9 and aura_clear,"잔향 빵가루는 15초 동안 아홉 번 퍼지고 부스러질 때 고리가 꺼진다")
 			_check(log.gold>.95 and log.chip and absf(log.gone-finish)<.15,"오오라: 15초 동안 꽂혀 금빛을 뿜는다 (%.2f, %.1f초에 사라짐)"%[log.gold,log.gone])
 			await _seconds(1.5)
-			_check(m.sky.gold<.01 and GS.aura_left==0. and not m.hud.goal._fever_left>0.,"오오라: 다 지나면 하늘도 돌아온다 (%.2f)"%m.sky.gold)
+			_check(m.sky.gold<.01 and GS.aura_left==0. and not m.hud.clock._fever_left>0.,"오오라: 다 지나면 하늘도 돌아온다 (%.2f)"%m.sky.gold)
 		else:
 			_check(aura_beats==0,"%s: 오오라를 고르지 않았으면 밀 이삭 빛이 생기지 않는다"%id)
 			_check(log.gold<.01 and absf(log.gone-finish)<.15,"%s: 떨어진 뒤 부스러진다 (%.1f초)"%[id,log.gone])
-		var want: float = 100.*row[2]*250.*1.5*IncData.RUSH*(1.5 if id=="mod_orbital_aura" else 1.)
+		_check(is_equal_approx(GS.ultimate_blow(),250.*row[2]),"%s: 모두 더해 %.1f배 (%.0f)"%[id,row[2],GS.ultimate_blow()])
+		var want: float = 100.*GS.ultimate_blow()*1.5*IncData.RUSH*(1.5 if id=="mod_orbital_aura" else 1.)
 		_check(absf(got.birds/want-1.)<.40,"%s: 비둘기 %d마리 (셈으로는 %d 안팎)"%[id,got.birds,int(want)])
 		_check(_on_ground_value()==GS.ground_value,"%s: 바닥의 동전과 셈이 맞다"%id)
 	# 휘파람 셋
@@ -2751,17 +2888,23 @@ func _part_mods() -> void:
 		await _seconds(1.2)
 		_check(not m.sky._outer.visible and not m.sky._rainbow.visible,"%s: 끝나면 무지개가 걷힌다"%id)
 	# 살포기 셋
-	GS.dispensers = {"auto_01_sprinkler":4,"auto_02_catapult":4,"auto_03_feeder_booth":4,"auto_04_bread_turret":4}
+	_evening_phone()
 	for machine in IncData.dispensers():
+		GS.dispensers[machine.id] = 4
 		GS.dispenser_grew.emit(machine.id,4)
-	await _until(func() -> bool: return m.feeders.rows.size()==4,8.)
+	_next_morning()
+	_stand(Vector3(0,0,7.4),Vector3(0,.8,0))
+	await _until(func() -> bool: return m.feeders.rows.size()==4,9.)
+	_check(m.feeders.rows.size()==4,"저녁에 산 살포기 넷이 아침 광장에 하나씩 내려앉는다 (%d)"%m.feeders.rows.size())
 	await _seconds(2.)
 	var most := {}
 	for id: String in ["","mod_disp_overclock","mod_disp_eco","mod_disp_idleking"]:
 		GS.mods = {id:1} if id!="" else {}
-		GS.stock = {"bread_white":9000}
+		GS.machines = {}
 		for machine in IncData.dispensers():
-			GS.fill_tank(machine.id)
+			GS.switch_on(machine.id,false)
+		var warm: float = await _until(func() -> bool: return GS.machines.values().max()<=0.,GS.warm_up()+1.)
+		_check(absf(warm-GS.warm_up())<.1,"%s: %.0f초 예열한다 (%.1f초)"%[id,GS.warm_up(),warm])
 		await _until(func() -> bool: return m.swarm._flying.is_empty(),3.)      # 앞의 카드로 던진 빵과 연기가 걷히기를 기다린다
 		await _seconds(1.)
 		m.fx.clear()
@@ -2773,7 +2916,7 @@ func _part_mods() -> void:
 		await _until(func() -> bool:
 			for p: Dictionary in m.fx._items:
 				seen.smoke += int(p.cell==m.fx.PUFF and p.color in m.feeders.SMOKE)
-				seen.leaf += int(p.cell==m.fx.LEAF)
+				seen.leaf += int(p.cell==m.fx.LEAF and p.color==m.feeders.LEAFY)      # 수풀에서 떨어지는 잎은 세지 않는다
 			for r: Dictionary in m.feeders.rows.values():
 				if r.has("lamp") and id=="mod_disp_idleking":
 					seen.blink[r.lamp[1].visible] = true
@@ -2849,10 +2992,10 @@ func _part_sky() -> void:
 		var eye := Vector3(0,1.71,z)
 		var top: Vector3 = sky.HEART+Vector3.UP*sky.FEET-eye
 		var roof := Vector3(0,16.,-28.)-eye
-		_check(top.y/-top.z>roof.y/-roof.z+.05,"z %.0f에서도 무지개가 구청 지붕 위로 보인다"%z)
+		_check(top.y/-top.z>roof.y/-roof.z+.05,"z %.0f에서도 무지개가 본관 지붕 위로 보인다"%z)
 	_check(await _until(func() -> bool: return GS.fever_left<=0.,3.)>=0.,"피버가 끝난다")
 	await process_frame
-	_check(m.hud.goal._fever_left<=0.,"피버 표시도 함께 사라진다")
+	_check(m.hud.clock._fever_left<=0.,"타이머 아래의 피버 표시도 함께 사라진다")
 	await _seconds(.3)
 	_check(env.adjustment_saturation>.75 and env.adjustment_saturation<1.34,"색이 부드럽게 빠진다 (%.2f)"%env.adjustment_saturation)
 	await _seconds(.55)
@@ -2869,7 +3012,7 @@ func _part_sky() -> void:
 	_check(sky.fever>.97,"새로 불면 다시 또렷하다 (%.2f)"%sky.fever)
 	# 10억 뒤: 늘 맑은 하늘에 무지개
 	GS.fever_left = 0.
-	GS.pigeons = IncData.GOAL
+	GS.pigeons = 40
 	GS.stage = IncData.MILESTONES.size()
 	GS.ending_seen = true
 	await _seconds(8.)
@@ -2979,9 +3122,11 @@ func _part_friends() -> void:
 	GS.set_skin("santa",false)
 	await _seconds(.1)
 	_check(hats.call(false).is_empty(),"끄면 벗는다 %s"%[hats.call(false)])
-	m._on_title_dismissed()
+	_evening_phone()
+	_check(m.friends.rows.size()==all,"저녁에도 그대로 있다")
+	_next_morning()
 	await _seconds(1.)
-	_check(m.friends.rows.size()==all,"다시 불러와도 그대로 있다")
+	_check(m.friends.rows.size()==all and m.friends.rows.values().all(func(row: Dictionary) -> bool: return row.actor.position.distance_to(row.home)<2.4 or row.job!=""),"다음 날 아침에도 저마다 제자리에 있다")
 
 ## 처음 오는 장면과 휘파람: 대기 시간, 집결, 피버, 메아리
 func _part_whistle() -> void:
@@ -3008,7 +3153,7 @@ func _part_whistle() -> void:
 	# 28종을 모두 부른다
 	for def in IncData.companions():
 		GS._join(def.id)
-	m._on_title_dismissed()
+	_again()
 	await _seconds(1.)
 	_stand(Vector3(.6,0,4.6),Vector3(.6,.6,-8.))
 	await process_frame
@@ -3114,11 +3259,13 @@ func _still_life() -> String:
 	var birds := 0.
 	for p: Vector3 in m.swarm.flock.positions:
 		birds += p.x+p.y*3.+p.z*7.
-	return "%s %s %.4f %.4f %.4f %s %s %.4f"%[GS.pigeons,GS.money,GS.play_seconds,GS.whistle_cooldown_remaining,birds,m.player.at,GS.count("throws"),m._clock]
+	return "%s %s %.4f %.4f %.4f %.4f %s %s %.4f"%[GS.pigeons,GS.money,GS.play_seconds,GS.day_left,GS.whistle_cooldown_remaining,birds,m.player.at,GS.count("throws"),m._clock]
 
 func _part_toast() -> void:
 	await _open(func() -> void: _flock(15))
 	var toast: Control = m.hud.toast
+	var Comic: GDScript = load("res://scripts/ui/comic.gd")
+	var Ink: GDScript = load("res://scripts/ui/ink_ui.gd")
 	var meet := func(id: String) -> bool:
 		GS._welcome(id)
 		return await _until(func() -> bool: return toast.holding() and toast.row.id==id,8.)>=0.
@@ -3128,24 +3275,25 @@ func _part_toast() -> void:
 	m.bot_way = Vector2.LEFT
 	await _seconds(.4)
 	GS.add_pigeons(10)
-	_check(GS.has_companion("sparrow") and await _until(func() -> bool: return toast.holding(),.2)>=0.,"스무 마리가 모이면 참새를 바로 소개한다")
-	_check(toast.row.id=="sparrow" and toast.row.title=="새 동료 합류" and toast.row.does.begins_with("45초마다") and toast.row.photo!=null and not toast.row.rare,"참새의 카드 %s"%toast.row)
+	_check(GS.has_companion("sparrow") and await _until(func() -> bool: return toast.holding(),.2)>=0.,"스물다섯 마리가 모이면 참새를 바로 소개한다")
+	_check(toast.row.id=="sparrow" and toast.row.name=="참새" and toast.row.chip=="새 동료 합류" and toast.row.quip==IncData.get_companion("sparrow").quip and toast.row.photo!=null and not toast.row.rare,"참새의 배너 %s"%toast.row)
+	_check(DisplayServer.get_name()=="headless" or toast.booth!=null and toast._animal!=null,"그림 대신 진짜 참새 모델이 튀어나온다")
 	_check(GS.paused and not m.can_act() and m.hud.blocking(),"소개하는 동안 광장이 멈춘다")
 	await process_frame
 	var frozen := _still_life()
 	for button in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_WHEEL_DOWN]:
 		_mouse(true,button)
-	_key(KEY_2)
+	_key(KEY_Q)
+	_key(KEY_E)
 	_key(KEY_SPACE)
 	_key(KEY_TAB)
 	await _seconds(.35)
-	_check(toast.holding() and _still_life()==frozen and not m.hud.phone_open,"0.5초 안에 마구 눌러도 닫히지 않고, 아무것도 움직이지 않는다\n  %s\n  %s"%[frozen,_still_life()])
+	_check(toast.holding() and _still_life()==frozen and not m.hud.phone_open,"0.5초 안에 마구 눌러도 닫히지 않고, 하루도 광장도 그대로 멈춰 있다\n  %s\n  %s"%[frozen,_still_life()])
 	_check(m._holding,"던지려고 누르고 있던 손은 그대로다")
 	_mouse(false)
 	_check(not m._holding,"소개하는 동안 손을 떼면 던지기를 멈춘다")
-	var box: Rect2 = toast.card.get_global_rect()
-	var screen := root.get_visible_rect().size
-	_check(absf(box.get_center().x-screen.x*.5)<2. and absf(box.get_center().y-screen.y*.5)<24. and box.size.y>screen.y*.7 and box.size.y<screen.y*.9,"화면 한가운데에 크게 뜬다 %s"%box)
+	var box: Rect2 = toast.BAND
+	_check(absf(box.get_center().x-640.)<8. and absf(box.get_center().y-360.)<8. and box.size.x>1200. and box.size.y>440.,"배너가 화면 한가운데를 가로지른다 %s"%box)
 	await _seconds(.2)
 	var throws: int = GS.count("throws")
 	_mouse(true)
@@ -3154,6 +3302,7 @@ func _part_toast() -> void:
 	await _seconds(.5)
 	m.bot_way = Vector2.ZERO
 	_check(GS.count("throws")==throws and not toast.visible and _still_life()!=frozen,"닫는 클릭으로 먹이를 던지지 않는다 (%d번 → %d번)"%[throws,GS.count("throws")])
+	_check(toast.booth==null,"물러나면 모델이 서 있던 무대를 치운다")
 	# 가만히 두면 3초 뒤에 저절로 닫힌다
 	_check(await meet.call("rat"),"쥐를 소개한다")
 	var took: float = await _until(func() -> bool: return not toast.holding(),6.)
@@ -3167,9 +3316,11 @@ func _part_toast() -> void:
 	GS._welcome("rabbit")
 	await _until(func() -> bool: return toast.holding(),1.)
 	var had: int = GS.pigeons
+	var left: float = GS.day_left
 	var aloft: int = m.swarm._flying.size()
 	took = await _until(func() -> bool: return not toast.holding() or GS.pigeons!=had,9.)
 	_check(aloft>0 and absf(took-6.)<.2 and GS.pigeons==had and m.swarm._flying.size()==aloft and GS._pending.size()==1,"둘을 이어서 소개하는 동안 날아가던 먹이도 멈춰 있다 (%.2f초, %d마리 → %d마리)"%[took,had,GS.pigeons])
+	_check(left-GS.day_left<.05,"그 6초 동안 하루가 줄지 않는다 (%.2f초)"%(left-GS.day_left))
 	_check(await _until(func() -> bool: return GS.pigeons>had and GS._pending.is_empty(),3.)>=0.,"닫히면 떨어져 비둘기가 모인다")
 	throws = GS.count("throws")
 	# Space · Enter · Esc로도 닫힌다. 메뉴는 열리지 않는다
@@ -3180,26 +3331,26 @@ func _part_toast() -> void:
 		_check(not toast.holding() and not GS.paused and not m.hud.menu_open() and not m.hud.phone_open,"%s 글쇠로 닫힌다"%OS.get_keycode_string(row[1]))
 		await _seconds(.3)
 	_check(GS.count("throws")==throws,"닫는 글쇠로 먹이를 던지지 않는다")
-	# 글: 이름 · 한마디 · 하는 일이 칸 안에 읽을 만한 크기로 들어가고, 글꼴에 없는 글자가 없다
+	# 글: 이름 · 어떤 손님인지 · 한마디가 배너 안에 읽을 만한 크기로 들어가고, 글꼴에 없는 글자가 없다
 	var small := []
 	var missing := []
+	var out := []
 	for def in IncData.companions()+IncData.tiers():
-		var does := "비둘기 종류 8 / 8"
-		if def.has("kind"):
-			if not toast.DOES.has(def.kind):
-				missing.append([def.name,"하는 일",def.kind])
-				continue
-			does = toast.does(def)
-		var quip: String = toast.quoted(def.quip)
-		var sizes := [toast._fit(toast.NAME,def.name,toast.PX.name,toast.NAME_WIDE),toast._fit(toast.TEXT,quip,toast.PX.quip,toast.TEXT_WIDE),toast._fit(toast.HEAD,does,toast.PX.does,toast.DOES_WIDE)]
-		if sizes[0]<32 or sizes[1]<17 or sizes[2]<18 or "{" in does:
-			small.append([def.name,sizes])
-		for pair: Array in [[toast.NAME,def.name],[toast.TEXT,quip],[toast.HEAD,does]]:
-			for letter: String in pair[1]:
-				if letter!=" " and not (pair[0] as Font).has_char(letter.unicode_at(0)):
-					missing.append([def.name,letter])
-	_check(small.is_empty(),"이름과 한마디, 하는 일이 읽을 만한 크기로 들어간다 %s"%[small])
-	_check(missing.is_empty(),"하는 일이 모두 적혀 있고 글꼴에 없는 글자가 없다 %s"%[missing])
+		toast.add(def.id)
+		var row: Dictionary = toast._queue.pop_back()
+		var quip: String = toast.quoted(row.quip)
+		var px := [Comic.fit(Ink.BOLD,row.name,toast.PX.name,360.),Comic.fit(Ink.BOLD,quip,toast.PX.quip,toast.QUIP_WIDE)]
+		if px[0]<32 or px[1]<17:
+			small.append([row.name,px])
+		var ends := [toast.NAME_BOX.position.x+Comic.wide(Ink.BOLD,row.name,px[0])+58.+10.+Comic.wide(Ink.BOLD,row.chip,toast.PX.chip)+40.,toast.QUIP_BOX.position.x+Comic.wide(Ink.BOLD,quip,px[1])+48.]
+		if ends.max()>1236.:
+			out.append([row.name,ends])
+		for words: String in [row.name,row.chip,quip]:
+			if not _has_all(Ink.BOLD,words):
+				missing.append([row.name,words])
+	_check(small.is_empty(),"이름과 한마디가 읽을 만한 크기로 들어간다 %s"%[small])
+	_check(out.is_empty(),"이름표와 말풍선이 배너 밖으로 나가지 않는다 %s"%[out])
+	_check(missing.is_empty(),"글꼴에 없는 글자가 없다 %s"%[missing])
 	# 여럿이 한꺼번에 와도 한 장씩, 온 차례대로. 단계 카드가 있으면 그것이 먼저다
 	var came := []
 	GS.companion_unlocked.connect(func(id: String) -> void: came.append(id))
@@ -3218,44 +3369,49 @@ func _part_toast() -> void:
 	process_frame.disconnect(watch)
 	_check(shown==came,"한 장씩 차례대로 소개한다 %s"%[shown])
 	_check(gap[0]==0,"다음 손님이 기다리는 동안에는 광장이 잠깐씩 움직이지 않는다 (%d번)"%gap[0])
-	# 소개하는 동안 Tab을 누르면 그 동물의 도감이 열린다
+	# 소개하는 동안 Tab을 누르면 그 동물의 도감이 열린다. 도감을 보는 동안에도 하루는 멈춰 있다
 	await _until(func() -> bool: return m._party.is_empty() and m.hud._banner_queue.is_empty(),20.)
-	_check(await meet.call("fox") and toast.row.rare,"여우는 희귀한 손님이다")
+	_check(await meet.call("fox") and toast.row.rare and toast.row.chip=="★ 희귀 동료","여우는 희귀한 손님이다")
 	await _seconds(.55)
 	_key(KEY_TAB)
 	await process_frame
-	_check(m.hud.phone_open and m.hud.market.tab=="dex" and m.hud.market.pick.friend=="fox" and not toast.visible and not GS.paused,"Tab을 누르면 여우의 도감이 바로 열린다")
+	var market: Control = m.hud.market
+	_check(m.hud.phone_open and market.tab=="book" and market.chip.book=="friend" and market.pick.friend=="fox" and not toast.visible and GS.paused,"Tab을 누르면 여우의 도감이 바로 열린다")
+	left = GS.day_left
 	await _seconds(.5)
-	_check(m.hud.market._about_card.name.text=="여우","펼친 칸은 여우다 (%s)"%m.hud.market._about_card.name.text)
+	_check(market._about_card.name.text=="여우","펼친 칸은 여우다 (%s)"%market._about_card.name.text)
+	_check(GS.day_left==left,"도감을 보는 동안 하루가 줄지 않는다")
 	# 폰을 보는 동안 온 동물은 폰을 닫은 뒤에 소개한다
 	GS._welcome("otter")
 	await _seconds(1.2)
-	_check(not toast.visible and toast.waiting()==1 and not GS.paused,"폰을 보는 동안은 기다린다")
+	_check(not toast.visible and toast.waiting()==1,"폰을 보는 동안은 기다린다")
 	_key(KEY_TAB)
-	_check(await _until(func() -> bool: return toast.holding() and toast.row.id=="otter",2.)>=0.,"닫으면 소개한다")
+	_check(not m.hud.phone_open and await _until(func() -> bool: return toast.holding() and toast.row.id=="otter",2.)>=0.,"닫으면 소개한다")
 	# 막 소개하려던 참에 단계 카드가 나오면 자리를 비켜 준다
 	GS._welcome("penguin")
 	m.hud.milestone(3)
 	_check(not toast.visible and not GS.paused,"단계 카드가 먼저다")
 	shown = await _watch_toasts(30.,func() -> bool: return toast.waiting()==0 and not toast.visible)
 	_check(shown==["otter","penguin"],"카드가 물러난 뒤 이어서 소개한다 %s"%[shown])
-	# 새로 시작하면 남은 소개를 지우고 광장은 움직인다
+	# 저장을 다시 불러오면 남은 소개를 지운다
 	GS._welcome("dog")
 	await _until(func() -> bool: return toast.holding(),8.)
 	GS._welcome("raccoon")
 	GS.title_dismissed.emit()
-	_check(toast.waiting()==0 and not toast.visible and not GS.paused,"다시 불러오면 지난 소개는 없고 광장이 멈춰 있지 않다")
-	await _seconds(.5)
-	_check(not toast.visible and not GS.paused and m.can_act(),"그대로 놀 수 있다")
+	_check(toast.waiting()==0 and not toast.visible and m.evening.phase==m.evening.MARKET,"다시 불러오면 지난 소개는 없고 구구마켓부터 연다")
+	await _leave_market()
+	_check(not toast.visible and not GS.paused and m.can_act(),"나가면 그대로 놀 수 있다")
 	# 10억에 닿으면, 소개할 손님이 남아 있어도 엔딩이 먼저다
 	GS.add_pigeons(IncData.GOAL-GS.pigeons)
 	_check(toast.waiting()>=10 and await _until(func() -> bool: return m.ending!=null,1.)>=0. and not GS.paused,"남은 소개 %d장이 엔딩을 막지 않는다"%toast.waiting())
-	await _until(func() -> bool: return m.ending._t>=1.,3.)
-	_check(not toast.visible and not GS.paused,"엔딩을 보는 동안에는 소개하지 않는다")
+	var seen := 0
+	for i in int(3.*FPS):
+		await process_frame
+		seen += int(toast.visible or GS.paused)
+	_check(seen==0,"엔딩을 보는 동안에는 소개하지 않는다")
 	m.ending.skip()
-	m.ending.leave()
-	await _until(func() -> bool: return m.ending==null and m.can_act(),6.)
-	_check(await _until(func() -> bool: return toast.holding(),20.)>=0.,"엔딩을 본 뒤에 이어서 소개한다")
+	await _seconds(1.)
+	_check(not toast.visible and not GS.paused,"결과 만화가 나온 뒤에도 겹치지 않는다")
 
 # ---------------------------------------------------------------------------
 # 단계마다 달라지는 광장
@@ -3275,7 +3431,7 @@ func _part_looks() -> void:
 		var there := range(m.looks.CLERKS.size()).filter(func(i: int) -> bool: return m.looks.get_node("Clerk%d"%i).visible).size()
 		_check(m.looks.clerks==seated and there==seated,"%d단계 로비 비둘기 %d마리"%[stage,seated])
 	_check(m.looks.clerks>=5,"8단계에는 로비가 북적인다")
-	_check(m.looks.mayor!=null,"구청장이 발코니에 나와 있다")
+	_check(m.looks.mayor!=null,"시장님이 발코니에 나와 있다")
 	# 만질 수 있는 소품
 	for spot: Dictionary in m.spots.spots:
 		if not spot.kind in m.spots.NO_COINS:
@@ -3290,13 +3446,15 @@ func _part_looks() -> void:
 		cards.append(spot.kind)
 	for kind: String in m.spots.NO_COINS:
 		_check(kind in cards,"만져 볼 수 있다: "+kind)
-	# 단계마다 저장을 불러와도 같은 모습
+	# 단계마다 저장을 불러와도 같은 모습. 처음이면 첫 아침의 광장으로, 그 뒤로는 구구마켓으로 들어간다
 	for stage in range(0,9):
 		_flock(0 if stage==0 else IncData.MILESTONES[stage-1].at)
-		m._on_title_dismissed()
+		GS.money_earned = stage
+		GS.title_dismissed.emit()
+		_check(m.evening.phase==(m.evening.MARKET if stage>0 else m.evening.NONE) and m.hud.phone_open==(stage>0),"%d단계에서 이어한 첫 화면"%stage)
 		await _seconds(.4)
 		_check(m.looks.stage==stage and m._party.is_empty(),"%d단계 저장을 불러온다"%stage)
-		_check((m.looks.mayor!=null)==(stage>=8),"%d단계 구청장"%stage)
+		_check((m.looks.mayor!=null)==(stage>=8),"%d단계 시장님"%stage)
 
 # ---------------------------------------------------------------------------
 # 둘레 길의 자동차
@@ -3333,175 +3491,243 @@ func _part_street() -> void:
 func _part_phone() -> void:
 	await _open(func() -> void:
 		_flock(3000)
-		GS.money = 90_000_000_000_000
-		GS.upgrades.upg_bait_bag_bonus = 10        # 모든 먹이를 담을 수 있게
+		GS.money = 5000
 		for id in ["rat","hamster","cat","sparrow","crow"]:
 			GS._join(id))
+	var hud: CanvasLayer = m.hud
+	var market: Control = hud.market
+	# 낮: 도감만 보인다. 보는 동안 하루가 멈추고, 닫는 길은 넷이다
+	GS.day_seconds = 60.
+	GS.day_left = 50.
 	_key(KEY_TAB)
 	await _seconds(.6)
-	_check(m.hud.phone_open and not m.can_act(),"Tab으로 폰을 열면 광장 조작이 멈춘다")
-	var market: Control = m.hud.market
-	_check(market.TABS.map(func(t: Dictionary) -> String: return t.label)==["먹이 마트","장비 거래","구구도감","동네생활","내 스펙"],"탭이 다섯이다")
-	_check(market.tab=="mart","처음 꺼내면 먹이 마트가 보인다")
+	_check(hud.phone_open and GS.paused and not m.can_act() and GS.day_left>49.9,"낮에 Tab을 누르면 하루를 멈추고 폰을 꺼낸다 (%.2f초 남음)"%GS.day_left)
+	_check(market.tab=="book" and not market._foot.is_visible_in_tree() and not market._tip.is_visible_in_tree(),"낮의 폰에는 도감만 있다 (%s)"%market.tab)
+	_check(hud._exit.visible and hud._exit.text.begins_with("오늘 종료") and hud._close.visible and hud._close.text.contains("TAB"),"바깥에 [%s]와 [%s]가 있다"%[hud._exit.text,hud._close.text])
+	_phone_outside(hud,[hud._exit,hud._close])
+	var ways := {"Tab":func() -> void: _key(KEY_TAB),"[닫기]":func() -> void: hud._close.pressed.emit(),"폰 바깥":func() -> void: hud.phone.clicked_outside.emit(),"Esc":func() -> void: _key(KEY_ESCAPE)}
+	for way: String in ways:
+		if not hud.phone_open:
+			_key(KEY_TAB)
+			await _seconds(.4)
+		ways[way].call()
+		_check(not hud.phone_open and m.can_act() and not GS.paused and not hud.menu_open(),"%s로 닫으면 바로 광장이다"%way)
+		await _seconds(.5)
+		_check(not hud.phone.visible and not hud._exit.visible and not hud._close.visible,"%s: 폰과 단추가 함께 사라진다"%way)
+	_key(KEY_TAB)
+	await _seconds(.5)
+	market.show_tab("book","friend")
+	market._fresh["cat"] = "friend"
+	_key(KEY_TAB)
+	_check(market._fresh.is_empty(),"도감을 펼친 채 닫아도 본 것으로 친다")
+	await _seconds(.5)
+	market._mark()
+	await _seconds(.2)
+	_check(market._dirty,"닫아 둔 폰은 뒤에서 다시 그리지 않는다")
+	_key(KEY_TAB)
+	_check(await _until(func() -> bool: return hud.phone_open and not market._dirty,.5)>=0.,"다시 꺼내면 새로 그려진다")
+	_key(KEY_TAB)
+	await _seconds(.5)
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(hud.menu_open() and GS.paused,"Esc로 메뉴를 열면 멈춘다")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(not hud.menu_open() and not GS.paused,"다시 누르면 이어진다")
+	# 저녁: 네 탭을 모두 쓴다. 나가는 길은 바깥의 [광장 나가기] 하나뿐이다
+	_evening_phone()
+	await _seconds(.6)
+	_check(market.TABS.map(func(t: Dictionary) -> String: return t.label)==["빵","장비","도감","스펙"] and market._foot.is_visible_in_tree(),"저녁의 구구마켓은 탭이 넷이다")
+	_check(market.tab=="bread","저녁에 처음 꺼내면 빵 탭이 보인다 (%s)"%market.tab)
+	_check(hud._exit.visible and hud._exit.text.begins_with("광장 나가기") and not hud._close.visible,"바깥에 [%s]만 있다"%hud._exit.text)
+	_phone_outside(hud,[hud._exit])
+	hud.phone.clicked_outside.emit()
+	_key(KEY_TAB)
+	_key(KEY_SPACE)
+	_key(KEY_ENTER)
+	await _seconds(.3)
+	_check(hud.phone_open and m.evening.phase==m.evening.MARKET,"바깥이나 Tab · Space · Enter를 잘못 눌러도 나가지 않는다")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(hud.menu_open(),"저녁에도 Esc로 메뉴를 연다")
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(not hud.menu_open() and hud.phone_open,"메뉴를 닫으면 보던 폰으로 돌아온다")
+	# 살 수 있는 것을 모두 눌러 본다
+	GS.money = 90_000_000_000_000
 	var bought := 0
-	for stage in [3,8]:
-		GS.stage = stage
-		m.looks.stage = stage
-		market._mark()
-		for t: Dictionary in market.TABS:
-			for c: Array in t.chips:
-				market.show_tab(t.id,c[0])
-				await _seconds(.1)
-				_check(market.cards.size()>0 or t.id in ["dex","comm"],"%s·%s에 카드가 있다"%[t.id,c[0]])
-				_check(market._list.size.x<=market._scroll.size.x+.5,"%s·%s의 카드가 화면보다 넓지 않다 (%.0f)"%[t.id,c[0],market._list.size.x])
-				_check(market.cells.size()=={"friend":28,"color":8}.get(c[0],0),"%s·%s의 도감 %d칸"%[t.id,c[0],market.cells.size()])
-				for id: String in market.cells:
-					var title: String = market._entry(c[0],id).name
-					_check(market._fit(title,market.cells[id].size.x-8.)>=10,"도감 칸에 이름이 읽을 만한 크기로 들어간다: "+title)
-				for id: String in market.cards.keys():
-					if not market.cards.has(id) or not market.cards[id].has("button"):
-						continue
-					var button: Button = market.cards[id].button
-					var words: String = market.cards[id].text.text
-					_check(words!="" and not words.contains("%d") and not words.contains("%s"),id+": 글에 빈칸이 없다 "+words)
-					if button.disabled or not button.visible:
-						continue
-					var purse: int = GS.money
-					_press(button)
-					await process_frame
-					if GS.money<purse:
-						bought += 1
-	_check(bought>=40,"살 수 있는 것을 모두 샀다 (%d가지)"%bought)
+	for t: Dictionary in market.TABS:
+		for c: Array in t.chips:
+			market.show_tab(t.id,c[0])
+			await _seconds(.1)
+			_check(market.cards.size()=={"bread":18,"hand":8,"auto":4,"skin":1,"stat":5,"bait":5,"whistle":5}.get(c[0],0),"%s·%s의 카드 %d장"%[t.id,c[0],market.cards.size()])
+			_check(market.cells.size()=={"friend":28,"color":8}.get(c[0],0),"%s·%s의 도감 %d칸"%[t.id,c[0],market.cells.size()])
+			_check(market._chip_row.is_visible_in_tree()==(t.chips.size()>1),"%s: 칩이 하나뿐이면 칩 줄을 감춘다"%t.id)
+			_check(market._list.size.x<=market._scroll.size.x+.5,"%s·%s의 카드가 화면보다 넓지 않다 (%.0f)"%[t.id,c[0],market._list.size.x])
+			for id: String in market.cells:
+				var title: String = market._entry(c[0],id).name
+				_check(market._fit(title,market.cells[id].size.x-8.)>=10,"도감 칸에 이름이 읽을 만한 크기로 들어간다: "+title)
+			for id: String in market.cards.keys():
+				var card: Dictionary = market.cards[id]
+				var tight := [card.name,card.text].filter(func(l: Label) -> bool: return l.get_minimum_size().x>market.ROOM+1.).map(func(l: Label) -> String: return l.text)
+				_check(card.photo.texture!=null and card.text.text!="" and not "%" in card.text.text.replace("%","" if c[0] in ["stat","bait","whistle"] else "%") and tight.is_empty(),"%s: 그림이 있고 글이 제자리에 들어간다 (%s) %s"%[id,card.text.text,tight])
+				if card.button.disabled or not card.button.visible:
+					continue
+				var purse: int = GS.money
+				_press(card.button)
+				await process_frame
+				bought += int(GS.money<purse)
+	_check(bought==17+6+1+4+15,"빵 열일곱, 도구 여섯, 필살기, 살포기 넷, 스펙 열다섯을 모두 샀다 (%d가지)"%bought)
+	_check(market.cards.keys().all(func(id: String) -> bool: return GS.upgrade_level(id)==1),"한 번 누르면 한 단계만 오른다")
+	await _phone_bread(market)
 	await _phone_gear(market)
 	await _phone_spec(market)
 	await _phone_mods(market)
-	await _phone_bag(market)
 	await _phone_dots(market)
+	await _phone_tip(market)
 	# 도감: 온 친구는 이름과 좋은 점, 아직이면 ???와 조건
 	for which: String in ["friend","color"]:
-		market.show_tab("dex",which)
+		market.show_tab("book",which)
 		await process_frame
 		var odd := []
 		for id: String in market.cells.keys():
 			_press(market.cells[id])
 			await process_frame
 			await process_frame
-			var here: bool = GS.has_companion(id) if which=="friend" else GS.pigeons>=market._tier(id).at
+			var here: bool = GS.has_companion(id) if which=="friend" else GS.best>=market._tier(id).at
 			var about: Dictionary = market._about_card
 			if market.pick[which]!=id or (about.name.text=="???")==here or about.line.text=="" or about.bar.visible==here:
 				odd.append(id)
 		_check(odd.is_empty(),"도감의 %s 칸을 누르면 설명이 바뀐다 %s"%[which,odd])
-	# 산타 스킨: 십만 마리 전에는 조건만, 모이면 폰에서 씌우고 벗긴다
-	market.show_tab("dex","skin")
+	# 산타 스킨: 하루에 십만 마리를 모아 보기 전에는 조건만, 모아 봤으면 폰에서 씌우고 벗긴다
+	market.show_tab("book","skin")
 	await process_frame
-	_check(market.cards.santa.button.disabled and market.cards.santa.text.text.replace("\u2060","").contains("10만"),"스킨은 십만 마리가 모이면 열린다고 알려 준다 (%s)"%market.cards.santa.text.text)
-	GS.pigeons = 100_000
+	_check(market.cards.santa.button.disabled and market.cards.santa.text.text.contains("10만"),"스킨은 십만 마리를 모아야 열린다고 알려 준다 (%s)"%market.cards.santa.text.text)
+	GS.best = 100_000
 	market._mark()
 	await _seconds(.1)
 	for on: bool in [true,false]:
 		_press(market.cards.santa.button)
 		await _seconds(.1)
-		_check(GS.skin_on("santa")==on and market.cards.santa.face==("벗기기" if on else "씌우기"),"스킨을 %s"%("씌운다" if on else "벗긴다"))
-	_check(GS.stock_list().size()>=15,"먹이를 골고루 샀다 (%d종)"%GS.stock_list().size())
-	# 누르고 있으면 이어서 산다
-	GS.stock = {"bread_white":10,"bread_soboro":5}
-	market.show_tab("mart","food")
+		_check(GS.skin_on("santa")==on and market.cards.santa.face==("장착 중" if on else "장착"),"스킨을 %s (%s)"%["씌운다" if on else "벗긴다",market.cards.santa.face])
+	# 누르고 있으면 이어서 키운다. 손을 떼면 바로 멈춘다
+	GS.upgrades = {}
+	market.show_tab("spec","stat")
 	await process_frame
-	var white: Button = market.cards.bread_white.button
-	var had: int = GS.stock_of("bread_white")
-	white.button_down.emit()
-	await _seconds(2.)
-	white.button_up.emit()
-	_check(GS.stock_of("bread_white")>=had+80,"누르고 있으면 연달아 산다 (+%d번)"%(GS.stock_of("bread_white")-had))
-	var held: int = GS.stock_of("bread_white")
+	var walk: Button = market.cards.upg_day_time.button
+	walk.button_down.emit()
+	await _seconds(1.1)
+	walk.button_up.emit()
+	var held: int = GS.upgrade_level("upg_day_time")
+	_check(held>=5,"누르고 있으면 연달아 키운다 (%d단계)"%held)
 	await _seconds(.6)
-	_check(GS.stock_of("bread_white")==held,"손을 떼면 멈춘다")
-	market.show_tab("dex","friend")
-	market._fresh["cat"] = "friend"
-	_key(KEY_TAB)
+	_check(GS.upgrade_level("upg_day_time")==held,"손을 떼면 멈춘다")
+	# 다음 날 저녁에는 마지막에 보던 탭이 다시 열린다
+	await _leave_market()
+	_check(m.can_act() and not hud.phone_open and GS.day_length()==45.+2.+7.5*held,"[광장 나가기]를 누르면 다음 날 아침이고, 하루가 그만큼 길다 (%.1f초)"%GS.day_length())
+	_evening_phone()
 	await _seconds(.5)
-	_check(not m.hud.phone_open and m.can_act() and not m.hud.phone.visible,"닫으면 바로 광장이다")
-	_check(market._fresh.is_empty(),"도감을 펼친 채 닫아도 본 것으로 친다")
-	market._mark()
-	await _seconds(.2)
-	_check(market._dirty,"닫아 둔 폰은 뒤에서 다시 그리지 않는다")
-	_key(KEY_TAB)
-	var drawn := await _until(func() -> bool: return m.hud.phone_open and not market._dirty,.5)
-	_check(drawn>=0. and market.tab=="dex","다시 꺼내면 보던 화면이 새로 그려진다")
-	_key(KEY_TAB)
-	await _seconds(.5)
-	_key(KEY_ESCAPE)
-	await process_frame
-	_check(m.hud.menu_open() and GS.paused,"Esc로 메뉴를 열면 멈춘다")
-	_key(KEY_ESCAPE)
-	await process_frame
-	_check(not m.hud.menu_open() and not GS.paused,"다시 누르면 이어진다")
-	# 숫자와 휠로 먹이 고르기
-	_key(KEY_2)
-	await process_frame
-	_check(GS.selected_bait==GS.stock_list()[1],"숫자 글쇠로 먹이를 고른다")
-	_check(await _throw_once(),"고른 먹이를 던진다")
+	_check(market.tab=="spec","저녁의 구구마켓은 마지막에 보던 탭을 연다 (%s)"%market.tab)
+
+## 폰 바깥의 단추가 화면 안에 있고, 폰의 화면을 가리지 않는다.
+func _phone_outside(hud: CanvasLayer, buttons: Array) -> void:
+	var glass: Rect2 = hud.phone.screen_transform*Rect2(Vector2.ZERO,hud.phone.DISPLAY)
+	var screen := Rect2(Vector2.ZERO,hud._root.size)
+	for b: Button in buttons:
+		_check(screen.encloses(b.get_global_rect()) and not glass.grow(10.).intersects(b.get_global_rect()),"[%s]가 폰 바깥에 있다 %s"%[b.text,b.get_global_rect()])
+	if buttons.size()>1:
+		_check(not (buttons[0] as Button).get_global_rect().intersects((buttons[1] as Button).get_global_rect()),"두 단추가 겹치지 않는다")
+
+## 빵: 한 번 사면 영원히 내 것이고, 사자마자 장착된다. 산 빵은 돈 없이 바꿔 낀다.
+func _phone_bread(market: Control) -> void:
+	GS.baits = {IncData.START_BAIT:true}
+	GS.selected_bait = IncData.START_BAIT
+	GS.money = 4000
+	market.show_tab("bread")
+	await _frames(3)
+	_check(market.cards.keys()==IncData.BAITS.map(func(b: Dictionary) -> String: return b.id),"빵 열여덟이 값이 오르는 차례로 있다")
+	var odd := []
+	for bait in IncData.BAITS:
+		var card: Dictionary = market.cards[bait.id]
+		var look: String = "on" if bait.price==0 else "buy" if bait.price<=4000 else "poor"
+		if card.chip.text!="T%d"%bait.tier or card.text.text!="조각당 비둘기 "+IncData.fmt_birds(GS.bait_birds(bait)) or card.look!=look or card.face!=("장착 중" if bait.price==0 else IncData.fmt_won_short(bait.price)) \
+				or card.button.disabled!=(look!="buy") or (card.sheet.modulate.a<1.)!=(look=="poor"):
+			odd.append([bait.name,card.chip.text,card.text.text,card.look,card.face])
+	_check(odd.is_empty(),"등급 · 효과 · 값이 적혀 있고, 돈이 모자란 빵은 흐리다 %s"%[odd])
+	_press(market.cards.bread_morning.button)
+	await _frames(2)
+	_check(GS.money==3400 and GS.has_bait("bread_morning") and GS.selected_bait=="bread_morning" and market.cards.bread_morning.face=="장착 중" and market.cards.bread_white.face=="장착","사면 바로 장착된다 (₩%d, %s, %s)"%[GS.money,market.cards.bread_morning.face,market.cards.bread_white.face])
+	for id: String in ["bread_white","bread_morning"]:
+		_press(market.cards[id].button)
+		await _frames(2)
+		_check(GS.money==3400 and GS.selected_bait==id and market.cards[id].face=="장착 중" and market.cards[id].button.disabled,"산 빵은 언제든 돈 없이 바꿔 낀다 (%s, ₩%d)"%[market.cards[id].name.text,GS.money])
+	GS.money = 90_000_000_000_000
+	for bait in IncData.BAITS:
+		GS.buy_bait(bait.id)
+		GS.equip_bait(bait.id)
+		market.show_tab("bread")
+		await _frames(3)
+		var at: float = market.cards[bait.id].root.position.y-market._scroll.scroll_vertical
+		_check(at>=-1. and at+market.cards[bait.id].root.size.y<=market._scroll.size.y+1.,"%s: 탭을 열면 장착한 빵이 보인다 (%.0f)"%[bait.name,at])
 
 func _press(button: Button) -> void:
 	button.button_down.emit()
 	button.button_up.emit()
 	button.pressed.emit()
 
-## 장비 거래: 도구는 산 것을 언제든 다시 들고, 살포기는 단계마다 적힌 만큼 더 데려온다.
+## 장비: 도구는 산 것을 언제든 다시 장착하고, 살포기와 필살기는 단계마다 적힌 만큼 내고 키운다.
 func _phone_gear(market: Control) -> void:
 	_check(GS.tools.size()==6 and GS.ultimate>0 and GS.dispensers.size()==4,"손 도구 여섯과 필살기, 살포기 넷을 모두 샀다 (%d, %d, %d)"%[GS.tools.size(),GS.ultimate,GS.dispensers.size()])
-	market.show_tab("home","hand")
+	market.show_tab("gear","hand")
 	await _frames(3)
-	_check(market.cards.size()==8 and market.cards.values().all(func(c: Dictionary) -> bool: return c.photo.texture!=null),"맨손까지 도구 일곱과 필살기에 모두 그림이 있다")
 	var purse: int = GS.money
 	for tool in IncData.tools():
 		GS.equip_tool("tool_01_hand" if tool.tier>1 else "tool_02_basket")
 		market.refresh()
 		var card: Dictionary = market.cards[tool.id]
-		_check(card.face=="들기" and card.big.text=="들기" and not card.button.disabled,"%s: 산 도구는 들기 단추가 있다"%tool.name)
+		_check(card.face=="장착" and not card.button.disabled and card.text.text==market.tool_words(tool),"%s: 산 도구는 장착 단추가 있다 (%s)"%[tool.name,card.text.text])
 		_press(card.button)
 		market.refresh()
-		_check(GS.equipped_tool_id==tool.id and card.face=="사용 중" and card.button.disabled,"%s: 누르면 바로 든다"%tool.name)
-		market.show_tab("home","hand")
+		_check(GS.equipped_tool_id==tool.id and card.face=="장착 중" and card.button.disabled,"%s: 누르면 바로 든다"%tool.name)
+		market.show_tab("gear","hand")
 		await _frames(3)
 		var at: float = market.cards[tool.id].root.position.y-market._scroll.scroll_vertical
 		_check(at>=-1. and at+market.cards[tool.id].root.size.y<=market._scroll.size.y+1.,"%s: 탭을 열면 지금 든 도구가 보인다 (%.0f)"%[tool.name,at])
-	_check(GS.money>=purse,"산 도구를 다시 드는 데는 돈이 들지 않는다")
-	# 살포기: 카드의 "→" 뒤에 적힌 수가 키운 뒤의 수다. 능력을 다 키워 수가 커져도 카드가 넘치지 않는다
+	_check(GS.money==purse,"산 도구를 다시 드는 데는 돈이 들지 않는다")
+	# 살포기: 몇 초마다 비둘기가 얼마나 오는지. 능력을 다 키워 수가 커져도 카드가 넘치지 않는다
 	var keep: Dictionary = GS.upgrades
 	GS.upgrades = {}
 	for up in IncData.upgrades():
 		GS.upgrades[up.id] = up.max
-	market.show_tab("home","auto")
+	market.show_tab("gear","auto")
 	await _frames(3)
-	_check(market.cards.size()==4,"자동 살포기 넷")
 	for machine in IncData.dispensers():
 		var card: Dictionary = market.cards[machine.id]
 		var lies := []
-		var plain := func(words: String) -> String: return words.trim_prefix("→ ").trim_suffix("마다 뿌려요").trim_suffix("마다").trim_suffix("초").strip_edges().trim_suffix("0").trim_suffix(".")
 		while not GS.dispenser_maxed(machine.id):
-			var promise: String = plain.call(card.next.text)
+			var level: int = GS.dispenser_level(machine.id)
+			var every: float = machine.slow*pow(machine.fast/machine.slow,(level-1.)/(machine.max-1.))
 			var price: int = GS.dispenser_price(machine.id)
 			var had: int = GS.money
+			if card.chip.text!="%d/%d"%[level,machine.max] or not card.text.text.begins_with(market._short(every)+"초마다 비둘기 ") or card.face!=IncData.fmt_won_short(price):
+				lies.append([level,card.chip.text,card.text.text,card.face])
 			_press(card.button)
 			market.refresh()
-			if had-GS.money!=price or plain.call(card.now.text)!=promise or card.badge.text!="Lv.%d"%GS.dispenser_level(machine.id):
-				lies.append([GS.dispenser_level(machine.id),promise,card.now.text,card.badge.text,had-GS.money,price])
-				if had==GS.money:
-					break
+			if had-GS.money!=price or GS.dispenser_level(machine.id)!=level+1:
+				lies.append([level,"값",had-GS.money,price])
+				break
 			await process_frame
-			if market._list.size.x>market._scroll.size.x+.5:
-				lies.append([GS.dispenser_level(machine.id),"너비",market._list.size.x])
-		_check(lies.is_empty() and card.face=="완성" and card.button.disabled,"%s: 적힌 대로 크고 적힌 만큼 낸다 %s"%[machine.name,lies])
+			if market._list.size.x>market._scroll.size.x+.5 or card.text.get_minimum_size().x>market.ROOM+1.:
+				lies.append([level,"너비",market._list.size.x,card.text.text])
+		_check(lies.is_empty() and card.face=="MAX" and card.button.disabled and card.text.text.begins_with(market._short(machine.fast)+"초마다"),"%s: 적힌 대로 크고 적힌 만큼 낸다 %s"%[machine.name,lies])
 	GS.upgrades = keep
 	# 필살기: 다섯 단계까지, 적힌 대로 자주 쓸 수 있게 된다
-	market.show_tab("home","hand")
+	market.show_tab("gear","hand")
 	await _frames(3)
-	var last: Dictionary = IncData.ultimate()
-	var bomb: Dictionary = market.cards[last.id]
+	var bomb: Dictionary = market.cards[IncData.ultimate().id]
 	GS.ultimate = 0
 	market.refresh()
-	_check(bomb.name.text.begins_with("[Q]") and not bomb.gauge.visible and bomb.face==IncData.fmt_won_short(GS.ultimate_price()) and "초대형 바게트" in bomb.text.text.replace("\u2060",""),"필살기 카드가 무엇을 하는지 적어 둔다 (%s, %s)"%[bomb.name.text,bomb.text.text])
+	_check(bomb.name.text.begins_with("[Q]") and bomb.chip.text=="0/5" and bomb.face=="₩3,000만" and bomb.text.text.contains("초대형 바게트"),"필살기 카드가 무엇을 하는지 적어 둔다 (%s, %s, %s)"%[bomb.name.text,bomb.text.text,bomb.face])
 	var wrong := []
 	while not GS.ultimate_maxed():
 		var level: int = GS.ultimate
@@ -3509,223 +3735,156 @@ func _phone_gear(market: Control) -> void:
 		var had: int = GS.money
 		_press(bomb.button)
 		market.refresh()
-		if had-GS.money!=price or GS.ultimate!=level+1 or bomb.badge.text!="Lv.%d"%GS.ultimate or not bomb.now.text.begins_with(market._short(GS.ultimate_cooldown())) \
-				or not market._short(250.*(1.+.5*level)) in bomb.text.text.replace("\u2060",""):
-			wrong.append([level,had-GS.money,price,bomb.now.text,bomb.text.text])
+		if had-GS.money!=price or GS.ultimate!=level+1 or bomb.chip.text!="%d/5"%(level+1) or not bomb.text.text.begins_with(market._short(90.-11.25*level)+"초마다 비둘기 "):
+			wrong.append([level,had-GS.money,price,bomb.chip.text,bomb.text.text])
 			if had==GS.money:
 				break
-	_check(wrong.is_empty() and bomb.face=="완성" and bomb.button.disabled and GS.ultimate_cooldown()==45.,"필살기: 적힌 대로 크고 적힌 만큼 낸다 %s"%[wrong])
+	_check(wrong.is_empty() and bomb.face=="MAX" and bomb.button.disabled and GS.ultimate_cooldown()==45.,"필살기: 적힌 대로 크고 적힌 만큼 낸다 %s"%[wrong])
 
 func _frames(n: int) -> void:
 	for i in n:
 		await process_frame
 
-## 내 스펙: 열네 능력을 끝까지 산다. 카드에 적힌 다음 값이 산 뒤의 값이고, 적힌 값만큼 돈이 나간다.
+## 스펙: 열다섯 능력을 끝까지 산다. 카드에 적힌 만큼 오르고, 적힌 값만큼 돈이 나간다.
 func _phone_spec(market: Control) -> void:
 	var seen := []
 	for group: String in ["stat","bait","whistle"]:
-		market.show_tab("upgrade",group)
+		market.show_tab("spec",group)
 		await process_frame
-		_check(market.cards.size()==(4 if group=="stat" else 5),"내 스펙·%s에 능력이 모두 있다 (%d)"%[group,market.cards.size()])
 		for id: String in market.cards.keys():
 			var up := IncData.get_upgrade(id)
 			GS.upgrades.erase(id)
 			market.refresh()
 			var card: Dictionary = market.cards[id]
-			var say: Array = market.SPEC[up.stat]
 			seen.append(id)
-			_check(card.photo.texture==load("res://assets/ui/icons/ico_%s.png"%id.replace("_stat_","_")),"%s의 그림이 있다"%up.name)
+			_check(card.photo.texture.resource_path.begins_with("res://assets/ui/icons/ico_upg_"),"%s의 그림이 있다 (%s)"%[up.name,card.photo.texture.resource_path])
+			var unit: String = market.SPEC[up.stat][1]
+			var step: float = up.step*(100. if unit=="%" else 1.)
+			var words := "%s %s%s%s"%[market.SPEC[up.stat][0],"+" if step>0. else "-",market._short(absf(step)),unit]
 			var lies := []
 			while GS.upgrade_level(id)<up.max:
 				var level: int = GS.upgrade_level(id)
-				var words: String = card.text.text.replace("\u2060","").replace(" ","")
-				var now: String = market.spec_value(up.stat,level)
-				var next: String = market.spec_value(up.stat,level+1)
 				var price: int = GS.upgrade_price(id)
 				var purse: int = GS.money
-				if now==next or words!=String(say[0]).replace(" ","")+now.trim_suffix(say[2])+"→"+next.trim_prefix("+") and words!=String(say[0]).replace(" ","")+now.trim_suffix(say[2])+"→"+next \
-						or card.level.text!="Lv.%d/%d"%[level,up.max] or card.face!=IncData.fmt_won_short(price):
-					lies.append([level,words,now,next,card.level.text,card.face])
+				var was: float = GS.ability(up.stat)
+				if card.text.text!=words+(" (%s초)"%market._short(45.+7.5*level) if id=="upg_day_time" else "") or card.chip.text!="%d/%d"%[level,up.max] or card.face!=IncData.fmt_won_short(price):
+					lies.append([level,card.text.text,card.chip.text,card.face])
 				_press(card.button)
 				market.refresh()
-				if purse-GS.money!=price or GS.upgrade_level(id)!=level+1:
-					lies.append([level,purse-GS.money,price])
+				if purse-GS.money!=price or GS.upgrade_level(id)!=level+1 or signf(GS.ability(up.stat)-was)!=signf(step):
+					lies.append([level,purse-GS.money,price,was,GS.ability(up.stat)])
 					break
 			_check(lies.is_empty(),"%s: 적힌 대로 오르고 적힌 만큼 낸다 %s"%[up.name,lies])
-			_check(card.button.disabled and card.face=="완성" and card.text.text.replace("\u2060","").replace(" ","").contains(market.spec_value(up.stat,up.max)),"%s: 끝까지 올리면 완성이다 (%s)"%[up.name,card.text.text])
-	_check(seen.size()==14 and seen==IncData.upgrades().map(func(u: Dictionary) -> String: return u.id),"능력 열넷이 모두 폰에 있다")
+			_check(card.button.disabled and card.face=="MAX" and card.chip.text=="%d/%d"%[up.max,up.max],"%s: 끝까지 올리면 MAX다 (%s)"%[up.name,card.face])
+	_check(seen.size()==15 and seen[0]=="upg_day_time" and IncData.upgrades().all(func(u: Dictionary) -> bool: return u.id in seen),"능력 열다섯이 모두 폰에 있고, 여유로운 산책이 맨 위다 %s"%[seen])
 
-## 스킬 개조 칩: 고른 것 넷과, 아직 고르지 않은 자리에 누가 언제 찾아오는지
+## 이웃에게서 고른 스킬은 그 스킬이 달라지게 하는 것들 아래에 붙는다. 사는 것이 아니므로 단추가 없다.
 func _phone_mods(market: Control) -> void:
-	var keep: Array = [GS.mods.duplicate(),GS.counts.duplicate(),GS.ultimate,GS.dispensers.duplicate(),GS.upgrades.duplicate(),GS.equipped_tool_id]
-	var words := func() -> String:
-		return market._list.find_children("*","Label",true,false).reduce(func(a: String, b: Label) -> String: return a+b.text+"|","").replace("\u2060","")
-	GS.mods = {}
-	GS.counts["whistles"] = 3
-	GS.counts["charged"] = 0
-	GS.ultimate = 0
-	GS.dispensers = {}
-	GS.upgrades.erase("upg_bait_charge")
-	market.show_tab("upgrade","stat")
-	market.show_tab("upgrade","mod")
-	await _frames(2)
-	var said: String = words.call()
-	_check(market._list.get_children().filter(func(n: Node) -> bool: return n.find_child("Card_mod_empty_*",true,false)!=null or n.name.begins_with("Card_mod_empty_")).size()==4,"아직 고르지 않은 자리가 넷이다")
-	_check(said.contains("빵집 사장님이 찾아와요") and said.contains("신입 순경이 찾아와요") and said.contains("배달 라이더가 찾아와요"),"누가 찾아오는지 적혀 있다 (%s)"%said)
-	_check(said.contains("“꾹 눌러 와르르”를 배우면") and said.contains("휘파람을 10번 불면 와요 (3 / 10)") and said.contains("자동 살포기를 처음 세우면") and said.contains("궤도 바게트를 사면"),"언제 찾아오는지 적혀 있다 (%s)"%said)
-	GS.counts["whistles"] = 10
-	GS.upgrades["upg_bait_charge"] = 1
-	_check(market.mod_wait("whistle").contains("휴대폰을 닫으면") and market.mod_wait("throw").contains("꾹 눌러 모아 던져"),"이제 올 이웃이 있으면 알려 준다 (%s · %s)"%[market.mod_wait("whistle"),market.mod_wait("throw")])
-	GS.counts["charged"] = 1
-	_check(market.mod_wait("throw").contains("휴대폰을 닫으면"),"모아 던져 봤으면 곧 온다 (%s)"%market.mod_wait("throw"))
-	GS.ultimate = 1
-	GS.dispensers = {"auto_01_sprinkler":1}
-	GS.mods = {"mod_throw_minigun":1,"mod_whistle_symphony":2,"mod_orbital_triple":3,"mod_disp_eco":4}
-	market.show_tab("upgrade","stat")
-	market.show_tab("upgrade","mod")
-	await _frames(2)
-	said = words.call()
+	var keep: Array = [GS.mods.duplicate(),GS.upgrades.duplicate(),GS.equipped_tool_id]
 	var skill: GDScript = load("res://scripts/ui/skill_words.gd")
-	for id: String in GS.mods:
-		var told: Array = skill.both(id)
-		_check(market._list.find_child("Card_"+id,true,false)!=null and said.contains(IncData.get_mod(id).name) and said.contains(told[0]) and said.contains(told[1]),"고른 것이 장점 · 아쉬운 점과 함께 보인다: "+IncData.get_mod(id).name)
-	_check(market.mod_news().contains("모두 바꿨어요"),"넷을 다 고르면 끝 (%s)"%market.mod_news())
-	_check(market._list.size.x<=market._scroll.size.x+.5,"스킬 개조의 카드가 화면보다 넓지 않다")
+	var places := {"throw":["spec","bait"],"whistle":["spec","whistle"],"dispenser":["gear","auto"],"orbital":["gear","hand"]}
+	GS.mods = {}
+	for group: String in places:
+		market.show_tab(places[group][0],places[group][1])
+		_check(not market.cards.keys().any(func(id: String) -> bool: return id.begins_with("mod_")),"아직 고르지 않은 스킬은 목록에 없다 (%s)"%group)
+	for def in IncData.mods():
+		GS.mods = {def.id:1}
+		market.show_tab(places[def.group][0],places[def.group][1])
+		await _frames(2)
+		var card: Dictionary = market.cards.get(def.id,{})
+		if card.is_empty():
+			_check(false,"고른 스킬이 목록에 없다: "+def.name)
+			continue
+		var words: Array = card.words.find_children("*","Label",true,false).map(func(l: Label) -> String: return l.text)
+		_check(card.name.text==def.name and card.chip.text==def.npc_name and skill.plain(def.up) in words and skill.plain(def.down) in words and not card.button.visible and card.photo.texture!=null,"고른 것이 누구에게서 배웠는지, 장점 · 아쉬운 점과 함께 보인다: %s %s"%[def.name,words])
+		_check(market._list.size.x<=market._scroll.size.x+.5 and market.cards.keys()[-1]==def.id,"%s: 카드가 넘치지 않고 맨 아래에 있다 (%.0f)"%[def.name,market._list.size.x])
 	# 기관총 손목을 고르면 꾹 눌러 와르르는 팔지 않는다
-	GS.tools.tool_02_basket = true
+	GS.mods = {"mod_throw_minigun":1}
 	GS.equipped_tool_id = "tool_02_basket"
 	GS.upgrades.erase("upg_bait_charge")
-	market.show_tab("upgrade","bait")
+	market.show_tab("spec","bait")
 	await _frames(2)
 	var shut: Dictionary = market.cards.upg_bait_charge
 	_check(shut.button.disabled and shut.face=="안 써요" and shut.text.text.contains("기관총"),"쓰지 않는 강화는 왜 안 파는지 적혀 있다 (%s · %s)"%[shut.face,shut.text.text])
 	# 즉발 기습 휘파람을 고르면 피버 대신 한 번 불 때 오는 비둘기로 적는다
 	GS.mods = {"mod_whistle_snap":1}
 	GS.upgrades.erase("upg_whistle_fever")
-	market.show_tab("upgrade","whistle")
+	market.show_tab("spec","whistle")
 	await _frames(2)
 	var snap: Dictionary = market.cards.upg_whistle_fever
-	_check(snap.text.text.replace("\u2060","").begins_with("한 번 불면"),"피버가 없으면 한 번에 오는 비둘기로 적는다 (%s)"%snap.text.text)
+	_check(snap.text.text.begins_with("한 번 불면") and "→" in snap.text.text,"피버가 없으면 한 번에 오는 비둘기로 적는다 (%s)"%snap.text.text)
 	GS.mods = keep[0]
-	GS.counts = keep[1]
-	GS.ultimate = keep[2]
-	GS.dispensers = keep[3]
-	GS.upgrades = keep[4]
-	GS.equipped_tool_id = keep[5]
-	market.show_tab("upgrade","stat")
+	GS.upgrades = keep[1]
+	GS.equipped_tool_id = keep[2]
+	market.show_tab("spec","stat")
 	await _frames(2)
 
-## 먹이 마트 맨 위의 가방: 든 수와 담을 수 있는 수, 가득 찼을 때의 안내, 자동 재주문 단추
-func _phone_bag(market: Control) -> void:
-	var keep: Array = [GS.upgrades.duplicate(),GS.stock.duplicate(),GS.selected_bait,GS.companions.duplicate()]
-	var bag: Dictionary = market._bag_card
-	GS.upgrades.erase("upg_bait_bag_bonus")
-	GS.stock = {"bread_white":7}
-	GS.selected_bait = "bread_white"
-	GS.companions.erase("elephant_shrew")
-	market.show_tab("mart","food")
-	await _frames(2)
-	_check(market._bag.visible and bag.count.text=="가방 7 / 50개" and bag.gauge.visible and not bag.grow.visible,"가방에 든 수가 맨 위에 보인다 (%s)"%bag.count.text)
-	_check(not bag.side.visible,"코끼리 땃쥐가 오기 전에는 자동 재주문이 없다")
-	var white: Dictionary = market.cards.bread_white
-	_check(white.face=="₩300" and white.small.text=="10개 담기","한 묶음의 값과 수가 적혀 있다 (%s, %s)"%[white.face,white.small.text])
-	_press(white.button)
-	await _frames(2)
-	_check(GS.stock_total()==17 and bag.count.text=="가방 17 / 50개","담은 만큼 는다 (%s)"%bag.count.text)
-	# 한꺼번에 가득 담기: 적힌 값만큼 내고 꽉 찬다
-	_check(bag.fill.visible and bag.fill.text.contains("가득 담기") and bag.fill.text.contains("₩990"),"가득 담기에 값이 적혀 있다 (%s)"%bag.fill.text)
-	var paid: int = GS.money
-	bag.fill.pressed.emit()
-	await _frames(2)
-	_check(GS.stock_total()==50 and paid-GS.money==990 and white.button.disabled and white.face=="가방 가득","가득 차면 더 담지 못한다 (%s, ₩%d)"%[white.face,paid-GS.money])
-	_check(bag.count.text=="가방 50 / 50개" and bag.grow.visible and not bag.gauge.visible,"가득 찼다고 알려 준다")
-	var purse: int = GS.money
-	_press(white.button)
-	_check(GS.stock_total()==50 and GS.money==purse,"가득 찬 가방에는 팔지 않는다")
-	bag.grow.pressed.emit()
-	await _frames(4)
-	var eco: Dictionary = market.cards.get("upg_bait_bag_bonus",{})
-	_check(market.tab=="upgrade" and market.chip.upgrade=="bait" and not eco.is_empty(),"에코백 키우는 곳으로 데려다준다")
-	if not eco.is_empty():
-		var top: float = eco.root.position.y-market._scroll.scroll_vertical
-		_check(top>=-1. and top+eco.root.size.y<=market._scroll.size.y+1.,"에코백 카드가 바로 보인다 (%.0f)"%top)
-		_press(eco.button)
-	market.show_tab("mart","food")
-	await _frames(2)
-	var wider: int = GS.bag_size()
-	_check(wider>=80 and bag.count.text=="가방 50 / %d개"%wider and not market.cards.bread_white.button.disabled,"에코백을 키우면 더 담는다 (%s)"%bag.count.text)
-	# 한 묶음이 다 들어가지 않으면 들어가는 만큼, 돈이 모자라면 되는 만큼 담는다. 단추에 그 수가 적혀 있다
-	GS.stock = {"bread_white":wider-2}
-	GS.stock_changed.emit()
-	await _frames(2)
-	white = market.cards.bread_white
-	_check(white.face=="₩60" and white.small.text=="2개 담기","자리가 두 칸이면 두 개를 담는다 (%s, %s)"%[white.face,white.small.text])
-	_press(white.button)
-	await _frames(2)
-	_check(GS.stock_total()==wider,"적힌 대로 두 개가 담긴다 (%d / %d)"%[GS.stock_total(),wider])
-	var rich: int = GS.money
-	GS.stock = {"bread_white":3}
-	GS.money = 157
-	GS.stock_changed.emit()
-	market._mark()
-	await _frames(2)
-	_check(white.face=="₩150" and white.small.text=="5개 담기" and not bag.fill.visible,"157원으로는 다섯 개를 담는다 (%s, %s)"%[white.face,white.small.text])
-	GS.money = 9
-	market._mark()
-	await _frames(2)
-	_check(white.button.disabled and white.face=="₩300","한 개 값도 없으면 한 묶음의 값만 보인다 (%s)"%white.face)
-	GS.money = rich
-	market._mark()
-	await _frames(2)
-	# 자동 재주문: 단추를 켜고 끈다
-	GS._join("elephant_shrew")
-	market._mark()
-	await _frames(2)
-	_check(bag.side.visible and GS.auto_reorder,"코끼리 땃쥐가 오면 자동 재주문이 켜진 채로 생긴다")
-	bag.toggle.pressed.emit()
-	_check(not GS.auto_reorder,"누르면 꺼진다")
-	bag.toggle.pressed.emit()
-	_check(GS.auto_reorder,"다시 누르면 켜진다")
-	GS.upgrades = keep[0]
-	GS.stock = keep[1]
-	GS.selected_bait = keep[2]
-	GS.companions = keep[3]
-	GS.stock_changed.emit()
-	await _frames(2)
-
-## 빨간 점: 지금 살 수 있거나 새로 온 것이 있는 탭과 칩에만 켜진다. 눌러 들어가면 그것이 바로 보인다.
+## 빨간 점: 도감에 새로 온 것이 있을 때만 켜진다. 눌러 들어가면 그것이 바로 보인다.
 func _phone_dots(market: Control) -> void:
-	var purse: int = GS.money
 	var dots := func(on: Dictionary) -> Array:
 		return on.keys().filter(func(id: String) -> bool: return on[id].get_node("Dot").visible)
+	var best: int = GS.best
 	market._fresh.clear()
-	market.show_tab("mart","food")
-	GS.money = 0
-	market.refresh()
-	_check(dots.call(market.nav)==[],"살 돈이 없으면 점이 없다 %s"%[dots.call(market.nav)])
-	GS.upgrades.erase("upg_whistle_range")
-	GS.money = GS.upgrade_price("upg_whistle_range")
-	market.refresh()
-	_check(dots.call(market.nav)==["upgrade"],"휘파람 능력을 살 수 있으면 내 스펙에 점이 켜진다 %s"%[dots.call(market.nav)])
-	market.chip.upgrade = "stat"
-	market.nav.upgrade.pressed.emit()
-	await process_frame
-	_check(market.tab=="upgrade" and market.chip.upgrade=="whistle" and market.cards.has("upg_whistle_range"),"점을 보고 누르면 살 수 있는 칸이 펼쳐진다 (%s)"%market.chip.upgrade)
-	market.show_tab("upgrade","stat")
-	_check(dots.call(market.chips)==["whistle"],"다른 칸에 있으면 그 칩에 점이 켜진다 %s"%[dots.call(market.chips)])
-	market.show_tab("dex","color")
-	market.show_tab("mart","food")
-	GS.upgrades.upg_whistle_range = 8
-	GS.money = 0
+	GS.upgrades = {}
+	market.show_tab("bread")
+	_check(dots.call(market.nav)==[],"살 수 있는 것이 많아도 점은 켜지 않는다 %s"%[dots.call(market.nav)])
 	GS._welcome("fox")
+	GS.best = 60_000
+	GS.tier_unlocked.emit(4)
 	market.refresh()
-	_check(dots.call(market.nav)==["dex"],"새 친구가 오면 구구도감에 점이 켜진다")
-	market.nav.dex.pressed.emit()
+	_check(dots.call(market.nav)==["book"],"새 친구가 오면 도감에 점이 켜진다 %s"%[dots.call(market.nav)])
+	market.nav.book.pressed.emit()
 	await process_frame
-	_check(market.pick.friend=="fox","들어가면 새 친구가 바로 보인다 (%s)"%market.pick.friend)
-	market.show_tab("mart","food")
+	_check(market.chip.book=="friend" and market.pick.friend=="fox","들어가면 새 친구가 바로 보인다 (%s)"%market.pick.friend)
+	_check(dots.call(market.chips)==["color"],"다른 칸의 소식은 그 칩에 점으로 보인다 %s"%[dots.call(market.chips)])
+	market.show_tab("bread")
+	_check(dots.call(market.nav)==["book"],"아직 못 본 비둘기가 있으면 점이 남는다")
+	market.nav.book.pressed.emit()
+	await process_frame
+	_check(market.chip.book=="color" and market.pick.color==IncData.tiers()[4].id,"점을 보고 들어가면 소식이 있는 칸이 펼쳐진다 (%s, %s)"%[market.chip.book,market.pick.color])
+	market.show_tab("bread")
 	_check(dots.call(market.nav)==[],"보고 나면 점이 꺼진다 %s"%[dots.call(market.nav)])
-	GS.money = purse
+	GS.best = best
+
+## 코끼리 땃쥐의 추천: 까만 띠를 누르면 그 카드로 데려가고, 그 카드에 주황 테가 둘러져 있다.
+func _phone_tip(market: Control) -> void:
+	GS.companions.erase("elephant_shrew")
+	GS.baits = {IncData.START_BAIT:true}
+	GS.selected_bait = IncData.START_BAIT
+	GS.tools = {}
+	GS.equipped_tool_id = IncData.START_TOOL
+	GS.upgrades = {}
+	GS.money = 20000
+	market.show_tab("bread")
+	await _frames(2)
+	_check(not market._tip.is_visible_in_tree(),"땃쥐가 오기 전에는 추천이 없다")
+	GS._join("elephant_shrew")
+	var steps := []
+	for i in 4:
+		market.show_tab("book")
+		await _frames(2)
+		_check(not market._tip.is_visible_in_tree(),"도감에서는 추천을 감춘다")
+		market.show_tab("bread")
+		await _frames(2)
+		if market._tip_row.is_empty():
+			break
+		var tip: Dictionary = market._tip_row.duplicate()
+		_check(market._tip.is_visible_in_tree() and tip.price<=GS.money,"지금 살 수 있는 것을 하나 권한다 (%s, ₩%d)"%[tip.name,tip.price])
+		market._tip.pressed.emit()
+		await _frames(3)
+		var card: Dictionary = market.cards.get(tip.id,{})
+		if card.is_empty():
+			_check(false,"추천을 눌러도 카드가 없다: "+tip.name)
+			break
+		var at: float = card.root.position.y-market._scroll.scroll_vertical
+		_check(market.tab==tip.tab and market.chip[tip.tab]==tip.chip and at>=-1. and at+card.root.size.y<=market._scroll.size.y+1. and card.lit,"누르면 %s 카드로 데려간다 (%.0f)"%[tip.name,at])
+		var purse: int = GS.money
+		_press(card.button)
+		await _frames(2)
+		_check(purse-GS.money==tip.price,"적힌 값에 산다")
+		steps.append(tip.name)
+	_check(steps.size()>=2,"하나를 사면 다음 것을 권한다 %s"%[steps])
+	GS.money = 90_000_000_000_000
 
 # ---------------------------------------------------------------------------
 # 타이틀 → 문자 → 광장 → 타이틀 → 이어하기
@@ -3754,7 +3913,7 @@ func _switch_on() -> void:
 		if m==null and current_scene!=boot:
 			m = current_scene
 		if m!=null and i%8==0:             # 가림막 뒤의 단추를 자꾸 눌러 본다
-			_tap(m.hud._title.get_node("Tickets").get_child(0))
+			_tap(m.hud._title.buttons[0])
 			_key(KEY_ESCAPE)
 		await process_frame
 	_check(not is_instance_valid(boot) and m!=null and m.scene_file_path=="res://scenes/main.tscn","다 불러오면 본 게임으로 넘어간다")
@@ -3762,6 +3921,18 @@ func _switch_on() -> void:
 	_check(goals.size()>=20,"막대는 불러온 파일을 따라간다 (%d걸음)"%goals.size())
 	_check(GS.title_active and not GS.title_opening_sms and not m.hud.menu_open(),"불러오는 동안 누른 것은 듣지 않는다")
 	_check(m.find_children("*","GeometryInstance3D",true,false).all(func(n: GeometryInstance3D) -> bool: return n.layers!=0),"나눠 그리려고 감춘 물건을 모두 돌려놓는다")
+
+## act로 첫 화면에 돌아가, 장면이 새로 설 때까지 기다린다.
+func _to_title(act: Callable) -> void:
+	var before: int = m.get_instance_id()
+	act.call()
+	await _until(func() -> bool: return current_scene!=null and current_scene.get_instance_id()!=before and current_scene.is_node_ready(),6.)
+	m = current_scene
+	m.bot = true
+	await _seconds(.6)
+
+func _menu_words() -> Array:
+	return m.hud._title.buttons.map(func(b: Button) -> String: return b.text)
 
 func _part_title() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SAVE_PATH))
@@ -3778,14 +3949,17 @@ func _part_title() -> void:
 	var menu: Control = m.hud._title
 	var art: TextureRect = menu.wordmark.get_node("Logo")
 	var spot := art.get_global_rect()
-	_check(art.texture.resource_path.get_file()=="ui_title_logo.png" and art.texture.get_image().has_mipmaps() \
-		and Rect2(0,0,1280,720).encloses(spot) and not spot.intersects(menu.get_node("Tickets").get_global_rect()),"로고 그림이 단추와 겹치지 않게 보인다")
+	var screen := Rect2(0,0,1280,720)
+	var spots: Array = menu.buttons.map(func(b: Button) -> Rect2: return b.get_global_rect())
+	_check(art.texture.resource_path.get_file()=="ui_title_logo.png" and art.texture.get_image().has_mipmaps() and screen.encloses(spot) \
+		and spots.all(func(box: Rect2) -> bool: return screen.encloses(box) and not box.intersects(spot)),"로고 그림이 단추와 겹치지 않게 보인다")
+	_check(range(1,spots.size()).all(func(i: int) -> bool: return spots[i].position.y>spots[i-1].end.y and is_equal_approx(spots[i].position.x,spots[0].position.x)),"단추가 겹치지 않고 한 줄로 내려간다 %s"%[spots])
 	# 빈 광장을 누르면 던진 빵 조각마다 비둘기가 한 마리씩 온다
 	var show: Node3D = m._title
 	for down in [true,false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = MOUSE_BUTTON_LEFT
-		event.position = Vector2(420,560)
+		event.position = Vector2(560,560)
 		event.global_position = event.position
 		event.pressed = down
 		root.push_input(event,true)
@@ -3795,80 +3969,90 @@ func _part_title() -> void:
 		return bird.visible and at.x>330. and at.x<860. and at.y>420. and at.y<640.)      # 두 무릎 사이
 	_check(eaters.size()==5,"빵 조각에 비둘기 다섯 마리가 와서 먹는다 (%d마리)"%eaters.size())
 	_check(await _until(func() -> bool: return show.elapsed<0.,4.)>=0. and show.birds.all(func(bird: Node3D) -> bool: return not bird.visible),"다 먹으면 날아가고 다시 던질 수 있다")
-	_check(menu._save_label.text=="저장 기록 없음","저장한 판이 없으면 없다고 쓴다")
+	_check(_menu_words()==["게임 시작","설정","종료"] and menu.continue_button==null,"저장한 판이 없으면 [이어하기]가 없다 %s"%[_menu_words()])
 	var broken := FileAccess.open(GS.SAVE_PATH,FileAccess.WRITE)
 	broken.store_string("{깨진 저장")
 	broken.close()
-	_check(menu._save_caption()=="저장 기록 없음","읽을 수 없는 저장도 없다고 쓴다")
+	var other: Control = load("res://scripts/title_menu.gd").new()
+	root.add_child(other)
+	_check(other.buttons[0].text=="게임 시작" and other.buttons.size()==3,"읽을 수 없는 저장도 없는 것으로 친다")
+	other.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(GS.SAVE_PATH))
 	menu.settings_requested.emit()
 	var tucked: bool = m.hud.menu_open() and not art.is_visible_in_tree()
-	m.hud.close_menu()
-	_check(tucked and art.is_visible_in_tree(),"설정 창이 열린 동안만 로고를 치운다")
-	_tap(menu.get_node("Tickets").get_child(0))
+	_key(KEY_ESCAPE)
+	_check(tucked and not m.hud.menu_open() and art.is_visible_in_tree(),"설정 창이 열린 동안만 로고를 치우고, Esc로 닫는다")
+	_tap(menu.buttons[0])
 	await _seconds(2.)
 	_check(m.hud._sms.visible and m.hud._subtitle.text.contains("47번째 탈락"),"불합격 문자와 속마음")
 	var took: float = await _until(func() -> bool: return not GS.title_active,6.)
 	_check(took>=0.,"문자를 읽고 나면 광장이다 (%.1f초)"%(took+2.))
-	await _seconds(1.)
-	_check(m.can_act() and GS.stock_of("bread_white")==10 and not m.hud.phone.visible,"식빵 10번으로 시작한다")
+	_check(await _until(func() -> bool: return m.can_act() and not GS.clock_held,2.)>=0. and GS.day==1 and GS.day_on and GS.day_left>44.8 and GS.pigeons==0 and GS.selected_bait=="bread_white" and not m.hud.phone_open,"첫날은 곧장 광장이고, 카메라가 자리를 잡은 뒤에 하루가 흐른다 (%.2f초 남음)"%GS.day_left)
 	for i in 3:
 		await _throw_once()
 		await _until(func() -> bool: return m.hands.can_click() and GS._pending.is_empty(),4.)
-	await _throw_once()                # 날아가는 중에 끈다: 먹이가 돌아온다
-	var birds: int = GS.pigeons
-	var left: int = GS.stock_total()+1
-	_check(birds==3*int(IncData.get_bait("bread_white").birds) and GS._pending.size()==1,"세 번 던져 %d마리"%birds)
-	_key(KEY_ESCAPE)
-	await process_frame
-	m.hud.settings_panel.title_requested.emit()
-	await _seconds(.5)
-	m = current_scene
-	m.bot = true
+	_check(GS.pigeons==3,"세 번 던져 %d마리"%GS.pigeons)
+	# 하루 도중에 타이틀로 나간다. 한 푼도 벌지 않은 첫날이면 첫 아침부터 다시 한다
+	var leave := func() -> void:
+		_key(KEY_ESCAPE)
+		m.hud.settings_panel.title_requested.emit()
+	await _to_title(leave)
 	_check(GS.title_active,"메뉴에서 타이틀로 돌아간다")
-	_check(m.hud._title._save_label.text==IncData.fmt_birds(birds),"이어하기에 저장한 마릿수가 보인다 (%s)"%m.hud._title._save_label.text)
-	await _seconds(.6)
-	GS.continue_game_from_title()
+	_check(_menu_words()==["이어하기","새로 시작","설정","종료"] and m.hud._title._save_caption(GS.read_save())=="DAY 1","저장이 있으면 [이어하기]가 맨 위고 며칠째인지 적혀 있다 %s"%[_menu_words()])
+	_tap(m.hud._title.continue_button)
 	took = await _until(func() -> bool: return not GS.title_active,3.)
-	await _seconds(1.2)
-	_check(took>=0. and took<1. and m.can_act(),"이어하기는 문자 없이 바로 광장이다")
-	_check(GS.pigeons==birds and GS.stock_total()==left,"새와 먹이가 그대로다 (%d마리, %d번)"%[GS.pigeons,GS.stock_total()])
-	_check(m.swarm.flock.count.x>0,"새들이 이미 광장에 있다")
-	# 문자 장면 건너뛰기
-	_key(KEY_ESCAPE)
-	await process_frame
-	m.hud.settings_panel.title_requested.emit()
-	await _seconds(.6)
-	m = current_scene
-	m.bot = true
-	GS.start_new_game_from_title()
+	_check(took>=0. and took<1. and await _until(func() -> bool: return m.can_act(),2.)>=0.,"이어하기는 문자 없이 바로 광장이다")
+	_check(GS.day==1 and GS.pigeons==0 and GS.best==3 and GS.count("throws")==3 and m.swarm.flock.count.x==0,"그날 아침부터 다시 하고, 최고 기록은 남는다 (%d마리, 최고 %d)"%[GS.pigeons,GS.best])
+	# 번 돈이 있으면 그날 아침의 구구마켓부터 연다
+	GS.day = 3
+	GS._earn(700,"test")
+	await _to_title(leave)
+	_check(m.hud._title._save_caption(GS.read_save())=="DAY 3","며칠째인지 바뀌어 있다")
+	_tap(m.hud._title.continue_button)
+	await _until(func() -> bool: return not GS.title_active,3.)
+	_check(m.evening.phase==m.evening.MARKET and m.hud.phone_open and GS.day==3 and GS.money==700 and not GS.day_on,"그다음부터 이어하기는 오늘 아침의 구구마켓을 연다")
+	await _leave_market()
+	_check(GS.day==3 and GS.day_on and GS.pigeons==0 and m.can_act(),"나가면 사흘째 아침이다 (DAY %d)"%GS.day)
+	# 새로 시작은 저장을 지우므로 한 번 되묻고, 문자 장면은 건너뛸 수 있다
+	await _to_title(leave)
+	var again: Button = m.hud._title._fresh
+	_tap(again)
+	_check(GS.title_active and not GS.title_transitioning and again.text.contains("저장을 지우고") and again.get_minimum_size().x<=again.size.x+.5,"[새로 시작]은 한 번 되묻는다 (%s)"%again.text)
+	await _seconds(m.hud._title.SURE+.2)
+	_check(again.text=="새로 시작" and not GS.title_transitioning,"가만히 두면 없던 일이 된다")
+	_tap(again)
+	await _seconds(.2)
+	_tap(again)
 	await _seconds(.4)
+	_check(GS.title_transitioning and GS.title_opening_sms,"두 번 누르면 새로 시작한다")
 	_key(KEY_SPACE)
 	took = await _until(func() -> bool: return not GS.title_active,2.)
 	_check(took>=0.,"문자 장면은 건너뛸 수 있다")
-	_check(GS.pigeons==0,"새 게임은 처음부터")
+	_check(GS.day==1 and GS.pigeons==0 and GS.best==0 and GS.money==0 and GS.money_earned==0,"새 게임은 처음부터")
 
 # ---------------------------------------------------------------------------
 # 10억 마리 엔딩
 # ---------------------------------------------------------------------------
 func _near_goal() -> void:
 	_flock(999_999_999)
-	if part=="ending":                # 포탑이 먼저 쏴서 10억을 넘기지 않게 기다리게 한다
+	if part=="ending":                # 잠든 살포기 하나. 머리 위의 "스위치 켜기"가 장면을 가리지 않아야 한다
 		GS.dispensers = {"auto_04_bread_turret":1}
-		GS._auto_wait = {"auto_04_bread_turret":30.}
-	GS.stock = {"bread_white":20}
 	GS.upgrades = {}
 
 func _part_ending() -> void:
 	await _open(_near_goal)
+	current_scene = m                 # [타이틀로]가 이 장면을 다시 연다
+	GS.day = 14
+	GS.play_seconds = 28.*60.
 	var reached := {"n":0}
 	GS.goal_reached.connect(func() -> void: reached.n += 1)
 	_check(m.looks.stage==8 and m.ending==null,"9.9억에서는 아직 엔딩이 아니다")
 	_check(await _throw_once(),"마지막 한 번을 던진다")
-	_check(await _until(func() -> bool: return m.ending!=null,6.)>=0.,"10억에 닿으면 엔딩이 시작된다")
-	_check(reached.n==1 and GS.pigeons>=IncData.GOAL,"10억 마리 (%d)"%GS.pigeons)
+	_check(await _until(func() -> bool: return m.ending!=null,6.)>=0.,"10억에 닿으면 그 자리에서 엔딩이 시작된다")
+	_check(reached.n==1 and GS.best>=IncData.GOAL and m.evening.phase==m.evening.NONE,"10억 마리 (%d). 시장님이 쫓아내지 않는다"%GS.best)
 	_check(m.hud.cinematic and not m.can_act() and not GS.ending_seen,"보는 동안 화면 정보와 조작을 치운다")
 	var ending: Node3D = m.ending
+	_check(ending.book.goal and ending.book.day==14 and ending.book.birds>=IncData.GOAL and not GS.day_on and GS.day==15,"그날의 장부가 결과로 넘어간다 %s"%[ending.book])
 	var spot: Vector3 = ending.SPOT
 	var said := []                     # [말, 나온 때]
 	var starts := {}                   # 장면이 시작된 때
@@ -3901,10 +4085,10 @@ func _part_ending() -> void:
 				seen.frame = Rect2(at,Vector2.ZERO) if seen.frame==null else (seen.frame as Rect2).expand(at)
 			seen.feathers = maxi(seen.feathers,m.fx._items.filter(func(c: Dictionary) -> bool: return c.cell==m.fx.FEATHER).size())
 		await process_frame
-	_check(m.feeders.rows.size()==1 and m.feeders.resting and m.feeders.rows.values().all(func(r: Dictionary) -> bool: return not r.cry.visible and not r.gauge.visible),"살포기도 쉬고, 머리 위의 말과 게이지도 감춘다")
+	_check(m.feeders.rows.size()==1 and m.feeders.resting and m.feeders.rows.values().all(func(r: Dictionary) -> bool: return not r.cry.visible),"살포기도 쉬고, 머리 위의 말도 감춘다")
 	_check(starts.keys()==["cover","enter","shock","bury","yield","final"],"장면이 차례로 흐른다 %s"%[starts])
 	_check(absf(starts.shock-3.)<.1 and absf(starts.bury-6.)<.3 and absf(starts["yield"]-10.)<.1 and starts.final>12. and starts.final<13.,"3초, 6초, 10초에 장면이 바뀌고 13초 안에 끝난다")
-	_check(said.size()==2 and said[0][0]=="아니, 구포구청 광장이 왜 이래?!" and said[0][1]<3. and said[1][0]=="구?" and absf(said[1][1]-seen.perch)<.05,"구청장의 한마디, 첫 새가 머리에 앉자마자 '구?' %s %.2f"%[said,seen.perch])
+	_check(said.size()==2 and said[0][0]=="아니, 중앙 광장이 왜 이래?!" and said[0][1]<3. and said[1][0]=="구?" and absf(said[1][1]-seen.perch)<.05,"시장님의 한마디, 첫 새가 머리에 앉자마자 '구?' %s %.2f"%[said,seen.perch])
 	_check(range(1,ending._cues.size()).all(func(k: int) -> bool: return ending._cues[k][0]>=ending._cues[k-1][0]),"장면의 일들은 때의 차례대로 적혀 있다")
 	_check(seen.walk>2. and Rect2(420,62,440,458).encloses(seen.frame),"걸어 들어와 화면 가운데에 선다 (%.1fm, %s)"%[seen.walk,seen.frame])
 	_check(stretch[1]>1.2 and stretch[0]<.92,"화들짝 놀라 몸이 늘었다 줄어든다 %s"%[stretch])
@@ -3916,55 +4100,60 @@ func _part_ending() -> void:
 		heap[b.tier] = heap.get(b.tier,0)+1
 	_check(heap.size()==8 and heap.values().min()>=20,"여덟 종이 고루 쌓인다 %s"%[heap])
 	_check(ending.final() and GS.ending_seen,"도장이 찍히면 엔딩을 봤다고 적는다")
-	var card: Control = ending.card
-	_check(" ".join(card._stamp)=="구포구청 항복! 클리어!","붉은 도장의 글")
+	_check(" ".join(ending.card._stamp)=="광장 점령 완료! 클리어!","붉은 도장의 글")
 	var flag: Node3D = m.looks.mayor
 	_check(flag.surrender>.95 and flag.limp>.95 and flag.sprout>.4 and flag.flag_size>1.4 and not flag.armed,"더미 위로 백기가 나와 힘없이 펄럭인다")
-	await _seconds(1.5)
-	_check(m.ending==ending and is_zero_approx(m.sky.gloom) and m.sky.party>.5,"단추를 누를 때까지 맑은 하늘과 무지개가 기다린다")
-	var stay: Button = card._panel.get_node("Stay")
-	var home: Button = card._panel.get_node("Title")
-	var screen := Rect2(0,0,1280,720)
-	_check(stay.text=="무한 모드 계속하기" and home.text=="타이틀로" and screen.encloses(stay.get_global_rect()) and screen.encloses(home.get_global_rect()) and stay.size.y>home.size.y,"단추 둘, 계속하기가 더 크다")
-	_check(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED,"마우스로 누를 수 있다")
+	# 결과: 광장이 왼쪽 칸으로 오므라들고 네 컷이 끼어든다. 단추는 [타이틀로] 하나뿐이다
+	var page: Control = ending.page
 	_key(KEY_ENTER)
 	await _seconds(.1)
-	var back := Vector2(m.player.at.x-spot.x,m.player.at.z-spot.z).length()
-	_check(back>3. and back<5.5 and m.player.look().dot((spot+Vector3.UP-m.player.at-Vector3.UP*1.5).normalized())>.9,"장면을 보던 자리에서 다시 걷는다 (더미에서 %.1fm)"%back)
-	await _until(func() -> bool: return m.ending==null,5.)
-	_check(m.ending==null and m.can_act() and not m.hud.cinematic,"광장에 계속 있기")
-	_check(m.looks.stage==9 and m.looks.made.has("flags"),"구구구청이 됐다")
-	_check(m.friends.visible and m.swarm.coins.process_mode==Node.PROCESS_MODE_INHERIT,"동료와 동전이 돌아온다")
-	_check(not m.feeders.resting and m.feeders.rows.values().all(func(r: Dictionary) -> bool: return r.cry.visible or r.gauge.visible or r.eyed or m.feeders._far(m.feeders.player,r.root.position)>=16.),"살포기가 다시 돌고, 머리 위의 말도 돌아온다")
-	var birds: int = GS.pigeons
-	await _seconds(1.)
-	_check(await _throw_once(),"엔딩 뒤에도 던질 수 있다")
+	_check(page.on() and not page.settled() and not ending.over,"장면을 넘기려던 글쇠가 결과까지 넘기지 않는다")
+	var took := await _until(func() -> bool: return page.settled(),8.)
+	_check(took>1. and took<4.,"네 컷이 차례로 찍히고 숫자가 다 올라간다 (%.1f초)"%took)
+	_check(page.framed()>=1. and not ending.card.visible and is_zero_approx(m.sky.gloom) and m.sky.party>.5,"왼쪽 칸으로 맑은 하늘과 무지개가 보인다")
+	_check(page.find_children("*","Button",true,false).size()==1 and page.button.text=="타이틀로" and Rect2(0,0,1280,720).encloses(page.button.get_global_rect()),"단추는 [%s] 하나뿐이다"%page.button.text)
+	_check(page.days_taken(ending.book)==14 and page.play_time(GS.play_seconds)=="28분" and page.play_time(3900.)=="1시간 5분","걸린 일수와 논 시간을 적는다 (%d일, %s)"%[page.days_taken(ending.book),page.play_time(GS.play_seconds)])
+	_check(Input.mouse_mode!=Input.MOUSE_MODE_CAPTURED,"마우스로 누를 수 있다")
 	await _seconds(3.)
-	_check(GS.pigeons>birds,"새는 계속 늘어난다")
-	await _seconds(6.)
+	_check(m.ending==ending and not ending.over,"단추를 누를 때까지 기다린다")
+	await _to_title(func() -> void: _tap(page.button))
+	_check(GS.title_active and m.ending==null and m.hud._title.is_visible_in_tree(),"[타이틀로]를 누르면 첫 화면이다")
+	# 이어 하면 다음 날의 구구마켓이고, 광장은 구구광장으로 남아 있다
+	GS.continue_game_from_title()
+	await _until(func() -> bool: return not GS.title_active,3.)
+	_check(GS.ending_seen and GS.best>=IncData.GOAL and GS.day==15 and m.evening.phase==m.evening.MARKET and m.ending==null,"본 엔딩이 저장에 남아 있고, 이어 하면 다음 날이다 (DAY %d)"%GS.day)
+	await _leave_market()
+	_check(m.can_act() and GS.pigeons==0 and m.looks.stage==9 and m.looks.made.has("flags") and m.sky.party>.95 and is_zero_approx(m.sky.gloom),"맑은 구구광장의 아침이다")
+	_check(m.friends.visible and m.swarm.coins.process_mode==Node.PROCESS_MODE_INHERIT and not m.feeders.resting,"동료와 동전, 살포기가 돌아온다")
+	_check(await _throw_once(),"엔딩 뒤에도 던질 수 있다")
+	_check(await _until(func() -> bool: return GS.pigeons>0,4.)>=0.,"새가 다시 모인다")
+	GS.add_pigeons(IncData.GOAL)
+	await _seconds(3.)
 	_check(m.ending==null and reached.n==1,"엔딩은 한 번만 나온다")
-	# 항복한 구청장과 인사
+	# 항복한 시장님과 인사
 	var mayor: Node3D = m.looks.mayor
 	await _until(func() -> bool: return not mayor.moving(),12.)
-	_check(mayor.glad>.9 and mayor.panic<.1 and mayor.surrender>.9,"항복한 구청장은 웃으며 백기를 흔든다")
+	_check(mayor.glad>.9 and mayor.panic<.1 and mayor.surrender>.9,"항복한 시장님은 웃으며 백기를 흔든다")
 	_stand(Ground.nearest(mayor.position+Vector3(0,0,1.8),.32),mayor.position+Vector3.UP*.95)
 	await process_frame
 	await process_frame
-	_check(m._aim.get("label","")=="구청장과 인사하기","구청장과 인사할 수 있다 (%s)"%m._aim.get("label",""))
+	_check(m._aim.get("label","")=="시장님과 인사하기","시장님과 인사할 수 있다 (%s)"%m._aim.get("label",""))
 	_click()
 	await _seconds(1.)
 	var stop: float = await _charge(mayor.position,Vector3(.8,0,2.2))
-	_check(stop>.75 and stop<1.2,"구청장 얼굴 앞에서 멈춘다 (%.2fm)"%stop)
+	_check(stop>.75 and stop<1.2,"시장님 얼굴 앞에서 멈춘다 (%.2fm)"%stop)
 
-## 폰을 열어 둔 채로 닿고, 중간에 건너뛴다
+## 도감을 보다가 닫는 순간 시작되고, 중간에 건너뛴다
 func _part_skip() -> void:
 	await _open(_near_goal)
-	current_scene = m                 # [타이틀로]가 이 장면을 다시 연다
+	current_scene = m
 	m.hud.open_phone()
 	await _seconds(.5)
 	GS.add_pigeons(50)
-	_check(await _until(func() -> bool: return m.ending!=null,2.)>=0.,"폰을 보는 중에도 엔딩이 시작된다")
-	_check(not m.hud.phone_open,"폰은 알아서 접힌다")
+	await _seconds(.5)
+	_check(m.ending==null and GS.paused,"도감을 보는 동안은 광장이 멈춰 있어 엔딩도 기다린다")
+	_key(KEY_TAB)
+	_check(await _until(func() -> bool: return m.ending!=null,2.)>=0. and not m.hud.phone_open,"닫으면 바로 시작한다")
 	await _seconds(.5)
 	_key(KEY_SPACE)
 	await process_frame
@@ -3973,46 +4162,47 @@ func _part_skip() -> void:
 	_key(KEY_ESCAPE)
 	await _seconds(.2)
 	_check(m.ending.phase=="final" and m.ending.final() and GS.ending_seen,"건너뛰면 바로 마지막 장면이고 기록도 남는다")
-	_check(not m.hud.menu_open(),"엔딩 중에는 메뉴가 열리지 않는다")
+	_key(KEY_ESCAPE)
+	_check(not m.hud.menu_open() and not m.ending.page.settled(),"엔딩 중에는 메뉴가 열리지 않고, 잇달아 누른 글쇠가 결과를 넘기지 않는다")
 	var mayor: Node3D = m.looks.mayor
 	_check(is_zero_approx(m.sky.gloom) and m.looks.stage==9 and mayor.sprout>.4 and mayor.struggle==0. and mayor.panic==0.,"하늘이 개고 백기가 올라와 있다")
 	_check(m.ending.pile._birds.all(func(b) -> bool: return b.settled>0. or b.gone),"쏟아지던 새는 모두 내려앉았다")
-	await _seconds(1.)
-	# 두 번째 단추는 저장하고 첫 화면으로 간다
-	var before: int = m.get_instance_id()
-	m.ending.card._panel.get_node("Title").pressed.emit()
-	await _until(func() -> bool: return current_scene!=null and current_scene.get_instance_id()!=before and current_scene.is_node_ready(),6.)
-	m = current_scene
-	m.bot = true
-	await _seconds(.6)
-	_check(GS.title_active and m.ending==null and m.hud._title.is_visible_in_tree(),"[타이틀로]를 누르면 첫 화면이다")
-	m.hud.calm = func() -> bool: return false
+	await _seconds(.9)
+	_key(KEY_SPACE)
+	_check(m.ending.page.settled() and not m.ending.over,"올라가는 숫자를 기다리지 않고 끝까지 볼 수 있다")
+	await _to_title(func() -> void: _key(KEY_SPACE))
+	_check(GS.title_active and m.ending==null,"한 번 더 누르면 첫 화면이다")
 	GS.continue_game_from_title()
 	await _until(func() -> bool: return not GS.title_active,3.)
-	_check(GS.ending_seen and GS.pigeons>=IncData.GOAL,"본 엔딩이 저장에 남아 있다")
-	await _seconds(2.)
-	_check(m.ending==null and m.can_act() and m.looks.stage==9 and m.sky.party>.95 and is_zero_approx(m.sky.gloom),"이어 하면 엔딩 없이 맑은 광장이다")
+	await _leave_market()
+	await _seconds(1.)
+	_check(m.ending==null and m.can_act() and GS.ending_seen and m.looks.stage==9 and m.sky.party>.95 and is_zero_approx(m.sky.gloom),"이어 하면 엔딩 없이 맑은 광장이다")
 
-## 저장: 엔딩 직전에 끈 것, 엔딩을 본 것
+## 저장: 엔딩을 보다가 창을 닫은 것, 엔딩을 본 것
 func _part_load() -> void:
 	await _open(_near_goal)
+	current_scene = m
+	GS.day = 9
 	GS.add_pigeons(100)
-	GS.save_game()                    # 10억을 넘기고 엔딩을 보기 전에 껐다
-	_check(GS.load_game() and GS.pigeons>=IncData.GOAL and not GS.ending_seen,"엔딩 전 저장을 읽는다")
-	m._on_title_dismissed()
-	_check(await _until(func() -> bool: return m.ending!=null,3.)>=0.,"다시 켜면 못 본 엔딩을 보여 준다")
+	await _until(func() -> bool: return m.ending!=null and m.ending._t>=.5,4.)
+	var saved: Dictionary = GS.read_save()
+	_check(int(saved.day)==10 and int(saved.stage)==9 and not saved.ending_seen,"장면이 시작될 때 그날의 결과가 저장된다 (DAY %s)"%saved.day)
+	await _to_title(func() -> void: GS.return_to_title())
+	GS.continue_game_from_title()
+	_check(await _until(func() -> bool: return m.ending!=null,5.)>=0.,"다시 켜면 못 본 엔딩을 보여 준다")
+	_check(m.ending.book.is_empty() and m.ending.page.days_taken(m.ending.book)==9,"장부가 없어도 걸린 일수는 맞다 (%d일)"%m.ending.page.days_taken(m.ending.book))
 	await _until(func() -> bool: return m.ending._t>=1.,4.)
 	m.ending.skip()
 	_check(m.ending.final(),"1초가 지나면 건너뛸 수 있다")
-	m.ending.leave()
-	await _until(func() -> bool: return m.ending==null,5.)
-	GS.save_game()
-	_check(GS.load_game() and GS.ending_seen,"엔딩을 본 저장을 읽는다")
-	m._on_title_dismissed()
-	await _seconds(3.)
-	_check(m.ending==null and m.can_act(),"엔딩을 본 저장은 바로 광장이다")
-	_check(m.looks.stage==9 and m.looks.made.has("flags") and m.looks.made.has("banner"),"구구구청의 모습 그대로다")
-	_check(m.looks.mayor!=null and m.looks.mayor.surrender>.9,"구청장은 백기를 들고 서 있다")
+	await _until(func() -> bool: return m.ending.page.settled(),8.)
+	await _to_title(func() -> void: m.ending.press())
+	_check(GS.title_active and GS.read_save().ending_seen,"엔딩을 봤다고 저장한다")
+	GS.continue_game_from_title()
+	await _until(func() -> bool: return not GS.title_active,3.)
+	_check(m.ending==null and m.evening.phase==m.evening.MARKET and GS.day==10,"엔딩을 본 저장은 다음 날의 구구마켓부터 연다 (DAY %d)"%GS.day)
+	await _leave_market()
+	_check(m.can_act() and m.looks.stage==9 and m.looks.made.has("flags") and m.looks.made.has("banner"),"구구광장의 모습 그대로다")
+	_check(m.looks.mayor!=null and m.looks.mayor.surrender>.9,"시장님은 백기를 들고 서 있다")
 	var stop: float = await _charge(m.looks.mayor.position,Vector3(-2.2,0,.9))
-	_check(stop>.75 and stop<1.2,"불러온 광장에서도 구청장 얼굴 앞에서 멈춘다 (%.2fm)"%stop)
-	_check(await _throw_once(),"무한 모드에서 던진다")
+	_check(stop>.75 and stop<1.2,"불러온 광장에서도 시장님 얼굴 앞에서 멈춘다 (%.2fm)"%stop)
+	_check(await _throw_once(),"다시 던진다")
