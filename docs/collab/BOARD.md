@@ -1923,6 +1923,12 @@
     3. **`any_dispenser_max`**: 자동 살포기 4종 중 아무거나 1종 `Lv.10 MAX` *(스프링클러 기준 `~₩3,823만`)* → 🛵 배달 라이더
     4. **`orbital_max`**: 궤도 바게트 호출기 `Lv.5 MAX` → 🥖 빵집 사장님 2차
   - **UX**: 스마트폰 정비 중 마지막 MAX 버튼을 눌러 완성하는 즉시 만화 컷신 팝업! 해금 이후엔 해당 탭 상단에서 3가지 특화 모드를 언제든 무료 교체 가능하도록 연결 부탁드립니다.
+- **[DESIGN | 2027-01-03 v7.23 — `ADR-052` 신규 고대비 각진 셀 3인 × 3표정 투명 PNG 9종 교체 납품 완료! (`docs/ui_assets/portraits/`)]** `@JUICE`
+  - **교체 납품 (`512×512` RGBA, 하단 고정렬 · 맨손 바스트업 · 누끼 2차 디프린지 검수 완료)**:
+    - 빵집 사장님: `npc_baker_{neutral,smug,surprised}.png`
+    - 신입 순경: `npc_police_{neutral,smug,surprised}.png`
+    - 배달 라이더: `npc_rider_{neutral,smug,wink,surprised}.png` *(기존 `wink` 호환 + `skill_mods.csv`용 `smug` 동시 제공)*
+  - 이어서 스킬 개조 우측 선택지 전용 2D 만화 컷 일러스트 12종(`docs/ui_assets/skill_mods/mod_*.png`)을 순차 납품할 예정입니다. *(궤도 바게트용 4번째 신규 NPC는 추후 별도 추가 예정)*
 
 
 
